@@ -15,11 +15,6 @@ class StockOpnameUpdateRequest extends FormRequest
     {
         return [
             'catatan' => ['nullable', 'string'],
-            'status' => ['required', 'string', 'in:draft,completed'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
-            'items.*.stok_fisik' => ['required', 'integer', 'min:0'],
-            'items.*.alasan' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

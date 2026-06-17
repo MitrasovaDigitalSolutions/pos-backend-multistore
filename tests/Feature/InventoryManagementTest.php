@@ -74,6 +74,13 @@ class InventoryManagementTest extends TestCase
         ]);
     }
 
+    protected function tearDown(): void
+    {
+        StockMovement::flushEventListeners();
+        parent::tearDown();
+    }
+
+
     public function test_supervisor_and_above_can_view_stock_movements(): void
     {
         // Add a dummy movement
@@ -241,10 +248,34 @@ class InventoryManagementTest extends TestCase
 
     public function test_stock_opname_workflow_draft_and_completion(): void
     {
-        // 1. Create a draft stock opname
+        // 1. Create a draft stock opname (without items first)
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/inventory/opname', [
                 'catatan' => 'Opname akhir bulan',
+            ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.catatan', 'Opname akhir bulan');
+
+        $opnameId = $response->json('data.id');
+
+        // 2. Update metadata (catatan)
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}", [
+                'catatan' => 'Opname akhir bulan - Revisi Catatan',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.catatan', 'Opname akhir bulan - Revisi Catatan');
+
+        // Confirm stock is NOT modified in draft state
+        $this->assertEquals(10, $this->product->fresh()->stok);
+        $this->assertDatabaseMissing('stock_movements', ['tipe' => 'opname']);
+
+        // 3. Update items via the dedicated items endpoint
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
                         'product_id' => $this->product->id,
@@ -254,30 +285,26 @@ class InventoryManagementTest extends TestCase
                 ]
             ]);
 
-        $response->assertStatus(201)
-            ->assertJsonPath('data.status', 'draft');
+        $response->assertStatus(200)
+            ->assertJsonPath('data.items.0.stok_fisik', 12);
 
-        $opnameId = $response->json('data.id');
-
-        // Confirm stock is NOT modified in draft state
-        $this->assertEquals(10, $this->product->fresh()->stok);
-        $this->assertDatabaseMissing('stock_movements', ['tipe' => 'opname']);
-
-        // 2. Finalize / Complete the stock opname
+        // 4. Finalize the stock opname (returns 202 as it's processed in background)
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->putJson("/api/v1/inventory/opname/{$opnameId}", [
-                'status' => 'completed',
-                'items' => [
-                    [
-                        'product_id' => $this->product->id,
-                        'stok_fisik' => 12,
-                        'alasan' => 'Selisih temuan di rak (terverifikasi)',
-                    ]
-                ]
-            ]);
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/finalize");
+
+        $response->assertStatus(202)
+            ->assertJsonPath('status', 'success');
+        $this->assertContains($response->json('data.status'), ['processing', 'completed']);
+
+        // 5. Verify progress polling returns completed status (sync queue completed it during the request)
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/progress");
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.status', 'completed');
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.progress', 100)
+            ->assertJsonPath('data.total_items', 1)
+            ->assertJsonPath('data.processed_items', 1);
 
         // Confirm stock IS updated to physical stock (12)
         $this->assertEquals(12, $this->product->fresh()->stok);
@@ -293,6 +320,125 @@ class InventoryManagementTest extends TestCase
             'referensi_tipe' => 'opname',
             'user_id' => $this->managerUser->id,
         ]);
+    }
+
+    public function test_stock_opname_cannot_be_modified_or_deleted_after_finalization(): void
+    {
+        // 1. Create a draft stock opname
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname', [
+                'catatan' => 'Opname Akhir Tahun',
+            ]);
+
+        $opnameId = $response->json('data.id');
+
+        // Add items
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'stok_fisik' => 15,
+                        'alasan' => 'Opname Tahunan',
+                    ]
+                ]
+            ])->assertOk();
+
+        // Finalize
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/finalize")
+            ->assertStatus(202);
+
+        // Try to update metadata -> should return 422
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}", [
+                'catatan' => 'Opname Akhir Tahun - Update',
+            ])->assertStatus(422);
+
+        // Try to update items -> should return 422
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'stok_fisik' => 18,
+                    ]
+                ]
+            ])->assertStatus(422);
+
+        // Try to delete -> should return 422
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/inventory/opname/{$opnameId}")
+            ->assertStatus(422);
+
+        // Try to finalize again -> should return 422
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/finalize")
+            ->assertStatus(422);
+    }
+
+    public function test_stock_opname_finalize_rollback_on_failure(): void
+    {
+        // Register an event listener to trigger failure on StockMovement save
+        StockMovement::saving(function ($movement) {
+            if ($movement->alasan === 'trigger_failure') {
+                throw new \Exception('Simulated Database Crash');
+            }
+        });
+
+        // 1. Create a draft stock opname
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname', [
+                'catatan' => 'Opname Test Rollback',
+            ]);
+
+        $opnameId = $response->json('data.id');
+
+        // Add 2 items: 1st valid, 2nd will trigger failure
+        $product2 = Product::create([
+            'nama' => 'Minyak Goreng 2L',
+            'stok' => 5,
+            'harga' => 30000,
+        ]);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'stok_fisik' => 15,
+                        'alasan' => 'Valid movement',
+                    ],
+                    [
+                        'product_id' => $product2->id,
+                        'stok_fisik' => 8,
+                        'alasan' => 'trigger_failure',
+                    ]
+                ]
+            ])->assertOk();
+
+        // Finalize (sync queue will run it and hit the exception)
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/finalize")
+            ->assertStatus(202);
+
+        // Confirm that BOTH product stocks are NOT modified due to transaction rollback
+        $this->assertEquals(10, $this->product->fresh()->stok);
+        $this->assertEquals(5, $product2->fresh()->stok);
+
+        // Verify that stock movements were NOT saved to DB
+        $this->assertDatabaseMissing('stock_movements', ['alasan' => 'Valid movement']);
+        $this->assertDatabaseMissing('stock_movements', ['alasan' => 'trigger_failure']);
+
+        // Check progress polling - should show status 'failed' and contain error message
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/progress");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.progress', 0);
+
+        $this->assertStringContainsString('Simulated Database Crash', $response->json('data.error_message'));
     }
 
     public function test_sales_checkout_records_sale_stock_movement(): void

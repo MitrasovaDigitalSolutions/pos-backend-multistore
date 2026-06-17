@@ -18,10 +18,17 @@ class StockOpname extends Model
         'status',
         'user_id',
         'completed_at',
+        'total_items',
+        'processed_items',
+        'progress',
+        'error_message',
     ];
 
     protected $casts = [
         'completed_at' => 'datetime',
+        'total_items' => 'integer',
+        'processed_items' => 'integer',
+        'progress' => 'integer',
     ];
 
     public function items(): HasMany

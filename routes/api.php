@@ -160,6 +160,7 @@ Route::prefix('v1')->group(function () {
             Route::get('movements/{productId}', [StockMovementController::class, 'showByProduct']);
             Route::get('opname', [StockOpnameController::class, 'index']);
             Route::get('opname/{id}', [StockOpnameController::class, 'show']);
+            Route::get('opname/{id}/progress', [StockOpnameController::class, 'progress']);
         });
 
         // Operations (Manager+)
@@ -168,6 +169,8 @@ Route::prefix('v1')->group(function () {
 
             Route::post('opname', [StockOpnameController::class, 'store']);
             Route::put('opname/{id}', [StockOpnameController::class, 'update']);
+            Route::put('opname/{id}/items', [StockOpnameController::class, 'updateItems']);
+            Route::post('opname/{id}/finalize', [StockOpnameController::class, 'finalize']);
             Route::delete('opname/{id}', [StockOpnameController::class, 'destroy']);
         });
 
