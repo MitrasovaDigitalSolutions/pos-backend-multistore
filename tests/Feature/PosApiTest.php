@@ -18,6 +18,10 @@ class PosApiTest extends TestCase
     {
         parent::setUp();
         $this->seed(\Database\Seeders\RolePermissionSeeder::class);
+
+        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+
         $this->adminUser = User::create([
             'name' => 'Admin POS',
             'username' => 'admin_pos',
@@ -91,7 +95,7 @@ class PosApiTest extends TestCase
             'stok' => 8,
         ]);
 
-        $this->assertDatabaseHas('transaction_items', [
+        $this->assertDatabaseHas('sale_items', [
             'product_id' => $product->id,
             'kuantitas' => 2,
             'subtotal' => 16000,

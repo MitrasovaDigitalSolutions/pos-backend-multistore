@@ -29,6 +29,9 @@ class InventoryManagementTest extends TestCase
         // Seed roles and permissions
         $this->seed(RolePermissionSeeder::class);
 
+        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+
         // Create Users
         $this->adminUser = User::create([
             'name' => 'Admin POS',
@@ -318,7 +321,7 @@ class InventoryManagementTest extends TestCase
             'stok_sebelum' => 10,
             'stok_sesudah' => 8,
             'referensi_id' => $trxId,
-            'referensi_tipe' => 'transaction',
+            'referensi_tipe' => 'sale',
         ]);
     }
 }

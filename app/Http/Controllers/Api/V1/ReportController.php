@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\Transaction;
-use App\Models\TransactionItem;
+use App\Models\Sale;
+use App\Models\SaleItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,10 +13,10 @@ class ReportController extends Controller
 {
     public function summary(Request $request): JsonResponse
     {
-        $salesQuery = Transaction::where('status', 'completed');
+        $salesQuery = Sale::where('status', 'completed');
         $this->applyFilters($salesQuery, $request);
 
-        $itemsQuery = TransactionItem::whereHas('transaction', function (Builder $query) use ($request) {
+        $itemsQuery = SaleItem::whereHas('sale', function (Builder $query) use ($request) {
             $query->where('status', 'completed');
             $this->applyFilters($query, $request);
         });
@@ -29,7 +29,7 @@ class ReportController extends Controller
             ->orderByDesc('quantity')
             ->limit(5)
             ->get()
-            ->map(fn (TransactionItem $item) => [
+            ->map(fn (SaleItem $item) => [
                 'product_name' => $item->nama_produk,
                 'quantity' => (int) $item->quantity,
                 'revenue' => (int) $item->revenue,
@@ -52,7 +52,7 @@ class ReportController extends Controller
         $dateString = $date->toDateString();
 
         // Base query for today's completed transactions
-        $salesQuery = Transaction::where('status', 'completed')
+        $salesQuery = Sale::where('status', 'completed')
             ->whereDate('created_at', $dateString);
 
         $totalSales = (int) (clone $salesQuery)->sum('total');
@@ -84,7 +84,7 @@ class ReportController extends Controller
         }
 
         // Top 10 products
-        $itemsQuery = TransactionItem::whereHas('transaction', function (Builder $query) use ($dateString) {
+        $itemsQuery = SaleItem::whereHas('sale', function (Builder $query) use ($dateString) {
             $query->where('status', 'completed')->whereDate('created_at', $dateString);
         });
 
@@ -96,14 +96,14 @@ class ReportController extends Controller
             ->orderByDesc('quantity')
             ->limit(10)
             ->get()
-            ->map(fn (TransactionItem $item) => [
+            ->map(fn (SaleItem $item) => [
                 'product_name' => $item->nama_produk,
                 'quantity' => (int) $item->quantity,
                 'revenue' => (int) $item->revenue,
             ]);
 
         // Void count
-        $voidCount = (int) Transaction::where('status', 'void')
+        $voidCount = (int) Sale::where('status', 'void')
             ->whereDate('created_at', $dateString)
             ->count();
 

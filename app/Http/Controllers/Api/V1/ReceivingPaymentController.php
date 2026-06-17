@@ -4,7 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReceivingPaymentRequest;
-use App\Models\Transaction;
+use App\Models\SupplierPayment;
+use App\Models\PurchaseReturnSettlement;
 use App\Models\StockReceiving;
 use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
@@ -16,13 +17,11 @@ class ReceivingPaymentController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Transaction::query()
-            ->where('tipe', 'supplier_payment')
+        $query = SupplierPayment::query()
             ->where('status', '!=', 'void');
 
         if ($request->filled('stock_receiving_id')) {
-            $query->where('referensi_id', $request->integer('stock_receiving_id'))
-                  ->where('referensi_tipe', 'receiving');
+            $query->where('stock_receiving_id', $request->integer('stock_receiving_id'));
         }
 
         if ($request->filled('start_date')) {
@@ -54,13 +53,15 @@ class ReceivingPaymentController extends Controller
         }
 
         // Calculate total paid so far
-        $totalPaid = Transaction::where('referensi_id', $receiving->id)
-            ->where('referensi_tipe', 'receiving')
-            ->whereIn('tipe', ['supplier_payment', 'supplier_return_credit'])
+        $totalPaid = SupplierPayment::where('stock_receiving_id', $receiving->id)
             ->where('status', '!=', 'void')
-            ->sum('total');
+            ->sum('jumlah_bayar');
 
-        $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - $totalPaid);
+        $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $receiving->id)
+            ->where('status', '!=', 'void')
+            ->sum('amount');
+
+        $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - ($totalPaid + $totalCredits));
 
         if ($nominal > $sisaHutang) {
             return response()->json([
@@ -68,23 +69,20 @@ class ReceivingPaymentController extends Controller
             ], 422);
         }
 
-        $payment = DB::transaction(function () use ($stockReceivingId, $nominal, $validated, $request, $receiving) {
+        $payment = DB::transaction(function () use ($stockReceivingId, $nominal, $validated, $request) {
             $nomorTransaksi = $this->generateNomorTransaksi();
 
-            $payment = Transaction::create([
+            $payment = SupplierPayment::create([
                 'store_id' => $request->user()->store_id,
                 'user_id' => $request->user()->id,
-                'nomor_transaksi' => $nomorTransaksi,
-                'tipe' => 'supplier_payment',
-                'cash_account_id' => $validated['cash_account_id'],
-                'kategori' => 'pembelian_supplier',
-                'referensi_id' => $stockReceivingId,
-                'referensi_tipe' => 'receiving',
-                'total' => $nominal,
-                'status' => 'completed',
+                'nomor_pembayaran' => $nomorTransaksi,
+                'stock_receiving_id' => $stockReceivingId,
+                'jumlah_bayar' => $nominal,
                 'metode_pembayaran' => $validated['metode_pembayaran'],
-                'created_at' => $validated['tanggal_bayar'],
-                'catatan_void' => $validated['catatan'] ?? null,
+                'cash_account_id' => $validated['cash_account_id'],
+                'tanggal_bayar' => $validated['tanggal_bayar'],
+                'catatan' => $validated['catatan'] ?? null,
+                'status' => 'completed',
             ]);
 
             return $payment;
@@ -92,7 +90,7 @@ class ReceivingPaymentController extends Controller
 
         ActivityLog::log(
             'create_supplier_payment',
-            "Payment of Rp {$payment->total} for invoice '{$receiving->nomor_faktur}' was recorded.",
+            "Payment of Rp {$payment->jumlah_bayar} for invoice '{$receiving->nomor_faktur}' was recorded.",
             $payment,
             ['new' => $payment->toArray()]
         );
@@ -102,7 +100,7 @@ class ReceivingPaymentController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $payment = Transaction::where('tipe', 'supplier_payment')->find($id);
+        $payment = SupplierPayment::find($id);
 
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
@@ -113,7 +111,7 @@ class ReceivingPaymentController extends Controller
 
     public function update(Request $request, int $id): JsonResponse
     {
-        $payment = Transaction::where('tipe', 'supplier_payment')->find($id);
+        $payment = SupplierPayment::find($id);
 
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
@@ -134,16 +132,18 @@ class ReceivingPaymentController extends Controller
 
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
-        $receiving = StockReceiving::find($payment->referensi_id);
+        $receiving = StockReceiving::find($payment->stock_receiving_id);
         if ($receiving) {
-            $totalPaid = Transaction::where('referensi_id', $receiving->id)
-                ->where('referensi_tipe', 'receiving')
-                ->whereIn('tipe', ['supplier_payment', 'supplier_return_credit'])
+            $totalPaid = SupplierPayment::where('stock_receiving_id', $receiving->id)
                 ->where('status', '!=', 'void')
                 ->where('id', '!=', $payment->id)
-                ->sum('total');
+                ->sum('jumlah_bayar');
 
-            $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - $totalPaid);
+            $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $receiving->id)
+                ->where('status', '!=', 'void')
+                ->sum('amount');
+
+            $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - ($totalPaid + $totalCredits));
 
             if ($nominal > $sisaHutang) {
                 return response()->json([
@@ -156,17 +156,17 @@ class ReceivingPaymentController extends Controller
 
         DB::transaction(function () use ($validated, $payment, $nominal) {
             $payment->update([
-                'total' => $nominal,
+                'jumlah_bayar' => $nominal,
                 'cash_account_id' => $validated['cash_account_id'],
                 'metode_pembayaran' => $validated['metode_pembayaran'],
-                'created_at' => $validated['tanggal_bayar'],
-                'catatan_void' => $validated['catatan'] ?? $payment->catatan_void,
+                'tanggal_bayar' => $validated['tanggal_bayar'],
+                'catatan' => $validated['catatan'] ?? $payment->catatan,
             ]);
         });
 
         ActivityLog::log(
             'update_supplier_payment',
-            "Payment '{$payment->nomor_transaksi}' was updated.",
+            "Payment '{$payment->nomor_pembayaran}' was updated.",
             $payment,
             ['old' => $oldData, 'new' => $payment->toArray()]
         );
@@ -203,14 +203,18 @@ class ReceivingPaymentController extends Controller
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
-        $payments = Transaction::where('referensi_id', $id)
-            ->where('referensi_tipe', 'receiving')
-            ->whereIn('tipe', ['supplier_payment', 'supplier_return_credit'])
+        $payments = SupplierPayment::where('stock_receiving_id', $id)
             ->where('status', '!=', 'void')
             ->get();
 
-        $totalPaid = $payments->sum('total');
-        $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - $totalPaid);
+        $totalPaid = $payments->sum('jumlah_bayar');
+
+        $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $id)
+            ->where('status', '!=', 'void')
+            ->sum('amount');
+
+        $totalEffectivePaid = $totalPaid + $totalCredits;
+        $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - $totalEffectivePaid);
 
         $statusPembayaran = $receiving->status_pembayaran;
         if ($statusPembayaran === 'unpaid') {
@@ -222,9 +226,9 @@ class ReceivingPaymentController extends Controller
         $formattedPayments = $payments->map(function ($payment) {
             return [
                 'id' => $payment->id,
-                'jumlah' => $payment->total,
+                'jumlah' => $payment->jumlah_bayar,
                 'metode' => $payment->metode_pembayaran,
-                'tanggal' => $payment->created_at ? $payment->created_at->toDateString() : null,
+                'tanggal' => $payment->tanggal_bayar ? $payment->tanggal_bayar->toDateString() : null,
             ];
         });
 
@@ -232,7 +236,7 @@ class ReceivingPaymentController extends Controller
             'receiving_id' => $receiving->id,
             'nomor_penerimaan' => $receiving->nomor_penerimaan,
             'total_faktur' => $receiving->nilai_faktur ?? 0,
-            'total_dibayar' => $totalPaid,
+            'total_dibayar' => $totalEffectivePaid,
             'sisa_hutang' => $sisaHutang,
             'status_pembayaran' => $statusPembayaran,
             'payments' => $formattedPayments,
@@ -241,7 +245,7 @@ class ReceivingPaymentController extends Controller
 
     public function destroy(Request $request, int $id): JsonResponse
     {
-        $payment = Transaction::where('tipe', 'supplier_payment')->find($id);
+        $payment = SupplierPayment::find($id);
 
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
@@ -264,7 +268,7 @@ class ReceivingPaymentController extends Controller
 
         ActivityLog::log(
             'void_supplier_payment',
-            "Payment '{$payment->nomor_transaksi}' was voided.",
+            "Payment '{$payment->nomor_pembayaran}' was voided.",
             $payment,
             ['old' => $oldData, 'new' => $payment->toArray()]
         );
@@ -276,7 +280,7 @@ class ReceivingPaymentController extends Controller
     {
         do {
             $number = 'TX-PAY-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (Transaction::where('nomor_transaksi', $number)->exists());
+        } while (SupplierPayment::where('nomor_pembayaran', $number)->exists());
 
         return $number;
     }

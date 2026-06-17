@@ -7,8 +7,8 @@ use App\Models\CashDrawerMovement;
 use App\Models\CashDrawerSession;
 use App\Models\Product;
 use App\Models\StockMovement;
-use App\Models\Transaction;
-use App\Models\TransactionItem;
+use App\Models\Sale;
+use App\Models\SaleItem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +20,7 @@ class TransactionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = Transaction::query()->with(['items.product', 'user', 'voidBy']);
+        $query = Sale::query()->with(['items.product', 'user', 'voidBy']);
 
         // Kasir can only view their own transactions
         if ($user->hasRole('kasir')) {
@@ -66,7 +66,7 @@ class TransactionController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'nomor_transaksi' => ['nullable', 'string', 'max:30', 'unique:transactions,nomor_transaksi'],
+            'nomor_transaksi' => ['nullable', 'string', 'max:30', 'unique:sales,nomor_transaksi'],
             'is_offline' => ['nullable', 'boolean'],
             'offline_id' => ['nullable', 'uuid'],
             'created_at' => ['nullable', 'date'],
@@ -121,7 +121,7 @@ class TransactionController extends Controller
         $updatedTransaction = DB::transaction(function () use ($validated, $request) {
             $nomorTransaksi = $validated['nomor_transaksi'] ?? $this->generateTransactionNumber();
             
-            $transaction = Transaction::create([
+            $transaction = Sale::create([
                 'store_id' => $request->user()->store_id,
                 'user_id' => $request->user()->id,
                 'nomor_transaksi' => $nomorTransaksi,
@@ -319,6 +319,8 @@ class TransactionController extends Controller
                     'metode_pembayaran' => 'split',
                     'nominal_bayar' => $nominalBayar + $cardAmount,
                     'kembalian' => $nominalBayar - $cashAmount,
+                    'cash_amount' => $cashAmount,
+                    'card_amount' => $cardAmount,
                     'jenis_kartu' => $jenisKartu,
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
@@ -343,7 +345,7 @@ class TransactionController extends Controller
     public function show(Request $request, $id): JsonResponse
     {
         $user = $request->user() ?? auth()->user();
-        $query = Transaction::with(['items.product', 'user', 'voidBy']);
+        $query = Sale::with(['items.product', 'user', 'voidBy']);
 
         if ($user && $user->hasRole('kasir')) {
             $query->where('user_id', $user->id);
@@ -358,7 +360,7 @@ class TransactionController extends Controller
         return $this->responseSuccess($transaction, 'Detail transaksi berhasil dimuat.');
     }
 
-    private function validateAndDeductStock(Transaction $transaction, $user): void
+    private function validateAndDeductStock(Sale $transaction, $user): void
     {
         if ($transaction->items()->count() === 0) {
             throw ValidationException::withMessages([
@@ -394,14 +396,14 @@ class TransactionController extends Controller
                 'stok_sebelum' => $stokSebelum,
                 'stok_sesudah' => $stokSesudah,
                 'referensi_id' => $transaction->id,
-                'referensi_tipe' => 'transaction',
+                'referensi_tipe' => 'sale',
                 'alasan' => 'Transaksi penjualan ' . $transaction->nomor_transaksi,
                 'user_id' => $user->id,
             ]);
         }
     }
 
-    private function recordCashDrawerSale(Transaction $transaction, $user, int $cashAmount): ?int
+    private function recordCashDrawerSale(Sale $transaction, $user, int $cashAmount): ?int
     {
         if ($cashAmount <= 0) {
             return null;
@@ -433,7 +435,7 @@ class TransactionController extends Controller
             $user,
             'Pembayaran tunai transaksi ' . $transaction->nomor_transaksi,
             $transaction->id,
-            'transaction'
+            'sale'
         );
 
         \App\Models\ActivityLog::log(
@@ -455,7 +457,7 @@ class TransactionController extends Controller
 
 
 
-    private function recalculateTotals(Transaction $transaction, ?int $customTax = null, ?int $customDiscount = null): void
+    private function recalculateTotals(Sale $transaction, ?int $customTax = null, ?int $customDiscount = null): void
     {
         $subtotal = 0;
         foreach ($transaction->items as $item) {
@@ -477,7 +479,7 @@ class TransactionController extends Controller
     {
         do {
             $number = 'TRX-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5));
-        } while (Transaction::where('nomor_transaksi', $number)->exists());
+        } while (Sale::where('nomor_transaksi', $number)->exists());
 
         return $number;
     }

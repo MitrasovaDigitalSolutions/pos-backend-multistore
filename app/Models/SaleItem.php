@@ -6,12 +6,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class TransactionItem extends Model
+class SaleItem extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'transaction_id',
+        'sale_id',
         'product_id',
         'nama_produk',
         'barcode',
@@ -25,6 +25,8 @@ class TransactionItem extends Model
     protected function casts(): array
     {
         return [
+            'sale_id' => 'integer',
+            'product_id' => 'integer',
             'harga_satuan' => 'integer',
             'kuantitas' => 'integer',
             'subtotal' => 'integer',
@@ -33,9 +35,9 @@ class TransactionItem extends Model
         ];
     }
 
-    public function transaction(): BelongsTo
+    public function sale(): BelongsTo
     {
-        return $this->belongsTo(Transaction::class);
+        return $this->belongsTo(Sale::class);
     }
 
     public function product(): BelongsTo

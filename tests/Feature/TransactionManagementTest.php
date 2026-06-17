@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Product;
 use App\Models\StockMovement;
-use App\Models\Transaction;
+use App\Models\Sale;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,6 +26,9 @@ class TransactionManagementTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
+
+        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->adminUser = User::create([
             'name' => 'Admin User',
@@ -109,7 +112,7 @@ class TransactionManagementTest extends TestCase
             'kuantitas' => -5,
             'stok_sebelum' => 50,
             'stok_sesudah' => 45,
-            'referensi_tipe' => 'transaction',
+            'referensi_tipe' => 'sale',
         ]);
     }
 
@@ -203,7 +206,7 @@ class TransactionManagementTest extends TestCase
     public function test_get_sale_detail(): void
     {
         // 1. Create a completed sale
-        $trx = Transaction::create([
+        $trx = Sale::create([
             'store_id' => 1,
             'user_id' => $this->cashierUser->id,
             'nomor_transaksi' => 'TRX-TEST-DETAIL',
@@ -232,7 +235,7 @@ class TransactionManagementTest extends TestCase
     public function test_kasir_can_only_see_their_own_transactions_in_history(): void
     {
         // Cashier 1 transaction
-        Transaction::create([
+        Sale::create([
             'store_id' => 1,
             'user_id' => $this->cashierUser->id,
             'nomor_transaksi' => 'TRX-CASHIER-1',
@@ -243,7 +246,7 @@ class TransactionManagementTest extends TestCase
         ]);
 
         // Cashier 2 transaction
-        Transaction::create([
+        Sale::create([
             'store_id' => 1,
             'user_id' => $this->otherCashierUser->id,
             'nomor_transaksi' => 'TRX-CASHIER-2',
