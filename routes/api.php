@@ -109,6 +109,12 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('cash-accounts', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'index']);
 
+        Route::middleware(['permission:manage_cash_accounts'])->group(function () {
+            Route::post('cash-accounts/transfer', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'transfer']);
+            Route::post('cash-accounts/{id}/debit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'debit']);
+            Route::post('cash-accounts/{id}/credit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'credit']);
+        });
+
         // Cash Drawer Operations
         Route::prefix('cash-drawer')->group(function () {
             Route::middleware(['permission:view_cash_drawer'])->group(function () {
