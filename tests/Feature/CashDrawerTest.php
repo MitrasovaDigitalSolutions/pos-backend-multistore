@@ -26,6 +26,9 @@ class CashDrawerTest extends TestCase
 
         $this->seed(RolePermissionSeeder::class);
 
+        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+
         $this->cashierUser = User::create([
             'name' => 'Cashier User',
             'username' => 'cashier_user',
@@ -186,7 +189,7 @@ class CashDrawerTest extends TestCase
             'type' => 'cash_sale',
             'amount' => 20000,
             'reference_id' => $transactionId,
-            'reference_type' => 'transaction',
+            'reference_type' => 'sale',
         ]);
 
         $this->assertDatabaseHas('activity_logs', [

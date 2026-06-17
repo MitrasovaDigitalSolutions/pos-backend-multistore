@@ -60,8 +60,6 @@ class StockReceiving extends Model
 
     public function payments(): HasMany
     {
-        return $this->hasMany(Transaction::class, 'referensi_id')
-            ->where('referensi_tipe', 'receiving')
-            ->where('tipe', 'supplier_payment');
+        return $this->hasMany(SupplierPayment::class, 'stock_receiving_id');
     }
 }

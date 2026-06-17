@@ -7,7 +7,7 @@ use App\Http\Requests\PurchaseReturnRequest;
 use App\Models\PurchaseReturn;
 use App\Models\Product;
 use App\Models\StockMovement;
-use App\Models\Transaction;
+use App\Models\PurchaseReturnSettlement;
 use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -332,39 +332,31 @@ class PurchaseReturnController extends Controller
                 }
             }
 
-            // 2. Log transaction for refund / credit / credit_note / exchange
+            // 2. Log purchase return settlement for refund / credit
             $nomorTransaksi = 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
             
             if ($resolutionType === 'refund') {
-                Transaction::create([
+                PurchaseReturnSettlement::create([
                     'store_id' => $request->user()->store_id,
-                    'user_id' => $request->user()->id,
-                    'nomor_transaksi' => $nomorTransaksi,
-                    'tipe' => 'supplier_return_refund',
+                    'purchase_return_id' => $return->id,
+                    'resolution_type' => 'refund',
+                    'amount' => $return->total_nominal,
                     'cash_account_id' => $validated['cash_account_id'],
-                    'kategori' => 'pembelian_supplier',
-                    'referensi_id' => $return->id,
-                    'referensi_tipe' => 'purchase_return',
-                    'total' => $return->total_nominal,
+                    'nomor_transaksi' => $nomorTransaksi,
                     'status' => 'completed',
-                    'metode_pembayaran' => 'cash',
                 ]);
             } elseif ($resolutionType === 'credit') {
                 // credit reduces outstanding invoice debt directly
                 $receivingId = $validated['stock_receiving_id'] ?? $return->stock_receiving_id;
                 
-                Transaction::create([
+                PurchaseReturnSettlement::create([
                     'store_id' => $request->user()->store_id,
-                    'user_id' => $request->user()->id,
+                    'purchase_return_id' => $return->id,
+                    'resolution_type' => 'credit',
+                    'amount' => $return->total_nominal,
+                    'target_receiving_id' => $receivingId,
                     'nomor_transaksi' => $nomorTransaksi,
-                    'tipe' => 'supplier_return_credit',
-                    'cash_account_id' => null, // does not affect cash balance
-                    'kategori' => 'pembelian_supplier',
-                    'referensi_id' => $receivingId,
-                    'referensi_tipe' => 'receiving',
-                    'total' => $return->total_nominal,
                     'status' => 'completed',
-                    'metode_pembayaran' => 'other',
                 ]);
             } elseif ($resolutionType === 'credit_note') {
                 // Adds supplier credit balance record

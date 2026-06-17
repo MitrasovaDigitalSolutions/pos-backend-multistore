@@ -1,0 +1,194 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class SupplierPayment extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'store_id',
+        'stock_receiving_id',
+        'user_id',
+        'nomor_pembayaran',
+        'jumlah_bayar',
+        'metode_pembayaran',
+        'cash_account_id',
+        'tanggal_bayar',
+        'catatan',
+        'status',
+        'catatan_void',
+        'void_by',
+        'voided_at',
+    ];
+
+    protected $appends = [
+        'total',
+        'nomor_transaksi',
+        'referensi_id',
+        'referensi_tipe',
+        'tipe',
+        'kategori'
+    ];
+
+    public function getTotalAttribute(): int
+    {
+        return (int) ($this->attributes['jumlah_bayar'] ?? 0);
+    }
+
+    public function setTotalAttribute($value): void
+    {
+        $this->attributes['jumlah_bayar'] = $value;
+    }
+
+    public function getNomorTransaksiAttribute(): ?string
+    {
+        return $this->attributes['nomor_pembayaran'] ?? null;
+    }
+
+    public function setNomorTransaksiAttribute($value): void
+    {
+        $this->attributes['nomor_pembayaran'] = $value;
+    }
+
+    public function getReferensiIdAttribute(): int
+    {
+        return (int) ($this->attributes['stock_receiving_id'] ?? 0);
+    }
+
+    public function getReferensiTipeAttribute(): string
+    {
+        return 'receiving';
+    }
+
+    public function getTipeAttribute(): string
+    {
+        return 'supplier_payment';
+    }
+
+    public function getKategoriAttribute(): string
+    {
+        return 'pembelian_supplier';
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'store_id' => 'integer',
+            'stock_receiving_id' => 'integer',
+            'user_id' => 'integer',
+            'jumlah_bayar' => 'integer',
+            'cash_account_id' => 'integer',
+            'tanggal_bayar' => 'date',
+            'voided_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted()
+    {
+        static::created(function (SupplierPayment $payment) {
+            if ($payment->status !== 'void') {
+                CashLedger::create([
+                    'cash_account_id' => $payment->cash_account_id,
+                    'amount' => -$payment->jumlah_bayar,
+                    'tipe' => 'outflow',
+                    'kategori' => 'supplier_payment',
+                    'supplier_payment_id' => $payment->id,
+                    'stock_receiving_id' => $payment->stock_receiving_id,
+                ]);
+            }
+            self::recalculateReceivingPayment($payment->stock_receiving_id);
+        });
+
+        static::updating(function (SupplierPayment $payment) {
+            $oldStatus = $payment->getOriginal('status');
+            $newStatus = $payment->status;
+
+            if ($oldStatus !== 'void' && $newStatus === 'void') {
+                // Insert reversing entry (positive amount to offset the negative outflow)
+                CashLedger::create([
+                    'cash_account_id' => $payment->cash_account_id,
+                    'amount' => $payment->jumlah_bayar,
+                    'tipe' => 'inflow',
+                    'kategori' => 'supplier_payment_void',
+                    'supplier_payment_id' => $payment->id,
+                    'stock_receiving_id' => $payment->stock_receiving_id,
+                ]);
+            } elseif ($newStatus !== 'void') {
+                // If not void, update existing ledger entries if amount or account changed
+                $ledger = CashLedger::where('supplier_payment_id', $payment->id)
+                    ->where('kategori', 'supplier_payment')
+                    ->first();
+
+                if ($ledger) {
+                    $ledger->update([
+                        'cash_account_id' => $payment->cash_account_id,
+                        'amount' => -$payment->jumlah_bayar,
+                    ]);
+                }
+            }
+        });
+
+        static::updated(function (SupplierPayment $payment) {
+            self::recalculateReceivingPayment($payment->stock_receiving_id);
+        });
+
+        static::deleted(function (SupplierPayment $payment) {
+            CashLedger::where('supplier_payment_id', $payment->id)->delete();
+            self::recalculateReceivingPayment($payment->stock_receiving_id);
+        });
+    }
+
+    public static function recalculateReceivingPayment(int $receivingId): void
+    {
+        $receiving = StockReceiving::find($receivingId);
+        if (!$receiving) {
+            return;
+        }
+
+        $totalPaid = self::where('stock_receiving_id', $receivingId)
+            ->where('status', '!=', 'void')
+            ->sum('jumlah_bayar');
+
+        $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $receivingId)
+            ->where('status', '!=', 'void')
+            ->sum('amount');
+
+        $totalEffectivePaid = $totalPaid + $totalCredits;
+        $nilaiFaktur = $receiving->nilai_faktur ?? 0;
+
+        if ($totalEffectivePaid <= 0) {
+            $receiving->status_pembayaran = 'unpaid';
+        } elseif ($totalEffectivePaid >= $nilaiFaktur) {
+            $receiving->status_pembayaran = 'paid';
+        } else {
+            $receiving->status_pembayaran = 'partial';
+        }
+
+        $receiving->saveQuietly();
+    }
+
+    public function stockReceiving(): BelongsTo
+    {
+        return $this->belongsTo(StockReceiving::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function cashAccount(): BelongsTo
+    {
+        return $this->belongsTo(CashAccount::class);
+    }
+
+    public function voidBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'void_by');
+    }
+}

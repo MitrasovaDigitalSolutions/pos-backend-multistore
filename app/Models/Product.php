@@ -131,9 +131,14 @@ class Product extends Model
         return $this->belongsTo(Brand::class);
     }
 
+    public function saleItems(): HasMany
+    {
+        return $this->hasMany(SaleItem::class);
+    }
+
     public function transactionItems(): HasMany
     {
-        return $this->hasMany(TransactionItem::class);
+        return $this->hasMany(SaleItem::class);
     }
 
     public function priceLogs(): HasMany
