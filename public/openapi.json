@@ -1748,6 +1748,255 @@
                 }
             }
         },
+        "/api/v1/cash-accounts/{id}/debit": {
+            "post": {
+                "tags": [
+                    "Cash Accounts"
+                ],
+                "summary": "Debit cash account",
+                "description": "Manually records a debit (cash-in/inflow) to the specified cash account. Restricted to users with manage_cash_accounts permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "amount": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 50000
+                                    },
+                                    "kategori": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "example": "penyesuaian_saldo"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Koreksi selisih saldo"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Debit recorded successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Debit akun kas berhasil dicatat."
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/CashAccount"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/cash-accounts/{id}/credit": {
+            "post": {
+                "tags": [
+                    "Cash Accounts"
+                ],
+                "summary": "Credit cash account",
+                "description": "Manually records a credit (cash-out/outflow) from the specified cash account. Checks for balance sufficiency. Restricted to users with manage_cash_accounts permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "amount": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 30000
+                                    },
+                                    "kategori": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "example": "biaya_operasional"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Pembelian ATK"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Credit recorded successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Kredit akun kas berhasil dicatat."
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/CashAccount"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/cash-accounts/transfer": {
+            "post": {
+                "tags": [
+                    "Cash Accounts"
+                ],
+                "summary": "Transfer balance between cash accounts",
+                "description": "Transfers a specified amount from one cash account to another. Checks for balance sufficiency on the source account. Restricted to users with manage_cash_accounts permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "from_account_id",
+                                    "to_account_id",
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "from_account_id": {
+                                        "type": "integer",
+                                        "example": 2
+                                    },
+                                    "to_account_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "amount": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 100000
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Pengisian kas kasir"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Transfer recorded successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Transfer saldo akun kas berhasil dicatat."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "from_account": {
+                                                    "$ref": "#/components/schemas/CashAccount"
+                                                },
+                                                "to_account": {
+                                                    "$ref": "#/components/schemas/CashAccount"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
         "/api/v1/cash-drawer/sessions": {
             "get": {
                 "tags": [
