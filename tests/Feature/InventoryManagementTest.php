@@ -470,4 +470,52 @@ class InventoryManagementTest extends TestCase
             'referensi_tipe' => 'sale',
         ]);
     }
+
+    public function test_stock_opname_show_and_items_pagination(): void
+    {
+        // 1. Create a draft stock opname
+        $opname = StockOpname::create([
+            'nomor_opname' => 'OPN-TEST-PAGINATE',
+            'status' => 'draft',
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        // Create 3 products
+        $p1 = Product::create(['nama' => 'Product 1', 'stok' => 5, 'harga' => 1000]);
+        $p2 = Product::create(['nama' => 'Product 2', 'stok' => 10, 'harga' => 2000]);
+        $p3 = Product::create(['nama' => 'Product 3', 'stok' => 15, 'harga' => 3000]);
+
+        // Add them to opname items
+        $opname->items()->create(['product_id' => $p1->id, 'stok_sistem' => 5, 'stok_fisik' => 5, 'selisih' => 0]);
+        $opname->items()->create(['product_id' => $p2->id, 'stok_sistem' => 10, 'stok_fisik' => 10, 'selisih' => 0]);
+        $opname->items()->create(['product_id' => $p3->id, 'stok_sistem' => 15, 'stok_fisik' => 15, 'selisih' => 0]);
+
+        // 2. Call show endpoint (GET /opname/{id})
+        $response = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.items_count', 3);
+        
+        // Assert that the items relation is NOT present in the data to ensure header separation
+        $this->assertNull($response->json('data.items'));
+
+        // 3. Call items endpoint (GET /opname/{id}/items) with pagination per_page = 2
+        $response = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->id}/items?per_page=2");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonCount(2, 'data'); // Page 1 has 2 items
+
+        // 4. Call items endpoint for Page 2
+        $response = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->id}/items?per_page=2&page=2");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonCount(1, 'data'); // Page 2 has 1 item
+    }
 }

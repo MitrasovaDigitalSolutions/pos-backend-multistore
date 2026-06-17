@@ -29,6 +29,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
         $this->stockOpnameId = $stockOpnameId;
         $this->userId = $userId;
         $this->storeId = $storeId;
+        $this->queue = 'stockOpname';
     }
 
     /**

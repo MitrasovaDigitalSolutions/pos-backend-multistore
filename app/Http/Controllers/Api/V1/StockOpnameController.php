@@ -19,7 +19,7 @@ class StockOpnameController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = StockOpname::query()->with(['user', 'items.product']);
+        $query = StockOpname::query()->with(['user'])->withCount('items');
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
@@ -96,13 +96,28 @@ class StockOpnameController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $opname = StockOpname::with(['items.product', 'user'])->find($id);
+        $opname = StockOpname::with(['user'])->withCount('items')->find($id);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
         return $this->responseSuccess($opname, 'Detail stock opname.');
+    }
+
+    public function showItems(Request $request, int $id): JsonResponse
+    {
+        $opname = StockOpname::find($id);
+
+        if (!$opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        $items = $opname->items()
+            ->with(['product'])
+            ->paginate($request->integer('per_page', 15));
+
+        return $this->responsePaginated($items);
     }
 
     public function update(StockOpnameUpdateRequest $request, int $id): JsonResponse
