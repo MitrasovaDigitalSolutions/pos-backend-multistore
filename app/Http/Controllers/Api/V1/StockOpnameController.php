@@ -19,7 +19,7 @@ class StockOpnameController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = StockOpname::query()->with(['user', 'items.product']);
+        $query = StockOpname::query()->with(['user'])->withCount('items');
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
