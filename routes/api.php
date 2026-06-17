@@ -155,6 +155,7 @@ Route::prefix('v1')->group(function () {
             Route::get('movements/{productId}', [StockMovementController::class, 'showByProduct']);
             Route::get('opname', [StockOpnameController::class, 'index']);
             Route::get('opname/{id}', [StockOpnameController::class, 'show']);
+            Route::get('opname/{id}/items', [StockOpnameController::class, 'showItems']);
             Route::get('opname/{id}/progress', [StockOpnameController::class, 'progress']);
         });
 
