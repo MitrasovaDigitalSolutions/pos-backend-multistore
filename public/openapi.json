@@ -1199,7 +1199,17 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Opname details."
+                        "description": "Opname details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockOpname"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found"
                     }
                 }
             },
@@ -1207,7 +1217,8 @@
                 "tags": [
                     "Opname"
                 ],
-                "summary": "Finalize draft opname",
+                "summary": "Update draft opname metadata",
+                "description": "Updates notes or other metadata on a draft stock opname sheet. Restricted to manage_inventory permission.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -1223,9 +1234,29 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StockOpnameUpdate"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
-                        "description": "Opname finalized."
+                        "description": "Opname metadata updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockOpname"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error or opname is not in draft status"
                     }
                 }
             },
@@ -1234,7 +1265,7 @@
                     "Opname"
                 ],
                 "summary": "Delete draft opname",
-                "description": "Deletes a draft stock opname sheet. Completed opname cannot be deleted. Restricted to manage_inventory permission.",
+                "description": "Deletes a draft stock opname sheet. Completed/processing opname cannot be deleted. Restricted to manage_inventory permission.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -1253,6 +1284,216 @@
                 "responses": {
                     "200": {
                         "description": "Draft opname deleted."
+                    },
+                    "422": {
+                        "description": "Validation error or opname is not in draft status"
+                    }
+                }
+            }
+        },
+        "/api/v1/inventory/opname/{id}/items": {
+            "put": {
+                "tags": [
+                    "Opname"
+                ],
+                "summary": "Update draft opname items",
+                "description": "Overwrites the list of products and physical stocks for a draft stock opname sheet. Restricted to manage_inventory permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "items"
+                                ],
+                                "properties": {
+                                    "items": {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "product_id",
+                                                "stok_fisik"
+                                            ],
+                                            "properties": {
+                                                "product_id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "stok_fisik": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "example": 12
+                                                },
+                                                "alasan": {
+                                                    "type": "string",
+                                                    "maxLength": 1000,
+                                                    "example": "Selisih temuan di rak"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Opname items updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StockOpname"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error or opname is not in draft status"
+                    }
+                }
+            }
+        },
+        "/api/v1/inventory/opname/{id}/finalize": {
+            "post": {
+                "tags": [
+                    "Opname"
+                ],
+                "summary": "Finalize stock opname (async)",
+                "description": "Dispatches a background job to finalize the stock opname sheet, locks inventory rows, calculates stock difference, updates product stock, and generates stock movement logs. Returns 202 Accepted. Restricted to manage_inventory permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Finalization processing started.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Proses finalisasi stock opname dimulai di latar belakang."
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/StockOpname"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error or opname is not in draft status or has no items"
+                    }
+                }
+            }
+        },
+        "/api/v1/inventory/opname/{id}/progress": {
+            "get": {
+                "tags": [
+                    "Opname"
+                ],
+                "summary": "Get stock opname finalization progress",
+                "description": "Polls the current status, total items, processed items, progress percentage, and error message if the finalization job fails. Restricted to view_inventory or manage_inventory permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Progress details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "draft",
+                                                        "processing",
+                                                        "completed",
+                                                        "failed"
+                                                    ],
+                                                    "example": "processing"
+                                                },
+                                                "progress": {
+                                                    "type": "integer",
+                                                    "example": 45
+                                                },
+                                                "total_items": {
+                                                    "type": "integer",
+                                                    "example": 10
+                                                },
+                                                "processed_items": {
+                                                    "type": "integer",
+                                                    "example": 4
+                                                },
+                                                "error_message": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "example": "Simulated Database Crash"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -6195,7 +6436,9 @@
                         "type": "string",
                         "enum": [
                             "draft",
-                            "completed"
+                            "processing",
+                            "completed",
+                            "failed"
                         ],
                         "example": "draft"
                     },
@@ -6207,6 +6450,26 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "total_items": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 10
+                    },
+                    "processed_items": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 10
+                    },
+                    "progress": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 100
+                    },
+                    "error_message": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Simulated Database Crash"
                     },
                     "created_at": {
                         "type": "string",
@@ -6276,9 +6539,6 @@
             },
             "StockOpnameCreate": {
                 "type": "object",
-                "required": [
-                    "items"
-                ],
                 "properties": {
                     "catatan": {
                         "type": "string",
@@ -6315,49 +6575,10 @@
             },
             "StockOpnameUpdate": {
                 "type": "object",
-                "required": [
-                    "status",
-                    "items"
-                ],
                 "properties": {
                     "catatan": {
                         "type": "string",
                         "example": "Opname akhir bulan"
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": [
-                            "draft",
-                            "completed"
-                        ],
-                        "example": "completed"
-                    },
-                    "items": {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": {
-                            "type": "object",
-                            "required": [
-                                "product_id",
-                                "stok_fisik"
-                            ],
-                            "properties": {
-                                "product_id": {
-                                    "type": "integer",
-                                    "example": 1
-                                },
-                                "stok_fisik": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "example": 12
-                                },
-                                "alasan": {
-                                    "type": "string",
-                                    "maxLength": 1000,
-                                    "example": "Selisih temuan di rak (terverifikasi)"
-                                }
-                            }
-                        }
                     }
                 }
             },

@@ -5,14 +5,15 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StockOpnameStoreRequest;
 use App\Http\Requests\StockOpnameUpdateRequest;
-use App\Models\Product;
-use App\Models\StockMovement;
-use App\Models\StockOpname;
+use App\Jobs\FinalizeStockOpnameJob;
 use App\Models\ActivityLog;
+use App\Models\Product;
+use App\Models\StockOpname;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class StockOpnameController extends Controller
 {
@@ -60,6 +61,100 @@ class StockOpnameController extends Controller
                 'user_id' => $request->user()->id,
             ]);
 
+            if (!empty($validated['items'])) {
+                foreach ($validated['items'] as $itemData) {
+                    $product = Product::find($itemData['product_id']);
+
+                    if ($product) {
+                        $stokSistem = $product->stok;
+                        $stokFisik = $itemData['stok_fisik'];
+                        $selisih = $stokFisik - $stokSistem;
+
+                        $opname->items()->create([
+                            'product_id' => $product->id,
+                            'stok_sistem' => $stokSistem,
+                            'stok_fisik' => $stokFisik,
+                            'selisih' => $selisih,
+                            'alasan' => $itemData['alasan'] ?? null,
+                        ]);
+                    }
+                }
+            }
+
+            return $opname->load(['items.product', 'user']);
+        });
+
+        ActivityLog::log(
+            'create_opname_draft',
+            "Draft stock opname '{$opname->nomor_opname}' was created.",
+            $opname,
+            ['new' => $opname->toArray()]
+        );
+
+        return $this->responseSuccess($opname, 'Draft stock opname berhasil disimpan.', 201);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $opname = StockOpname::with(['items.product', 'user'])->find($id);
+
+        if (!$opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        return $this->responseSuccess($opname, 'Detail stock opname.');
+    }
+
+    public function update(StockOpnameUpdateRequest $request, int $id): JsonResponse
+    {
+        $opname = StockOpname::find($id);
+
+        if (!$opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat diperbarui.'], 422);
+        }
+
+        $validated = $request->validated();
+
+        $opname->update([
+            'catatan' => $validated['catatan'] ?? $opname->catatan,
+        ]);
+
+        ActivityLog::log(
+            'update_opname_draft',
+            "Draft stock opname '{$opname->nomor_opname}' was updated.",
+            $opname,
+            ['new' => $opname->toArray()]
+        );
+
+        return $this->responseSuccess($opname->load(['items.product', 'user']), 'Draft stock opname berhasil diperbarui.');
+    }
+
+    public function updateItems(Request $request, int $id): JsonResponse
+    {
+        $opname = StockOpname::find($id);
+
+        if (!$opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang item-nya dapat diperbarui.'], 422);
+        }
+
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.stok_fisik' => ['required', 'integer', 'min:0'],
+            'items.*.alasan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $updatedOpname = DB::transaction(function () use ($validated, $opname) {
+            $opname->items()->delete();
+
             foreach ($validated['items'] as $itemData) {
                 $product = Product::find($itemData['product_id']);
 
@@ -82,125 +177,86 @@ class StockOpnameController extends Controller
         });
 
         ActivityLog::log(
-            'create_opname_draft',
-            "Draft stock opname '{$opname->nomor_opname}' was created.",
-            $opname,
-            ['new' => $opname->toArray()]
+            'update_opname_items',
+            "Items for stock opname '{$opname->nomor_opname}' were updated.",
+            $updatedOpname,
+            ['new' => $updatedOpname->toArray()]
         );
 
-        return $this->responseSuccess($opname, 'Draft stock opname berhasil disimpan.', 201);
+        return $this->responseSuccess($updatedOpname, 'Item stock opname berhasil diperbarui.');
     }
 
-    public function show(int $id): JsonResponse
-    {
-        $opname = StockOpname::with(['items.product', 'user'])->find($id);
-
-        if (! $opname) {
-            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
-        }
-
-        return $this->responseSuccess($opname, 'Detail stock opname.');
-    }
-
-    public function update(StockOpnameUpdateRequest $request, int $id): JsonResponse
+    public function finalize(Request $request, int $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
-        if (! $opname) {
+        if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
-        if ($opname->status === 'completed') {
-            return response()->json(['message' => 'Stock opname yang sudah selesai tidak dapat diubah.'], 422);
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat difinalisasi.'], 422);
         }
 
-        $validated = $request->validated();
+        if ($opname->items()->count() === 0) {
+            return response()->json(['message' => 'Tidak dapat memfinalisasi stock opname tanpa item.'], 422);
+        }
 
-        $updatedOpname = DB::transaction(function () use ($validated, $opname, $request) {
+        $itemsCount = $opname->items()->count();
+
+        // Lock for update before dispatching job
+        DB::transaction(function () use ($opname, $itemsCount) {
             $opname->update([
-                'catatan' => $validated['catatan'] ?? $opname->catatan,
-                'status' => $validated['status'],
-                'completed_at' => $validated['status'] === 'completed' ? now() : null,
+                'status' => 'processing',
+                'total_items' => $itemsCount,
+                'processed_items' => 0,
+                'progress' => 0,
+                'error_message' => null,
             ]);
-
-            // Delete existing items to rebuild them
-            $opname->items()->delete();
-
-            foreach ($validated['items'] as $itemData) {
-                $product = Product::where('id', $itemData['product_id'])->lockForUpdate()->first();
-
-                if ($product) {
-                    $stokSistem = $product->stok;
-                    $stokFisik = $itemData['stok_fisik'];
-                    $selisih = $stokFisik - $stokSistem;
-
-                    $item = $opname->items()->create([
-                        'product_id' => $product->id,
-                        'stok_sistem' => $stokSistem,
-                        'stok_fisik' => $stokFisik,
-                        'selisih' => $selisih,
-                        'alasan' => $itemData['alasan'] ?? null,
-                    ]);
-
-                    // If status is completed, update product stock and log movement
-                    if ($validated['status'] === 'completed') {
-                        if ($selisih !== 0) {
-                            $product->stok = $stokFisik;
-                            $product->save();
-
-                            StockMovement::create([
-                                'store_id' => $request->user()->store_id,
-                                'product_id' => $product->id,
-                                'tipe' => 'opname',
-                                'kuantitas' => $selisih,
-                                'stok_sebelum' => $stokSistem,
-                                'stok_sesudah' => $stokFisik,
-                                'referensi_id' => $opname->id,
-                                'referensi_tipe' => 'opname',
-                                'alasan' => $itemData['alasan'] ?? 'Penyesuaian hasil stock opname',
-                                'user_id' => $request->user()->id,
-                            ]);
-                        }
-                    }
-                }
-            }
-
-            return $opname->load(['items.product', 'user']);
         });
 
-        $message = $validated['status'] === 'completed'
-            ? 'Stock opname berhasil diselesaikan dan stok telah disesuaikan.'
-            : 'Draft stock opname berhasil diperbarui.';
+        // Dispatch background job
+        FinalizeStockOpnameJob::dispatch(
+            $opname->id,
+            $request->user()->id,
+            $request->user()->store_id
+        );
 
-        if ($validated['status'] === 'completed') {
-            ActivityLog::log(
-                'finalize_opname',
-                "Stock opname '{$opname->nomor_opname}' was finalized.",
-                $updatedOpname,
-                ['new' => $updatedOpname->toArray()]
-            );
-        } else {
-            ActivityLog::log(
-                'update_opname_draft',
-                "Draft stock opname '{$opname->nomor_opname}' was updated.",
-                $updatedOpname,
-                ['new' => $updatedOpname->toArray()]
-            );
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Proses finalisasi stock opname dimulai di latar belakang.',
+            'data' => $opname->fresh(),
+        ], 202);
+    }
+
+    public function progress(Request $request, int $id): JsonResponse
+    {
+        $opname = StockOpname::find($id);
+
+        if (!$opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
-        return $this->responseSuccess($updatedOpname, $message);
+        return $this->responseSuccess([
+            'id' => $opname->id,
+            'status' => $opname->status,
+            'progress' => $opname->progress,
+            'total_items' => $opname->total_items,
+            'processed_items' => $opname->processed_items,
+            'error_message' => $opname->error_message,
+        ], 'Progress finalisasi stock opname.');
     }
 
     public function destroy(int $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
-        if (! $opname) {
+        if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
-        if ($opname->status === 'completed') {
-            return response()->json(['message' => 'Stock opname yang sudah selesai tidak dapat dihapus.'], 422);
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat dihapus.'], 422);
         }
 
         $nomorOpname = $opname->nomor_opname;
