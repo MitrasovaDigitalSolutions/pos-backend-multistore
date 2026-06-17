@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use Throwable;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ActivityLog;
@@ -17,6 +18,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use App\Jobs\FinishProductImport;
 use App\Models\ProductImportJob;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
@@ -418,15 +420,36 @@ class ProductController extends Controller
             'user_id' => auth()->id(),
             'file_name' => $file->getClientOriginalName(),
             'total_rows' => max($totalRows - 1, 0),
+            'processed_rows' => 0,
+            'imported_rows' => 0,
+            'skipped_rows' => 0,
             'status' => 'pending',
+            'error_message' => null,
         ]);
 
-        (new ProductImport($importJob->id))
-            ->queue($path, $disk)
-            ->allOnQueue('importMasterProducts')
-            ->chain([
+        try {
+            $import = (new ProductImport($importJob->id))
+                ->queue($path, $disk)
+                ->allOnQueue('importMasterProducts');
+            
+            // Chain FinishProductImport untuk finalisasi setelah semua chunk selesai
+            $import->chain([
                 new FinishProductImport($importJob->id),
             ]);
+        } catch (Throwable $e) {
+            $importJob->update([
+                'status' => 'failed',
+                'error_message' => Str::limit($e->getMessage(), 1000),
+            ]);
+
+            report($e);
+
+            return response()->json([
+                'message' => 'Import gagal dimulai.',
+                'import_id' => $importJob->id,
+                'error' => $e->getMessage(),
+            ], 500);
+        }
 
         return response()->json([
             'message' => 'Import sedang diproses.',

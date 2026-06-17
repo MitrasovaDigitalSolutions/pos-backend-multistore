@@ -7,6 +7,7 @@ use App\Models\ProductImportJob;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
@@ -17,18 +18,57 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
 {
     use Importable;
 
+    /**
+     * Jumlah percobaan ulang jika job gagal
+     */
+    public $tries = 1;
+
+    /**
+     * Jika chunk gagal, jangan lanjutkan chain
+     */
+    public $stopOnFailure = true;
+
+    /**
+     * Cache status untuk menghindari query berulang
+     */
+    private ?string $cachedStatus = null;
+    private int $statusCheckCounter = 0;
+
     public function __construct(
         protected int $importJobId
     ) {}
 
     public function model(array $row)
     {
+        // Cek status setiap 50 row untuk performa
+        $this->statusCheckCounter++;
+        if ($this->statusCheckCounter % 50 === 0 || $this->cachedStatus === null) {
+            $importJob = ProductImportJob::find($this->importJobId);
+            $this->cachedStatus = $importJob?->status;
+            
+            Log::info('ProductImport: Status check', [
+                'import_job_id' => $this->importJobId,
+                'status' => $this->cachedStatus,
+                'counter' => $this->statusCheckCounter,
+            ]);
+        }
+
+        // Jika status sudah failed, skip processing
+        if ($this->cachedStatus === 'failed') {
+            Log::info('ProductImport: Skipping row due to failed status', [
+                'import_job_id' => $this->importJobId,
+            ]);
+            return null;
+        }
+
         $barcode = isset($row['barcode']) ? trim((string) $row['barcode']) : null;
         $namaExcel = isset($row['nama']) ? trim((string) $row['nama']) : null;
 
         // Skip row jika nama kosong
         if (empty($namaExcel)) {
-            $this->incrementProgress(imported: 0, skipped: 1);
+            if ($this->cachedStatus !== 'failed') {
+                $this->incrementProgress(imported: 0, skipped: 1);
+            }
             return null;
         }
 
@@ -37,12 +77,13 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
         try {
             // 1. Cari produk berdasarkan barcode
             $existingProduct = null;
-            if (!empty($barcode)) {
+
+            if (! empty($barcode)) {
                 $existingProduct = Product::where('barcode', $barcode)->first();
             }
 
-            // 2. Jika tidak ditemukan dengan barcode, cari berdasarkan nama (case-insensitive)
-            if (!$existingProduct) {
+            // 2. Jika tidak ditemukan dengan barcode, cari berdasarkan nama case-insensitive
+            if (! $existingProduct) {
                 $existingProduct = Product::whereRaw('LOWER(nama) = ?', [$namaExcelNormalized])->first();
             }
 
@@ -55,10 +96,12 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
                     'harga_beli' => $row['harga_beli'] ?? 0,
                     'status'     => $row['status'] ?? 'active',
                     'margin'     => 0,
-                    'barcode'    => $existingProduct->barcode, // tetap pakai barcode lama
+                    'barcode'    => $existingProduct->barcode,
                 ]);
 
-                $this->incrementProgress(imported: 1, skipped: 0);
+                if ($this->cachedStatus !== 'failed') {
+                    $this->incrementProgress(imported: 1, skipped: 0);
+                }
                 return null;
             }
 
@@ -77,7 +120,9 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
                 'margin'     => 0,
             ]);
 
-            $this->incrementProgress(imported: 1, skipped: 0);
+            if ($this->cachedStatus !== 'failed') {
+                $this->incrementProgress(imported: 1, skipped: 0);
+            }
             return null;
         } catch (Throwable $e) {
             Log::error('Import Product row failed', [
@@ -87,15 +132,21 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
                 'trace'         => $e->getTraceAsString(),
             ]);
 
-            $this->incrementProgress(imported: 0, skipped: 1);
+            // Mark import sebagai failed agar chunk lain berhenti
+            $this->markAsFailed($e);
+
+            // JANGAN throw exception karena tidak akan trigger failed() method
+            // Biarkan chunk selesai, tapi row berikutnya akan di-skip karena status failed
             return null;
         }
     }
 
     private function incrementProgress(int $imported, int $skipped): void
     {
+        // Jangan update status jika sudah failed
         DB::table('product_import_jobs')
             ->where('id', $this->importJobId)
+            ->whereNotIn('status', ['failed'])
             ->update([
                 'processed_rows' => DB::raw('processed_rows + 1'),
                 'imported_rows'  => DB::raw('imported_rows + ' . $imported),
@@ -105,6 +156,48 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
             ]);
     }
 
+    private function markAsFailed(Throwable $e): void
+    {
+        Log::error('ProductImport: Marking import as failed', [
+            'import_job_id' => $this->importJobId,
+            'error' => $e->getMessage(),
+        ]);
+
+        // Gunakan DB::unprepared untuk bypass transaction
+        // Laravel Excel membungkus chunk dalam transaction yang bisa rollback
+        try {
+            // Commit current transaction first
+            DB::commit();
+            
+            // Update dengan connection baru
+            DB::table('product_import_jobs')
+                ->where('id', $this->importJobId)
+                ->update([
+                    'status'        => 'failed',
+                    'error_message' => Str::limit(
+                        'Import gagal pada salah satu baris. Error: ' . $e->getMessage(),
+                        1000
+                    ),
+                    'updated_at' => now(),
+                ]);
+            
+            // Start new transaction untuk sisa processing
+            DB::beginTransaction();
+
+            Log::error('ProductImport: Successfully marked as failed', [
+                'import_job_id' => $this->importJobId,
+            ]);
+        } catch (Throwable $ex) {
+            Log::error('ProductImport: Failed to mark as failed', [
+                'import_job_id' => $this->importJobId,
+                'error' => $ex->getMessage(),
+            ]);
+        }
+
+        // Update cache agar row berikutnya langsung skip
+        $this->cachedStatus = 'failed';
+    }
+
     public function chunkSize(): int
     {
         return 500;
@@ -112,16 +205,24 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
 
     public function failed(Throwable $e): void
     {
-        ProductImportJob::where('id', $this->importJobId)->update([
-            'status'        => 'failed',
-            'error_message' => $e->getMessage(),
-            'updated_at'    => now(),
-        ]);
-
-        Log::error('Product import chunk failed', [
+        Log::error('ProductImport: failed() method called', [
             'import_job_id' => $this->importJobId,
             'error'         => $e->getMessage(),
             'trace'         => $e->getTraceAsString(),
+        ]);
+
+        // Update status ke failed dan simpan error message
+        $updated = ProductImportJob::where('id', $this->importJobId)
+            ->whereNotIn('status', ['failed']) // Jangan overwrite jika sudah failed
+            ->update([
+                'status'        => 'failed',
+                'error_message' => Str::limit('Import gagal: ' . $e->getMessage(), 1000),
+                'updated_at'    => now(),
+            ]);
+
+        Log::error('ProductImport: failed() update result', [
+            'import_job_id' => $this->importJobId,
+            'rows_updated' => $updated,
         ]);
     }
 }
