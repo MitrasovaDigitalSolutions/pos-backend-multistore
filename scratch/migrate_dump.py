@@ -178,6 +178,51 @@ def test_transpile_sql_syntax():
     
     print("test_transpile_sql_syntax PASSED")
 
+def transpile_file(input_path, output_path):
+    print(f"Reading from {input_path}...")
+    print(f"Writing output to {output_path}...")
+    
+    count = 0
+    with open(input_path, 'r', encoding='utf-8', errors='replace') as infile:
+        with open(output_path, 'w', encoding='utf-8') as outfile:
+            for line in infile:
+                # Transpile quotes
+                line_trans = transpile_quotes(line)
+                # Transpile syntax
+                line_trans = transpile_sql_syntax(line_trans)
+                if line_trans.strip():
+                    outfile.write(line_trans.strip() + "\n")
+                count += 1
+                if count % 1000 == 0:
+                    print(f"Processed {count} lines...", end='\r')
+    print(f"\nTranspilation complete. Total lines processed: {count}")
+
+def test_transpile_file():
+    test_in = os.path.join(os.path.dirname(__file__), "in_temp.sql")
+    test_out = os.path.join(os.path.dirname(__file__), "out_temp.sql")
+    
+    sql_content = (
+        "use toko_1_3;\n"
+        "CREATE TABLE `absensi` (`masuk` datetime, `keterangan` varchar(50));\n"
+        "INSERT INTO `absensi` VALUES (\"2026-06-18\", \"A's reason\");\n"
+    )
+    with open(test_in, "w", encoding="utf-8") as f:
+        f.write(sql_content)
+        
+    try:
+        transpile_file(test_in, test_out)
+        with open(test_out, "r", encoding="utf-8") as f:
+            result = f.read()
+        expected = (
+            'CREATE TABLE "absensi" ("masuk" timestamp, "keterangan" varchar(50));\n'
+            'INSERT INTO "absensi" VALUES (\'2026-06-18\', \'A\'\'s reason\');\n'
+        )
+        assert result == expected
+        print("test_transpile_file PASSED")
+    finally:
+        if os.path.exists(test_in): os.remove(test_in)
+        if os.path.exists(test_out): os.remove(test_out)
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         print("Running tests...")
@@ -185,5 +230,6 @@ if __name__ == "__main__":
         test_load_env()
         test_transpile_quotes()
         test_transpile_sql_syntax()
+        test_transpile_file()
         print("All tests PASSED successfully!")
 
