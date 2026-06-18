@@ -32,6 +32,10 @@ class TransactionController extends Controller
             $query->where('status', $request->string('status'));
         }
 
+        if ($request->filled('payment_method')) {
+            $query->where('metode_pembayaran', $request->string('payment_method'));
+        }
+
         if ($request->filled('from')) {
             $query->whereDate('created_at', '>=', $request->date('from')->toDateString());
         }
@@ -343,7 +347,7 @@ class TransactionController extends Controller
         return $this->responseSuccess($updatedTransaction, 'Transaksi berhasil dibayar.', 201);
     }
 
-    public function show(Request $request, $id): JsonResponse
+    public function show(Request $request, int $sale_id): JsonResponse
     {
         $user = $request->user() ?? auth()->user();
         $query = Sale::with(['items.product', 'user', 'voidBy']);
@@ -352,7 +356,7 @@ class TransactionController extends Controller
             $query->where('user_id', $user->id);
         }
 
-        $transaction = $query->find($id);
+        $transaction = $query->find($sale_id);
 
         if (!$transaction) {
             return response()->json(['message' => 'Transaksi tidak ditemukan.'], 404);

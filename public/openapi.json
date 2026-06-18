@@ -2606,6 +2606,66 @@
                     },
                     {
                         "$ref": "#/components/parameters/PaymentMethod"
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Filter by status.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "completed"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Search by transaction number.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "TRX"
+                        }
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "description": "Column to sort by (nomor_transaksi, total, created_at, status).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "created_at"
+                        }
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "description": "Sort direction (asc, desc).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "desc"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number for pagination.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Number of items per page.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
                     }
                 ],
                 "responses": {
@@ -2614,9 +2674,35 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/Sale"
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Sale"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "current_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "last_page": {
+                                                    "type": "integer",
+                                                    "example": 2
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "example": 15
+                                                },
+                                                "total": {
+                                                    "type": "integer",
+                                                    "example": 18
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2680,7 +2766,7 @@
                 ]
             }
         },
-        "/api/v1/transactions/{transaction}": {
+        "/api/v1/transactions/{sale_id}": {
             "get": {
                 "tags": [
                     "Transactions"
@@ -2780,6 +2866,73 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/DailyReport"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/chart-histories": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Get sales and profit chart history",
+                "description": "Retrieve daily, weekly, or monthly net sales and gross profit chart histories. Restricted to view_reports permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/FromDate"
+                    },
+                    {
+                        "$ref": "#/components/parameters/ToDate"
+                    },
+                    {
+                        "name": "interval",
+                        "in": "query",
+                        "description": "Aggregation interval (daily, weekly, monthly).",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "daily",
+                                "weekly",
+                                "monthly"
+                            ],
+                            "default": "daily"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Chart history retrieved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "date": {
+                                                "type": "string",
+                                                "format": "date",
+                                                "example": "2026-06-17"
+                                            },
+                                            "net_sales": {
+                                                "type": "integer",
+                                                "example": 34000
+                                            },
+                                            "gross_profit": {
+                                                "type": "integer",
+                                                "example": 14000
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -5261,7 +5414,7 @@
                 }
             },
             "SaleId": {
-                "name": "sale",
+                "name": "sale_id",
                 "in": "path",
                 "description": "Sale ID.",
                 "required": true,
@@ -5930,7 +6083,10 @@
                     "total_cogs",
                     "gross_profit",
                     "profit_margin",
-                    "top_products"
+                    "top_products",
+                    "top_products_by_quantity",
+                    "top_products_by_profit",
+                    "top_categories"
                 ],
                 "properties": {
                     "sales_count": {
@@ -5975,6 +6131,24 @@
                         "items": {
                             "$ref": "#/components/schemas/TopProduct"
                         }
+                    },
+                    "top_products_by_quantity": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TopProduct"
+                        }
+                    },
+                    "top_products_by_profit": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TopProduct"
+                        }
+                    },
+                    "top_categories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TopCategory"
+                        }
                     }
                 }
             },
@@ -6003,6 +6177,39 @@
                     "profit": {
                         "type": "integer",
                         "example": 6000
+                    },
+                    "profit_margin": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 37.5
+                    }
+                }
+            },
+            "TopCategory": {
+                "type": "object",
+                "required": [
+                    "category_name",
+                    "quantity",
+                    "revenue",
+                    "profit",
+                    "profit_margin"
+                ],
+                "properties": {
+                    "category_name": {
+                        "type": "string",
+                        "example": "Beras"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "example": 5
+                    },
+                    "revenue": {
+                        "type": "integer",
+                        "example": 40000
+                    },
+                    "profit": {
+                        "type": "integer",
+                        "example": 15000
                     },
                     "profit_margin": {
                         "type": "number",
