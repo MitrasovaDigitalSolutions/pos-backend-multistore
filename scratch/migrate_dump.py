@@ -456,11 +456,12 @@ def extract_table_schemas(sql_file_path):
                                     dtype = parts[1].lower()
                                     # Clean up datatype (e.g. decimal(15,2) -> decimal)
                                     dtype_clean = re.sub(r'\(.*$', '', dtype)
-                                    numeric_types = {
+                                    nullable_empty_types = {
                                         'decimal', 'numeric', 'double', 'float', 'real',
-                                        'int', 'integer', 'smallint', 'bigint', 'mediumint', 'tinyint'
+                                        'int', 'integer', 'smallint', 'bigint', 'mediumint', 'tinyint',
+                                        'date', 'time', 'timestamp', 'timestamptz', 'interval'
                                     }
-                                    if dtype_clean in numeric_types:
+                                    if dtype_clean in nullable_empty_types:
                                         numeric_indices.append(idx)
                                         
                             table_schemas[table_name] = numeric_indices
