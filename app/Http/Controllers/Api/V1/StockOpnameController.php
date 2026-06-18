@@ -162,7 +162,11 @@ class StockOpnameController extends Controller
 
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.product_id' => [
+                'required',
+                'integer',
+                \Illuminate\Validation\Rule::exists('products', 'id')->where('is_jasa', 0)
+            ],
             'items.*.stok_fisik' => ['required', 'integer', 'min:0'],
             'items.*.alasan' => ['nullable', 'string', 'max:1000'],
         ]);

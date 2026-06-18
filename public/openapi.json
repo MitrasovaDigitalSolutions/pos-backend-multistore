@@ -5490,6 +5490,7 @@
                     "harga_jual",
                     "harga_beli",
                     "margin",
+                    "is_jasa",
                     "created_at",
                     "updated_at"
                 ],
@@ -5550,6 +5551,10 @@
                         "type": "integer",
                         "nullable": true,
                         "example": 1
+                    },
+                    "is_jasa": {
+                        "type": "boolean",
+                        "example": false
                     },
                     "image_url": {
                         "type": "string",
@@ -5613,6 +5618,11 @@
                         "nullable": true,
                         "example": 1
                     },
+                    "is_jasa": {
+                        "type": "boolean",
+                        "default": false,
+                        "example": false
+                    },
                     "image": {
                         "type": "string",
                         "format": "binary",
@@ -5662,6 +5672,10 @@
                         "type": "integer",
                         "nullable": true,
                         "example": 1
+                    },
+                    "is_jasa": {
+                        "type": "boolean",
+                        "example": false
                     },
                     "image": {
                         "type": "string",

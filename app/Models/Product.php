@@ -26,6 +26,7 @@ class Product extends Model
         'margin',
         'status',
         'image_path',
+        'is_jasa',
     ];
 
     protected $appends = ['image_url', 'harga'];
@@ -40,6 +41,7 @@ class Product extends Model
             'harga_beli' => 'integer',
             'harga_jual' => 'integer',
             'margin' => 'float',
+            'is_jasa' => 'boolean',
         ];
     }
 
@@ -48,6 +50,10 @@ class Product extends Model
         static::observe(\App\Observers\ProductObserver::class);
 
         static::saving(function (Product $product) {
+            if ($product->is_jasa) {
+                $product->stok = 0;
+            }
+
             $hargaBeli = (int) ($product->harga_beli ?? 0);
             // Fallback to harga if harga_jual is not set
             $hargaJual = (int) ($product->harga_jual ?? $product->harga ?? 0);

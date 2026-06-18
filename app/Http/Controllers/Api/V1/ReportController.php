@@ -54,16 +54,18 @@ class ReportController extends Controller
 
         // 2. Top Products by Profit
         $topProductsByProfit = (clone $itemsQuery)
-            ->select('nama_produk')
-            ->selectRaw('SUM(kuantitas) as quantity')
-            ->selectRaw('SUM(subtotal) as revenue')
-            ->selectRaw('SUM(harga_beli * kuantitas) as cogs')
-            ->groupBy('nama_produk')
-            ->selectRaw('(SUM(subtotal) - SUM(harga_beli * kuantitas)) as profit_calc')
+            ->join('products', 'sale_items.product_id', '=', 'products.id')
+            ->where('products.is_jasa', false)
+            ->select('sale_items.nama_produk')
+            ->selectRaw('SUM(sale_items.kuantitas) as quantity')
+            ->selectRaw('SUM(sale_items.subtotal) as revenue')
+            ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as cogs')
+            ->groupBy('sale_items.nama_produk')
+            ->selectRaw('(SUM(sale_items.subtotal) - SUM(sale_items.harga_beli * sale_items.kuantitas)) as profit_calc')
             ->orderByDesc('profit_calc')
             ->limit(5)
             ->get()
-            ->map(function (SaleItem $item) {
+            ->map(function ($item) {
                 $revenue = (int) $item->revenue;
                 $profit = $revenue - (int) $item->cogs;
                 return [

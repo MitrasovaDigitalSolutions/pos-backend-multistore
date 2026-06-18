@@ -387,6 +387,11 @@ class TransactionController extends Controller
                 ]);
             }
 
+            // Skip stock checking, decrementing, and logging for services
+            if ($product->is_jasa) {
+                continue;
+            }
+
             if ($product->stok < $item->kuantitas) {
                 throw ValidationException::withMessages([
                     'items' => ["Stok {$product->nama} tidak mencukupi. Sisa stok: {$product->stok}."],
