@@ -223,7 +223,7 @@ def test_transpile_file():
         if os.path.exists(test_in): os.remove(test_in)
         if os.path.exists(test_out): os.remove(test_out)
 
-def run_import(config, db_name, sql_file_path):
+def run_import(config, db_name, sql_file_path, table_schemas):
     install_driver()
     import pg8000
     
@@ -285,6 +285,9 @@ def run_import(config, db_name, sql_file_path):
                         full_statement = "".join(statement_buffer).strip()
                         statement_buffer = []
                         
+                        # Apply fix for empty numeric strings
+                        full_statement = fix_numeric_empty_strings(full_statement, table_schemas)
+                        
                         # Execute statement
                         success = False
                         while not success:
@@ -323,6 +326,276 @@ def run_import(config, db_name, sql_file_path):
     conn.close()
     print("\nDatabase import completed successfully!")
 
+def extract_table_schemas(sql_file_path):
+    table_schemas = {}
+    statement_buffer = []
+    state = 0
+    
+    with open(sql_file_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line_stripped = line.strip()
+            if not line_stripped or line_stripped.startswith('--') or line_stripped.startswith('/*'):
+                continue
+            statement_buffer.append(line)
+            
+            # Scan for semicolon
+            i = 0
+            n = len(line)
+            while i < n:
+                char = line[i]
+                if state == 0:
+                    if char == '"':
+                        state = 1
+                    elif char == "'":
+                        state = 2
+                    elif char == ';':
+                        # End of statement
+                        stmt = "".join(statement_buffer).strip()
+                        statement_buffer = []
+                        
+                        # Check if CREATE TABLE
+                        match = re.match(r'^\s*CREATE\s+TABLE\s+([^\s(]+)\s*\((.*)\)\s*;?$', stmt, re.IGNORECASE | re.DOTALL)
+                        if match:
+                            table_name = match.group(1).replace('"', '').replace('`', '').strip()
+                            cols_def = match.group(2).strip()
+                            
+                            # Split cols_def by comma outside quotes and parentheses
+                            cols = []
+                            curr_col = []
+                            state_col = 0
+                            paren_depth = 0
+                            
+                            j = 0
+                            m = len(cols_def)
+                            while j < m:
+                                c = cols_def[j]
+                                if state_col == 0:
+                                    if c == '"':
+                                        state_col = 1
+                                        curr_col.append(c)
+                                    elif c == "'":
+                                        state_col = 2
+                                        curr_col.append(c)
+                                    elif c == '(':
+                                        paren_depth += 1
+                                        curr_col.append(c)
+                                    elif c == ')':
+                                        paren_depth -= 1
+                                        curr_col.append(c)
+                                    elif c == ',' and paren_depth == 0:
+                                        cols.append("".join(curr_col).strip())
+                                        curr_col = []
+                                    else:
+                                        curr_col.append(c)
+                                elif state_col == 1:
+                                    if c == '\\' and j + 1 < m and cols_def[j+1] == '"':
+                                        curr_col.append(cols_def[j:j+2])
+                                        j += 1
+                                    elif c == '"':
+                                        state_col = 0
+                                        curr_col.append(c)
+                                    else:
+                                        curr_col.append(c)
+                                elif state_col == 2:
+                                    if c == '\\' and j + 1 < m and cols_def[j+1] == "'":
+                                        curr_col.append(cols_def[j:j+2])
+                                        j += 1
+                                    elif c == "'":
+                                        state_col = 0
+                                        curr_col.append(c)
+                                    else:
+                                        curr_col.append(c)
+                                j += 1
+                            cols.append("".join(curr_col).strip())
+                            
+                            # Parse each column and find numeric indices
+                            numeric_indices = []
+                            for idx, col in enumerate(cols):
+                                # Ignore table level constraints like PRIMARY KEY (...) or UNIQUE (...)
+                                if col.upper().startswith(('PRIMARY KEY', 'KEY', 'UNIQUE', 'CONSTRAINT', 'INDEX', 'FOREIGN KEY')):
+                                    continue
+                                    
+                                parts = col.split()
+                                if len(parts) >= 2:
+                                    # Datatype is second word
+                                    dtype = parts[1].lower()
+                                    # Clean up datatype (e.g. decimal(15,2) -> decimal)
+                                    dtype_clean = re.sub(r'\(.*$', '', dtype)
+                                    numeric_types = {
+                                        'decimal', 'numeric', 'double', 'float', 'real',
+                                        'int', 'integer', 'smallint', 'bigint', 'mediumint', 'tinyint'
+                                    }
+                                    if dtype_clean in numeric_types:
+                                        numeric_indices.append(idx)
+                                        
+                            table_schemas[table_name] = numeric_indices
+                elif state == 1:
+                    if char == '\\' and i + 1 < n and line[i+1] == '"':
+                        i += 1
+                    elif char == '"':
+                        state = 0
+                elif state == 2:
+                    if char == '\\' and i + 1 < n and line[i+1] == "'":
+                        i += 1
+                    elif char == "'":
+                        state = 0
+                i += 1
+    return table_schemas
+
+def fix_numeric_empty_strings(sql_statement, table_schemas):
+    # Check if this is an INSERT statement
+    match = re.match(r'^\s*INSERT\s+INTO\s+([^\s(]+)\s*(?:\([^)]+\))?\s*VALUES\s*(.*)$', sql_statement, re.IGNORECASE | re.DOTALL)
+    if not match:
+        return sql_statement
+        
+    table_name = match.group(1).replace('"', '').replace('`', '').strip()
+    values_part = match.group(2).strip()
+    
+    if table_name not in table_schemas:
+        return sql_statement
+        
+    numeric_indices = table_schemas[table_name]
+    if not numeric_indices:
+        return sql_statement
+        
+    # We parse the values_part which contains tuples like (val1, val2, ...), (val1, val2, ...)
+    # Let's tokenize values_part into rows, and each row into values
+    if values_part.endswith(';'):
+        values_part = values_part[:-1].strip()
+        
+    rows = []
+    current_row = []
+    state = 0  # 0=outside, 1=double quote, 2=single quote
+    paren_depth = 0
+    i = 0
+    n = len(values_part)
+    
+    while i < n:
+        char = values_part[i]
+        if state == 0:
+            if char == '"':
+                state = 1
+                current_row.append(char)
+            elif char == "'":
+                state = 2
+                current_row.append(char)
+            elif char == '(':
+                paren_depth += 1
+                if paren_depth > 1:
+                    current_row.append(char)
+            elif char == ')':
+                paren_depth -= 1
+                if paren_depth == 0:
+                    rows.append("".join(current_row))
+                    current_row = []
+                else:
+                    current_row.append(char)
+            elif char == ',' and paren_depth == 0:
+                pass
+            else:
+                if paren_depth > 0:
+                    current_row.append(char)
+        elif state == 1:
+            if char == '\\' and i + 1 < n and values_part[i+1] == '"':
+                current_row.append(values_part[i:i+2])
+                i += 1
+            elif char == '"':
+                state = 0
+                current_row.append(char)
+            else:
+                current_row.append(char)
+        elif state == 2:
+            if char == '\\' and i + 1 < n and values_part[i+1] == "'":
+                current_row.append(values_part[i:i+2])
+                i += 1
+            elif char == "'":
+                state = 0
+                current_row.append(char)
+            else:
+                current_row.append(char)
+        i += 1
+        
+    new_rows = []
+    for row_str in rows:
+        vals = []
+        curr_val = []
+        state = 0
+        i = 0
+        n = len(row_str)
+        while i < n:
+            char = row_str[i]
+            if state == 0:
+                if char == '"':
+                    state = 1
+                    curr_val.append(char)
+                elif char == "'":
+                    state = 2
+                    curr_val.append(char)
+                elif char == ',':
+                    vals.append("".join(curr_val).strip())
+                    curr_val = []
+                else:
+                    curr_val.append(char)
+            elif state == 1:
+                if char == '\\' and i + 1 < n and row_str[i+1] == '"':
+                    curr_val.append(row_str[i:i+2])
+                    i += 1
+                elif char == '"':
+                    state = 0
+                    curr_val.append(char)
+                else:
+                    curr_val.append(char)
+            elif state == 2:
+                if char == '\\' and i + 1 < n and row_str[i+1] == "'":
+                    curr_val.append(row_str[i:i+2])
+                    i += 1
+                elif char == "'":
+                    state = 0
+                    curr_val.append(char)
+                else:
+                    curr_val.append(char)
+            i += 1
+        vals.append("".join(curr_val).strip())
+        
+        for idx in numeric_indices:
+            if idx < len(vals):
+                val = vals[idx]
+                if val == "''" or val == '""' or val == "":
+                    vals[idx] = "NULL"
+                    
+        new_rows.append("(" + ", ".join(vals) + ")")
+        
+    return f"INSERT INTO \"{table_name}\" VALUES {', '.join(new_rows)};"
+
+def test_numeric_fixes():
+    # Test extract_table_schemas
+    test_sql = (
+        'CREATE TABLE "barang" (\n'
+        '  "kode" varchar(25) NOT NULL,\n'
+        '  "nama" varchar(100),\n'
+        '  "toko" decimal(15,2) Default \'0.00\',\n'
+        '  "gudang" integer Default 0\n'
+        ');\n'
+    )
+    temp_sql = os.path.join(os.path.dirname(__file__), "temp_test_schemas.sql")
+    with open(temp_sql, "w") as f:
+        f.write(test_sql)
+        
+    try:
+        schemas = extract_table_schemas(temp_sql)
+        assert "barang" in schemas
+        assert schemas["barang"] == [2, 3]
+        
+        # Test fix_numeric_empty_strings
+        insert_sql = "INSERT INTO barang VALUES ('CIMORY', 'Cimory Milk', '', '');"
+        fixed = fix_numeric_empty_strings(insert_sql, schemas)
+        assert fixed == "INSERT INTO \"barang\" VALUES ('CIMORY', 'Cimory Milk', NULL, NULL);"
+        
+        print("test_numeric_fixes PASSED")
+    finally:
+        if os.path.exists(temp_sql):
+            os.remove(temp_sql)
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         print("Running tests...")
@@ -331,6 +604,7 @@ if __name__ == "__main__":
         test_transpile_quotes()
         test_transpile_sql_syntax()
         test_transpile_file()
+        test_numeric_fixes()
         print("All tests PASSED successfully!")
         sys.exit(0)
         
@@ -359,6 +633,10 @@ if __name__ == "__main__":
         print("Aborted.")
         sys.exit(0)
         
+    # 2.5 Extract table schemas for numeric column fixing
+    print("Extracting table schemas...")
+    table_schemas = extract_table_schemas(output_file)
+    
     # 3. Run import
-    run_import(db_config, db_name, output_file)
+    run_import(db_config, db_name, output_file, table_schemas)
 
