@@ -166,6 +166,9 @@ def transpile_sql_syntax(sql_line):
     # Strip decimal precision/scale modifiers to prevent overflow errors in Postgres
     sql_line = re.sub(r'\bdecimal\s*\(\s*\d+\s*,\s*\d+\s*\)', 'decimal', sql_line, flags=re.IGNORECASE)
     
+    # Convert varchar(N) and char(N) to varchar (unbounded) to prevent "value too long" errors in Postgres
+    sql_line = re.sub(r'\b(varchar|char)\s*\(\s*\d+\s*\)', 'varchar', sql_line, flags=re.IGNORECASE)
+    
     # Strip MySQL specific engine configurations at line end
     sql_line = re.sub(r'\bENGINE\s*=\s*\w+.*$', ';', sql_line, flags=re.IGNORECASE)
     
@@ -201,11 +204,15 @@ def test_transpile_sql_syntax():
     
     # Test Default '' numeric stripping
     t_default = 'CREATE TABLE "a" ("b" integer NOT NULL Default \'\', "c" varchar(10) Default \'\', "d" decimal Default \'\');'
-    assert transpile_sql_syntax(t_default) == 'CREATE TABLE "a" ("b" integer NOT NULL Default NULL, "c" varchar(10) Default \'\', "d" decimal Default NULL);'
+    assert transpile_sql_syntax(t_default) == 'CREATE TABLE "a" ("b" integer NOT NULL Default NULL, "c" varchar Default \'\', "d" decimal Default NULL);'
     
     # Test zero date replacement
     t_zero_date = "CREATE TABLE \"a\" (\"b\" date Default '0000-00-00', \"c\" timestamp Default '0000-00-00 00:00:00');"
     assert transpile_sql_syntax(t_zero_date) == 'CREATE TABLE "a" ("b" date Default NULL, "c" timestamp Default NULL);'
+    
+    # Test varchar/char width stripping
+    t_varchar = 'CREATE TABLE "a" ("b" varchar(15) Default NULL, "c" char(1) Default \'0\');'
+    assert transpile_sql_syntax(t_varchar) == 'CREATE TABLE "a" ("b" varchar Default NULL, "c" varchar Default \'0\');'
     
     # Test ALTER TABLE ADD INDEX
     t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
@@ -249,7 +256,7 @@ def test_transpile_file():
         with open(test_out, "r", encoding="utf-8") as f:
             result = f.read()
         expected = (
-            'CREATE TABLE "absensi" ("masuk" timestamp, "keterangan" varchar(50));\n'
+            'CREATE TABLE "absensi" ("masuk" timestamp, "keterangan" varchar);\n'
             'INSERT INTO "absensi" VALUES (\'2026-06-18\', \'A\'\'s reason\');\n'
         )
         assert result == expected
