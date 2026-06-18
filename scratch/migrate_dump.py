@@ -145,6 +145,9 @@ def transpile_sql_syntax(sql_line):
     # Match int -> integer
     sql_line = re.sub(r'\bint\b', 'integer', sql_line, flags=re.IGNORECASE)
     
+    # Strip decimal precision/scale modifiers to prevent overflow errors in Postgres
+    sql_line = re.sub(r'\bdecimal\s*\(\s*\d+\s*,\s*\d+\s*\)', 'decimal', sql_line, flags=re.IGNORECASE)
+    
     # Strip MySQL specific engine configurations at line end
     sql_line = re.sub(r'\bENGINE\s*=\s*\w+.*$', ';', sql_line, flags=re.IGNORECASE)
     
