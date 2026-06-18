@@ -147,6 +147,9 @@ def transpile_sql_syntax(sql_line):
     # Match int -> integer
     sql_line = re.sub(r'\bint\b', 'integer', sql_line, flags=re.IGNORECASE)
     
+    # Strip unsigned keyword
+    sql_line = re.sub(r'\bunsigned\b', '', sql_line, flags=re.IGNORECASE)
+    
     # Strip integer width specifiers like integer(11), smallint(3), bigint(20)
     sql_line = re.sub(r'\b(integer|smallint|bigint)\s*\(\s*\d+\s*\)', r'\1', sql_line, flags=re.IGNORECASE)
     
@@ -182,9 +185,9 @@ def test_transpile_sql_syntax():
     t1 = 'CREATE TABLE "a" ("b" datetime, "c" double, "d" longtext);'
     assert transpile_sql_syntax(t1) == 'CREATE TABLE "a" ("b" timestamp, "c" double precision, "d" text);'
     
-    # Test integer width specifier stripping
-    t_int = 'CREATE TABLE "a" ("b" int(11), "c" tinyint(4), "d" bigint(20), "e" mediumint(8));'
-    assert transpile_sql_syntax(t_int) == 'CREATE TABLE "a" ("b" integer, "c" smallint, "d" bigint, "e" integer);'
+    # Test integer width specifier stripping and unsigned keyword stripping
+    t_int = 'CREATE TABLE "a" ("b" int(11) unsigned, "c" tinyint(4), "d" bigint(20) unsigned, "e" mediumint(8));'
+    assert transpile_sql_syntax(t_int) == 'CREATE TABLE "a" ("b" integer , "c" smallint, "d" bigint , "e" integer);'
     
     # Test ALTER TABLE ADD INDEX
     t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
