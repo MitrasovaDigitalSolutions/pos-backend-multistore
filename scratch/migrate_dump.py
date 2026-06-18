@@ -128,11 +128,62 @@ def test_transpile_quotes():
     
     print("test_transpile_quotes PASSED")
 
+def transpile_sql_syntax(sql_line):
+    # Skip MySQL specific DB commands
+    if re.match(r'^\s*(use|create database)\s+', sql_line, re.IGNORECASE):
+        return ""
+        
+    # Translate data types inside table definitions
+    # Match datetime -> timestamp
+    sql_line = re.sub(r'\bdatetime\b', 'timestamp', sql_line, flags=re.IGNORECASE)
+    # Match double -> double precision
+    sql_line = re.sub(r'\bdouble\b', 'double precision', sql_line, flags=re.IGNORECASE)
+    # Match mediumtext/longtext -> text
+    sql_line = re.sub(r'\b(mediumtext|longtext)\b', 'text', sql_line, flags=re.IGNORECASE)
+    # Match tinyint -> smallint
+    sql_line = re.sub(r'\btinyint\b', 'smallint', sql_line, flags=re.IGNORECASE)
+    # Match int -> integer
+    sql_line = re.sub(r'\bint\b', 'integer', sql_line, flags=re.IGNORECASE)
+    
+    # Strip MySQL specific engine configurations at line end
+    sql_line = re.sub(r'\bENGINE\s*=\s*\w+.*$', ';', sql_line, flags=re.IGNORECASE)
+    
+    # Convert ADD INDEX to CREATE INDEX
+    # e.g., ALTER TABLE barang ADD INDEX "kode_barcode" ("kode_barcode"); -> CREATE INDEX "kode_barcode" ON "barang" ("kode_barcode");
+    # ALTER TABLE <tablename> ADD INDEX <indexname> (<columns>);
+    add_idx_match = re.search(r'ALTER\s+TABLE\s+([^\s]+)\s+ADD\s+INDEX\s+([^\s]+)\s*\(([^)]+)\)', sql_line, re.IGNORECASE)
+    if add_idx_match:
+        table, idx_name, cols = add_idx_match.groups()
+        # Clean quotes and backticks around index name
+        idx_name = idx_name.replace('"', '').replace('`', '').replace("'", "")
+        sql_line = f'CREATE INDEX "{idx_name}" ON {table} ({cols});'
+        
+    # Ignore/Comment out MySQL FULLTEXT indices
+    if re.search(r'ADD\s+FULLTEXT', sql_line, re.IGNORECASE):
+        sql_line = f"-- IGNORED: {sql_line.strip()}"
+        
+    return sql_line
+
+def test_transpile_sql_syntax():
+    # Test USE skip
+    assert transpile_sql_syntax("use toko_1_3;") == ""
+    
+    # Test type replacements
+    t1 = 'CREATE TABLE "a" ("b" datetime, "c" double, "d" longtext);'
+    assert transpile_sql_syntax(t1) == 'CREATE TABLE "a" ("b" timestamp, "c" double precision, "d" text);'
+    
+    # Test ALTER TABLE ADD INDEX
+    t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
+    assert transpile_sql_syntax(t2) == 'CREATE INDEX "kode_barcode" ON "barang" ("kode_barcode");'
+    
+    print("test_transpile_sql_syntax PASSED")
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         print("Running tests...")
         install_driver()
         test_load_env()
         test_transpile_quotes()
+        test_transpile_sql_syntax()
         print("All tests PASSED successfully!")
 
