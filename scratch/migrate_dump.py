@@ -256,38 +256,69 @@ def run_import(config, db_name, sql_file_path):
     conn.autocommit = True
     cursor = conn.cursor()
     
-    # 3. Read and execute file line-by-line with error handling
+    # 3. Read and execute file statement-by-statement with error handling
     line_num = 0
+    statement_buffer = []
+    state = 0  # 0 = outside quotes, 1 = inside double, 2 = inside single
+    
     with open(sql_file_path, 'r', encoding='utf-8', errors='replace') as f:
         for line in f:
             line_num += 1
-            line = line.strip()
-            if not line or line.startswith('--'):
+            line_stripped = line.strip()
+            if not line_stripped or line_stripped.startswith('--') or line_stripped.startswith('/*'):
                 continue
                 
-            # Execute statement
-            success = False
-            while not success:
-                try:
-                    cursor.execute(line)
-                    success = True
-                except Exception as e:
-                    print(f"\n[ERROR] Failed to execute SQL line {line_num}:")
-                    print(f"Statement: {line[:300]}...")
-                    print(f"Details: {str(e)}")
-                    
-                    choice = input("\nOptions: [S]kip and continue, [R]etry after manual fix, [A]bort? ").strip().upper()
-                    if choice == 'S':
-                        print(f"Skipped line {line_num}.")
-                        success = True
-                    elif choice == 'R':
-                        print("Retrying statement...")
-                    else:
-                        print("Aborting migration.")
-                        conn.close()
-                        sys.exit(1)
-            if line_num % 10 == 0:
-                print(f"Imported {line_num} statements...", end='\r')
+            statement_buffer.append(line)
+            
+            # Scan for semicolon
+            i = 0
+            n = len(line)
+            while i < n:
+                char = line[i]
+                if state == 0:
+                    if char == '"':
+                        state = 1
+                    elif char == "'":
+                        state = 2
+                    elif char == ';':
+                        # End of statement!
+                        full_statement = "".join(statement_buffer).strip()
+                        statement_buffer = []
+                        
+                        # Execute statement
+                        success = False
+                        while not success:
+                            try:
+                                cursor.execute(full_statement)
+                                success = True
+                            except Exception as e:
+                                print(f"\n[ERROR] Failed to execute SQL around line {line_num}:")
+                                print(f"Statement: {full_statement[:300]}...")
+                                print(f"Details: {str(e)}")
+                                
+                                choice = input("\nOptions: [S]kip and continue, [R]etry after manual fix, [A]bort? ").strip().upper()
+                                if choice == 'S':
+                                    print(f"Skipped statement.")
+                                    success = True
+                                elif choice == 'R':
+                                    print("Retrying statement...")
+                                else:
+                                    print("Aborting migration.")
+                                    conn.close()
+                                    sys.exit(1)
+                elif state == 1:
+                    if char == '\\' and i + 1 < n and line[i+1] == '"':
+                        i += 1
+                    elif char == '"':
+                        state = 0
+                elif state == 2:
+                    if char == '\\' and i + 1 < n and line[i+1] == "'":
+                        i += 1
+                    elif char == "'":
+                        state = 0
+                i += 1
+            if line_num % 100 == 0:
+                print(f"Read {line_num} lines...", end='\r')
                 
     conn.close()
     print("\nDatabase import completed successfully!")
