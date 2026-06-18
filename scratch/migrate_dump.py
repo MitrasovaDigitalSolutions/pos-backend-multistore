@@ -150,6 +150,12 @@ def transpile_sql_syntax(sql_line):
     # Strip unsigned keyword
     sql_line = re.sub(r'\bunsigned\b', '', sql_line, flags=re.IGNORECASE)
     
+    # Strip invalid zero dates/timestamps '0000-00-00' / '0000-00-00 00:00:00' -> NULL
+    sql_line = re.sub(r"'\b0000-00-00 00:00:00\b'", 'NULL', sql_line, flags=re.IGNORECASE)
+    sql_line = re.sub(r'"\b0000-00-00 00:00:00\b"', 'NULL', sql_line, flags=re.IGNORECASE)
+    sql_line = re.sub(r"'\b0000-00-00\b'", 'NULL', sql_line, flags=re.IGNORECASE)
+    sql_line = re.sub(r'"\b0000-00-00\b"', 'NULL', sql_line, flags=re.IGNORECASE)
+    
     # Strip integer width specifiers like integer(11), smallint(3), bigint(20)
     sql_line = re.sub(r'\b(integer|smallint|bigint)\s*\(\s*\d+\s*\)', r'\1', sql_line, flags=re.IGNORECASE)
     
@@ -196,6 +202,10 @@ def test_transpile_sql_syntax():
     # Test Default '' numeric stripping
     t_default = 'CREATE TABLE "a" ("b" integer NOT NULL Default \'\', "c" varchar(10) Default \'\', "d" decimal Default \'\');'
     assert transpile_sql_syntax(t_default) == 'CREATE TABLE "a" ("b" integer NOT NULL Default NULL, "c" varchar(10) Default \'\', "d" decimal Default NULL);'
+    
+    # Test zero date replacement
+    t_zero_date = "CREATE TABLE \"a\" (\"b\" date Default '0000-00-00', \"c\" timestamp Default '0000-00-00 00:00:00');"
+    assert transpile_sql_syntax(t_zero_date) == 'CREATE TABLE "a" ("b" date Default NULL, "c" timestamp Default NULL);'
     
     # Test ALTER TABLE ADD INDEX
     t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
