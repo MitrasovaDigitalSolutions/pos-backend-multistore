@@ -184,6 +184,9 @@ def transpile_sql_syntax(sql_line):
         pg_idx_name = f"idx_{table_clean}_{idx_name_clean}"
         sql_line = f'CREATE INDEX IF NOT EXISTS "{pg_idx_name}" ON {table} ({cols});'
         
+    # Convert CREATE INDEX to CREATE INDEX IF NOT EXISTS
+    sql_line = re.sub(r'\bCREATE\s+(UNIQUE\s+)?INDEX\s+([^\s]+)\s+ON\b', r'CREATE \1INDEX IF NOT EXISTS \2 ON', sql_line, flags=re.IGNORECASE)
+        
     # Ignore/Comment out MySQL FULLTEXT indices
     if re.search(r'ADD\s+FULLTEXT', sql_line, re.IGNORECASE):
         sql_line = f"-- IGNORED: {sql_line.strip()}"
@@ -217,6 +220,10 @@ def test_transpile_sql_syntax():
     # Test ALTER TABLE ADD INDEX
     t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
     assert transpile_sql_syntax(t2) == 'CREATE INDEX IF NOT EXISTS "idx_barang_kode_barcode" ON "barang" ("kode_barcode");'
+    
+    # Test CREATE INDEX IF NOT EXISTS conversion
+    t_create_idx = 'CREATE INDEX "idx_a" ON "b" ("c"); CREATE UNIQUE INDEX idx_d ON e (f);'
+    assert transpile_sql_syntax(t_create_idx) == 'CREATE INDEX IF NOT EXISTS "idx_a" ON "b" ("c"); CREATE UNIQUE INDEX IF NOT EXISTS idx_d ON e (f);'
     
     print("test_transpile_sql_syntax PASSED")
 
