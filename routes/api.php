@@ -21,9 +21,14 @@ use App\Http\Controllers\Api\V1\RolePermissionController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
+use App\Models\Sale;
 
 // API Routes V1
 Route::prefix('v1')->group(function () {
+
+    Route::get('/transactions/receipt/{sale}', function (Sale $sale) {
+                $sale->load(['items.product', 'user']);
+                return view('receipt-print', compact('sale'));})->name('transactions.receipt');
     // Auth Routes
     Route::prefix('auth')->group(function () {
         Route::post('login', [AuthController::class, 'login']);
