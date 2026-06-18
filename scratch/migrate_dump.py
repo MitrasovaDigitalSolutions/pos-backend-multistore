@@ -153,6 +153,10 @@ def transpile_sql_syntax(sql_line):
     # Strip integer width specifiers like integer(11), smallint(3), bigint(20)
     sql_line = re.sub(r'\b(integer|smallint|bigint)\s*\(\s*\d+\s*\)', r'\1', sql_line, flags=re.IGNORECASE)
     
+    # Strip Default '' or Default "" for numeric columns
+    sql_line = re.sub(r'\b(integer|smallint|bigint|decimal|numeric|real|double precision)\b([^,]*?)\bDefault\s*\'\'', r'\1\2Default NULL', sql_line, flags=re.IGNORECASE)
+    sql_line = re.sub(r'\b(integer|smallint|bigint|decimal|numeric|real|double precision)\b([^,]*?)\bDefault\s*\"\"', r'\1\2Default NULL', sql_line, flags=re.IGNORECASE)
+    
     # Strip decimal precision/scale modifiers to prevent overflow errors in Postgres
     sql_line = re.sub(r'\bdecimal\s*\(\s*\d+\s*,\s*\d+\s*\)', 'decimal', sql_line, flags=re.IGNORECASE)
     
@@ -188,6 +192,10 @@ def test_transpile_sql_syntax():
     # Test integer width specifier stripping and unsigned keyword stripping
     t_int = 'CREATE TABLE "a" ("b" int(11) unsigned, "c" tinyint(4), "d" bigint(20) unsigned, "e" mediumint(8));'
     assert transpile_sql_syntax(t_int) == 'CREATE TABLE "a" ("b" integer , "c" smallint, "d" bigint , "e" integer);'
+    
+    # Test Default '' numeric stripping
+    t_default = 'CREATE TABLE "a" ("b" integer NOT NULL Default \'\', "c" varchar(10) Default \'\', "d" decimal Default \'\');'
+    assert transpile_sql_syntax(t_default) == 'CREATE TABLE "a" ("b" integer NOT NULL Default NULL, "c" varchar(10) Default \'\', "d" decimal Default NULL);'
     
     # Test ALTER TABLE ADD INDEX
     t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
