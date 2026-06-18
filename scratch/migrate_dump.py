@@ -223,6 +223,75 @@ def test_transpile_file():
         if os.path.exists(test_in): os.remove(test_in)
         if os.path.exists(test_out): os.remove(test_out)
 
+def run_import(config, db_name, sql_file_path):
+    install_driver()
+    import pg8000
+    
+    # 1. Connect to default postgres database to drop/create the new DB
+    print(f"Connecting to default postgres database to create '{db_name}'...")
+    conn = pg8000.dbapi.connect(
+        host=config.get('DB_HOST', '127.0.0.1'),
+        port=int(config.get('DB_PORT', 5432)),
+        user=config.get('DB_USERNAME', 'postgres'),
+        password=config.get('DB_PASSWORD', '')
+    )
+    conn.autocommit = True
+    cursor = conn.cursor()
+    
+    # Drop database
+    cursor.execute(f'DROP DATABASE IF EXISTS "{db_name}"')
+    cursor.execute(f'CREATE DATABASE "{db_name}"')
+    conn.close()
+    print(f"Database '{db_name}' created successfully.")
+    
+    # 2. Connect to the newly created database
+    print(f"Connecting to database '{db_name}'...")
+    conn = pg8000.dbapi.connect(
+        host=config.get('DB_HOST', '127.0.0.1'),
+        port=int(config.get('DB_PORT', 5432)),
+        user=config.get('DB_USERNAME', 'postgres'),
+        password=config.get('DB_PASSWORD', ''),
+        database=db_name
+    )
+    conn.autocommit = True
+    cursor = conn.cursor()
+    
+    # 3. Read and execute file line-by-line with error handling
+    line_num = 0
+    with open(sql_file_path, 'r', encoding='utf-8', errors='replace') as f:
+        for line in f:
+            line_num += 1
+            line = line.strip()
+            if not line or line.startswith('--'):
+                continue
+                
+            # Execute statement
+            success = False
+            while not success:
+                try:
+                    cursor.execute(line)
+                    success = True
+                except Exception as e:
+                    print(f"\n[ERROR] Failed to execute SQL line {line_num}:")
+                    print(f"Statement: {line[:300]}...")
+                    print(f"Details: {str(e)}")
+                    
+                    choice = input("\nOptions: [S]kip and continue, [R]etry after manual fix, [A]bort? ").strip().upper()
+                    if choice == 'S':
+                        print(f"Skipped line {line_num}.")
+                        success = True
+                    elif choice == 'R':
+                        print("Retrying statement...")
+                    else:
+                        print("Aborting migration.")
+                        conn.close()
+                        sys.exit(1)
+            if line_num % 10 == 0:
+                print(f"Imported {line_num} statements...", end='\r')
+                
+    conn.close()
+    print("\nDatabase import completed successfully!")
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         print("Running tests...")
@@ -232,4 +301,33 @@ if __name__ == "__main__":
         test_transpile_sql_syntax()
         test_transpile_file()
         print("All tests PASSED successfully!")
+        sys.exit(0)
+        
+    input_file = "G:/work/Random/backuptest.sql"
+    output_file = "G:/work/Random/translated_postgres.sql"
+    
+    # 1. Transpile dump to postgres syntax
+    if not os.path.exists(input_file):
+        print(f"Source dump file not found at {input_file}")
+        sys.exit(1)
+        
+    print("=== Step 1: Transpiling SQL Dump ===")
+    transpile_file(input_file, output_file)
+    
+    # 2. Get database details
+    print("\n=== Step 2: Preparing PostgreSQL Import ===")
+    env_file = os.path.join(os.path.dirname(__file__), "..", ".env")
+    db_config = load_env(env_file)
+    
+    db_name = input("Enter name for the new PostgreSQL database [default: pos-bengkel-data]: ").strip()
+    if not db_name:
+        db_name = "pos-bengkel-data"
+        
+    confirm = input(f"This will DESTROY database '{db_name}' if it exists and import data. Continue? (y/n): ").strip().lower()
+    if confirm != 'y':
+        print("Aborted.")
+        sys.exit(0)
+        
+    # 3. Run import
+    run_import(db_config, db_name, output_file)
 
