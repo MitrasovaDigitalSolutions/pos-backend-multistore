@@ -239,7 +239,7 @@ def run_import(config, db_name, sql_file_path, table_schemas):
     cursor = conn.cursor()
     
     # Drop database
-    cursor.execute(f'DROP DATABASE IF EXISTS "{db_name}"')
+    cursor.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
     cursor.execute(f'CREATE DATABASE "{db_name}"')
     conn.close()
     print(f"Database '{db_name}' created successfully.")
