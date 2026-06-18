@@ -2775,7 +2775,14 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Daily report metrics."
+                        "description": "Daily report metrics.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DailyReport"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -5839,7 +5846,8 @@
                     "product_name",
                     "price",
                     "quantity",
-                    "subtotal"
+                    "subtotal",
+                    "harga_beli"
                 ],
                 "properties": {
                     "id": {
@@ -5870,6 +5878,10 @@
                     "subtotal": {
                         "type": "integer",
                         "example": 16000
+                    },
+                    "harga_beli": {
+                        "type": "integer",
+                        "example": 6000
                     },
                     "product": {
                         "$ref": "#/components/schemas/Product"
@@ -6126,6 +6138,9 @@
                     "discount_total",
                     "tax_total",
                     "net_sales",
+                    "total_cogs",
+                    "gross_profit",
+                    "profit_margin",
                     "top_products"
                 ],
                 "properties": {
@@ -6153,6 +6168,19 @@
                         "type": "integer",
                         "example": 15500
                     },
+                    "total_cogs": {
+                        "type": "integer",
+                        "example": 10000
+                    },
+                    "gross_profit": {
+                        "type": "integer",
+                        "example": 4500
+                    },
+                    "profit_margin": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 29.03
+                    },
                     "top_products": {
                         "type": "array",
                         "items": {
@@ -6166,7 +6194,9 @@
                 "required": [
                     "product_name",
                     "quantity",
-                    "revenue"
+                    "revenue",
+                    "profit",
+                    "profit_margin"
                 ],
                 "properties": {
                     "product_name": {
@@ -6180,6 +6210,110 @@
                     "revenue": {
                         "type": "integer",
                         "example": 16000
+                    },
+                    "profit": {
+                        "type": "integer",
+                        "example": 6000
+                    },
+                    "profit_margin": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 37.5
+                    }
+                }
+            },
+            "DailyReport": {
+                "type": "object",
+                "required": [
+                    "date",
+                    "total_sales",
+                    "transactions_count",
+                    "average_transaction_value",
+                    "total_cogs",
+                    "gross_profit",
+                    "profit_margin",
+                    "payment_methods",
+                    "top_products",
+                    "void_count"
+                ],
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-06-17"
+                    },
+                    "total_sales": {
+                        "type": "integer",
+                        "example": 34000
+                    },
+                    "transactions_count": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "average_transaction_value": {
+                        "type": "integer",
+                        "example": 34000
+                    },
+                    "total_cogs": {
+                        "type": "integer",
+                        "example": 19000
+                    },
+                    "gross_profit": {
+                        "type": "integer",
+                        "example": 14000
+                    },
+                    "profit_margin": {
+                        "type": "number",
+                        "format": "float",
+                        "example": 41.18
+                    },
+                    "payment_methods": {
+                        "type": "object",
+                        "properties": {
+                            "cash": {
+                                "type": "object",
+                                "properties": {
+                                    "total": {
+                                        "type": "integer"
+                                    },
+                                    "count": {
+                                        "type": "integer"
+                                    }
+                                }
+                            },
+                            "card": {
+                                "type": "object",
+                                "properties": {
+                                    "total": {
+                                        "type": "integer"
+                                    },
+                                    "count": {
+                                        "type": "integer"
+                                    }
+                                }
+                            },
+                            "split": {
+                                "type": "object",
+                                "properties": {
+                                    "total": {
+                                        "type": "integer"
+                                    },
+                                    "count": {
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "top_products": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TopProduct"
+                        }
+                    },
+                    "void_count": {
+                        "type": "integer",
+                        "example": 0
                     }
                 }
             },

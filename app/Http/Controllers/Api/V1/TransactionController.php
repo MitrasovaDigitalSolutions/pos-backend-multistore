@@ -161,6 +161,7 @@ class TransactionController extends Controller
                     'nama_produk' => $product->nama,
                     'barcode' => $product->barcode,
                     'harga_satuan' => $product->harga,
+                    'harga_beli' => $product->harga_beli ?? 0,
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
                     'is_taxable' => true,
