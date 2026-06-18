@@ -63,9 +63,30 @@ class DashboardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.id', $saleId);
 
+        // Test show detail with string transaction number (nomor_transaksi)
+        $nomorTransaksi = $response->json('data.nomor_transaksi');
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/transactions/{$nomorTransaksi}")
+            ->assertOk()
+            ->assertJsonPath('data.nomor_transaksi', $nomorTransaksi);
+
+        // Test show detail with string offline_id (UUID)
+        $offlineId = \Illuminate\Support\Str::uuid();
+        $sale = Sale::find($saleId);
+        $sale->update(['offline_id' => $offlineId]);
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/transactions/{$offlineId}")
+            ->assertOk()
+            ->assertJsonPath('data.offline_id', $offlineId->toString());
+
         // Test show detail with invalid sale_id returns 404
         $this->actingAs($this->adminUser, 'sanctum')
             ->getJson("/api/v1/transactions/99999")
+            ->assertNotFound();
+
+        // Test show detail with invalid string sale_id returns 404
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/transactions/nonexistent-trx-id")
             ->assertNotFound();
     }
 

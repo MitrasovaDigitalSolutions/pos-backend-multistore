@@ -5416,11 +5416,11 @@
             "SaleId": {
                 "name": "sale_id",
                 "in": "path",
-                "description": "Sale ID.",
+                "description": "Sale ID (integer ID, transaction number, or offline UUID).",
                 "required": true,
                 "schema": {
-                    "type": "integer",
-                    "example": 1
+                    "type": "string",
+                    "example": "TRX-20260618-0001"
                 }
             },
             "FromDate": {

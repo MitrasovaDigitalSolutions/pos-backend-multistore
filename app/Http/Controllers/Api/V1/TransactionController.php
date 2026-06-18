@@ -347,7 +347,7 @@ class TransactionController extends Controller
         return $this->responseSuccess($updatedTransaction, 'Transaksi berhasil dibayar.', 201);
     }
 
-    public function show(Request $request, int $sale_id): JsonResponse
+    public function show(Request $request, string $sale_id): JsonResponse
     {
         $user = $request->user() ?? auth()->user();
         $query = Sale::with(['items.product', 'user', 'voidBy']);
@@ -356,7 +356,12 @@ class TransactionController extends Controller
             $query->where('user_id', $user->id);
         }
 
-        $transaction = $query->find($sale_id);
+        $transaction = is_numeric($sale_id)
+            ? $query->where('id', $sale_id)->first()
+            : $query->where(function ($q) use ($sale_id) {
+                $q->where('nomor_transaksi', $sale_id)
+                  ->orWhere('offline_id', $sale_id);
+            })->first();
 
         if (!$transaction) {
             return response()->json(['message' => 'Transaksi tidak ditemukan.'], 404);
