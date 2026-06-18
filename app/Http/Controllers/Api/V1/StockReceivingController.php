@@ -38,11 +38,11 @@ class StockReceivingController extends Controller
         if (!empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
-                $q->where('nomor_penerimaan', 'like', "%{$keyword}%")
-                  ->orWhere('supplier', 'like', "%{$keyword}%")
-                  ->orWhere('nomor_faktur', 'like', "%{$keyword}%")
+                $q->where('nomor_penerimaan', 'ilike', "%{$keyword}%")
+                  ->orWhere('supplier', 'ilike', "%{$keyword}%")
+                  ->orWhere('nomor_faktur', 'ilike', "%{$keyword}%")
                   ->orWhereHas('supplier_relationship', function ($supQuery) use ($keyword) {
-                      $supQuery->where('nama', 'like', "%{$keyword}%");
+                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
                   });
             });
         }

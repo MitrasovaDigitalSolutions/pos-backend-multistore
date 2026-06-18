@@ -44,7 +44,7 @@ class TransactionController extends Controller
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
             $keyword = (string) $search;
-            $query->where('nomor_transaksi', 'like', "%{$keyword}%");
+            $query->where('nomor_transaksi', 'ilike', "%{$keyword}%");
         }
 
         // Sorting

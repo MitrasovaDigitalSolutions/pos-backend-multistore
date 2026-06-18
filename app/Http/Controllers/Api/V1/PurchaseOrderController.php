@@ -37,10 +37,10 @@ class PurchaseOrderController extends Controller
         if (!empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
-                $q->where('nomor_po', 'like', "%{$keyword}%")
-                  ->orWhere('supplier_name', 'like', "%{$keyword}%")
+                $q->where('nomor_po', 'ilike', "%{$keyword}%")
+                  ->orWhere('supplier_name', 'ilike', "%{$keyword}%")
                   ->orWhereHas('supplier', function ($supQuery) use ($keyword) {
-                      $supQuery->where('nama', 'like', "%{$keyword}%");
+                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
                   });
             });
         }

@@ -44,9 +44,9 @@ class PurchaseReturnController extends Controller
         if (!empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
-                $q->where('nomor_retur', 'like', "%{$keyword}%")
+                $q->where('nomor_retur', 'ilike', "%{$keyword}%")
                   ->orWhereHas('supplier', function ($supQuery) use ($keyword) {
-                      $supQuery->where('nama', 'like', "%{$keyword}%");
+                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
                   });
             });
         }

@@ -19,7 +19,7 @@ class BrandController extends Controller
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
             $keyword = (string) $search;
-            $query->where('nama', 'like', "%{$keyword}%");
+            $query->where('nama', 'ilike', "%{$keyword}%");
         }
 
         // Sorting

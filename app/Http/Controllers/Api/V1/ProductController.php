@@ -56,14 +56,14 @@ class ProductController extends Controller
             $keyword = (string) $search;
 
             $query->where(function ($query) use ($keyword) {
-                $query->where('nama', 'like', "%{$keyword}%")
-                    ->orWhere('merek', 'like', "%{$keyword}%")
-                    ->orWhere('barcode', 'like', "%{$keyword}%")
+                $query->where('nama', 'ilike', "%{$keyword}%")
+                    ->orWhere('merek', 'ilike', "%{$keyword}%")
+                    ->orWhere('barcode', 'ilike', "%{$keyword}%")
                     ->orWhereHas('category', function ($q) use ($keyword) {
-                        $q->where('nama', 'like', "%{$keyword}%");
+                        $q->where('nama', 'ilike', "%{$keyword}%");
                     })
                     ->orWhereHas('brand', function ($q) use ($keyword) {
-                        $q->where('nama', 'like', "%{$keyword}%");
+                        $q->where('nama', 'ilike', "%{$keyword}%");
                     });
             });
         }
@@ -385,7 +385,7 @@ class ProductController extends Controller
         if (!empty($search)) {
             $keyword = (string) $search;
             $query->whereHas('product', function ($q) use ($keyword) {
-                $q->where('nama', 'like', "%{$keyword}%");
+                $q->where('nama', 'ilike', "%{$keyword}%");
             });
         }
 

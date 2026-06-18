@@ -28,7 +28,7 @@ class StockOpnameController extends Controller
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
             $keyword = (string) $search;
-            $query->where('nomor_opname', 'like', "%{$keyword}%");
+            $query->where('nomor_opname', 'ilike', "%{$keyword}%");
         }
 
         $sortBy = $request->input('sort_by', 'created_at');

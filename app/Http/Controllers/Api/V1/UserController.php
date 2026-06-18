@@ -25,9 +25,9 @@ class UserController extends Controller
         if (!empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
-                $q->where('name', 'like', "%{$keyword}%")
-                  ->orWhere('username', 'like', "%{$keyword}%")
-                  ->orWhere('email', 'like', "%{$keyword}%");
+                $q->where('name', 'ilike', "%{$keyword}%")
+                  ->orWhere('username', 'ilike', "%{$keyword}%")
+                  ->orWhere('email', 'ilike', "%{$keyword}%");
             });
         }
 

@@ -17,10 +17,10 @@ class ActivityLogController extends Controller
         if ($request->filled('search')) {
             $search = $request->string('search');
             $query->where(function ($q) use ($search) {
-                $q->where('description', 'like', "%{$search}%")
-                  ->orWhere('action', 'like', "%{$search}%")
+                $q->where('description', 'ilike', "%{$search}%")
+                  ->orWhere('action', 'ilike', "%{$search}%")
                   ->orWhereHas('user', function ($userQuery) use ($search) {
-                      $userQuery->where('name', 'like', "%{$search}%");
+                      $userQuery->where('name', 'ilike', "%{$search}%");
                   });
             });
         }
