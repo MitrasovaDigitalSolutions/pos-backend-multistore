@@ -3,8 +3,13 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashAccount;
+use App\Models\Product;
+use App\Models\PurchaseReturnSettlement;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\StockReceiving;
+use App\Models\SupplierPayment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,6 +68,76 @@ class ReportController extends Controller
             'profit_margin' => $profitMargin,
             'top_products' => $topProducts,
         ], 'Ringkasan laporan penjualan berhasil diambil.');
+    }
+
+    public function balanceSheet(Request $request): JsonResponse
+    {
+        $asOfDate = $request->date('as_of_date') ?? now();
+        $asOfDateString = $asOfDate->toDateString();
+
+        $cashAndBank = (int) CashAccount::query()->sum('saldo');
+
+        $inventory = (int) Product::query()
+            ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total')
+            ->value('total');
+
+        $receivings = StockReceiving::query()
+            ->where('status', 'completed')
+            ->whereDate('tanggal_terima', '<=', $asOfDateString)
+            ->get(['id', 'nilai_faktur']);
+
+        $receivingIds = $receivings->pluck('id');
+        $totalInvoices = (int) $receivings->sum('nilai_faktur');
+
+        $totalPayments = $receivingIds->isEmpty()
+            ? 0
+            : (int) SupplierPayment::query()
+                ->whereIn('stock_receiving_id', $receivingIds)
+                ->where('status', '!=', 'void')
+                ->whereDate('tanggal_bayar', '<=', $asOfDateString)
+                ->sum('jumlah_bayar');
+
+        $totalReturnSettlements = $receivingIds->isEmpty()
+            ? 0
+            : (int) PurchaseReturnSettlement::query()
+                ->whereIn('target_receiving_id', $receivingIds)
+                ->where('status', '!=', 'void')
+                ->where('resolution_type', 'credit')
+                ->whereDate('created_at', '<=', $asOfDateString)
+                ->sum('amount');
+
+        $accountsPayable = max(0, $totalInvoices - $totalPayments - $totalReturnSettlements);
+
+        $totalAssets = $cashAndBank + $inventory;
+        $totalLiabilities = $accountsPayable;
+        $totalEquity = $totalAssets - $totalLiabilities;
+        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
+
+        return $this->responseSuccess([
+            'as_of_date' => $asOfDateString,
+            'assets' => [
+                'cash_and_bank' => $cashAndBank,
+                'inventory' => $inventory,
+                'total_assets' => $totalAssets,
+            ],
+            'liabilities' => [
+                'accounts_payable' => $accountsPayable,
+                'total_liabilities' => $totalLiabilities,
+            ],
+            'equity' => [
+                'computed_equity' => $totalEquity,
+                'total_equity' => $totalEquity,
+            ],
+            'total_liabilities_and_equity' => $totalLiabilitiesAndEquity,
+            'is_balanced' => $totalAssets === $totalLiabilitiesAndEquity,
+            'details' => [
+                'cash_accounts_total' => $cashAndBank,
+                'inventory_valuation_method' => 'stok * harga_beli',
+                'supplier_invoice_total' => $totalInvoices,
+                'supplier_payment_total' => $totalPayments,
+                'purchase_return_credit_total' => $totalReturnSettlements,
+            ],
+        ], 'Neraca berhasil diambil.');
     }
 
     public function daily(Request $request): JsonResponse

@@ -148,6 +148,7 @@ Route::prefix('v1')->group(function () {
         // Reports (view_reports)
         Route::middleware(['permission:view_reports'])->prefix('reports')->group(function () {
             Route::get('summary', [ReportController::class, 'summary']);
+            Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
             Route::get('sales/daily', [ReportController::class, 'daily']);
         });
     });
