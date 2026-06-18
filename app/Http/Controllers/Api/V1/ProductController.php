@@ -105,6 +105,7 @@ class ProductController extends Controller
             '*.status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             '*.category_id' => ['nullable', 'integer', 'exists:categories,id'],
             '*.brand_id' => ['nullable', 'integer', 'exists:brands,id'],
+            '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
             'nama' => ['required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
@@ -117,6 +118,7 @@ class ProductController extends Controller
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
             'image' => ['nullable', 'image', 'max:2048'],
+            'is_jasa' => ['nullable', 'boolean'],
         ]);
 
         if ($isBulk) {
@@ -171,6 +173,7 @@ class ProductController extends Controller
             'category_id' => ['sometimes', 'nullable', 'integer', 'exists:categories,id'],
             'brand_id' => ['sometimes', 'nullable', 'integer', 'exists:brands,id'],
             'image' => ['sometimes', 'nullable', 'image', 'max:2048'],
+            'is_jasa' => ['sometimes', 'boolean'],
         ]);
 
         if ($request->hasFile('image')) {

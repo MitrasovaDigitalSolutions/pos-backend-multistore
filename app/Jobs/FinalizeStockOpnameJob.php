@@ -65,7 +65,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
                 foreach ($items as $index => $item) {
                     $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
 
-                    if ($product) {
+                    if ($product && !$product->is_jasa) {
                         $stokSistem = $product->stok;
                         $stokFisik = $item->stok_fisik;
                         $selisih = $stokFisik - $stokSistem;

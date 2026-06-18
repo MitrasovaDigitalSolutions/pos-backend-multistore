@@ -408,12 +408,16 @@ class StockReceivingController extends Controller
                 // Adjust stock and log movement
                 $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
                 if ($product) {
+                    $isPhysical = !$product->is_jasa;
+
                     if ($item->kuantitas > 0) {
                         $stokSebelum = $product->stok;
                         $stokSesudah = $stokSebelum + $item->kuantitas;
 
-                        // Update product stock
-                        $product->stok = $stokSesudah;
+                        if ($isPhysical) {
+                            // Update product stock
+                            $product->stok = $stokSesudah;
+                        }
 
                         // Process pricing updates
                         $product->harga_beli = $item->harga_beli;
@@ -436,19 +440,21 @@ class StockReceivingController extends Controller
                         }
                         $product->save();
 
-                        // Log stock movement
-                        StockMovement::create([
-                            'store_id' => $request->user()->store_id,
-                            'product_id' => $product->id,
-                            'tipe' => 'receive',
-                            'kuantitas' => $item->kuantitas,
-                            'stok_sebelum' => $stokSebelum,
-                            'stok_sesudah' => $stokSesudah,
-                            'referensi_id' => $receiving->id,
-                            'referensi_tipe' => 'receiving',
-                            'alasan' => 'Penerimaan barang dari supplier (finalisasi)',
-                            'user_id' => $request->user()->id,
-                        ]);
+                        if ($isPhysical) {
+                            // Log stock movement
+                            StockMovement::create([
+                                'store_id' => $request->user()->store_id,
+                                'product_id' => $product->id,
+                                'tipe' => 'receive',
+                                'kuantitas' => $item->kuantitas,
+                                'stok_sebelum' => $stokSebelum,
+                                'stok_sesudah' => $stokSesudah,
+                                'referensi_id' => $receiving->id,
+                                'referensi_tipe' => 'receiving',
+                                'alasan' => 'Penerimaan barang dari supplier (finalisasi)',
+                                'user_id' => $request->user()->id,
+                            ]);
+                        }
                     }
 
                     // Update PO item quantity received
