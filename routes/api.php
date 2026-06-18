@@ -137,7 +137,7 @@ Route::prefix('v1')->group(function () {
         // Read Transactions (Supervisor+ & Cashier)
         Route::middleware(['permission:view_sales|create_sales'])->group(function () {
             Route::get('transactions', [TransactionController::class, 'index']); // Paginated history
-            Route::get('transactions/{transaction}', [TransactionController::class, 'show']);
+            Route::get('transactions/{sale_id}', [TransactionController::class, 'show']);
         });
 
         // Cashier Operations (create_sales)
@@ -150,6 +150,7 @@ Route::prefix('v1')->group(function () {
             Route::get('summary', [ReportController::class, 'summary']);
             Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
             Route::get('sales/daily', [ReportController::class, 'daily']);
+            Route::get('chart-histories', [ReportController::class, 'chartHistories']);
         });
     });
 
