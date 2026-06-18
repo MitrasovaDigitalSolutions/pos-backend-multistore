@@ -142,8 +142,13 @@ def transpile_sql_syntax(sql_line):
     sql_line = re.sub(r'\b(mediumtext|longtext)\b', 'text', sql_line, flags=re.IGNORECASE)
     # Match tinyint -> smallint
     sql_line = re.sub(r'\btinyint\b', 'smallint', sql_line, flags=re.IGNORECASE)
+    # Match mediumint -> integer
+    sql_line = re.sub(r'\bmediumint\b', 'integer', sql_line, flags=re.IGNORECASE)
     # Match int -> integer
     sql_line = re.sub(r'\bint\b', 'integer', sql_line, flags=re.IGNORECASE)
+    
+    # Strip integer width specifiers like integer(11), smallint(3), bigint(20)
+    sql_line = re.sub(r'\b(integer|smallint|bigint)\s*\(\s*\d+\s*\)', r'\1', sql_line, flags=re.IGNORECASE)
     
     # Strip decimal precision/scale modifiers to prevent overflow errors in Postgres
     sql_line = re.sub(r'\bdecimal\s*\(\s*\d+\s*,\s*\d+\s*\)', 'decimal', sql_line, flags=re.IGNORECASE)
@@ -152,14 +157,16 @@ def transpile_sql_syntax(sql_line):
     sql_line = re.sub(r'\bENGINE\s*=\s*\w+.*$', ';', sql_line, flags=re.IGNORECASE)
     
     # Convert ADD INDEX to CREATE INDEX
-    # e.g., ALTER TABLE barang ADD INDEX "kode_barcode" ("kode_barcode"); -> CREATE INDEX "kode_barcode" ON "barang" ("kode_barcode");
+    # e.g., ALTER TABLE barang ADD INDEX "kode_barcode" ("kode_barcode"); -> CREATE INDEX "idx_barang_kode_barcode" ON "barang" ("kode_barcode");
     # ALTER TABLE <tablename> ADD INDEX <indexname> (<columns>);
     add_idx_match = re.search(r'ALTER\s+TABLE\s+([^\s]+)\s+ADD\s+INDEX\s+([^\s]+)\s*\(([^)]+)\)', sql_line, re.IGNORECASE)
     if add_idx_match:
         table, idx_name, cols = add_idx_match.groups()
-        # Clean quotes and backticks around index name
-        idx_name = idx_name.replace('"', '').replace('`', '').replace("'", "")
-        sql_line = f'CREATE INDEX "{idx_name}" ON {table} ({cols});'
+        # Clean quotes and backticks
+        table_clean = table.replace('"', '').replace('`', '').replace("'", "")
+        idx_name_clean = idx_name.replace('"', '').replace('`', '').replace("'", "")
+        pg_idx_name = f"idx_{table_clean}_{idx_name_clean}"
+        sql_line = f'CREATE INDEX "{pg_idx_name}" ON {table} ({cols});'
         
     # Ignore/Comment out MySQL FULLTEXT indices
     if re.search(r'ADD\s+FULLTEXT', sql_line, re.IGNORECASE):
@@ -175,9 +182,13 @@ def test_transpile_sql_syntax():
     t1 = 'CREATE TABLE "a" ("b" datetime, "c" double, "d" longtext);'
     assert transpile_sql_syntax(t1) == 'CREATE TABLE "a" ("b" timestamp, "c" double precision, "d" text);'
     
+    # Test integer width specifier stripping
+    t_int = 'CREATE TABLE "a" ("b" int(11), "c" tinyint(4), "d" bigint(20), "e" mediumint(8));'
+    assert transpile_sql_syntax(t_int) == 'CREATE TABLE "a" ("b" integer, "c" smallint, "d" bigint, "e" integer);'
+    
     # Test ALTER TABLE ADD INDEX
     t2 = 'ALTER TABLE "barang" ADD INDEX "kode_barcode" ("kode_barcode");'
-    assert transpile_sql_syntax(t2) == 'CREATE INDEX "kode_barcode" ON "barang" ("kode_barcode");'
+    assert transpile_sql_syntax(t2) == 'CREATE INDEX "idx_barang_kode_barcode" ON "barang" ("kode_barcode");'
     
     print("test_transpile_sql_syntax PASSED")
 
