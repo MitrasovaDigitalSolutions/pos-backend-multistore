@@ -42,10 +42,97 @@ def test_load_env():
         if os.path.exists(temp_env):
             os.remove(temp_env)
 
+def transpile_quotes(sql_line):
+    state = 0
+    output = []
+    i = 0
+    n = len(sql_line)
+    
+    while i < n:
+        char = sql_line[i]
+        
+        if state == 0:
+            if char == '`':
+                output.append('"')
+            elif char == '"':
+                state = 1
+                output.append("'")
+            elif char == "'":
+                state = 2
+                output.append("'")
+            else:
+                output.append(char)
+        elif state == 1:
+            if char == '\\':
+                if i + 1 < n:
+                    next_char = sql_line[i+1]
+                    if next_char == '"':
+                        output.append('"')
+                        i += 1
+                    elif next_char == '\\':
+                        output.append('\\')
+                        i += 1
+                    else:
+                        output.append('\\')
+                else:
+                    output.append('\\')
+            elif char == '"':
+                state = 0
+                output.append("'")
+            elif char == "'":
+                output.append("''")  # Escape single quote inside converted string
+            else:
+                output.append(char)
+        elif state == 2:
+            if char == '\\':
+                if i + 1 < n:
+                    next_char = sql_line[i+1]
+                    if next_char == "'":
+                        output.append("''")
+                        i += 1
+                    elif next_char == '\\':
+                        output.append('\\')
+                        i += 1
+                    else:
+                        output.append('\\')
+                else:
+                    output.append('\\')
+            elif char == "'":
+                state = 0
+                output.append("'")
+            else:
+                output.append(char)
+        i += 1
+    return "".join(output)
+
+def test_transpile_quotes():
+    # Test identifier backtick replacement
+    sql1 = "CREATE TABLE `absensi` (`tanggal` date);"
+    out1 = transpile_quotes(sql1)
+    assert out1 == 'CREATE TABLE "absensi" ("tanggal" date);'
+    
+    # Test double-quote string value replacement to single-quote string value
+    sql2 = 'INSERT INTO area VALUES ("0");'
+    out2 = transpile_quotes(sql2)
+    assert out2 == "INSERT INTO area VALUES ('0');"
+    
+    # Test single quote escaping inside double quoted values
+    sql3 = 'INSERT INTO barang VALUES ("Cimory\'s Milk");'
+    out3 = transpile_quotes(sql3)
+    assert out3 == "INSERT INTO barang VALUES ('Cimory''s Milk');"
+    
+    # Test escaped double quotes
+    sql4 = 'INSERT INTO barang VALUES ("A \\"B\\" C");'
+    out4 = transpile_quotes(sql4)
+    assert out4 == "INSERT INTO barang VALUES ('A \"B\" C');"
+    
+    print("test_transpile_quotes PASSED")
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--test":
         print("Running tests...")
         install_driver()
         test_load_env()
+        test_transpile_quotes()
         print("All tests PASSED successfully!")
 
