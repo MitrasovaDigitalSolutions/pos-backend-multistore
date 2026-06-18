@@ -2713,7 +2713,6 @@
                 ]
             }
         },
-
         "/api/v1/reports/summary": {
             "get": {
                 "tags": [
@@ -3908,7 +3907,12 @@
                                     "properties": {
                                         "status": {
                                             "type": "string",
-                                            "enum": ["pending", "processing", "completed", "failed"],
+                                            "enum": [
+                                                "pending",
+                                                "processing",
+                                                "completed",
+                                                "failed"
+                                            ],
                                             "example": "processing"
                                         },
                                         "progress": {
@@ -5446,6 +5450,51 @@
                     },
                     "422": {
                         "description": "Product not registered in receiving note."
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/balance-sheet": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Balance sheet report",
+                "description": "Retrieve balance sheet as of a selected date. Restricted to view_reports permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "as_of_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Balance sheet date. Defaults to current date.",
+                        "example": "2026-06-18"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Balance sheet retrieved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BalanceSheetResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthenticated"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
                     }
                 }
             }
@@ -7545,6 +7594,149 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    }
+                }
+            },
+            "BalanceSheetResponse": {
+                "type": "object",
+                "required": [
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "message": {
+                        "type": "string",
+                        "example": "Neraca berhasil diambil."
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/BalanceSheet"
+                    }
+                }
+            },
+            "BalanceSheet": {
+                "type": "object",
+                "required": [
+                    "as_of_date",
+                    "assets",
+                    "liabilities",
+                    "equity",
+                    "total_liabilities_and_equity",
+                    "is_balanced",
+                    "details"
+                ],
+                "properties": {
+                    "as_of_date": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-06-18"
+                    },
+                    "assets": {
+                        "$ref": "#/components/schemas/BalanceSheetAssets"
+                    },
+                    "liabilities": {
+                        "$ref": "#/components/schemas/BalanceSheetLiabilities"
+                    },
+                    "equity": {
+                        "$ref": "#/components/schemas/BalanceSheetEquity"
+                    },
+                    "total_liabilities_and_equity": {
+                        "type": "integer",
+                        "example": 23500000
+                    },
+                    "is_balanced": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "details": {
+                        "$ref": "#/components/schemas/BalanceSheetDetails"
+                    }
+                }
+            },
+            "BalanceSheetAssets": {
+                "type": "object",
+                "required": [
+                    "cash_and_bank",
+                    "inventory",
+                    "total_assets"
+                ],
+                "properties": {
+                    "cash_and_bank": {
+                        "type": "integer",
+                        "example": 15000000
+                    },
+                    "inventory": {
+                        "type": "integer",
+                        "example": 8500000
+                    },
+                    "total_assets": {
+                        "type": "integer",
+                        "example": 23500000
+                    }
+                }
+            },
+            "BalanceSheetLiabilities": {
+                "type": "object",
+                "required": [
+                    "accounts_payable",
+                    "total_liabilities"
+                ],
+                "properties": {
+                    "accounts_payable": {
+                        "type": "integer",
+                        "example": 4000000
+                    },
+                    "total_liabilities": {
+                        "type": "integer",
+                        "example": 4000000
+                    }
+                }
+            },
+            "BalanceSheetEquity": {
+                "type": "object",
+                "required": [
+                    "computed_equity",
+                    "total_equity"
+                ],
+                "properties": {
+                    "computed_equity": {
+                        "type": "integer",
+                        "example": 19500000
+                    },
+                    "total_equity": {
+                        "type": "integer",
+                        "example": 19500000
+                    }
+                }
+            },
+            "BalanceSheetDetails": {
+                "type": "object",
+                "required": [
+                    "cash_accounts_total",
+                    "inventory_valuation_method",
+                    "supplier_invoice_total",
+                    "supplier_payment_total",
+                    "purchase_return_credit_total"
+                ],
+                "properties": {
+                    "cash_accounts_total": {
+                        "type": "integer",
+                        "example": 15000000
+                    },
+                    "inventory_valuation_method": {
+                        "type": "string",
+                        "example": "stok * harga_beli"
+                    },
+                    "supplier_invoice_total": {
+                        "type": "integer",
+                        "example": 5000000
+                    },
+                    "supplier_payment_total": {
+                        "type": "integer",
+                        "example": 800000
+                    },
+                    "purchase_return_credit_total": {
+                        "type": "integer",
+                        "example": 200000
                     }
                 }
             }
