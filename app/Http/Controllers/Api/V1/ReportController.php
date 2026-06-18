@@ -8,6 +8,7 @@ use App\Models\SaleItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
@@ -21,27 +22,45 @@ class ReportController extends Controller
             $this->applyFilters($query, $request);
         });
 
+        $totalCogs = (int) (clone $itemsQuery)->sum(DB::raw('harga_beli * kuantitas'));
+        $grossSales = (int) (clone $salesQuery)->sum('subtotal');
+        $discountTotal = (int) (clone $salesQuery)->sum('diskon');
+        $netSales = (int) (clone $salesQuery)->sum('total');
+
+        $grossProfit = $grossSales - $discountTotal - $totalCogs;
+        $profitMargin = $netSales > 0 ? round(($grossProfit / $netSales) * 100, 2) : 0.00;
+
         $topProducts = (clone $itemsQuery)
             ->select('nama_produk')
             ->selectRaw('SUM(kuantitas) as quantity')
             ->selectRaw('SUM(subtotal) as revenue')
+            ->selectRaw('SUM(harga_beli * kuantitas) as cogs')
             ->groupBy('nama_produk')
             ->orderByDesc('quantity')
             ->limit(5)
             ->get()
-            ->map(fn (SaleItem $item) => [
-                'product_name' => $item->nama_produk,
-                'quantity' => (int) $item->quantity,
-                'revenue' => (int) $item->revenue,
-            ]);
+            ->map(function (SaleItem $item) {
+                $revenue = (int) $item->revenue;
+                $profit = $revenue - (int) $item->cogs;
+                return [
+                    'product_name' => $item->nama_produk,
+                    'quantity' => (int) $item->quantity,
+                    'revenue' => $revenue,
+                    'profit' => $profit,
+                    'profit_margin' => $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0.00,
+                ];
+            });
 
         return $this->responseSuccess([
             'sales_count' => (int) (clone $salesQuery)->count(),
             'items_sold' => (int) (clone $itemsQuery)->sum('kuantitas'),
-            'gross_sales' => (int) (clone $salesQuery)->sum('subtotal'),
-            'discount_total' => (int) (clone $salesQuery)->sum('diskon'),
+            'gross_sales' => $grossSales,
+            'discount_total' => $discountTotal,
             'tax_total' => (int) (clone $salesQuery)->sum('pajak'),
-            'net_sales' => (int) (clone $salesQuery)->sum('total'),
+            'net_sales' => $netSales,
+            'total_cogs' => $totalCogs,
+            'gross_profit' => $grossProfit,
+            'profit_margin' => $profitMargin,
             'top_products' => $topProducts,
         ], 'Ringkasan laporan penjualan berhasil diambil.');
     }
@@ -88,19 +107,32 @@ class ReportController extends Controller
             $query->where('status', 'completed')->whereDate('created_at', $dateString);
         });
 
+        $totalCogs = (int) (clone $itemsQuery)->sum(DB::raw('harga_beli * kuantitas'));
+        $grossSales = (int) (clone $salesQuery)->sum('subtotal');
+        $discountTotal = (int) (clone $salesQuery)->sum('diskon');
+        $grossProfit = $grossSales - $discountTotal - $totalCogs;
+        $profitMargin = $totalSales > 0 ? round(($grossProfit / $totalSales) * 100, 2) : 0.00;
+
         $topProducts = (clone $itemsQuery)
             ->select('nama_produk')
             ->selectRaw('SUM(kuantitas) as quantity')
             ->selectRaw('SUM(subtotal) as revenue')
+            ->selectRaw('SUM(harga_beli * kuantitas) as cogs')
             ->groupBy('nama_produk')
             ->orderByDesc('quantity')
             ->limit(10)
             ->get()
-            ->map(fn (SaleItem $item) => [
-                'product_name' => $item->nama_produk,
-                'quantity' => (int) $item->quantity,
-                'revenue' => (int) $item->revenue,
-            ]);
+            ->map(function (SaleItem $item) {
+                $revenue = (int) $item->revenue;
+                $profit = $revenue - (int) $item->cogs;
+                return [
+                    'product_name' => $item->nama_produk,
+                    'quantity' => (int) $item->quantity,
+                    'revenue' => $revenue,
+                    'profit' => $profit,
+                    'profit_margin' => $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0.00,
+                ];
+            });
 
         // Void count
         $voidCount = (int) Sale::where('status', 'void')
@@ -112,6 +144,9 @@ class ReportController extends Controller
             'total_sales' => $totalSales,
             'transactions_count' => $txCount,
             'average_transaction_value' => $avgValue,
+            'total_cogs' => $totalCogs,
+            'gross_profit' => $grossProfit,
+            'profit_margin' => $profitMargin,
             'payment_methods' => $paymentMethods,
             'top_products' => $topProducts,
             'void_count' => $voidCount,
