@@ -593,6 +593,11 @@ class ReportController extends Controller
             return $r->purchaseReturns->sum('total_nominal');
         });
         $totalNet = $totalOriginal - $totalRetur;
+        $totalHutang = $receivings->sum(function ($r) {
+            $paid = $r->payments->sum('jumlah_bayar');
+            $credit = $r->creditSettlements->sum('amount');
+            return max(0, $r->nilai_faktur - ($paid + $credit));
+        });
 
         $pdf = Pdf::loadView('pembelian-print', [
             'from' => $from,
@@ -601,6 +606,7 @@ class ReportController extends Controller
             'totalAmount' => $totalOriginal,
             'totalRetur' => $totalRetur,
             'totalNet' => $totalNet,
+            'totalHutang' => $totalHutang,
         ]);
         $pdf->setPaper($resolvedPaper, $orientation);
         $pdf->setOption('isRemoteEnabled', true);

@@ -33,22 +33,26 @@
     <thead>
         <tr>
             <th style="width: 5%" class="text-center">No</th>
-            <th style="width: 11%">Tanggal</th>
-            <th style="width: 14%">No. Faktur</th>
+            <th style="width: 10%">Tanggal</th>
+            <th style="width: 12%">No. Faktur</th>
             <th>Supplier</th>
             <th style="width: 10%">Operator</th>
             <th style="width: 8%">Pemb.</th>
-            <th style="width: 11%" class="text-right">Jumlah</th>
-            <th style="width: 11%" class="text-right">Retur</th>
-            <th style="width: 12%" class="text-right">Total Net</th>
+            <th style="width: 10%" class="text-right">Jumlah</th>
+            <th style="width: 10%" class="text-right">Retur</th>
+            <th style="width: 10%" class="text-right">Total Net</th>
+            <th style="width: 13%" class="text-right">Hutang</th>
         </tr>
     </thead>
-    <tbody>
-        @forelse($receivings as $index => $row)
-            @php
-                $rowReturned = $row->purchaseReturns->sum('total_nominal');
-                $rowNet = $row->nilai_faktur - $rowReturned;
-            @endphp
+    @forelse($receivings as $index => $row)
+        @php
+            $rowReturned = $row->purchaseReturns->sum('total_nominal');
+            $rowNet = $row->nilai_faktur - $rowReturned;
+            $rowPaid = $row->payments->sum('jumlah_bayar');
+            $rowCredit = $row->creditSettlements->sum('amount');
+            $rowHutang = max(0, $row->nilai_faktur - ($rowPaid + $rowCredit));
+        @endphp
+        <tbody style="page-break-inside: avoid;">
             <!-- Parent Row -->
             <tr class="purchase-parent-row">
                 <td class="text-center">{{ $index + 1 }}</td>
@@ -60,12 +64,13 @@
                 <td class="text-right tabular-nums">{{ $formatCurrency($row->nilai_faktur) }}</td>
                 <td class="text-right tabular-nums text-red">{{ $rowReturned > 0 ? $formatCurrency($rowReturned) : '-' }}</td>
                 <td class="text-right tabular-nums">{{ $formatCurrency($rowNet) }}</td>
+                <td class="text-right tabular-nums text-red">{{ $rowHutang > 0 ? $formatCurrency($rowHutang) : '-' }}</td>
             </tr>
             
             <!-- Nested Item List -->
             <tr class="detail-row">
                 <td></td>
-                <td colspan="8" style="padding: 0;">
+                <td colspan="9" style="padding: 0;">
                     <div class="item-subtable-container">
                         <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;">Daftar Barang</div>
                         <table class="item-subtable" style="margin-bottom: 16px;">
@@ -200,18 +205,24 @@
                     </div>
                 </td>
             </tr>
-        @empty
+        </tbody>
+    @empty
+        <tbody>
             <tr>
-                <td colspan="9" class="text-center" style="padding: 20px 0; color: #64748b;">Tidak ada data pada periode ini.</td>
+                <td colspan="10" class="text-center" style="padding: 20px 0; color: #64748b;">Tidak ada data pada periode ini.</td>
             </tr>
-        @endforelse
-        
-        <tr class="total-row">
-            <td colspan="6" class="text-right">TOTAL</td>
-            <td class="text-right tabular-nums">{{ $formatCurrency($totalAmount) }}</td>
-            <td class="text-right tabular-nums text-red">{{ $totalRetur > 0 ? $formatCurrency($totalRetur) : '-' }}</td>
-            <td class="text-right tabular-nums">{{ $formatCurrency($totalNet) }}</td>
-        </tr>
-    </tbody>
+        </tbody>
+    @endforelse
+    @if($receivings->isNotEmpty())
+        <tbody>
+            <tr class="total-row">
+                <td colspan="6" class="text-right">TOTAL</td>
+                <td class="text-right tabular-nums">{{ $formatCurrency($totalAmount) }}</td>
+                <td class="text-right tabular-nums text-red">{{ $totalRetur > 0 ? $formatCurrency($totalRetur) : '-' }}</td>
+                <td class="text-right tabular-nums">{{ $formatCurrency($totalNet) }}</td>
+                <td class="text-right tabular-nums text-red">{{ $totalHutang > 0 ? $formatCurrency($totalHutang) : '-' }}</td>
+            </tr>
+        </tbody>
+    @endif
 </table>
 @endsection

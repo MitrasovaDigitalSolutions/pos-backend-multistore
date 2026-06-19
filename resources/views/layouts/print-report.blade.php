@@ -232,6 +232,10 @@
             font-variant-numeric: tabular-nums;
         }
 
+        tbody {
+            page-break-inside: avoid;
+        }
+
         /* Sub-table styling for nested views */
         .item-subtable-container {
             padding: 10px 16px 14px 28px;
