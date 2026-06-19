@@ -574,7 +574,10 @@ class ReportController extends Controller
             'items.product',
             'user',
             'supplier_relationship',
-            'purchaseReturns' => fn($q) => $q->where('status', 'completed')->with('items.product'),
+            'purchaseReturns' => fn($q) => $q->where('status', 'completed')->with([
+                'items.product',
+                'settlements' => fn($sq) => $sq->where('status', '!=', 'void')->with('cashAccount')
+            ]),
             'payments' => fn($q) => $q->where('status', '!=', 'void')->with('cashAccount'),
             'creditSettlements' => fn($q) => $q->where('status', '!=', 'void')->with('purchaseReturn')
         ])

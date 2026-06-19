@@ -108,7 +108,18 @@
                         </table>
 
                         <!-- Riwayat Pembayaran -->
-                        @if($row->payments->isNotEmpty() || $row->creditSettlements->isNotEmpty())
+                        @php
+                            $refundSettlements = [];
+                            foreach ($row->purchaseReturns as $ret) {
+                                foreach ($ret->settlements as $settlement) {
+                                    if ($settlement->resolution_type === 'refund') {
+                                        $refundSettlements[] = $settlement;
+                                    }
+                                }
+                            }
+                            $hasHistory = $row->payments->isNotEmpty() || $row->creditSettlements->isNotEmpty() || count($refundSettlements) > 0;
+                        @endphp
+                        @if($hasHistory)
                             <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; border-top: 1px dashed #a7f3d0; padding-top: 12px;">Riwayat Pembayaran</div>
                             <table class="item-subtable" style="margin-bottom: 8px;">
                                 <thead>
@@ -125,7 +136,7 @@
                                         <tr>
                                             <td>{{ $payment->tanggal_bayar->format('d/m/Y') }}</td>
                                             <td>{{ $payment->nomor_pembayaran }}</td>
-                                            <td>{{ strtoupper($payment->metode_pembayaran) }} {{ $payment->cashAccount ? '(' . $payment->cashAccount->name . ')' : '' }}</td>
+                                            <td>{{ strtoupper($payment->metode_pembayaran) }} {{ $payment->cashAccount ? '(' . $payment->cashAccount->nama . ')' : '' }}</td>
                                             <td>{{ $payment->catatan ?? 'Pembayaran Supplier' }}</td>
                                             <td class="text-right tabular-nums">{{ $formatCurrency($payment->jumlah_bayar) }}</td>
                                         </tr>
@@ -139,16 +150,42 @@
                                             <td class="text-right tabular-nums text-red">{{ $formatCurrency($settlement->amount) }}</td>
                                         </tr>
                                     @endforeach
+                                    @foreach($refundSettlements as $settlement)
+                                        <tr>
+                                            <td>{{ $settlement->created_at->format('d/m/Y') }}</td>
+                                            <td>{{ $settlement->nomor_transaksi ?? '-' }}</td>
+                                            <td>REFUND ({{ $settlement->cashAccount->nama ?? '-' }})</td>
+                                            <td>Pengembalian Uang (Retur: {{ $settlement->purchaseReturn->nomor_retur ?? '-' }})</td>
+                                            <td class="text-right tabular-nums text-red">-{{ $formatCurrency($settlement->amount) }}</td>
+                                        </tr>
+                                    @endforeach
                                     @php
                                         $totalPaid = $row->payments->sum('jumlah_bayar');
                                         $totalCredits = $row->creditSettlements->sum('amount');
-                                        $totalEffectivePaid = $totalPaid + $totalCredits;
-                                        $sisaHutang = max(0, $row->nilai_faktur - $totalEffectivePaid);
+                                        $totalGrossPaid = $totalPaid + $totalCredits;
+                                        $totalRefunds = collect($refundSettlements)->sum('amount');
+                                        $totalNetPaid = $totalGrossPaid - $totalRefunds;
+                                        $sisaHutang = max(0, $row->nilai_faktur - $totalGrossPaid);
                                     @endphp
-                                    <tr style="font-weight: bold; background-color: #ecfdf5;">
-                                        <td colspan="4" class="text-right" style="border-top: 1px solid #a7f3d0 !important;">TOTAL DIBAYAR</td>
-                                        <td class="text-right tabular-nums" style="border-top: 1px solid #a7f3d0 !important;">{{ $formatCurrency($totalEffectivePaid) }}</td>
-                                    </tr>
+                                    @if($totalRefunds > 0)
+                                        <tr style="font-weight: bold; background-color: #ecfdf5;">
+                                            <td colspan="4" class="text-right" style="border-top: 1px solid #a7f3d0 !important;">TOTAL DIBAYAR (KOTOR)</td>
+                                            <td class="text-right tabular-nums" style="border-top: 1px solid #a7f3d0 !important;">{{ $formatCurrency($totalGrossPaid) }}</td>
+                                        </tr>
+                                        <tr style="font-weight: bold; background-color: #fff1f2; color: #e11d48;">
+                                            <td colspan="4" class="text-right" style="border-top: 1px solid #fecdd3 !important;">PENGEMBALIAN DANA (REFUND)</td>
+                                            <td class="text-right tabular-nums" style="border-top: 1px solid #fecdd3 !important;">-{{ $formatCurrency($totalRefunds) }}</td>
+                                        </tr>
+                                        <tr style="font-weight: bold; background-color: #ecfdf5;">
+                                            <td colspan="4" class="text-right" style="border-top: 1px solid #a7f3d0 !important;">TOTAL DIBAYAR (BERSIH)</td>
+                                            <td class="text-right tabular-nums" style="border-top: 1px solid #a7f3d0 !important;">{{ $formatCurrency($totalNetPaid) }}</td>
+                                        </tr>
+                                    @else
+                                        <tr style="font-weight: bold; background-color: #ecfdf5;">
+                                            <td colspan="4" class="text-right" style="border-top: 1px solid #a7f3d0 !important;">TOTAL DIBAYAR</td>
+                                            <td class="text-right tabular-nums" style="border-top: 1px solid #a7f3d0 !important;">{{ $formatCurrency($totalGrossPaid) }}</td>
+                                        </tr>
+                                    @endif
                                     @if($sisaHutang > 0)
                                         <tr style="font-weight: bold; background-color: #fef2f2; color: #991b1b;">
                                             <td colspan="4" class="text-right" style="border-top: 1px solid #fca5a5 !important;">SISA HUTANG</td>

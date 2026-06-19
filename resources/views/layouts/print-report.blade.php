@@ -224,7 +224,7 @@
         }
 
         .text-red {
-            color: #ef4444;
+            color: #ef4444 !important;
             font-weight: 600;
         }
 

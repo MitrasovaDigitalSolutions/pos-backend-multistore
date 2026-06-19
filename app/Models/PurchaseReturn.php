@@ -42,6 +42,11 @@ class PurchaseReturn extends Model
         return $this->hasMany(PurchaseReturnItem::class);
     }
 
+    public function settlements(): HasMany
+    {
+        return $this->hasMany(PurchaseReturnSettlement::class);
+    }
+
     public function stockReceiving(): BelongsTo
     {
         return $this->belongsTo(StockReceiving::class);

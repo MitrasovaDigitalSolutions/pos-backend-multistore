@@ -222,6 +222,17 @@ class PrintReportTest extends TestCase
             'status' => 'completed',
         ]);
 
+        // Create purchase return refund settlement (return money)
+        $refundSettlement = \App\Models\PurchaseReturnSettlement::create([
+            'store_id' => $receiving->store_id ?? 1,
+            'purchase_return_id' => $purchaseReturn->id,
+            'resolution_type' => 'refund',
+            'amount' => 100000,
+            'cash_account_id' => $cashAccount->id,
+            'nomor_transaksi' => 'TX-REF-TEST',
+            'status' => 'completed',
+        ]);
+
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/reports/print/pembelian');
 
