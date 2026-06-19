@@ -2807,6 +2807,34 @@
                 ]
             }
         },
+        "/api/v1/transactions-print/{sale_id}": {
+            "get": {
+                "tags": [
+                    "Transactions"
+                ],
+                "summary": "Print receipt",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/SaleId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success print",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SaleId"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
         "/api/v1/reports/summary": {
             "get": {
                 "tags": [
@@ -6974,8 +7002,8 @@
                 "description": "Sale ID (integer ID, transaction number, or offline UUID).",
                 "required": true,
                 "schema": {
-                    "type": "string",
-                    "example": "TRX-20260618-0001"
+                    "type": "integer",
+                    "example": "1"
                 }
             },
             "FromDate": {

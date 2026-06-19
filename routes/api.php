@@ -29,9 +29,7 @@ use App\Models\Sale;
 // API Routes V1
 Route::prefix('v1')->group(function () {
 
-    Route::get('/transactions/receipt/{sale}', function (Sale $sale) {
-                $sale->load(['items.product', 'user']);
-                return view('receipt-print', compact('sale'));})->name('transactions.receipt');
+    Route::get('/transactions-print/{sale}', [ReportController::class, 'printStrukKasir']);
     // Auth Routes
     Route::prefix('auth')->group(function () {
         Route::post('login', [AuthController::class, 'login']);

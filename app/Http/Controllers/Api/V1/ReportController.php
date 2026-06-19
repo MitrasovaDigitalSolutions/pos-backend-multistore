@@ -606,4 +606,8 @@ class ReportController extends Controller
         $pdf->setOption('isRemoteEnabled', true);
         return $pdf->stream('laporan-pembelian.pdf');
     }
+    public function printStrukKasir(Sale $sale){
+        $sale->load(['items.product', 'user']);
+        return view('receipt-print', compact('sale'));
+    }
 }
