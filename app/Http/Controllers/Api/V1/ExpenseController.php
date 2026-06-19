@@ -14,12 +14,6 @@ use Illuminate\Support\Facades\DB;
 
 class ExpenseController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('permission:view_expenses')->only(['index', 'show', 'upcomingDues']);
-        $this->middleware('permission:manage_expenses')->only(['store', 'update', 'destroy']);
-    }
-
     public function index(Request $request): JsonResponse
     {
         $query = Expense::with(['category', 'cashAccount', 'user']);

@@ -357,7 +357,8 @@ class ReportController extends Controller
         // 2b. Get daily/weekly/monthly Expenses
         $expenseDateExpression = str_replace('created_at', 'tanggal', $dateExpression);
 
-        $expensesData = Expense::whereBetween('tanggal', [$from->toDateString(), $to->toDateString()])
+        $expensesData = Expense::whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
             ->select(DB::raw("{$expenseDateExpression} as date"))
             ->selectRaw('SUM(amount) as total')
             ->groupBy('date')

@@ -81,15 +81,21 @@ class Expense extends Model
 
         static::updating(function (Expense $expense) {
             if ($expense->isDirty(['cash_account_id', 'amount'])) {
-                $expense->ledger()->update([
-                    'cash_account_id' => $expense->cash_account_id,
-                    'amount' => -$expense->amount,
-                ]);
+                $ledger = $expense->ledger;
+                if ($ledger) {
+                    $ledger->update([
+                        'cash_account_id' => $expense->cash_account_id,
+                        'amount' => -$expense->amount,
+                    ]);
+                }
             }
         });
 
-        static::deleted(function (Expense $expense) {
-            $expense->ledger()->delete();
+        static::deleting(function (Expense $expense) {
+            $ledger = $expense->ledger;
+            if ($ledger) {
+                $ledger->delete();
+            }
         });
     }
 }

@@ -9,12 +9,6 @@ use Illuminate\Http\Request;
 
 class ExpenseCategoryController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('permission:view_expenses')->only(['index', 'show']);
-        $this->middleware('permission:manage_expenses')->only(['store', 'update', 'destroy']);
-    }
-
     public function index(): JsonResponse
     {
         $categories = ExpenseCategory::orderBy('nama')->get();

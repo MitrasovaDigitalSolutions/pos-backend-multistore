@@ -294,10 +294,26 @@ Route::prefix('v1')->group(function () {
             Route::post('return/scan', [PurchaseReturnController::class, 'scan']);
             Route::post('returns/scan', [PurchaseReturnController::class, 'scan']);
         });
+    });
 
-        // 5. Expenses
-        Route::apiResource('expense-categories', ExpenseCategoryController::class);
-        Route::get('expenses/upcoming-dues', [ExpenseController::class, 'upcomingDues']);
-        Route::apiResource('expenses', ExpenseController::class);
+    // 5. Expenses
+    Route::middleware(['auth:sanctum'])->group(function () {
+        Route::middleware(['permission:view_expenses'])->group(function () {
+            Route::get('expense-categories', [ExpenseCategoryController::class, 'index']);
+            Route::get('expense-categories/{id}', [ExpenseCategoryController::class, 'show']);
+            Route::get('expenses', [ExpenseController::class, 'index']);
+            Route::get('expenses/upcoming-dues', [ExpenseController::class, 'upcomingDues']);
+            Route::get('expenses/{id}', [ExpenseController::class, 'show']);
+        });
+
+        Route::middleware(['permission:manage_expenses'])->group(function () {
+            Route::post('expense-categories', [ExpenseCategoryController::class, 'store']);
+            Route::put('expense-categories/{id}', [ExpenseCategoryController::class, 'update']);
+            Route::delete('expense-categories/{id}', [ExpenseCategoryController::class, 'destroy']);
+            
+            Route::post('expenses', [ExpenseController::class, 'store']);
+            Route::put('expenses/{id}', [ExpenseController::class, 'update']);
+            Route::delete('expenses/{id}', [ExpenseController::class, 'destroy']);
+        });
     });
 });
