@@ -424,4 +424,19 @@ class ReportController extends Controller
                 $q->where('metode_pembayaran', $request->string('payment_method'));
             });
     }
+
+    public function printLabaRugi(Request $request)
+    {
+        return response()->json(['message' => 'Laba Rugi Print placeholder']);
+    }
+
+    public function printPengeluaran(Request $request)
+    {
+        return response()->json(['message' => 'Pengeluaran Print placeholder']);
+    }
+
+    public function printPembelian(Request $request)
+    {
+        return response()->json(['message' => 'Pembelian Print placeholder']);
+    }
 }

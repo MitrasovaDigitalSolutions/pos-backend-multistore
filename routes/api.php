@@ -158,6 +158,11 @@ Route::prefix('v1')->group(function () {
             Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
             Route::get('sales/daily', [ReportController::class, 'daily']);
             Route::get('chart-histories', [ReportController::class, 'chartHistories']);
+            
+            // Print layouts
+            Route::get('print/laba-rugi', [ReportController::class, 'printLabaRugi']);
+            Route::get('print/pengeluaran', [ReportController::class, 'printPengeluaran']);
+            Route::get('print/pembelian', [ReportController::class, 'printPembelian']);
         });
     });
 
