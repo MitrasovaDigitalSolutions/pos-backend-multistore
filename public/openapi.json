@@ -6453,7 +6453,453 @@
                     }
                 }
             }
-        }
+        },
+        "/api/v1/members/all": {
+            "get": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Get all active members (non-paginated)",
+                "description": "Get all active members without pagination. Access is restricted to users with 'view_members' or 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "responses": {
+                "200": {
+                    "description": "List of all active members.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/Member"
+                            }
+                            },
+                            "message": {
+                            "type": "string"
+                            }
+                        }
+                        }
+                    }
+                    }
+                }
+                }
+            }
+            },
+            "/api/v1/members": {
+            "get": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "List paginated members",
+                "description": "Get a paginated list of members. Access is restricted to users with 'view_members' or 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "search",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                    "type": "string"
+                    }
+                },
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "inactive"
+                    ]
+                    }
+                },
+                {
+                    "name": "sort_by",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                    "type": "string",
+                    "enum": [
+                        "kode",
+                        "nama",
+                        "email",
+                        "nomor_telepon",
+                        "poin",
+                        "status",
+                        "created_at"
+                    ],
+                    "default": "nama"
+                    }
+                },
+                {
+                    "name": "sort_order",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                    "type": "string",
+                    "enum": [
+                        "asc",
+                        "desc"
+                    ],
+                    "default": "asc"
+                    }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                    "type": "integer",
+                    "default": 1
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                    "type": "integer",
+                    "default": 15
+                    }
+                }
+                ],
+                "responses": {
+                "200": {
+                    "description": "Paginated members list."
+                }
+                }
+            },
+            "post": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Create new member",
+                "description": "Register a new member. Access is restricted to users with 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                    "schema": {
+                        "$ref": "#/components/schemas/MemberCreate"
+                    }
+                    }
+                }
+                },
+                "responses": {
+                "201": {
+                    "description": "Member created.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "$ref": "#/components/schemas/Member"
+                            },
+                            "message": {
+                            "type": "string"
+                            }
+                        }
+                        }
+                    }
+                    }
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+                }
+            }
+            },
+            "/api/v1/members/{id}": {
+            "get": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Show member details",
+                "description": "Get details for a specific member. Access is restricted to users with 'view_members' or 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                    "type": "integer"
+                    }
+                }
+                ],
+                "responses": {
+                "200": {
+                    "description": "Member details.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "$ref": "#/components/schemas/Member"
+                            },
+                            "message": {
+                            "type": "string"
+                            }
+                        }
+                        }
+                    }
+                    }
+                },
+                "404": {
+                    "description": "Member not found."
+                }
+                }
+            },
+            "put": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Update member details",
+                "description": "Update an existing member. Access is restricted to users with 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                    "type": "integer"
+                    }
+                }
+                ],
+                "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                    "schema": {
+                        "$ref": "#/components/schemas/MemberUpdate"
+                    }
+                    }
+                }
+                },
+                "responses": {
+                "200": {
+                    "description": "Member updated.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "$ref": "#/components/schemas/Member"
+                            },
+                            "message": {
+                            "type": "string"
+                            }
+                        }
+                        }
+                    }
+                    }
+                },
+                "404": {
+                    "description": "Member not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+                }
+            },
+            "delete": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Delete member",
+                "description": "Delete an existing member. Access is restricted to users with 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                    "type": "integer"
+                    }
+                }
+                ],
+                "responses": {
+                "200": {
+                    "description": "Member deleted."
+                },
+                "404": {
+                    "description": "Member not found."
+                }
+                }
+            }
+            },
+            "/api/v1/members/{id}/status": {
+            "patch": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Change member status",
+                "description": "Change member status to active or inactive. Access is restricted to users with 'manage_members' permission.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                    "type": "integer"
+                    }
+                }
+                ],
+                "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                    "schema": {
+                        "$ref": "#/components/schemas/MemberStatusUpdate"
+                    }
+                    }
+                }
+                },
+                "responses": {
+                "200": {
+                    "description": "Member status updated.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "$ref": "#/components/schemas/Member"
+                            },
+                            "message": {
+                            "type": "string"
+                            }
+                        }
+                        }
+                    }
+                    }
+                },
+                "404": {
+                    "description": "Member not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+                }
+            }
+        },
+        "/api/v1/members/{id}/points": {
+            "patch": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Add or subtract member points",
+                "description": "Update member points by adding or subtracting a positive amount. Access is restricted to users with 'manage_members' permission. When subtracting more than current points, the final points value will be 0 and will not become negative.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                    "type": "integer"
+                    }
+                }
+                ],
+                "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                    "schema": {
+                        "$ref": "#/components/schemas/MemberPointsUpdate"
+                    },
+                    "examples": {
+                        "add_points": {
+                        "summary": "Add points",
+                        "value": {
+                            "type": "add",
+                            "points": 100,
+                            "note": "Bonus pembelian"
+                        }
+                        },
+                        "subtract_points": {
+                        "summary": "Subtract points",
+                        "value": {
+                            "type": "subtract",
+                            "points": 50,
+                            "note": "Redeem poin"
+                        }
+                        }
+                    }
+                    }
+                }
+                },
+                "responses": {
+                "200": {
+                    "description": "Member points updated.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "$ref": "#/components/schemas/Member"
+                            },
+                            "message": {
+                            "type": "string",
+                            "example": "Poin member berhasil diperbarui."
+                            }
+                        }
+                        }
+                    }
+                    }
+                },
+                "404": {
+                    "description": "Member not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+                }
+            }
+            }
     },
     "components": {
         "securitySchemes": {

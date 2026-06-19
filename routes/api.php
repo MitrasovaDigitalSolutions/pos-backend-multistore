@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\StockReceivingController;
 use App\Http\Controllers\Api\V1\StockAdjustmentController;
 use App\Http\Controllers\Api\V1\StockOpnameController;
 use App\Http\Controllers\Api\V1\SupplierController;
+use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\CashDrawerController;
 use App\Http\Controllers\Api\V1\CategoryController;
@@ -109,6 +110,25 @@ Route::prefix('v1')->group(function () {
             Route::post('brands', [BrandController::class, 'store']);
             Route::put('brands/{brand}', [BrandController::class, 'update']);
             Route::delete('brands/{brand}', [BrandController::class, 'destroy']);
+        });
+    });
+
+    // Member Management Routes
+    Route::middleware(['auth:sanctum'])->group(function () {
+        // Members Read-Only
+        Route::middleware(['permission:view_members|manage_members'])->group(function () {
+            Route::get('members/all', [MemberController::class, 'all']);
+            Route::get('members', [MemberController::class, 'index']);
+            Route::get('members/{id}', [MemberController::class, 'show']);
+        });
+
+        // Members Write/Modify
+        Route::middleware(['permission:manage_members'])->group(function () {
+            Route::post('members', [MemberController::class, 'store']);
+            Route::put('members/{id}', [MemberController::class, 'update']);
+            Route::patch('members/{id}/status', [MemberController::class, 'changeStatus']);
+            Route::patch('members/{id}/points', [MemberController::class, 'updatePoints']);
+            Route::delete('members/{id}', [MemberController::class, 'destroy']);
         });
     });
 

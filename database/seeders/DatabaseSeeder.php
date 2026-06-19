@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RolePermissionSeeder::class,
             UserSeeder::class,
+            MemberSeeder::class,
         ]);
 
         \App\Models\CashAccount::updateOrCreate(['id' => 1], [
