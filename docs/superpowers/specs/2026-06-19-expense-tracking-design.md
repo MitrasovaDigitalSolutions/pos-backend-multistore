@@ -13,6 +13,7 @@ Stores customizable categories of expenses.
 *   `id` (BigInt, Primary Key, Auto-increment)
 *   `nama` (Varchar, Unique) - e.g., `"Listrik"`, `"Wifi"`, `"Sewa Gedung"`
 *   `keterangan` (Text, Nullable) - Description of the category
+*   `is_recurring` (Boolean, Default `false`) - Distinguishes between recurring operational expenses (`true`) and one-time asset purchases (`false`)
 *   `created_at` / `updated_at` (Timestamps)
 
 ### `expenses` (Transaction Data)
@@ -87,7 +88,9 @@ We will record standard actions to the `activity_logs` table:
 
 ### Summary Report (`GET /api/v1/reports/summary`)
 Add:
-*   `total_expenses`: Sum of expenses in the queried date range.
+*   `total_expenses`: Sum of all expenses in the queried date range.
+*   `total_recurring_expenses`: Sum of expenses from recurring categories (`is_recurring = true`).
+*   `total_one_time_expenses`: Sum of expenses from one-time/asset categories (`is_recurring = false`).
 *   `net_profit`: Computed as `gross_profit - total_expenses`.
 
 ### Chart Histories (`GET /api/v1/reports/chart-histories`)
