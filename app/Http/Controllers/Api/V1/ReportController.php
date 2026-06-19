@@ -599,6 +599,9 @@ class ReportController extends Controller
             return max(0, $r->nilai_faktur - ($paid + $credit));
         });
 
+        $includeItems = filter_var($request->input('include_items', true), FILTER_VALIDATE_BOOLEAN);
+        $includePayments = filter_var($request->input('include_payments', true), FILTER_VALIDATE_BOOLEAN);
+
         $pdf = Pdf::loadView('pembelian-print', [
             'from' => $from,
             'to' => $to,
@@ -607,6 +610,8 @@ class ReportController extends Controller
             'totalRetur' => $totalRetur,
             'totalNet' => $totalNet,
             'totalHutang' => $totalHutang,
+            'includeItems' => $includeItems,
+            'includePayments' => $includePayments,
         ]);
         $pdf->setPaper($resolvedPaper, $orientation);
         $pdf->setOption('isRemoteEnabled', true);

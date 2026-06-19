@@ -64,9 +64,10 @@
                 <td class="text-right tabular-nums">{{ $formatCurrency($row->nilai_faktur) }}</td>
                 <td class="text-right tabular-nums text-red">{{ $rowReturned > 0 ? $formatCurrency($rowReturned) : '-' }}</td>
                 <td class="text-right tabular-nums">{{ $formatCurrency($rowNet) }}</td>
-                <td class="text-right tabular-nums text-red">{{ $rowHutang > 0 ? $formatCurrency($rowHutang) : '-' }}</td>
+                <td class="text-right tabular-nums text-red">{{ $rowHutang > 0 ? $formatCurrency($rowHutang) : 'Rp 0' }}</td>
             </tr>
             
+            @if($includeItems)
             <!-- Nested Item List: Daftar Barang -->
             <tr class="detail-row">
                 <td></td>
@@ -114,8 +115,10 @@
                     </div>
                 </td>
             </tr>
+            @endif
         </tbody>
 
+        @if($includePayments)
         <tbody class="avoid-break">
             <!-- Nested Item List: Riwayat Pembayaran -->
             @php
@@ -217,6 +220,7 @@
                 </td>
             </tr>
         </tbody>
+        @endif
     @empty
         <tbody>
             <tr>
@@ -231,7 +235,7 @@
                 <td class="text-right tabular-nums">{{ $formatCurrency($totalAmount) }}</td>
                 <td class="text-right tabular-nums text-red">{{ $totalRetur > 0 ? $formatCurrency($totalRetur) : '-' }}</td>
                 <td class="text-right tabular-nums">{{ $formatCurrency($totalNet) }}</td>
-                <td class="text-right tabular-nums text-red">{{ $totalHutang > 0 ? $formatCurrency($totalHutang) : '-' }}</td>
+                <td class="text-right tabular-nums text-red">{{ $totalHutang > 0 ? $formatCurrency($totalHutang) : 'Rp 0' }}</td>
             </tr>
         </tbody>
     @endif

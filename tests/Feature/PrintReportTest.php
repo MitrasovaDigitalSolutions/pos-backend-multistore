@@ -239,6 +239,14 @@ class PrintReportTest extends TestCase
         $response->assertOk();
         $response->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+
+        // Test with include_items=false and include_payments=false
+        $responseNoDetails = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/pembelian?include_items=false&include_payments=false');
+
+        $responseNoDetails->assertOk();
+        $responseNoDetails->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $responseNoDetails->getContent());
     }
 
     public function test_openapi_has_print_definitions(): void
