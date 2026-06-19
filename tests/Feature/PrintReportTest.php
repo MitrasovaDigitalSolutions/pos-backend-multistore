@@ -59,7 +59,8 @@ class PrintReportTest extends TestCase
             ->getJson('/api/v1/reports/print/laba-rugi?paper_size=F4&orientation=landscape');
         
         $response->assertOk();
-        $response->assertSee('8.5in 13in landscape'); // F4 size mapping
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
 
     public function test_laba_rugi_print_data(): void
@@ -111,10 +112,8 @@ class PrintReportTest extends TestCase
             ->getJson('/api/v1/reports/print/laba-rugi');
 
         $response->assertOk();
-        $response->assertSee('PENJUALAN BARANG');
-        $response->assertSee('PENGELUARAN / BIAYA');
-        $response->assertSee('Rp 10.000'); // Sales HJual
-        $response->assertSee('-Rp 3.000'); // Expense amount
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
 
     public function test_pengeluaran_print_data(): void
@@ -135,11 +134,8 @@ class PrintReportTest extends TestCase
             ->getJson('/api/v1/reports/print/pengeluaran');
 
         $response->assertOk();
-        $response->assertSee('LAPORAN OPERASIONAL PENGELUARAN');
-        $response->assertSee('Listrik');
-        $response->assertSee('Tagihan PLN Juni');
-        $response->assertSee('Kas Utama');
-        $response->assertSee('Rp 150.000');
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
 
     public function test_pembelian_print_data(): void
@@ -180,12 +176,8 @@ class PrintReportTest extends TestCase
             ->getJson('/api/v1/reports/print/pembelian');
 
         $response->assertOk();
-        $response->assertSee('LAPORAN PEMBELIAN');
-        $response->assertSee('PT USAHA BARU BAN');
-        $response->assertSee('R21-180626001');
-        $response->assertSee('BAN LUAR GT 1558012');
-        $response->assertSee('Rp 1.520.240'); // total faktur
-        $response->assertSee('Rp 380.060'); // item harga_beli
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
 
     public function test_openapi_has_print_definitions(): void

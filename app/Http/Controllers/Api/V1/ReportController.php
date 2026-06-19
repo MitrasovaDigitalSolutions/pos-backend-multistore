@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class ReportController extends Controller
 {
@@ -430,13 +431,11 @@ class ReportController extends Controller
         $paperSize = $request->input('paper_size', 'A4');
         $orientation = $request->input('orientation', 'portrait');
 
-        $sizes = [
-            'A4' => 'A4',
-            'Letter' => 'letter',
-            'F4' => '8.5in 13in',
-        ];
-        $resolvedSize = $sizes[$paperSize] ?? 'A4';
-        $pageSize = "{$resolvedSize} {$orientation}";
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
 
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
@@ -509,8 +508,7 @@ class ReportController extends Controller
         $totalDiskon = $sales->sum('diskon');
         $totalLabaRugi = $reportData->sum('laba_rugi');
 
-        return view('laba-rugi-print', [
-            'pageSize' => $pageSize,
+        $pdf = Pdf::loadView('laba-rugi-print', [
             'from' => $from,
             'to' => $to,
             'reportData' => $reportData,
@@ -519,6 +517,9 @@ class ReportController extends Controller
             'totalDiskon' => $totalDiskon,
             'totalLabaRugi' => $totalLabaRugi,
         ]);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-laba-rugi.pdf');
     }
 
     public function printPengeluaran(Request $request)
@@ -526,13 +527,11 @@ class ReportController extends Controller
         $paperSize = $request->input('paper_size', 'A4');
         $orientation = $request->input('orientation', 'portrait');
 
-        $sizes = [
-            'A4' => 'A4',
-            'Letter' => 'letter',
-            'F4' => '8.5in 13in',
-        ];
-        $resolvedSize = $sizes[$paperSize] ?? 'A4';
-        $pageSize = "{$resolvedSize} {$orientation}";
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
 
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
@@ -546,13 +545,15 @@ class ReportController extends Controller
 
         $totalAmount = $expenses->sum('amount');
 
-        return view('pengeluaran-print', [
-            'pageSize' => $pageSize,
+        $pdf = Pdf::loadView('pengeluaran-print', [
             'from' => $from,
             'to' => $to,
             'expenses' => $expenses,
             'totalAmount' => $totalAmount,
         ]);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-pengeluaran.pdf');
     }
 
     public function printPembelian(Request $request)
@@ -560,13 +561,11 @@ class ReportController extends Controller
         $paperSize = $request->input('paper_size', 'A4');
         $orientation = $request->input('orientation', 'portrait');
 
-        $sizes = [
-            'A4' => 'A4',
-            'Letter' => 'letter',
-            'F4' => '8.5in 13in',
-        ];
-        $resolvedSize = $sizes[$paperSize] ?? 'A4';
-        $pageSize = "{$resolvedSize} {$orientation}";
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
 
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
@@ -581,12 +580,14 @@ class ReportController extends Controller
 
         $totalAmount = $receivings->sum('nilai_faktur');
 
-        return view('pembelian-print', [
-            'pageSize' => $pageSize,
+        $pdf = Pdf::loadView('pembelian-print', [
             'from' => $from,
             'to' => $to,
             'receivings' => $receivings,
             'totalAmount' => $totalAmount,
         ]);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-pembelian.pdf');
     }
 }

@@ -9,7 +9,6 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
     <style>
         @page {
-            size: {{ $pageSize }};
             margin: 15mm 10mm 15mm 10mm;
         }
 
@@ -94,18 +93,27 @@
             background-color: #0d2217;
         }
 
-        /* Modern 2-Column Header Section */
-        .report-header-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
+        /* PDF Layout Header Table */
+        .report-header-table {
+            width: 100%;
+            border-collapse: collapse;
             border-bottom: 2px solid #059669;
-            padding-bottom: 16px;
             margin-bottom: 20px;
         }
 
-        .company-info {
-            flex: 1;
+        .report-header-table td {
+            border: none !important;
+            padding: 0 0 16px 0 !important;
+            vertical-align: bottom;
+            background-color: transparent !important;
+        }
+
+        .report-header-table .company-info-cell {
+            text-align: left;
+        }
+
+        .report-header-table .report-info-cell {
+            text-align: right;
         }
 
         .company-name {
@@ -122,10 +130,7 @@
             color: #4b6b5d;
             line-height: 1.4;
             max-width: 320px;
-        }
-
-        .report-info {
-            text-align: right;
+            display: block;
         }
 
         .report-title {
@@ -162,8 +167,9 @@
         }
 
         .report-table th {
-            border-top: 1px solid #d1fae5;
+            border-top: 1px solid #a7f3d0;
             border-bottom: 2px solid #059669;
+            border-right: 1px solid #a7f3d0;
             padding: 10px 12px;
             font-weight: 700;
             color: #064e3b;
@@ -173,12 +179,19 @@
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
+        .report-table th:first-child {
+            border-left: 1px solid #a7f3d0;
+        }
 
         .report-table td {
-            border-bottom: 1px solid #e1fbf0;
+            border-bottom: 1px solid #a7f3d0;
+            border-right: 1px solid #a7f3d0;
             padding: 10px 12px;
             vertical-align: middle;
             color: #061c11;
+        }
+        .report-table td:first-child {
+            border-left: 1px solid #a7f3d0;
         }
 
         /* Zebra Striping */
@@ -190,20 +203,24 @@
         .report-table tr.total-row td {
             border-top: 2px solid #059669;
             border-bottom: 2px solid #059669;
+            border-right: 1px solid #a7f3d0;
             font-weight: 700;
             background-color: #ecfdf5;
             color: #064e3b;
             padding: 12px;
             font-size: 11px;
         }
+        .report-table tr.total-row td:first-child {
+            border-left: 1px solid #a7f3d0;
+        }
 
         /* Alignments & Formatting */
         .text-right {
-            text-align: right;
+            text-align: right !important;
         }
 
         .text-center {
-            text-align: center;
+            text-align: center !important;
         }
 
         .text-red {
@@ -231,8 +248,9 @@
         }
 
         .item-subtable th {
-            border-bottom: 1px solid #d1fae5 !important;
+            border-bottom: 1px solid #a7f3d0 !important;
             border-top: none !important;
+            border-right: 1px solid #a7f3d0 !important;
             background-color: transparent !important;
             color: #4b6b5d;
             font-weight: 600 !important;
@@ -241,12 +259,19 @@
             letter-spacing: 0.05em;
             padding: 6px 8px !important;
         }
+        .item-subtable th:first-child {
+            border-left: 1px solid #a7f3d0 !important;
+        }
 
         .item-subtable td {
-            border-bottom: 1px solid #e1fbf0 !important;
+            border-bottom: 1px solid #a7f3d0 !important;
+            border-right: 1px solid #a7f3d0 !important;
             font-size: 10px;
             padding: 6px 8px !important;
             color: #064e3b;
+        }
+        .item-subtable td:first-child {
+            border-left: 1px solid #a7f3d0 !important;
         }
 
         .item-subtable tr:last-child td {
@@ -273,14 +298,6 @@
     </style>
 </head>
 <body>
-    <div class="print-toolbar no-print">
-        <h2>Pratinjau Cetak Laporan</h2>
-        <div class="print-toolbar-buttons">
-            <button class="btn btn-primary" onclick="window.print()">Cetak (Print)</button>
-            <button class="btn btn-secondary" onclick="window.close()">Tutup (Close)</button>
-        </div>
-    </div>
-    
     <div style="padding: 15px;">
         @yield('content')
     </div>

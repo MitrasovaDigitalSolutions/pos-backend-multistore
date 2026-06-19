@@ -8,25 +8,26 @@
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
 @endphp
 
-<div class="report-header-container">
-    <div class="company-info">
-        <h2 class="company-name">{{ $storeName }}</h2>
-        @if($storeAddress)
-            <div class="company-address">{{ $storeAddress }}</div>
-        @endif
-        @if($storePhone)
-            <div class="company-address">Telp: {{ $storePhone }}</div>
-        @endif
-    </div>
-    
-    <div class="report-info">
-        <h1 class="report-title">LAPORAN PEMBELIAN</h1>
-        <div class="report-meta">
-            <div class="meta-item"><span class="meta-label">Periode:</span> {{ $from->format('d/m/Y') }} s/d {{ $to->format('d/m/Y') }}</div>
-            <div class="meta-item"><span class="meta-label">Tgl Cetak:</span> {{ now()->format('d/m/Y H:i') }}</div>
-        </div>
-    </div>
-</div>
+<table class="report-header-table">
+    <tr>
+        <td class="company-info-cell">
+            <h2 class="company-name">{{ $storeName }}</h2>
+            @if($storeAddress)
+                <div class="company-address">{{ $storeAddress }}</div>
+            @endif
+            @if($storePhone)
+                <div class="company-address">Telp: {{ $storePhone }}</div>
+            @endif
+        </td>
+        <td class="report-info-cell">
+            <h1 class="report-title">LAPORAN PEMBELIAN</h1>
+            <div class="report-meta">
+                <div class="meta-item"><span class="meta-label">Periode:</span> {{ $from->format('d/m/Y') }} s/d {{ $to->format('d/m/Y') }}</div>
+                <div class="meta-item"><span class="meta-label">Tgl Cetak:</span> {{ now()->format('d/m/Y H:i') }}</div>
+            </div>
+        </td>
+    </tr>
+</table>
 
 <table class="report-table">
     <thead>
