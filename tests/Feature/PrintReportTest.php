@@ -61,4 +61,59 @@ class PrintReportTest extends TestCase
         $response->assertOk();
         $response->assertSee('8.5in 13in landscape'); // F4 size mapping
     }
+
+    public function test_laba_rugi_print_data(): void
+    {
+        // Seed necessary accounts
+        $account = \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        $category = \App\Models\ExpenseCategory::create(['nama' => 'Wifi', 'is_recurring' => true]);
+
+        // Create product
+        $product = \App\Models\Product::create([
+            'nama' => 'Buku',
+            'barcode' => '112233',
+            'stok' => 20,
+            'harga_beli' => 6000,
+            'harga_jual' => 10000,
+            'status' => 'active',
+        ]);
+
+        // Create sale today
+        $sale = \App\Models\Sale::create([
+            'nomor_transaksi' => 'TRX-99',
+            'subtotal' => 10000,
+            'total' => 10000,
+            'metode_pembayaran' => 'cash',
+            'status' => 'completed',
+            'user_id' => $this->adminUser->id,
+            'created_at' => now(),
+        ]);
+        $sale->items()->create([
+            'product_id' => $product->id,
+            'nama_produk' => 'Buku',
+            'kuantitas' => 1,
+            'harga_beli' => 6000,
+            'harga_jual' => 10000,
+            'harga_satuan' => 10000,
+            'subtotal' => 10000,
+        ]);
+
+        // Create expense today
+        \App\Models\Expense::create([
+            'expense_category_id' => $category->id,
+            'cash_account_id' => $account->id,
+            'amount' => 3000,
+            'tanggal' => now()->toDateString(),
+            'user_id' => $this->adminUser->id,
+        ]);
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/laba-rugi');
+
+        $response->assertOk();
+        $response->assertSee('PENJUALAN BARANG');
+        $response->assertSee('PENGELUARAN / BIAYA');
+        $response->assertSee('Rp 10.000'); // Sales HJual
+        $response->assertSee('-Rp 3.000'); // Expense amount
+    }
 }

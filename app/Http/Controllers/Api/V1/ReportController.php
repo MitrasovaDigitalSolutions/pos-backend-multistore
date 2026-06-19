@@ -438,15 +438,86 @@ class ReportController extends Controller
         $resolvedSize = $sizes[$paperSize] ?? 'A4';
         $pageSize = "{$resolvedSize} {$orientation}";
 
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+
+        $driver = DB::connection()->getDriverName();
+        $dateExpression = $driver === 'sqlite' ? "date(created_at)" : "DATE(created_at)";
+
+        // 1. Grouped Daily Sales
+        $sales = Sale::where('status', 'completed')
+            ->whereBetween('created_at', [$from, $to])
+            ->select(DB::raw("{$dateExpression} as date"))
+            ->selectRaw('SUM(subtotal) as subtotal')
+            ->selectRaw('SUM(diskon) as diskon')
+            ->groupBy('date')
+            ->get()
+            ->map(function ($s) {
+                // Fetch COGS of transactions completed on this date
+                $cogs = DB::table('sale_items')
+                    ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+                    ->where('sales.status', 'completed')
+                    ->whereDate('sales.created_at', $s->date)
+                    ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as total_cogs')
+                    ->value('total_cogs') ?: 0;
+
+                return [
+                    'tanggal' => \Carbon\Carbon::parse($s->date)->format('d/m/Y'),
+                    'date_raw' => $s->date,
+                    'no_faktur' => 'R43-' . \Carbon\Carbon::parse($s->date)->format('dmy') . '001',
+                    'keterangan' => 'PENJUALAN BARANG',
+                    'tipe' => 'sale',
+                    'h_jual' => (int) $s->subtotal,
+                    'hpp' => (int) $cogs,
+                    'diskon' => (int) $s->diskon,
+                    'laba_rugi' => (int) $s->subtotal - (int) $s->diskon - (int) $cogs,
+                ];
+            });
+
+        // 2. Grouped Daily Expenses
+        $expenses = Expense::whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
+            ->select(DB::raw('tanggal as date'))
+            ->selectRaw('SUM(amount) as total_amount')
+            ->groupBy('date')
+            ->get()
+            ->map(function ($e) {
+                $dateStr = \Carbon\Carbon::parse($e->date)->toDateString();
+                return [
+                    'tanggal' => \Carbon\Carbon::parse($e->date)->format('d/m/Y'),
+                    'date_raw' => $dateStr,
+                    'no_faktur' => 'R31-' . \Carbon\Carbon::parse($e->date)->format('dmy') . '013',
+                    'keterangan' => 'PENGELUARAN / BIAYA',
+                    'tipe' => 'expense',
+                    'h_jual' => 0,
+                    'hpp' => -(int) $e->total_amount,
+                    'diskon' => 0,
+                    'laba_rugi' => -(int) $e->total_amount,
+                ];
+            });
+
+        // 3. Merge & Sort Chronologically
+        $reportData = $sales->concat($expenses)
+            ->sortBy(function ($item) {
+                // If on the same day, list sales first, then expenses
+                return $item['date_raw'] . ($item['tipe'] === 'sale' ? '0' : '1');
+            })
+            ->values();
+
+        $totalHJual = $sales->sum('h_jual');
+        $totalHpp = $sales->sum('hpp') + $expenses->sum('hpp');
+        $totalDiskon = $sales->sum('diskon');
+        $totalLabaRugi = $reportData->sum('laba_rugi');
+
         return view('laba-rugi-print', [
             'pageSize' => $pageSize,
-            'from' => $request->date('from') ?? now()->subDays(29)->startOfDay(),
-            'to' => $request->date('to') ?? now()->endOfDay(),
-            'reportData' => collect([]),
-            'totalHJual' => 0,
-            'totalHpp' => 0,
-            'totalDiskon' => 0,
-            'totalLabaRugi' => 0,
+            'from' => $from,
+            'to' => $to,
+            'reportData' => $reportData,
+            'totalHJual' => $totalHJual,
+            'totalHpp' => $totalHpp,
+            'totalDiskon' => $totalDiskon,
+            'totalLabaRugi' => $totalLabaRugi,
         ]);
     }
 
