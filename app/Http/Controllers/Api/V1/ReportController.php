@@ -424,4 +424,169 @@ class ReportController extends Controller
                 $q->where('metode_pembayaran', $request->string('payment_method'));
             });
     }
+
+    public function printLabaRugi(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        $sizes = [
+            'A4' => 'A4',
+            'Letter' => 'letter',
+            'F4' => '8.5in 13in',
+        ];
+        $resolvedSize = $sizes[$paperSize] ?? 'A4';
+        $pageSize = "{$resolvedSize} {$orientation}";
+
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+
+        $driver = DB::connection()->getDriverName();
+        $dateExpression = $driver === 'sqlite' ? "date(created_at)" : "DATE(created_at)";
+
+        // 1. Grouped Daily Sales
+        $sales = Sale::where('status', 'completed')
+            ->whereBetween('created_at', [$from, $to])
+            ->select(DB::raw("{$dateExpression} as date"))
+            ->selectRaw('SUM(subtotal) as subtotal')
+            ->selectRaw('SUM(diskon) as diskon')
+            ->groupBy('date')
+            ->get()
+            ->map(function ($s) {
+                // Fetch COGS of transactions completed on this date
+                $cogs = DB::table('sale_items')
+                    ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+                    ->where('sales.status', 'completed')
+                    ->whereDate('sales.created_at', $s->date)
+                    ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as total_cogs')
+                    ->value('total_cogs') ?: 0;
+
+                return [
+                    'tanggal' => \Carbon\Carbon::parse($s->date)->format('d/m/Y'),
+                    'date_raw' => $s->date,
+                    'no_faktur' => 'R43-' . \Carbon\Carbon::parse($s->date)->format('dmy') . '001',
+                    'keterangan' => 'PENJUALAN BARANG',
+                    'tipe' => 'sale',
+                    'h_jual' => (int) $s->subtotal,
+                    'hpp' => (int) $cogs,
+                    'diskon' => (int) $s->diskon,
+                    'laba_rugi' => (int) $s->subtotal - (int) $s->diskon - (int) $cogs,
+                ];
+            });
+
+        // 2. Grouped Daily Expenses
+        $expenses = Expense::whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
+            ->select(DB::raw('tanggal as date'))
+            ->selectRaw('SUM(amount) as total_amount')
+            ->groupBy('date')
+            ->get()
+            ->map(function ($e) {
+                $dateStr = \Carbon\Carbon::parse($e->date)->toDateString();
+                return [
+                    'tanggal' => \Carbon\Carbon::parse($e->date)->format('d/m/Y'),
+                    'date_raw' => $dateStr,
+                    'no_faktur' => 'R31-' . \Carbon\Carbon::parse($e->date)->format('dmy') . '013',
+                    'keterangan' => 'PENGELUARAN / BIAYA',
+                    'tipe' => 'expense',
+                    'h_jual' => 0,
+                    'hpp' => -(int) $e->total_amount,
+                    'diskon' => 0,
+                    'laba_rugi' => -(int) $e->total_amount,
+                ];
+            });
+
+        // 3. Merge & Sort Chronologically
+        $reportData = $sales->concat($expenses)
+            ->sortBy(function ($item) {
+                // If on the same day, list sales first, then expenses
+                return $item['date_raw'] . ($item['tipe'] === 'sale' ? '0' : '1');
+            })
+            ->values();
+
+        $totalHJual = $sales->sum('h_jual');
+        $totalHpp = $sales->sum('hpp') + $expenses->sum('hpp');
+        $totalDiskon = $sales->sum('diskon');
+        $totalLabaRugi = $reportData->sum('laba_rugi');
+
+        return view('laba-rugi-print', [
+            'pageSize' => $pageSize,
+            'from' => $from,
+            'to' => $to,
+            'reportData' => $reportData,
+            'totalHJual' => $totalHJual,
+            'totalHpp' => $totalHpp,
+            'totalDiskon' => $totalDiskon,
+            'totalLabaRugi' => $totalLabaRugi,
+        ]);
+    }
+
+    public function printPengeluaran(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        $sizes = [
+            'A4' => 'A4',
+            'Letter' => 'letter',
+            'F4' => '8.5in 13in',
+        ];
+        $resolvedSize = $sizes[$paperSize] ?? 'A4';
+        $pageSize = "{$resolvedSize} {$orientation}";
+
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+
+        $expenses = Expense::with(['category', 'cashAccount', 'user'])
+            ->whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
+            ->orderBy('tanggal')
+            ->orderBy('id')
+            ->get();
+
+        $totalAmount = $expenses->sum('amount');
+
+        return view('pengeluaran-print', [
+            'pageSize' => $pageSize,
+            'from' => $from,
+            'to' => $to,
+            'expenses' => $expenses,
+            'totalAmount' => $totalAmount,
+        ]);
+    }
+
+    public function printPembelian(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        $sizes = [
+            'A4' => 'A4',
+            'Letter' => 'letter',
+            'F4' => '8.5in 13in',
+        ];
+        $resolvedSize = $sizes[$paperSize] ?? 'A4';
+        $pageSize = "{$resolvedSize} {$orientation}";
+
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+
+        $receivings = StockReceiving::with(['items.product', 'user', 'supplier_relationship'])
+            ->where('status', 'completed')
+            ->whereDate('tanggal_terima', '>=', $from->toDateString())
+            ->whereDate('tanggal_terima', '<=', $to->toDateString())
+            ->orderBy('tanggal_terima')
+            ->orderBy('id')
+            ->get();
+
+        $totalAmount = $receivings->sum('nilai_faktur');
+
+        return view('pembelian-print', [
+            'pageSize' => $pageSize,
+            'from' => $from,
+            'to' => $to,
+            'receivings' => $receivings,
+            'totalAmount' => $totalAmount,
+        ]);
+    }
 }

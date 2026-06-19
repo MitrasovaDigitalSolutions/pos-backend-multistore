@@ -6229,6 +6229,231 @@
                 }
             }
         },
+        "/api/v1/reports/print/laba-rugi": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Print Laba Rugi Report",
+                "description": "Returns a print-ready HTML layout summarizing daily sales and expenses.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "paper_size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "A4",
+                                "Letter",
+                                "F4"
+                            ]
+                        },
+                        "description": "Paper size format"
+                    },
+                    {
+                        "name": "orientation",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "portrait",
+                                "landscape"
+                            ]
+                        },
+                        "description": "Layout orientation"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HTML page returned.",
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/print/pengeluaran": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Print Pengeluaran Report",
+                "description": "Returns a print-ready HTML layout listing all operational expenses.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "paper_size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "A4",
+                                "Letter",
+                                "F4"
+                            ]
+                        },
+                        "description": "Paper size format"
+                    },
+                    {
+                        "name": "orientation",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "portrait",
+                                "landscape"
+                            ]
+                        },
+                        "description": "Layout orientation"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HTML page returned.",
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/print/pembelian": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Print Pembelian Report",
+                "description": "Returns a print-ready HTML layout listing purchase invoice details.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "paper_size",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "A4",
+                                "Letter",
+                                "F4"
+                            ]
+                        },
+                        "description": "Paper size format"
+                    },
+                    {
+                        "name": "orientation",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "portrait",
+                                "landscape"
+                            ]
+                        },
+                        "description": "Layout orientation"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HTML page returned.",
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/members/all": {
             "get": {
                 "tags": [
