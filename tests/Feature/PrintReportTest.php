@@ -116,4 +116,29 @@ class PrintReportTest extends TestCase
         $response->assertSee('Rp 10.000'); // Sales HJual
         $response->assertSee('-Rp 3.000'); // Expense amount
     }
+
+    public function test_pengeluaran_print_data(): void
+    {
+        $account = \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'main', 'saldo' => 5000000]);
+        $category = \App\Models\ExpenseCategory::create(['nama' => 'Listrik', 'is_recurring' => true]);
+
+        \App\Models\Expense::create([
+            'expense_category_id' => $category->id,
+            'cash_account_id' => $account->id,
+            'amount' => 150000,
+            'tanggal' => '2026-06-19',
+            'catatan' => 'Tagihan PLN Juni',
+            'user_id' => $this->adminUser->id,
+        ]);
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/pengeluaran');
+
+        $response->assertOk();
+        $response->assertSee('LAPORAN OPERASIONAL PENGELUARAN');
+        $response->assertSee('Listrik');
+        $response->assertSee('Tagihan PLN Juni');
+        $response->assertSee('Kas Utama');
+        $response->assertSee('Rp 150.000');
+    }
 }

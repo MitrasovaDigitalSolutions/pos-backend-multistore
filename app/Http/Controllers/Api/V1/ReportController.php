@@ -523,7 +523,36 @@ class ReportController extends Controller
 
     public function printPengeluaran(Request $request)
     {
-        return response()->json(['message' => 'Pengeluaran Print placeholder']);
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        $sizes = [
+            'A4' => 'A4',
+            'Letter' => 'letter',
+            'F4' => '8.5in 13in',
+        ];
+        $resolvedSize = $sizes[$paperSize] ?? 'A4';
+        $pageSize = "{$resolvedSize} {$orientation}";
+
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+
+        $expenses = Expense::with(['category', 'cashAccount', 'user'])
+            ->whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
+            ->orderBy('tanggal')
+            ->orderBy('id')
+            ->get();
+
+        $totalAmount = $expenses->sum('amount');
+
+        return view('pengeluaran-print', [
+            'pageSize' => $pageSize,
+            'from' => $from,
+            'to' => $to,
+            'expenses' => $expenses,
+            'totalAmount' => $totalAmount,
+        ]);
     }
 
     public function printPembelian(Request $request)
