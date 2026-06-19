@@ -701,10 +701,113 @@ class ReportController extends Controller
     public function pembelian(Request $request): JsonResponse
     {
         $data = $this->getPembelianData($request);
+
+        $formattedReceivings = $data['receivings']->map(function ($row, $index) use ($data) {
+            $rowReturned = (int) $row->purchaseReturns->sum('total_nominal');
+            $rowNet = (int) ($row->nilai_faktur - $rowReturned);
+            $rowPaid = (int) $row->payments->sum('jumlah_bayar');
+            $rowCredit = (int) $row->creditSettlements->sum('amount');
+            $rowHutang = (int) max(0, $row->nilai_faktur - ($rowPaid + $rowCredit));
+
+            $formattedRow = [
+                'no' => $index + 1,
+                'tanggal' => $row->tanggal_terima->format('d/m/Y'),
+                'tanggal_raw' => $row->tanggal_terima->toDateString(),
+                'no_faktur' => $row->nomor_faktur ?? $row->nomor_penerimaan,
+                'supplier' => $row->supplier ?: ($row->supplier_relationship->nama ?? '-'),
+                'operator' => $row->user->name ?? '-',
+                'pembayaran' => $row->status_pembayaran === 'paid' ? 'LUNAS' : 'TEMPO',
+                'jumlah' => (int) $row->nilai_faktur,
+                'retur' => $rowReturned,
+                'total_net' => $rowNet,
+                'hutang' => $rowHutang,
+            ];
+
+            if ($data['includeItems']) {
+                $returnedQuantities = [];
+                foreach ($row->purchaseReturns as $ret) {
+                    foreach ($ret->items as $retItem) {
+                        $returnedQuantities[$retItem->product_id] = ($returnedQuantities[$retItem->product_id] ?? 0) + $retItem->kuantitas;
+                    }
+                }
+
+                $formattedRow['daftar_barang'] = $row->items->map(function ($item) use ($returnedQuantities) {
+                    $retQty = $returnedQuantities[$item->product_id] ?? 0;
+                    $netQty = max(0, $item->kuantitas - $retQty);
+                    return [
+                        'nama_barang' => $item->product->nama ?? 'Produk Dihapus',
+                        'satuan' => 'PCS',
+                        'qty_beli' => (int) $item->kuantitas,
+                        'qty_retur' => (int) $retQty,
+                        'net_qty' => (int) $netQty,
+                        'harga_beli' => (int) $item->harga_beli,
+                        'subtotal_net' => (int) ($netQty * $item->harga_beli),
+                    ];
+                })->all();
+            }
+
+            if ($data['includePayments']) {
+                $refundSettlements = [];
+                foreach ($row->purchaseReturns as $ret) {
+                    foreach ($ret->settlements as $settlement) {
+                        if ($settlement->resolution_type === 'refund') {
+                            $refundSettlements[] = $settlement;
+                        }
+                    }
+                }
+
+                $history = [];
+                foreach ($row->payments as $payment) {
+                    $history[] = [
+                        'tanggal' => $payment->tanggal_bayar->format('d/m/Y'),
+                        'no_pembayaran_ref' => $payment->nomor_pembayaran,
+                        'metode_akun' => strtoupper($payment->metode_pembayaran) . ($payment->cashAccount ? ' (' . $payment->cashAccount->nama . ')' : ''),
+                        'keterangan' => $payment->catatan ?? 'Pembayaran Supplier',
+                        'jumlah_bayar' => (int) $payment->jumlah_bayar,
+                    ];
+                }
+                foreach ($row->creditSettlements as $settlement) {
+                    $history[] = [
+                        'tanggal' => $settlement->created_at->format('d/m/Y'),
+                        'no_pembayaran_ref' => $settlement->nomor_transaksi ?? '-',
+                        'metode_akun' => 'POTONG RETUR',
+                        'keterangan' => 'Penyelesaian Retur: ' . ($settlement->purchaseReturn->nomor_retur ?? '-'),
+                        'jumlah_bayar' => (int) $settlement->amount,
+                    ];
+                }
+                foreach ($refundSettlements as $settlement) {
+                    $history[] = [
+                        'tanggal' => $settlement->created_at->format('d/m/Y'),
+                        'no_pembayaran_ref' => $settlement->nomor_transaksi ?? '-',
+                        'metode_akun' => 'REFUND' . ($settlement->cashAccount ? ' (' . $settlement->cashAccount->nama . ')' : ''),
+                        'keterangan' => 'Pengembalian Uang (Retur: ' . ($settlement->purchaseReturn->nomor_retur ?? '-') . ')',
+                        'jumlah_bayar' => -(int) $settlement->amount,
+                    ];
+                }
+
+                $totalPaid = (int) $row->payments->sum('jumlah_bayar');
+                $totalCredits = (int) $row->creditSettlements->sum('amount');
+                $totalGrossPaid = $totalPaid + $totalCredits;
+                $totalRefunds = (int) collect($refundSettlements)->sum('amount');
+                $totalNetPaid = $totalGrossPaid - $totalRefunds;
+                $sisaHutang = (int) max(0, $row->nilai_faktur - $totalGrossPaid);
+
+                $formattedRow['riwayat_pembayaran'] = [
+                    'history' => $history,
+                    'total_dibayar_kotor' => $totalGrossPaid,
+                    'pengembalian_dana_refund' => -$totalRefunds,
+                    'total_dibayar_bersih' => $totalNetPaid,
+                    'sisa_hutang' => $sisaHutang,
+                ];
+            }
+
+            return $formattedRow;
+        });
+
         return $this->responseSuccess([
             'from' => $data['from']->toDateString(),
             'to' => $data['to']->toDateString(),
-            'receivings' => $data['receivings'],
+            'receivings' => $formattedReceivings,
             'total_amount' => $data['totalAmount'],
             'total_retur' => $data['totalRetur'],
             'total_net' => $data['totalNet'],
