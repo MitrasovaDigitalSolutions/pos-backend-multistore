@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
-use App\Exports\TemplateProduct;
+use App\Exports\ProductExport;
 use App\Imports\ProductImport;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -412,9 +412,9 @@ class ProductController extends Controller
         return $this->responsePaginated($logs);
     }
 
-    public function downloadTemplate()
+    public function exportDataProduct()
     {
-        return Excel::download(new TemplateProduct, 'template.xlsx');
+        return Excel::download(new ProductExport, 'daftar-produk.xlsx');
     }
 
     public function importTemplate(Request $request)
