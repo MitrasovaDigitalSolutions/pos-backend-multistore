@@ -62,4 +62,14 @@ class StockReceiving extends Model
     {
         return $this->hasMany(SupplierPayment::class, 'stock_receiving_id');
     }
+
+    public function purchaseReturns(): HasMany
+    {
+        return $this->hasMany(PurchaseReturn::class);
+    }
+
+    public function creditSettlements(): HasMany
+    {
+        return $this->hasMany(PurchaseReturnSettlement::class, 'target_receiving_id');
+    }
 }

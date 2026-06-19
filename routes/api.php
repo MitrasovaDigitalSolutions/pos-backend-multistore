@@ -312,6 +312,8 @@ Route::prefix('v1')->group(function () {
             Route::post('returns', [PurchaseReturnController::class, 'store']);
             Route::put('return/{id}', [PurchaseReturnController::class, 'update']);
             Route::put('returns/{id}', [PurchaseReturnController::class, 'update']);
+            Route::put('return/{id}/items', [PurchaseReturnController::class, 'updateItems']);
+            Route::put('returns/{id}/items', [PurchaseReturnController::class, 'updateItems']);
             Route::delete('return/{id}', [PurchaseReturnController::class, 'destroy']);
             Route::delete('returns/{id}', [PurchaseReturnController::class, 'destroy']);
             Route::post('return/{id}/finalize', [PurchaseReturnController::class, 'finalize']);

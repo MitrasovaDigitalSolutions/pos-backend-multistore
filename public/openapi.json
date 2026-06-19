@@ -5256,6 +5256,50 @@
                 }
             }
         },
+        "/api/v1/purchase/return/{id}/items": {
+            "put": {
+                "tags": [
+                    "Purchase Returns"
+                ],
+                "summary": "Update draft return items",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PurchaseReturnItemsUpdate"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Items updated successfully."
+                    },
+                    "404": {
+                        "description": "Not found."
+                    },
+                    "422": {
+                        "description": "Validation or quantity limit error."
+                    }
+                }
+            }
+        },
         "/api/v1/purchase/return/{id}/finalize": {
             "post": {
                 "tags": [
@@ -8868,8 +8912,7 @@
                 "type": "object",
                 "required": [
                     "supplier_id",
-                    "tanggal_retur",
-                    "items"
+                    "tanggal_retur"
                 ],
                 "properties": {
                     "stock_receiving_id": {
@@ -8889,7 +8932,15 @@
                     "catatan": {
                         "type": "string",
                         "nullable": true
-                    },
+                    }
+                }
+            },
+            "PurchaseReturnItemsUpdate": {
+                "type": "object",
+                "required": [
+                    "items"
+                ],
+                "properties": {
                     "items": {
                         "type": "array",
                         "minItems": 1,
@@ -8912,6 +8963,11 @@
                                 "harga_beli": {
                                     "type": "integer",
                                     "example": 30000
+                                },
+                                "alasan": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "example": "damaged"
                                 }
                             }
                         }

@@ -72,50 +72,17 @@ class PurchaseReturnController extends Controller
         $stockReceivingId = $validated['receiving_id'] ?? $validated['stock_receiving_id'] ?? null;
 
         if ($stockReceivingId) {
-            $receiving = \App\Models\StockReceiving::with('items')->find($stockReceivingId);
+            $receiving = \App\Models\StockReceiving::find($stockReceivingId);
             if (!$receiving) {
                 return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
             }
             if ($receiving->status !== 'completed') {
                 return response()->json(['message' => 'Tidak dapat melakukan retur pada penerimaan barang yang belum selesai.'], 422);
             }
-
-            // Sum already returned quantities for this stock_receiving
-            $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId) {
-                $query->where('stock_receiving_id', $stockReceivingId)
-                      ->where('status', 'completed');
-            })
-            ->groupBy('product_id')
-            ->select('product_id', DB::raw('SUM(kuantitas) as total_returned'))
-            ->pluck('total_returned', 'product_id')
-            ->toArray();
-
-            foreach ($validated['items'] as $itemData) {
-                $rcvItem = $receiving->items->where('product_id', $itemData['product_id'])->first();
-                if (!$rcvItem) {
-                    return response()->json([
-                        'message' => "Produk ID {$itemData['product_id']} tidak terdaftar dalam penerimaan barang ini."
-                    ], 422);
-                }
-
-                $alreadyReturned = $returnedQuantities[$itemData['product_id']] ?? 0;
-                $maxReturnable = max(0, $rcvItem->kuantitas - $alreadyReturned);
-
-                if ($itemData['kuantitas'] > $maxReturnable) {
-                    return response()->json([
-                        'message' => "Kuantitas retur untuk produk {$rcvItem->product->nama} ({$itemData['kuantitas']}) melebihi kuantitas yang dapat diretur ({$maxReturnable})."
-                    ], 422);
-                }
-            }
         }
 
         $return = DB::transaction(function () use ($validated, $request, $stockReceivingId) {
             $nomorRetur = $this->generateNomorRetur();
-
-            $totalNominal = 0;
-            foreach ($validated['items'] as $itemData) {
-                $totalNominal += $itemData['kuantitas'] * $itemData['harga_beli'];
-            }
 
             $return = PurchaseReturn::create([
                 'store_id' => $request->user()->store_id,
@@ -123,20 +90,11 @@ class PurchaseReturnController extends Controller
                 'stock_receiving_id' => $stockReceivingId,
                 'supplier_id' => $validated['supplier_id'],
                 'tanggal_retur' => $validated['tanggal_retur'],
-                'total_nominal' => $totalNominal,
+                'total_nominal' => 0,
                 'catatan' => $validated['catatan'] ?? null,
                 'status' => 'draft',
                 'user_id' => $request->user()->id,
             ]);
-
-            foreach ($validated['items'] as $itemData) {
-                $return->items()->create([
-                    'product_id' => $itemData['product_id'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'harga_beli' => $itemData['harga_beli'],
-                    'alasan' => $itemData['alasan'] ?? null,
-                ]);
-            }
 
             return $return->load(['items.product', 'user', 'supplier', 'stockReceiving']);
         });
@@ -178,68 +136,22 @@ class PurchaseReturnController extends Controller
         $stockReceivingId = $validated['receiving_id'] ?? $validated['stock_receiving_id'] ?? $return->stock_receiving_id;
 
         if ($stockReceivingId) {
-            $receiving = \App\Models\StockReceiving::with('items')->find($stockReceivingId);
+            $receiving = \App\Models\StockReceiving::find($stockReceivingId);
             if (!$receiving) {
                 return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
             }
             if ($receiving->status !== 'completed') {
                 return response()->json(['message' => 'Tidak dapat melakukan retur pada penerimaan barang yang belum selesai.'], 422);
             }
-
-            // Sum already returned quantities for this stock_receiving, excluding this return
-            $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId, $id) {
-                $query->where('stock_receiving_id', $stockReceivingId)
-                      ->where('status', 'completed')
-                      ->where('id', '!=', $id);
-            })
-            ->groupBy('product_id')
-            ->select('product_id', DB::raw('SUM(kuantitas) as total_returned'))
-            ->pluck('total_returned', 'product_id')
-            ->toArray();
-
-            foreach ($validated['items'] as $itemData) {
-                $rcvItem = $receiving->items->where('product_id', $itemData['product_id'])->first();
-                if (!$rcvItem) {
-                    return response()->json([
-                        'message' => "Produk ID {$itemData['product_id']} tidak terdaftar dalam penerimaan barang ini."
-                    ], 422);
-                }
-
-                $alreadyReturned = $returnedQuantities[$itemData['product_id']] ?? 0;
-                $maxReturnable = max(0, $rcvItem->kuantitas - $alreadyReturned);
-
-                if ($itemData['kuantitas'] > $maxReturnable) {
-                    return response()->json([
-                        'message' => "Kuantitas retur untuk produk {$rcvItem->product->nama} ({$itemData['kuantitas']}) melebihi kuantitas yang dapat diretur ({$maxReturnable})."
-                    ], 422);
-                }
-            }
         }
 
         $updatedReturn = DB::transaction(function () use ($validated, $return, $stockReceivingId) {
-            $totalNominal = 0;
-            foreach ($validated['items'] as $itemData) {
-                $totalNominal += $itemData['kuantitas'] * $itemData['harga_beli'];
-            }
-
             $return->update([
                 'stock_receiving_id' => $stockReceivingId,
                 'supplier_id' => $validated['supplier_id'] ?? $return->supplier_id,
                 'tanggal_retur' => $validated['tanggal_retur'] ?? $return->tanggal_retur,
-                'total_nominal' => $totalNominal,
                 'catatan' => $validated['catatan'] ?? $return->catatan,
             ]);
-
-            $return->items()->delete();
-
-            foreach ($validated['items'] as $itemData) {
-                $return->items()->create([
-                    'product_id' => $itemData['product_id'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'harga_beli' => $itemData['harga_beli'],
-                    'alasan' => $itemData['alasan'] ?? null,
-                ]);
-            }
 
             return $return->load(['items.product', 'user', 'supplier', 'stockReceiving']);
         });
@@ -499,6 +411,101 @@ class PurchaseReturnController extends Controller
             'kuantitas_diretur' => $returnedQty,
             'kuantitas_sisa' => $sisa,
         ]);
+    }
+
+    public function updateItems(Request $request, int $id): JsonResponse
+    {
+        $return = PurchaseReturn::find($id);
+
+        if (!$return) {
+            return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
+        }
+
+        if ($return->status !== 'draft') {
+            return response()->json(['message' => 'Hanya retur pembelian dengan status draft yang dapat diubah.'], 422);
+        }
+
+        $validated = $request->validate([
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.kuantitas' => 'required|integer|min:1',
+            'items.*.harga_beli' => 'required|integer|min:0',
+            'items.*.alasan' => 'nullable|string|max:50',
+        ]);
+
+        $stockReceivingId = $return->stock_receiving_id;
+
+        if ($stockReceivingId) {
+            $receiving = \App\Models\StockReceiving::with('items')->find($stockReceivingId);
+            if (!$receiving) {
+                return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
+            }
+            if ($receiving->status !== 'completed') {
+                return response()->json(['message' => 'Tidak dapat melakukan retur pada penerimaan barang yang belum selesai.'], 422);
+            }
+
+            // Sum already returned quantities for this stock_receiving, excluding this return
+            $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId, $id) {
+                $query->where('stock_receiving_id', $stockReceivingId)
+                      ->where('status', 'completed')
+                      ->where('id', '!=', $id);
+            })
+            ->groupBy('product_id')
+            ->select('product_id', DB::raw('SUM(kuantitas) as total_returned'))
+            ->pluck('total_returned', 'product_id')
+            ->toArray();
+
+            foreach ($validated['items'] as $itemData) {
+                $rcvItem = $receiving->items->where('product_id', $itemData['product_id'])->first();
+                if (!$rcvItem) {
+                    return response()->json([
+                        'message' => "Produk ID {$itemData['product_id']} tidak terdaftar dalam penerimaan barang ini."
+                    ], 422);
+                }
+
+                $alreadyReturned = $returnedQuantities[$itemData['product_id']] ?? 0;
+                $maxReturnable = max(0, $rcvItem->kuantitas - $alreadyReturned);
+
+                if ($itemData['kuantitas'] > $maxReturnable) {
+                    return response()->json([
+                        'message' => "Kuantitas retur untuk produk {$rcvItem->product->nama} ({$itemData['kuantitas']}) melebihi kuantitas yang dapat diretur ({$maxReturnable})."
+                    ], 422);
+                }
+            }
+        }
+
+        $updatedReturn = DB::transaction(function () use ($validated, $return) {
+            $totalNominal = 0;
+            foreach ($validated['items'] as $itemData) {
+                $totalNominal += $itemData['kuantitas'] * $itemData['harga_beli'];
+            }
+
+            $return->update([
+                'total_nominal' => $totalNominal,
+            ]);
+
+            $return->items()->delete();
+
+            foreach ($validated['items'] as $itemData) {
+                $return->items()->create([
+                    'product_id' => $itemData['product_id'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'alasan' => $itemData['alasan'] ?? null,
+                ]);
+            }
+
+            return $return->load(['items.product', 'user', 'supplier', 'stockReceiving']);
+        });
+
+        ActivityLog::log(
+            'update_purchase_return_items',
+            "Items for Purchase Return '{$return->nomor_retur}' were updated.",
+            $updatedReturn,
+            ['new' => $updatedReturn->toArray()]
+        );
+
+        return $this->responseSuccess($updatedReturn, 'Item retur pembelian berhasil diperbarui.');
     }
 
     private function generateNomorRetur(): string

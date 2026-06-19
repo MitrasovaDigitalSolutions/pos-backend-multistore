@@ -294,6 +294,17 @@ class PurchaseMenuFlowTest extends TestCase
                 'supplier_id' => $this->supplier->id,
                 'tanggal_retur' => '2026-06-10',
                 'catatan' => 'Minyak bocor',
+            ]);
+
+        $responseReturn->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.total_nominal', 0);
+
+        $returnId = $responseReturn->json('data.id');
+
+        // Add items to return draft
+        $responseAddItems = $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/purchase/return/{$returnId}/items", [
                 'items' => [
                     [
                         'product_id' => $this->product->id,
@@ -303,11 +314,8 @@ class PurchaseMenuFlowTest extends TestCase
                 ]
             ]);
 
-        $responseReturn->assertStatus(201)
-            ->assertJsonPath('data.status', 'draft')
+        $responseAddItems->assertStatus(200)
             ->assertJsonPath('data.total_nominal', 60000);
-
-        $returnId = $responseReturn->json('data.id');
 
         // 2. Finalize Return with Cash Refund
         $responseFinalize = $this->actingAs($this->managerUser, 'sanctum')
@@ -488,6 +496,74 @@ class PurchaseMenuFlowTest extends TestCase
             ]);
 
         $responseAddItems->assertStatus(200)
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.product_id', $this->product->id);
+    }
+
+    public function test_can_create_and_update_purchase_return_without_items(): void
+    {
+        // Setup receiving to return from
+        $receiving = \App\Models\StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-TEST-RET-NO-ITEMS',
+            'supplier_id' => $this->supplier->id,
+            'nomor_faktur' => 'INV-RET-NO-ITEMS',
+            'tanggal_terima' => '2026-06-18',
+            'nilai_faktur' => 150000,
+            'status' => 'completed',
+            'status_pembayaran' => 'pending',
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        $receiving->items()->create([
+            'product_id' => $this->product->id,
+            'kuantitas' => 5,
+            'harga_beli' => 30000,
+        ]);
+
+        // 1. Create Purchase Return Draft with items omitted
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/purchase/return', [
+                'receiving_id' => $receiving->id,
+                'supplier_id' => $this->supplier->id,
+                'tanggal_retur' => '2026-06-19',
+                'catatan' => 'Draft return without items',
+            ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.total_nominal', 0)
+            ->assertJsonCount(0, 'data.items');
+
+        $returnId = $response->json('data.id');
+
+        // 2. Update Purchase Return Draft header only (keep items omitted)
+        $responseUpdate = $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/purchase/return/{$returnId}", [
+                'receiving_id' => $receiving->id,
+                'supplier_id' => $this->supplier->id,
+                'tanggal_retur' => '2026-06-19',
+                'catatan' => 'Draft return updated without items',
+            ]);
+
+        $responseUpdate->assertStatus(200)
+            ->assertJsonPath('data.catatan', 'Draft return updated without items')
+            ->assertJsonPath('data.total_nominal', 0)
+            ->assertJsonCount(0, 'data.items');
+
+        // 3. Update Purchase Return Draft and add items
+        $responseUpdateWithItems = $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/purchase/return/{$returnId}/items", [
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'kuantitas' => 2,
+                        'harga_beli' => 30000,
+                    ]
+                ]
+            ]);
+
+        $responseUpdateWithItems->assertStatus(200)
+            ->assertJsonPath('data.total_nominal', 60000)
             ->assertJsonCount(1, 'data.items')
             ->assertJsonPath('data.items.0.product_id', $this->product->id);
     }

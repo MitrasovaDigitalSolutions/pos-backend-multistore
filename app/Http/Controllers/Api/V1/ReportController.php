@@ -570,7 +570,14 @@ class ReportController extends Controller
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
 
-        $receivings = StockReceiving::with(['items.product', 'user', 'supplier_relationship'])
+        $receivings = StockReceiving::with([
+            'items.product',
+            'user',
+            'supplier_relationship',
+            'purchaseReturns' => fn($q) => $q->where('status', 'completed')->with('items.product'),
+            'payments' => fn($q) => $q->where('status', '!=', 'void')->with('cashAccount'),
+            'creditSettlements' => fn($q) => $q->where('status', '!=', 'void')->with('purchaseReturn')
+        ])
             ->where('status', 'completed')
             ->whereDate('tanggal_terima', '>=', $from->toDateString())
             ->whereDate('tanggal_terima', '<=', $to->toDateString())
@@ -578,13 +585,19 @@ class ReportController extends Controller
             ->orderBy('id')
             ->get();
 
-        $totalAmount = $receivings->sum('nilai_faktur');
+        $totalOriginal = $receivings->sum('nilai_faktur');
+        $totalRetur = $receivings->sum(function ($r) {
+            return $r->purchaseReturns->sum('total_nominal');
+        });
+        $totalNet = $totalOriginal - $totalRetur;
 
         $pdf = Pdf::loadView('pembelian-print', [
             'from' => $from,
             'to' => $to,
             'receivings' => $receivings,
-            'totalAmount' => $totalAmount,
+            'totalAmount' => $totalOriginal,
+            'totalRetur' => $totalRetur,
+            'totalNet' => $totalNet,
         ]);
         $pdf->setPaper($resolvedPaper, $orientation);
         $pdf->setOption('isRemoteEnabled', true);

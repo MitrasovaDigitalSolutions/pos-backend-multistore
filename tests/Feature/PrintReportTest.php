@@ -172,6 +172,56 @@ class PrintReportTest extends TestCase
             'harga_beli' => 380060,
         ]);
 
+        // Create completed purchase return
+        $purchaseReturn = \App\Models\PurchaseReturn::create([
+            'store_id' => $receiving->store_id ?? 1,
+            'nomor_retur' => 'PRT-20260619-TEST',
+            'stock_receiving_id' => $receiving->id,
+            'supplier_id' => $supplier->id,
+            'tanggal_retur' => '2026-06-19',
+            'total_nominal' => 380060,
+            'status' => 'completed',
+            'user_id' => $this->adminUser->id,
+        ]);
+        
+        $purchaseReturn->items()->create([
+            'product_id' => $product->id,
+            'kuantitas' => 1,
+            'harga_beli' => 380060,
+        ]);
+
+        // Create cash account
+        $cashAccount = \App\Models\CashAccount::create([
+            'nama' => 'Main Cashier Account',
+            'tipe' => 'cash',
+            'saldo' => 5000000,
+        ]);
+
+        // Create supplier payment
+        $payment = \App\Models\SupplierPayment::create([
+            'store_id' => $receiving->store_id ?? 1,
+            'user_id' => $this->adminUser->id,
+            'nomor_pembayaran' => 'TX-PAY-TEST',
+            'stock_receiving_id' => $receiving->id,
+            'jumlah_bayar' => 500000,
+            'metode_pembayaran' => 'cash',
+            'cash_account_id' => $cashAccount->id,
+            'tanggal_bayar' => '2026-06-19',
+            'status' => 'completed',
+        ]);
+
+        // Create purchase return credit settlement
+        $settlement = \App\Models\PurchaseReturnSettlement::create([
+            'store_id' => $receiving->store_id ?? 1,
+            'purchase_return_id' => $purchaseReturn->id,
+            'resolution_type' => 'credit',
+            'amount' => 380060,
+            'cash_account_id' => $cashAccount->id,
+            'target_receiving_id' => $receiving->id,
+            'nomor_transaksi' => 'TX-SETTLE-TEST',
+            'status' => 'completed',
+        ]);
+
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/reports/print/pembelian');
 
