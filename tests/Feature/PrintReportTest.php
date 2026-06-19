@@ -187,4 +187,12 @@ class PrintReportTest extends TestCase
         $response->assertSee('Rp 1.520.240'); // total faktur
         $response->assertSee('Rp 380.060'); // item harga_beli
     }
+
+    public function test_openapi_has_print_definitions(): void
+    {
+        $content = file_get_contents(public_path('openapi.json'));
+        $this->assertStringContainsString('/api/v1/reports/print/laba-rugi', $content);
+        $this->assertStringContainsString('/api/v1/reports/print/pengeluaran', $content);
+        $this->assertStringContainsString('/api/v1/reports/print/pembelian', $content);
+    }
 }
