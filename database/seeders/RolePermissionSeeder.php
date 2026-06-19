@@ -31,6 +31,8 @@ class RolePermissionSeeder extends Seeder
             'view_inventory',
             'manage_suppliers',
             'view_suppliers',
+            'manage_members',
+            'view_members',
             'view_audit_logs',
             'operate_cash_drawer',
             'manage_cash_drawer',
@@ -69,6 +71,8 @@ class RolePermissionSeeder extends Seeder
             'view_inventory',
             'manage_suppliers',
             'view_suppliers',
+            'manage_members',
+            'view_members',
             'operate_cash_drawer',
             'manage_cash_drawer',
             'view_cash_drawer',
@@ -86,6 +90,7 @@ class RolePermissionSeeder extends Seeder
             'view_inventory',
             'view_sales',
             'view_suppliers',
+            'view_members',
             'view_cash_drawer',
             'view_purchase',
             'view_expenses',
@@ -95,6 +100,7 @@ class RolePermissionSeeder extends Seeder
         $kasirRole = Role::firstOrCreate(['name' => 'kasir', 'guard_name' => 'web']);
         $kasirRole->syncPermissions([
             'view_products',
+            'view_members',
             'create_sales',
             'operate_cash_drawer',
         ]);
