@@ -177,6 +177,11 @@ Route::prefix('v1')->group(function () {
             Route::get('sales/daily', [ReportController::class, 'daily']);
             Route::get('chart-histories', [ReportController::class, 'chartHistories']);
             
+            // JSON Data endpoints
+            Route::get('laba-rugi', [ReportController::class, 'labaRugi']);
+            Route::get('pengeluaran', [ReportController::class, 'pengeluaran']);
+            Route::get('pembelian', [ReportController::class, 'pembelian']);
+            
             // Print layouts
             Route::get('print/laba-rugi', [ReportController::class, 'printLabaRugi']);
             Route::get('print/pengeluaran', [ReportController::class, 'printPengeluaran']);

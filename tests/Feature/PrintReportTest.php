@@ -114,6 +114,20 @@ class PrintReportTest extends TestCase
         $response->assertOk();
         $response->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+
+        // Test with weekly interval
+        $responseWeekly = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/laba-rugi?interval=weekly');
+        $responseWeekly->assertOk();
+        $responseWeekly->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $responseWeekly->getContent());
+
+        // Test with monthly interval
+        $responseMonthly = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/laba-rugi?interval=monthly');
+        $responseMonthly->assertOk();
+        $responseMonthly->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $responseMonthly->getContent());
     }
 
     public function test_pengeluaran_print_data(): void
@@ -247,6 +261,49 @@ class PrintReportTest extends TestCase
         $responseNoDetails->assertOk();
         $responseNoDetails->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $responseNoDetails->getContent());
+    }
+
+    public function test_report_endpoints_return_json_data(): void
+    {
+        // Seed necessary accounts
+        $account = \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        $category = \App\Models\ExpenseCategory::create(['nama' => 'Wifi', 'is_recurring' => true]);
+
+        // 1. Laba Rugi JSON
+        $responseLabaRugi = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/laba-rugi');
+        $responseLabaRugi->assertOk();
+        $responseLabaRugi->assertJsonStructure([
+            'status',
+            'message',
+            'data' => [
+                'from', 'to', 'interval', 'report_data', 'total_h_jual', 'total_hpp', 'total_diskon', 'total_laba_rugi'
+            ]
+        ]);
+
+        // 2. Pengeluaran JSON
+        $responsePengeluaran = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pengeluaran');
+        $responsePengeluaran->assertOk();
+        $responsePengeluaran->assertJsonStructure([
+            'status',
+            'message',
+            'data' => [
+                'from', 'to', 'expenses', 'total_amount'
+            ]
+        ]);
+
+        // 3. Pembelian JSON
+        $responsePembelian = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pembelian');
+        $responsePembelian->assertOk();
+        $responsePembelian->assertJsonStructure([
+            'status',
+            'message',
+            'data' => [
+                'from', 'to', 'receivings', 'total_amount', 'total_retur', 'total_net', 'total_hutang', 'include_items', 'include_payments'
+            ]
+        ]);
     }
 
     public function test_openapi_has_print_definitions(): void
