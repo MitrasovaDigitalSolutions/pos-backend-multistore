@@ -6532,449 +6532,986 @@
         "/api/v1/members/all": {
             "get": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Get all active members (non-paginated)",
                 "description": "Get all active members without pagination. Access is restricted to users with 'view_members' or 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "responses": {
-                "200": {
-                    "description": "List of all active members.",
-                    "content": {
-                    "application/json": {
-                        "schema": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/components/schemas/Member"
-                            }
-                            },
-                            "message": {
-                            "type": "string"
+                    "200": {
+                        "description": "List of all active members.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Member"
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
                             }
                         }
-                        }
                     }
-                    }
-                }
                 }
             }
-            },
-            "/api/v1/members": {
+        },
+        "/api/v1/members": {
             "get": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "List paginated members",
                 "description": "Get a paginated list of members. Access is restricted to users with 'view_members' or 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "parameters": [
-                {
-                    "name": "search",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                    "type": "string"
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "active",
+                                "inactive"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kode",
+                                "nama",
+                                "email",
+                                "nomor_telepon",
+                                "poin",
+                                "status",
+                                "created_at"
+                            ],
+                            "default": "nama"
+                        }
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ],
+                            "default": "asc"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
                     }
-                },
-                {
-                    "name": "status",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                    "type": "string",
-                    "enum": [
-                        "active",
-                        "inactive"
-                    ]
-                    }
-                },
-                {
-                    "name": "sort_by",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                    "type": "string",
-                    "enum": [
-                        "kode",
-                        "nama",
-                        "email",
-                        "nomor_telepon",
-                        "poin",
-                        "status",
-                        "created_at"
-                    ],
-                    "default": "nama"
-                    }
-                },
-                {
-                    "name": "sort_order",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                    "type": "string",
-                    "enum": [
-                        "asc",
-                        "desc"
-                    ],
-                    "default": "asc"
-                    }
-                },
-                {
-                    "name": "page",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                    "type": "integer",
-                    "default": 1
-                    }
-                },
-                {
-                    "name": "per_page",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                    "type": "integer",
-                    "default": 15
-                    }
-                }
                 ],
                 "responses": {
-                "200": {
-                    "description": "Paginated members list."
-                }
+                    "200": {
+                        "description": "Paginated members list."
+                    }
                 }
             },
             "post": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Create new member",
                 "description": "Register a new member. Access is restricted to users with 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "requestBody": {
-                "required": true,
-                "content": {
-                    "application/json": {
-                    "schema": {
-                        "$ref": "#/components/schemas/MemberCreate"
-                    }
-                    }
-                }
-                },
-                "responses": {
-                "201": {
-                    "description": "Member created.",
+                    "required": true,
                     "content": {
-                    "application/json": {
-                        "schema": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                            "$ref": "#/components/schemas/Member"
-                            },
-                            "message": {
-                            "type": "string"
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MemberCreate"
                             }
                         }
-                        }
-                    }
                     }
                 },
-                "422": {
-                    "description": "Validation error."
-                }
+                "responses": {
+                    "201": {
+                        "description": "Member created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Member"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error."
+                    }
                 }
             }
-            },
-            "/api/v1/members/{id}": {
+        },
+        "/api/v1/members/{id}": {
             "get": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Show member details",
                 "description": "Get details for a specific member. Access is restricted to users with 'view_members' or 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                    "type": "integer"
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
-                }
                 ],
                 "responses": {
-                "200": {
-                    "description": "Member details.",
-                    "content": {
-                    "application/json": {
-                        "schema": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                            "$ref": "#/components/schemas/Member"
-                            },
-                            "message": {
-                            "type": "string"
+                    "200": {
+                        "description": "Member details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Member"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
                             }
                         }
-                        }
+                    },
+                    "404": {
+                        "description": "Member not found."
                     }
-                    }
-                },
-                "404": {
-                    "description": "Member not found."
-                }
                 }
             },
             "put": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Update member details",
                 "description": "Update an existing member. Access is restricted to users with 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                    "type": "integer"
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
-                }
                 ],
                 "requestBody": {
-                "required": true,
-                "content": {
-                    "application/json": {
-                    "schema": {
-                        "$ref": "#/components/schemas/MemberUpdate"
-                    }
-                    }
-                }
-                },
-                "responses": {
-                "200": {
-                    "description": "Member updated.",
+                    "required": true,
                     "content": {
-                    "application/json": {
-                        "schema": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                            "$ref": "#/components/schemas/Member"
-                            },
-                            "message": {
-                            "type": "string"
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MemberUpdate"
                             }
                         }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Member updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Member"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    },
+                    "404": {
+                        "description": "Member not found."
+                    },
+                    "422": {
+                        "description": "Validation error."
                     }
-                    }
-                },
-                "404": {
-                    "description": "Member not found."
-                },
-                "422": {
-                    "description": "Validation error."
-                }
                 }
             },
             "delete": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Delete member",
                 "description": "Delete an existing member. Access is restricted to users with 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                    "type": "integer"
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
-                }
                 ],
                 "responses": {
-                "200": {
-                    "description": "Member deleted."
-                },
-                "404": {
-                    "description": "Member not found."
-                }
+                    "200": {
+                        "description": "Member deleted."
+                    },
+                    "404": {
+                        "description": "Member not found."
+                    }
                 }
             }
-            },
-            "/api/v1/members/{id}/status": {
+        },
+        "/api/v1/members/{id}/status": {
             "patch": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Change member status",
                 "description": "Change member status to active or inactive. Access is restricted to users with 'manage_members' permission.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                    "type": "integer"
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
-                }
                 ],
                 "requestBody": {
-                "required": true,
-                "content": {
-                    "application/json": {
-                    "schema": {
-                        "$ref": "#/components/schemas/MemberStatusUpdate"
-                    }
-                    }
-                }
-                },
-                "responses": {
-                "200": {
-                    "description": "Member status updated.",
+                    "required": true,
                     "content": {
-                    "application/json": {
-                        "schema": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                            "$ref": "#/components/schemas/Member"
-                            },
-                            "message": {
-                            "type": "string"
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MemberStatusUpdate"
                             }
                         }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Member status updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Member"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    },
+                    "404": {
+                        "description": "Member not found."
+                    },
+                    "422": {
+                        "description": "Validation error."
                     }
-                    }
-                },
-                "404": {
-                    "description": "Member not found."
-                },
-                "422": {
-                    "description": "Validation error."
-                }
                 }
             }
         },
         "/api/v1/members/{id}/points": {
             "patch": {
                 "tags": [
-                "Members"
+                    "Members"
                 ],
                 "summary": "Add or subtract member points",
                 "description": "Update member points by adding or subtracting a positive amount. Access is restricted to users with 'manage_members' permission. When subtracting more than current points, the final points value will be 0 and will not become negative.",
                 "security": [
-                {
-                    "BearerAuth": []
-                }
+                    {
+                        "BearerAuth": []
+                    }
                 ],
                 "parameters": [
-                {
-                    "name": "id",
-                    "in": "path",
-                    "required": true,
-                    "schema": {
-                    "type": "integer"
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
-                }
                 ],
                 "requestBody": {
-                "required": true,
-                "content": {
-                    "application/json": {
-                    "schema": {
-                        "$ref": "#/components/schemas/MemberPointsUpdate"
-                    },
-                    "examples": {
-                        "add_points": {
-                        "summary": "Add points",
-                        "value": {
-                            "type": "add",
-                            "points": 100,
-                            "note": "Bonus pembelian"
-                        }
-                        },
-                        "subtract_points": {
-                        "summary": "Subtract points",
-                        "value": {
-                            "type": "subtract",
-                            "points": 50,
-                            "note": "Redeem poin"
-                        }
-                        }
-                    }
-                    }
-                }
-                },
-                "responses": {
-                "200": {
-                    "description": "Member points updated.",
+                    "required": true,
                     "content": {
-                    "application/json": {
-                        "schema": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                            "$ref": "#/components/schemas/Member"
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MemberPointsUpdate"
                             },
-                            "message": {
-                            "type": "string",
-                            "example": "Poin member berhasil diperbarui."
+                            "examples": {
+                                "add_points": {
+                                    "summary": "Add points",
+                                    "value": {
+                                        "type": "add",
+                                        "points": 100,
+                                        "note": "Bonus pembelian"
+                                    }
+                                },
+                                "subtract_points": {
+                                    "summary": "Subtract points",
+                                    "value": {
+                                        "type": "subtract",
+                                        "points": 50,
+                                        "note": "Redeem poin"
+                                    }
+                                }
                             }
                         }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Member points updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Member"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Poin member berhasil diperbarui."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Member not found."
+                    },
+                    "422": {
+                        "description": "Validation error."
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/laba-rugi": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Get Laba Rugi Report Data",
+                "description": "Returns JSON data summarizing sales, COGS (HPP), and expenses for the specified date range and interval.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "interval",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "daily",
+                                "weekly",
+                                "monthly"
+                            ],
+                            "default": "daily"
+                        },
+                        "description": "Grouping interval for sales and expenses"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Data laba rugi berhasil diambil."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "from": {
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-05-20"
+                                                },
+                                                "to": {
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-06-19"
+                                                },
+                                                "interval": {
+                                                    "type": "string",
+                                                    "example": "daily"
+                                                },
+                                                "report_data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "tanggal": {
+                                                                "type": "string",
+                                                                "example": "19/06/2026"
+                                                            },
+                                                            "date_raw": {
+                                                                "type": "string",
+                                                                "format": "date",
+                                                                "example": "2026-06-19"
+                                                            },
+                                                            "no_faktur": {
+                                                                "type": "string",
+                                                                "example": "R43-190626001"
+                                                            },
+                                                            "keterangan": {
+                                                                "type": "string",
+                                                                "example": "PENJUALAN BARANG"
+                                                            },
+                                                            "tipe": {
+                                                                "type": "string",
+                                                                "example": "sale"
+                                                            },
+                                                            "h_jual": {
+                                                                "type": "integer",
+                                                                "example": 10000
+                                                            },
+                                                            "hpp": {
+                                                                "type": "integer",
+                                                                "example": 6000
+                                                            },
+                                                            "diskon": {
+                                                                "type": "integer",
+                                                                "example": 0
+                                                            },
+                                                            "laba_rugi": {
+                                                                "type": "integer",
+                                                                "example": 4000
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "total_h_jual": {
+                                                    "type": "integer",
+                                                    "example": 10000
+                                                },
+                                                "total_hpp": {
+                                                    "type": "integer",
+                                                    "example": 6000
+                                                },
+                                                "total_diskon": {
+                                                    "type": "integer",
+                                                    "example": 0
+                                                },
+                                                "total_laba_rugi": {
+                                                    "type": "integer",
+                                                    "example": 4000
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+            }
+        },
+        "/api/v1/reports/pengeluaran": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Get Pengeluaran Report Data",
+                "description": "Returns JSON data listing all operational expenses.",
+                "security": [
+                    {
+                        "BearerAuth": []
                     }
-                },
-                "404": {
-                    "description": "Member not found."
-                },
-                "422": {
-                    "description": "Validation error."
-                }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Data pengeluaran berhasil diambil."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "from": {
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-05-20"
+                                                },
+                                                "to": {
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-06-19"
+                                                },
+                                                "expenses": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "expense_category_id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "cash_account_id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "amount": {
+                                                                "type": "integer",
+                                                                "example": 150000
+                                                            },
+                                                            "tanggal": {
+                                                                "type": "string",
+                                                                "format": "date",
+                                                                "example": "2026-06-19"
+                                                            },
+                                                            "catatan": {
+                                                                "type": "string",
+                                                                "example": "Tagihan PLN Juni"
+                                                            },
+                                                            "category": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "nama": {
+                                                                        "type": "string",
+                                                                        "example": "Listrik"
+                                                                    },
+                                                                    "is_recurring": {
+                                                                        "type": "boolean",
+                                                                        "example": true
+                                                                    }
+                                                                }
+                                                            },
+                                                            "cash_account": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "nama": {
+                                                                        "type": "string",
+                                                                        "example": "Kas Utama"
+                                                                    },
+                                                                    "tipe": {
+                                                                        "type": "string",
+                                                                        "example": "main"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "total_amount": {
+                                                    "type": "integer",
+                                                    "example": 150000
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        },
+        "/api/v1/reports/pembelian": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Get Pembelian Report Data",
+                "description": "Returns JSON data listing purchase invoice details.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "include_items",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Whether to include list of products in each receipt"
+                    },
+                    {
+                        "name": "include_payments",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Whether to include list of payment history in each receipt"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Data pembelian berhasil diambil."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "from": {
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-05-20"
+                                                },
+                                                "to": {
+                                                    "type": "string",
+                                                    "format": "date",
+                                                    "example": "2026-06-19"
+                                                },
+                                                "receivings": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "nomor_penerimaan": {
+                                                                "type": "string",
+                                                                "example": "RCV-01"
+                                                            },
+                                                            "supplier_id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "supplier": {
+                                                                "type": "string",
+                                                                "example": "PT USAHA BARU BAN"
+                                                            },
+                                                            "nomor_faktur": {
+                                                                "type": "string",
+                                                                "example": "R21-180626001"
+                                                            },
+                                                            "tanggal_terima": {
+                                                                "type": "string",
+                                                                "format": "date",
+                                                                "example": "2026-06-18"
+                                                            },
+                                                            "nilai_faktur": {
+                                                                "type": "integer",
+                                                                "example": 1520240
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "example": "completed"
+                                                            },
+                                                            "status_pembayaran": {
+                                                                "type": "string",
+                                                                "example": "paid"
+                                                            },
+                                                            "items": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "stock_receiving_id": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "product_id": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "kuantitas": {
+                                                                            "type": "integer",
+                                                                            "example": 4
+                                                                        },
+                                                                        "harga_beli": {
+                                                                            "type": "integer",
+                                                                            "example": 380060
+                                                                        },
+                                                                        "product": {
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "id": {
+                                                                                    "type": "integer",
+                                                                                    "example": 1
+                                                                                },
+                                                                                "nama": {
+                                                                                    "type": "string",
+                                                                                    "example": "BAN LUAR GT 1558012"
+                                                                                },
+                                                                                "barcode": {
+                                                                                    "type": "string",
+                                                                                    "example": "GT155"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            "payments": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "nomor_pembayaran": {
+                                                                            "type": "string",
+                                                                            "example": "TX-PAY-TEST"
+                                                                        },
+                                                                        "stock_receiving_id": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "jumlah_bayar": {
+                                                                            "type": "integer",
+                                                                            "example": 500000
+                                                                        },
+                                                                        "tanggal_bayar": {
+                                                                            "type": "string",
+                                                                            "format": "date",
+                                                                            "example": "2026-06-19"
+                                                                        },
+                                                                        "metode_pembayaran": {
+                                                                            "type": "string",
+                                                                            "example": "cash"
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "total_amount": {
+                                                    "type": "integer",
+                                                    "example": 1520240
+                                                },
+                                                "total_retur": {
+                                                    "type": "integer",
+                                                    "example": 380060
+                                                },
+                                                "total_net": {
+                                                    "type": "integer",
+                                                    "example": 1140180
+                                                },
+                                                "total_hutang": {
+                                                    "type": "integer",
+                                                    "example": 640180
+                                                },
+                                                "include_items": {
+                                                    "type": "boolean",
+                                                    "example": true
+                                                },
+                                                "include_payments": {
+                                                    "type": "boolean",
+                                                    "example": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
     },
     "components": {
         "securitySchemes": {

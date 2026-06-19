@@ -312,5 +312,10 @@ class PrintReportTest extends TestCase
         $this->assertStringContainsString('/api/v1/reports/print/laba-rugi', $content);
         $this->assertStringContainsString('/api/v1/reports/print/pengeluaran', $content);
         $this->assertStringContainsString('/api/v1/reports/print/pembelian', $content);
+
+        // Also assert the JSON endpoints exist
+        $this->assertStringContainsString('/api/v1/reports/laba-rugi', $content);
+        $this->assertStringContainsString('/api/v1/reports/pengeluaran', $content);
+        $this->assertStringContainsString('/api/v1/reports/pembelian', $content);
     }
 }
