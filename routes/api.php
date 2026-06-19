@@ -127,6 +127,7 @@ Route::prefix('v1')->group(function () {
             Route::post('members', [MemberController::class, 'store']);
             Route::put('members/{id}', [MemberController::class, 'update']);
             Route::patch('members/{id}/status', [MemberController::class, 'changeStatus']);
+            Route::patch('members/{id}/points', [MemberController::class, 'updatePoints']);
             Route::delete('members/{id}', [MemberController::class, 'destroy']);
         });
     });
