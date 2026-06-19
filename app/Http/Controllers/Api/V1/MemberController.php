@@ -181,6 +181,44 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Status member berhasil diperbarui.');
     }
 
+    public function updatePoints(Request $request, int $id): JsonResponse
+    {
+        $member = Member::find($id);
+
+        if (! $member) {
+            return response()->json(['message' => 'Member tidak ditemukan.'], 404);
+        }
+
+        $validated = $request->validate([
+            'type' => ['required', Rule::in(['add', 'subtract'])],
+            'points' => 'required|integer|min:1',
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        $oldPoints = (int) $member->poin;
+        $points = (int) $validated['points'];
+        $newPoints = $validated['type'] === 'add'
+            ? $oldPoints + $points
+            : max(0, $oldPoints - $points);
+
+        $member->update(['poin' => $newPoints]);
+
+        ActivityLog::log(
+            'update_member_points',
+            "Member '{$member->nama}' points changed from {$oldPoints} to {$newPoints}.",
+            $member,
+            [
+                'old' => ['poin' => $oldPoints],
+                'new' => ['poin' => $newPoints],
+                'type' => $validated['type'],
+                'points' => $points,
+                'note' => $validated['note'] ?? null,
+            ]
+        );
+
+        return $this->responseSuccess($member, 'Poin member berhasil diperbarui.');
+    }
+
     private function generateCode(): string
     {
         $lastMember = Member::where('kode', 'like', 'MBR%')->orderByDesc('id')->first();

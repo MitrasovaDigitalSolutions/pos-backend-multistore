@@ -6595,7 +6595,86 @@
                 }
                 }
             }
-        }
+        },
+        "/api/v1/members/{id}/points": {
+            "patch": {
+                "tags": [
+                "Members"
+                ],
+                "summary": "Add or subtract member points",
+                "description": "Update member points by adding or subtracting a positive amount. Access is restricted to users with 'manage_members' permission. When subtracting more than current points, the final points value will be 0 and will not become negative.",
+                "security": [
+                {
+                    "BearerAuth": []
+                }
+                ],
+                "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                    "type": "integer"
+                    }
+                }
+                ],
+                "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                    "schema": {
+                        "$ref": "#/components/schemas/MemberPointsUpdate"
+                    },
+                    "examples": {
+                        "add_points": {
+                        "summary": "Add points",
+                        "value": {
+                            "type": "add",
+                            "points": 100,
+                            "note": "Bonus pembelian"
+                        }
+                        },
+                        "subtract_points": {
+                        "summary": "Subtract points",
+                        "value": {
+                            "type": "subtract",
+                            "points": 50,
+                            "note": "Redeem poin"
+                        }
+                        }
+                    }
+                    }
+                }
+                },
+                "responses": {
+                "200": {
+                    "description": "Member points updated.",
+                    "content": {
+                    "application/json": {
+                        "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                            "$ref": "#/components/schemas/Member"
+                            },
+                            "message": {
+                            "type": "string",
+                            "example": "Poin member berhasil diperbarui."
+                            }
+                        }
+                        }
+                    }
+                    }
+                },
+                "404": {
+                    "description": "Member not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+                }
+            }
+            }
     },
     "components": {
         "securitySchemes": {
