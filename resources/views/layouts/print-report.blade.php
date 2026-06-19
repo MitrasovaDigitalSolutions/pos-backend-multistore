@@ -3,6 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <title>@yield('title')</title>
+    <!-- Premium Google Fonts: DM Sans to match frontend -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
     <style>
         @page {
             size: {{ $pageSize }};
@@ -17,10 +21,12 @@
             margin: 0;
             padding: 0;
             background-color: #ffffff;
-            color: #111827;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            color: #061c11;
+            font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             font-size: 11px;
-            line-height: 1.4;
+            line-height: 1.5;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
         /* Floating print toolbar */
@@ -29,21 +35,25 @@
             top: 0;
             left: 0;
             right: 0;
-            background-color: #1f2937;
+            background-color: rgba(6, 28, 17, 0.95);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
             color: #ffffff;
-            padding: 10px 20px;
+            padding: 12px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
             z-index: 1000;
-            font-family: sans-serif;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
 
         .print-toolbar h2 {
             margin: 0;
-            font-size: 14px;
-            font-weight: 500;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: #a7f3d0;
         }
 
         .print-toolbar-buttons {
@@ -52,70 +62,96 @@
         }
 
         .btn {
-            padding: 6px 12px;
-            font-size: 12px;
+            padding: 6px 16px;
+            font-size: 11px;
             font-weight: 600;
-            border-radius: 4px;
+            border-radius: 6px;
             cursor: pointer;
             border: 1px solid transparent;
+            transition: all 0.15s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
         }
 
         .btn-primary {
-            background-color: #3b82f6;
+            background-color: #059669;
             color: #ffffff;
-            border-color: #2563eb;
+            border-color: #047857;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
         }
 
         .btn-primary:hover {
-            background-color: #2563eb;
+            background-color: #047857;
         }
 
         .btn-secondary {
-            background-color: #4b5563;
-            color: #ffffff;
-            border-color: #374151;
+            background-color: #0c2016;
+            color: #ecfdf5;
+            border-color: rgba(16, 185, 129, 0.15);
         }
 
         .btn-secondary:hover {
-            background-color: #374151;
+            background-color: #0d2217;
         }
 
-        /* Report Header */
-        .report-header {
+        /* Modern 2-Column Header Section */
+        .report-header-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-bottom: 2px solid #059669;
+            padding-bottom: 16px;
             margin-bottom: 20px;
-            padding-top: 15px;
+        }
+
+        .company-info {
+            flex: 1;
         }
 
         .company-name {
-            font-size: 16px;
-            font-weight: 700;
+            font-size: 18px;
+            font-weight: 800;
+            color: #061c11;
+            letter-spacing: -0.025em;
             text-transform: uppercase;
-            margin-bottom: 2px;
+            margin: 0 0 4px 0;
         }
 
         .company-address {
             font-size: 10px;
-            color: #4b5563;
-            margin-bottom: 10px;
+            color: #4b6b5d;
+            line-height: 1.4;
+            max-width: 320px;
+        }
+
+        .report-info {
+            text-align: right;
         }
 
         .report-title {
-            font-size: 14px;
-            font-weight: 700;
+            font-size: 18px;
+            font-weight: 800;
+            color: #059669;
+            letter-spacing: -0.025em;
             text-transform: uppercase;
-            border-top: 1px solid #111827;
-            border-bottom: 1px solid #111827;
-            padding: 6px 0;
-            margin-top: 15px;
-            text-align: center;
+            margin: 0 0 8px 0;
         }
 
         .report-meta {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 8px;
             font-size: 10px;
-            color: #374151;
+            color: #064e3b;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .meta-item {
+            display: block;
+        }
+
+        .meta-label {
+            color: #8aa396;
+            font-weight: 500;
         }
 
         /* Data Table */
@@ -126,28 +162,42 @@
         }
 
         .report-table th {
-            border-top: 1px solid #111827;
-            border-bottom: 1px solid #111827;
-            padding: 6px 4px;
+            border-top: 1px solid #d1fae5;
+            border-bottom: 2px solid #059669;
+            padding: 10px 12px;
             font-weight: 700;
+            color: #064e3b;
             text-align: left;
-            background-color: #f9fafb;
+            background-color: #f0fdf4;
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
         }
 
         .report-table td {
-            border-bottom: 1px dashed #d1d5db;
-            padding: 6px 4px;
-            vertical-align: top;
+            border-bottom: 1px solid #e1fbf0;
+            padding: 10px 12px;
+            vertical-align: middle;
+            color: #061c11;
         }
 
+        /* Zebra Striping */
+        .report-table-striped tbody tr:nth-child(even):not(.total-row) {
+            background-color: #f4faf6;
+        }
+
+        /* Totals Row */
         .report-table tr.total-row td {
-            border-top: 1px solid #111827;
-            border-bottom: 3px double #111827;
+            border-top: 2px solid #059669;
+            border-bottom: 2px solid #059669;
             font-weight: 700;
-            background-color: #f9fafb;
+            background-color: #ecfdf5;
+            color: #064e3b;
+            padding: 12px;
+            font-size: 11px;
         }
 
-        /* Alignments */
+        /* Alignments & Formatting */
         .text-right {
             text-align: right;
         }
@@ -157,13 +207,64 @@
         }
 
         .text-red {
-            color: #dc2626;
+            color: #ef4444;
+            font-weight: 600;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Sub-table styling for nested views */
+        .item-subtable-container {
+            padding: 10px 16px 14px 28px;
+            background-color: #f4faf6;
+            border-left: 4px solid #10b981;
+            margin: 4px 12px 14px 12px;
+            border-radius: 0 6px 6px 0;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.01);
+        }
+
+        .item-subtable {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .item-subtable th {
+            border-bottom: 1px solid #d1fae5 !important;
+            border-top: none !important;
+            background-color: transparent !important;
+            color: #4b6b5d;
+            font-weight: 600 !important;
+            font-size: 9px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 6px 8px !important;
+        }
+
+        .item-subtable td {
+            border-bottom: 1px solid #e1fbf0 !important;
+            font-size: 10px;
+            padding: 6px 8px !important;
+            color: #064e3b;
+        }
+
+        .item-subtable tr:last-child td {
+            border-bottom: none !important;
+        }
+
+        .purchase-parent-row {
+            background-color: #f0fdf4;
+            font-weight: 600;
         }
 
         /* Hide in printing */
         @media print {
             .no-print {
                 display: none !important;
+            }
+            body {
+                background-color: #ffffff;
             }
             @page {
                 margin: 15mm 10mm 15mm 10mm;
@@ -180,7 +281,7 @@
         </div>
     </div>
     
-    <div style="padding: 10px;">
+    <div style="padding: 15px;">
         @yield('content')
     </div>
 </body>

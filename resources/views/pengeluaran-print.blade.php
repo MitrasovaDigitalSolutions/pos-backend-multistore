@@ -8,30 +8,36 @@
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
 @endphp
 
-<div class="report-header">
-    <div class="company-name">{{ $storeName }}</div>
-    @if($storeAddress)
-        <div class="company-address">{{ $storeAddress }}</div>
-    @endif
+<div class="report-header-container">
+    <div class="company-info">
+        <h2 class="company-name">{{ $storeName }}</h2>
+        @if($storeAddress)
+            <div class="company-address">{{ $storeAddress }}</div>
+        @endif
+        @if($storePhone)
+            <div class="company-address">Telp: {{ $storePhone }}</div>
+        @endif
+    </div>
     
-    <div class="report-title">LAPORAN OPERASIONAL PENGELUARAN</div>
-    
-    <div class="report-meta">
-        <div>BULAN / PERIODE: {{ $from->format('d/m/Y') }} S/D {{ $to->format('d/m/Y') }}</div>
-        <div>TANGGAL CETAK: {{ now()->format('d/m/Y H:i') }}</div>
+    <div class="report-info">
+        <h1 class="report-title">LAPORAN OPERASIONAL PENGELUARAN</h1>
+        <div class="report-meta">
+            <div class="meta-item"><span class="meta-label">Periode:</span> {{ $from->format('d/m/Y') }} s/d {{ $to->format('d/m/Y') }}</div>
+            <div class="meta-item"><span class="meta-label">Tgl Cetak:</span> {{ now()->format('d/m/Y H:i') }}</div>
+        </div>
     </div>
 </div>
 
-<table class="report-table">
+<table class="report-table report-table-striped">
     <thead>
         <tr>
-            <th style="width: 5%">NO</th>
-            <th style="width: 12%">TANGGAL</th>
-            <th style="width: 18%">NO. PENGELUARAN</th>
-            <th style="width: 20%">NAMA OPERASIONAL</th>
-            <th>CATATAN</th>
-            <th style="width: 15%">SUMBER KAS</th>
-            <th style="width: 15%" class="text-right">JUMLAH</th>
+            <th style="width: 5%" class="text-center">No</th>
+            <th style="width: 12%">Tanggal</th>
+            <th style="width: 18%">No. Pengeluaran</th>
+            <th style="width: 20%">Nama Operasional</th>
+            <th>Catatan</th>
+            <th style="width: 15%">Sumber Kas</th>
+            <th style="width: 15%" class="text-right">Jumlah</th>
         </tr>
     </thead>
     <tbody>
@@ -43,17 +49,17 @@
                 <td>{{ $row->category->nama ?? 'Umum' }}</td>
                 <td>{{ $row->catatan ?? '-' }}</td>
                 <td>{{ $row->cashAccount->nama ?? '-' }}</td>
-                <td class="text-right">{{ $formatCurrency($row->amount) }}</td>
+                <td class="text-right tabular-nums">{{ $formatCurrency($row->amount) }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="7" class="text-center" style="padding: 20px 0;">Tidak ada data pada periode ini.</td>
+                <td colspan="7" class="text-center" style="padding: 20px 0; color: #64748b;">Tidak ada data pada periode ini.</td>
             </tr>
         @endforelse
         
         <tr class="total-row">
             <td colspan="6" class="text-right">TOTAL</td>
-            <td class="text-right">{{ $formatCurrency($totalAmount) }}</td>
+            <td class="text-right tabular-nums">{{ $formatCurrency($totalAmount) }}</td>
         </tr>
     </tbody>
 </table>

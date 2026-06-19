@@ -8,110 +8,95 @@
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
 @endphp
 
-<style>
-    .item-subtable {
-        width: 95%;
-        margin: 4px 0 8px auto;
-        border-collapse: collapse;
-    }
-    .item-subtable th {
-        border-top: 1px dotted #9ca3af !important;
-        border-bottom: 1px dotted #9ca3af !important;
-        background-color: transparent !important;
-        font-weight: normal !important;
-        font-size: 10px;
-        padding: 3px 4px !important;
-    }
-    .item-subtable td {
-        border-bottom: none !important;
-        font-size: 10px;
-        padding: 3px 4px !important;
-        color: #374151;
-    }
-</style>
-
-<div class="report-header">
-    <div class="company-name">{{ $storeName }}</div>
-    @if($storeAddress)
-        <div class="company-address">{{ $storeAddress }}</div>
-    @endif
+<div class="report-header-container">
+    <div class="company-info">
+        <h2 class="company-name">{{ $storeName }}</h2>
+        @if($storeAddress)
+            <div class="company-address">{{ $storeAddress }}</div>
+        @endif
+        @if($storePhone)
+            <div class="company-address">Telp: {{ $storePhone }}</div>
+        @endif
+    </div>
     
-    <div class="report-title">LAPORAN PEMBELIAN</div>
-    
-    <div class="report-meta">
-        <div>BULAN / PERIODE: {{ $from->format('d/m/Y') }} S/D {{ $to->format('d/m/Y') }}</div>
-        <div>TANGGAL CETAK: {{ now()->format('d/m/Y H:i') }}</div>
+    <div class="report-info">
+        <h1 class="report-title">LAPORAN PEMBELIAN</h1>
+        <div class="report-meta">
+            <div class="meta-item"><span class="meta-label">Periode:</span> {{ $from->format('d/m/Y') }} s/d {{ $to->format('d/m/Y') }}</div>
+            <div class="meta-item"><span class="meta-label">Tgl Cetak:</span> {{ now()->format('d/m/Y H:i') }}</div>
+        </div>
     </div>
 </div>
 
 <table class="report-table">
     <thead>
         <tr>
-            <th style="width: 5%">NO</th>
-            <th style="width: 12%">TANGGAL</th>
-            <th style="width: 18%">NO. FAKTUR</th>
-            <th>SUPPLIER</th>
-            <th style="width: 12%">OPERATOR</th>
-            <th style="width: 12%">PEMB</th>
-            <th style="width: 8%" class="text-right">DISC (%)</th>
+            <th style="width: 5%" class="text-center">No</th>
+            <th style="width: 12%">Tanggal</th>
+            <th style="width: 18%">No. Faktur</th>
+            <th>Supplier</th>
+            <th style="width: 12%">Operator</th>
+            <th style="width: 12%">Pemb.</th>
+            <th style="width: 8%" class="text-right">Disc (%)</th>
             <th style="width: 8%" class="text-right">PPN (%)</th>
-            <th style="width: 15%" class="text-right">JUMLAH</th>
+            <th style="width: 15%" class="text-right">Jumlah</th>
         </tr>
     </thead>
     <tbody>
         @forelse($receivings as $index => $row)
             <!-- Parent Row -->
-            <tr style="background-color: #f9fafb; font-weight: bold;">
+            <tr class="purchase-parent-row">
                 <td class="text-center">{{ $index + 1 }}</td>
                 <td>{{ $row->tanggal_terima->format('d/m/Y') }}</td>
                 <td>{{ $row->nomor_faktur ?? $row->nomor_penerimaan }}</td>
                 <td>{{ $row->supplier ?: ($row->supplier_relationship->nama ?? '-') }}</td>
                 <td>{{ $row->user->name ?? '-' }}</td>
                 <td>{{ $row->status_pembayaran === 'paid' ? 'LUNAS' : 'TEMPO' }}</td>
-                <td class="text-right">0</td>
-                <td class="text-right">0</td>
-                <td class="text-right">{{ $formatCurrency($row->nilai_faktur) }}</td>
+                <td class="text-right tabular-nums">0</td>
+                <td class="text-right tabular-nums">0</td>
+                <td class="text-right tabular-nums">{{ $formatCurrency($row->nilai_faktur) }}</td>
             </tr>
             
             <!-- Nested Item List -->
-            <tr>
+            <tr class="detail-row">
                 <td></td>
                 <td colspan="8" style="padding: 0;">
-                    <table class="item-subtable">
-                          <thead>
-                              <tr>
-                                  <th>NAMA BARANG</th>
-                                  <th style="width: 15%">SATUAN</th>
-                                  <th style="width: 15%" class="text-right">QTY</th>
-                                  <th style="width: 20%" class="text-right">HARGA BELI</th>
-                                  <th style="width: 20%" class="text-right">SUBTOTAL</th>
-                              </tr>
-                          </thead>
-                          <tbody>
-                              @foreach($row->items as $item)
-                                  <tr>
-                                      <td>*** {{ $item->product->nama ?? 'Produk Dihapus' }}</td>
-                                      <td>PCS</td>
-                                      <td class="text-right">{{ $item->kuantitas }}</td>
-                                      <td class="text-right">{{ $formatCurrency($item->harga_beli) }}</td>
-                                      <td class="text-right">{{ $formatCurrency($item->kuantitas * $item->harga_beli) }}</td>
-                                  </tr>
-                              @endforeach
-                          </tbody>
-                      </table>
-                  </td>
-              </tr>
-          @empty
-              <tr>
-                  <td colspan="9" class="text-center" style="padding: 20px 0;">Tidak ada data pada periode ini.</td>
-              </tr>
-          @endforelse
-          
-          <tr class="total-row">
-              <td colspan="8" class="text-right">TOTAL</td>
-              <td class="text-right">{{ $formatCurrency($totalAmount) }}</td>
-          </tr>
-      </tbody>
-  </table>
-  @endsection
-  
+                    <div class="item-subtable-container">
+                        <table class="item-subtable">
+                            <thead>
+                                <tr>
+                                    <th>Nama Barang</th>
+                                    <th style="width: 15%">Satuan</th>
+                                    <th style="width: 15%" class="text-right">Qty</th>
+                                    <th style="width: 20%" class="text-right">Harga Beli</th>
+                                    <th style="width: 20%" class="text-right">Subtotal</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($row->items as $item)
+                                    <tr>
+                                        <td>{{ $item->product->nama ?? 'Produk Dihapus' }}</td>
+                                        <td>PCS</td>
+                                        <td class="text-right tabular-nums">{{ $item->kuantitas }}</td>
+                                        <td class="text-right tabular-nums">{{ $formatCurrency($item->harga_beli) }}</td>
+                                        <td class="text-right tabular-nums">{{ $formatCurrency($item->kuantitas * $item->harga_beli) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </td>
+            </tr>
+        @empty
+            <tr>
+                <td colspan="9" class="text-center" style="padding: 20px 0; color: #64748b;">Tidak ada data pada periode ini.</td>
+            </tr>
+        @endforelse
+        
+        <tr class="total-row">
+            <td colspan="8" class="text-right">TOTAL</td>
+            <td class="text-right tabular-nums">{{ $formatCurrency($totalAmount) }}</td>
+        </tr>
+    </tbody>
+</table>
+@endsection
