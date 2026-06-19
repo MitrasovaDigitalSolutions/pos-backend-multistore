@@ -427,7 +427,27 @@ class ReportController extends Controller
 
     public function printLabaRugi(Request $request)
     {
-        return response()->json(['message' => 'Laba Rugi Print placeholder']);
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        $sizes = [
+            'A4' => 'A4',
+            'Letter' => 'letter',
+            'F4' => '8.5in 13in',
+        ];
+        $resolvedSize = $sizes[$paperSize] ?? 'A4';
+        $pageSize = "{$resolvedSize} {$orientation}";
+
+        return view('laba-rugi-print', [
+            'pageSize' => $pageSize,
+            'from' => $request->date('from') ?? now()->subDays(29)->startOfDay(),
+            'to' => $request->date('to') ?? now()->endOfDay(),
+            'reportData' => collect([]),
+            'totalHJual' => 0,
+            'totalHpp' => 0,
+            'totalDiskon' => 0,
+            'totalLabaRugi' => 0,
+        ]);
     }
 
     public function printPengeluaran(Request $request)

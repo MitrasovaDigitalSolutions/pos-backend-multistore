@@ -52,4 +52,13 @@ class PrintReportTest extends TestCase
         // Initially will be 404 because view won't exist, but won't be 403
         $this->assertNotEquals(403, $response->status());
     }
+
+    public function test_report_layout_resolution(): void
+    {
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/laba-rugi?paper_size=F4&orientation=landscape');
+        
+        $response->assertOk();
+        $response->assertSee('8.5in 13in landscape'); // F4 size mapping
+    }
 }
