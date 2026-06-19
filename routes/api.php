@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\V1\RolePermissionController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
+use App\Http\Controllers\Api\V1\ExpenseCategoryController;
+use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Models\Sale;
 
 // API Routes V1
@@ -292,5 +294,10 @@ Route::prefix('v1')->group(function () {
             Route::post('return/scan', [PurchaseReturnController::class, 'scan']);
             Route::post('returns/scan', [PurchaseReturnController::class, 'scan']);
         });
+
+        // 5. Expenses
+        Route::apiResource('expense-categories', ExpenseCategoryController::class);
+        Route::get('expenses/upcoming-dues', [ExpenseController::class, 'upcomingDues']);
+        Route::apiResource('expenses', ExpenseController::class);
     });
 });
