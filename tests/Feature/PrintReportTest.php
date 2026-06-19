@@ -141,4 +141,50 @@ class PrintReportTest extends TestCase
         $response->assertSee('Kas Utama');
         $response->assertSee('Rp 150.000');
     }
+
+    public function test_pembelian_print_data(): void
+    {
+        // Setup supplier
+        $supplier = \App\Models\Supplier::create(['nama' => 'PT USAHA BARU BAN', 'telepon' => '0271', 'alamat' => 'Solo']);
+        
+        // Setup product
+        $product = \App\Models\Product::create([
+            'nama' => 'BAN LUAR GT 1558012',
+            'barcode' => 'GT155',
+            'stok' => 10,
+            'harga_beli' => 380060,
+            'harga_jual' => 450000,
+            'status' => 'active',
+        ]);
+
+        // Create stock receiving
+        $receiving = \App\Models\StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-01',
+            'supplier_id' => $supplier->id,
+            'supplier' => $supplier->nama,
+            'nomor_faktur' => 'R21-180626001',
+            'tanggal_terima' => '2026-06-18',
+            'nilai_faktur' => 1520240,
+            'status' => 'completed',
+            'status_pembayaran' => 'paid',
+            'user_id' => $this->adminUser->id,
+        ]);
+        
+        $receiving->items()->create([
+            'product_id' => $product->id,
+            'kuantitas' => 4,
+            'harga_beli' => 380060,
+        ]);
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/print/pembelian');
+
+        $response->assertOk();
+        $response->assertSee('LAPORAN PEMBELIAN');
+        $response->assertSee('PT USAHA BARU BAN');
+        $response->assertSee('R21-180626001');
+        $response->assertSee('BAN LUAR GT 1558012');
+        $response->assertSee('Rp 1.520.240'); // total faktur
+        $response->assertSee('Rp 380.060'); // item harga_beli
+    }
 }
