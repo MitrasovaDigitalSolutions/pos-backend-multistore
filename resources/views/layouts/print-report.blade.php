@@ -170,7 +170,7 @@
             border-top: 1px solid #a7f3d0;
             border-bottom: 2px solid #059669;
             border-right: 1px solid #a7f3d0;
-            padding: 10px 12px;
+            padding: 8px 10px;
             font-weight: 700;
             color: #064e3b;
             text-align: left;
@@ -186,7 +186,7 @@
         .report-table td {
             border-bottom: 1px solid #a7f3d0;
             border-right: 1px solid #a7f3d0;
-            padding: 10px 12px;
+            padding: 8px 10px;
             vertical-align: middle;
             color: #061c11;
         }
@@ -232,16 +232,16 @@
             font-variant-numeric: tabular-nums;
         }
 
-        tbody {
+        tbody.avoid-break {
             page-break-inside: avoid;
         }
 
         /* Sub-table styling for nested views */
         .item-subtable-container {
-            padding: 10px 16px 14px 28px;
+            padding: 8px 12px 10px 20px;
             background-color: #f4faf6;
             border-left: 4px solid #10b981;
-            margin: 4px 12px 14px 12px;
+            margin: 2px 8px 8px 8px;
             border-radius: 0 6px 6px 0;
             box-shadow: inset 0 1px 3px rgba(0,0,0,0.01);
         }
@@ -261,7 +261,7 @@
             font-size: 9px;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            padding: 6px 8px !important;
+            padding: 4px 6px !important;
         }
         .item-subtable th:first-child {
             border-left: 1px solid #a7f3d0 !important;
@@ -271,7 +271,7 @@
             border-bottom: 1px solid #a7f3d0 !important;
             border-right: 1px solid #a7f3d0 !important;
             font-size: 10px;
-            padding: 6px 8px !important;
+            padding: 4px 6px !important;
             color: #064e3b;
         }
         .item-subtable td:first-child {

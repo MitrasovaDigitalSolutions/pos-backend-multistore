@@ -52,7 +52,7 @@
             $rowCredit = $row->creditSettlements->sum('amount');
             $rowHutang = max(0, $row->nilai_faktur - ($rowPaid + $rowCredit));
         @endphp
-        <tbody style="page-break-inside: avoid;">
+        <tbody class="avoid-break">
             <!-- Parent Row -->
             <tr class="purchase-parent-row">
                 <td class="text-center">{{ $index + 1 }}</td>
@@ -67,13 +67,13 @@
                 <td class="text-right tabular-nums text-red">{{ $rowHutang > 0 ? $formatCurrency($rowHutang) : '-' }}</td>
             </tr>
             
-            <!-- Nested Item List -->
+            <!-- Nested Item List: Daftar Barang -->
             <tr class="detail-row">
                 <td></td>
                 <td colspan="9" style="padding: 0;">
-                    <div class="item-subtable-container">
+                    <div class="item-subtable-container" style="margin-bottom: 0; padding-bottom: 8px; border-bottom-right-radius: 0;">
                         <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;">Daftar Barang</div>
-                        <table class="item-subtable" style="margin-bottom: 16px;">
+                        <table class="item-subtable">
                             <thead>
                                 <tr>
                                     <th>Nama Barang</th>
@@ -111,21 +111,30 @@
                                 @endforeach
                             </tbody>
                         </table>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
 
-                        <!-- Riwayat Pembayaran -->
-                        @php
-                            $refundSettlements = [];
-                            foreach ($row->purchaseReturns as $ret) {
-                                foreach ($ret->settlements as $settlement) {
-                                    if ($settlement->resolution_type === 'refund') {
-                                        $refundSettlements[] = $settlement;
-                                    }
-                                }
-                            }
-                            $hasHistory = $row->payments->isNotEmpty() || $row->creditSettlements->isNotEmpty() || count($refundSettlements) > 0;
-                        @endphp
-                        @if($hasHistory)
-                            <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; border-top: 1px dashed #a7f3d0; padding-top: 12px;">Riwayat Pembayaran</div>
+        <tbody class="avoid-break">
+            <!-- Nested Item List: Riwayat Pembayaran -->
+            @php
+                $refundSettlements = [];
+                foreach ($row->purchaseReturns as $ret) {
+                    foreach ($ret->settlements as $settlement) {
+                        if ($settlement->resolution_type === 'refund') {
+                            $refundSettlements[] = $settlement;
+                        }
+                    }
+                }
+                $hasHistory = $row->payments->isNotEmpty() || $row->creditSettlements->isNotEmpty() || count($refundSettlements) > 0;
+            @endphp
+            <tr class="detail-row">
+                <td></td>
+                <td colspan="9" style="padding: 0;">
+                    @if($hasHistory)
+                        <div class="item-subtable-container" style="margin-top: 0; padding-top: 8px; border-top-right-radius: 0; border-top: 1px dashed #a7f3d0; border-top-left-radius: 0;">
+                            <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;">Riwayat Pembayaran</div>
                             <table class="item-subtable" style="margin-bottom: 8px;">
                                 <thead>
                                     <tr>
@@ -199,10 +208,12 @@
                                     @endif
                                 </tbody>
                             </table>
-                        @else
-                            <div style="margin-top: 8px; font-style: italic; color: #4b6b5d; font-size: 10px; border-top: 1px dashed #a7f3d0; padding-top: 12px;">Belum ada riwayat pembayaran.</div>
-                        @endif
-                    </div>
+                        </div>
+                    @else
+                        <div class="item-subtable-container" style="margin-top: 0; padding-top: 12px; border-top-right-radius: 0; border-top: 1px dashed #a7f3d0; border-top-left-radius: 0; padding-bottom: 12px;">
+                            <div style="font-style: italic; color: #4b6b5d; font-size: 10px;">Belum ada riwayat pembayaran.</div>
+                        </div>
+                    @endif
                 </td>
             </tr>
         </tbody>
