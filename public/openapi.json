@@ -6235,7 +6235,7 @@
                     "Reports"
                 ],
                 "summary": "Print Laba Rugi Report",
-                "description": "Returns a print-ready HTML layout summarizing daily sales and expenses.",
+                "description": "Returns a print-ready PDF layout summarizing daily sales and expenses.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -6292,11 +6292,12 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "HTML page returned.",
+                        "description": "PDF document returned.",
                         "content": {
-                            "text/html": {
+                            "application/pdf": {
                                 "schema": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         }
@@ -6310,7 +6311,7 @@
                     "Reports"
                 ],
                 "summary": "Print Pengeluaran Report",
-                "description": "Returns a print-ready HTML layout listing all operational expenses.",
+                "description": "Returns a print-ready PDF layout listing all operational expenses.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -6367,11 +6368,12 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "HTML page returned.",
+                        "description": "PDF document returned.",
                         "content": {
-                            "text/html": {
+                            "application/pdf": {
                                 "schema": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         }
@@ -6385,7 +6387,7 @@
                     "Reports"
                 ],
                 "summary": "Print Pembelian Report",
-                "description": "Returns a print-ready HTML layout listing purchase invoice details.",
+                "description": "Returns a print-ready PDF layout listing purchase invoice details.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -6442,11 +6444,12 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "HTML page returned.",
+                        "description": "PDF document returned.",
                         "content": {
-                            "text/html": {
+                            "application/pdf": {
                                 "schema": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         }
