@@ -14,12 +14,12 @@ return new class extends Migration
 
         // Backfill existing products belonging to "Jasa" category or with "Jasa" in their name
         $jasaCategoryIds = \Illuminate\Support\Facades\DB::table('categories')
-            ->where('nama', 'like', '%Jasa%')
+            ->whereRaw('LOWER(nama) LIKE ?', ['%jasa%'])
             ->pluck('id');
 
         \Illuminate\Support\Facades\DB::table('products')
             ->whereIn('category_id', $jasaCategoryIds)
-            ->orWhere('nama', 'like', '%Jasa%')
+            ->orWhereRaw('LOWER(nama) LIKE ?', ['%jasa%'])
             ->update(['is_jasa' => true, 'stok' => 0]);
     }
 
