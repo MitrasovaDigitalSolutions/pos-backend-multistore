@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
+use App\Models\Expense;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,23 @@ class ReportController extends Controller
 
         $grossProfit = $grossSales - $discountTotal - $totalCogs;
         $profitMargin = $netSales > 0 ? round(($grossProfit / $netSales) * 100, 2) : 0.00;
+
+        $startDate = $request->filled('from') ? $request->date('from')->toDateString() : now()->startOfMonth()->toDateString();
+        $endDate = $request->filled('to') ? $request->date('to')->toDateString() : now()->endOfMonth()->toDateString();
+
+        $expensesQuery = Expense::whereBetween('tanggal', [$startDate, $endDate]);
+
+        $totalExpenses = (int) (clone $expensesQuery)->sum('amount');
+
+        $totalRecurringExpenses = (int) (clone $expensesQuery)
+            ->whereHas('category', function ($q) {
+                $q->where('is_recurring', true);
+            })->sum('amount');
+
+        $totalOneTimeExpenses = (int) (clone $expensesQuery)
+            ->whereHas('category', function ($q) {
+                $q->where('is_recurring', false);
+            })->sum('amount');
 
         // 1. Top Products by Quantity
         $topProductsByQuantity = (clone $itemsQuery)
@@ -116,6 +134,10 @@ class ReportController extends Controller
             'total_cogs' => $totalCogs,
             'gross_profit' => $grossProfit,
             'profit_margin' => $profitMargin,
+            'total_expenses' => $totalExpenses,
+            'total_recurring_expenses' => $totalRecurringExpenses,
+            'total_one_time_expenses' => $totalOneTimeExpenses,
+            'net_profit' => $grossProfit - $totalExpenses,
             'top_products' => $topProductsByQuantity,
             'top_products_by_quantity' => $topProductsByQuantity,
             'top_products_by_profit' => $topProductsByProfit,
@@ -332,6 +354,17 @@ class ReportController extends Controller
             ->get()
             ->keyBy('date');
 
+        // 2b. Get daily/weekly/monthly Expenses
+        $expenseDateExpression = str_replace('created_at', 'tanggal', $dateExpression);
+
+        $expensesData = Expense::whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
+            ->select(DB::raw("{$expenseDateExpression} as date"))
+            ->selectRaw('SUM(amount) as total')
+            ->groupBy('date')
+            ->get()
+            ->keyBy('date');
+
         // 3. Fill in the intervals
         $chartData = [];
         $current = $from->copy();
@@ -348,11 +381,13 @@ class ReportController extends Controller
             if (!isset($chartData[$dateStr])) {
                 $sale = $salesData->get($dateStr);
                 $cogs = $cogsData->get($dateStr);
+                $expense = $expensesData->get($dateStr);
 
                 $netSales = $sale ? (int) $sale->net_sales : 0;
                 $subtotal = $sale ? (int) $sale->subtotal : 0;
                 $diskon = $sale ? (int) $sale->diskon : 0;
                 $totalCogs = $cogs ? (int) $cogs->cogs : 0;
+                $totalExpenses = $expense ? (int) $expense->total : 0;
 
                 $grossProfit = $subtotal - $diskon - $totalCogs;
 
@@ -360,6 +395,7 @@ class ReportController extends Controller
                     'date' => $dateStr,
                     'net_sales' => $netSales,
                     'gross_profit' => $grossProfit,
+                    'expenses' => $totalExpenses,
                 ];
             }
 

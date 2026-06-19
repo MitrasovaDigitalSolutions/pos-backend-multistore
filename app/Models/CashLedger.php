@@ -23,6 +23,7 @@ class CashLedger extends Model
         'stock_receiving_id',
         'cash_drawer_session_id',
         'cash_drawer_movement_id',
+        'expense_id',
     ];
 
     protected function casts(): array
@@ -36,6 +37,7 @@ class CashLedger extends Model
             'stock_receiving_id' => 'integer',
             'cash_drawer_session_id' => 'integer',
             'cash_drawer_movement_id' => 'integer',
+            'expense_id' => 'integer',
         ];
     }
 
@@ -102,5 +104,10 @@ class CashLedger extends Model
     public function cashDrawerMovement(): BelongsTo
     {
         return $this->belongsTo(CashDrawerMovement::class);
+    }
+
+    public function expense(): BelongsTo
+    {
+        return $this->belongsTo(Expense::class);
     }
 }

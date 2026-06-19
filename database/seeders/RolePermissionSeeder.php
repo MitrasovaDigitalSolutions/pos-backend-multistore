@@ -38,6 +38,8 @@ class RolePermissionSeeder extends Seeder
             'view_purchase',
             'manage_purchase',
             'manage_cash_accounts',
+            'manage_expenses',
+            'view_expenses',
         ];
 
         // Create permissions
@@ -73,6 +75,8 @@ class RolePermissionSeeder extends Seeder
             'view_purchase',
             'manage_purchase',
             'manage_cash_accounts',
+            'manage_expenses',
+            'view_expenses',
         ]);
 
         // Supervisor: can only read (view) products, inventory, sales, suppliers, and cash drawer
@@ -84,6 +88,7 @@ class RolePermissionSeeder extends Seeder
             'view_suppliers',
             'view_cash_drawer',
             'view_purchase',
+            'view_expenses',
         ]);
 
         // Kasir: can view products, create sales, and operate their own cash drawer

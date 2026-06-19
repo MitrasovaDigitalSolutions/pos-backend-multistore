@@ -16,11 +16,12 @@ class ActivityLogController extends Controller
         // Search
         if ($request->filled('search')) {
             $search = $request->string('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('description', 'ilike', "%{$search}%")
-                  ->orWhere('action', 'ilike', "%{$search}%")
-                  ->orWhereHas('user', function ($userQuery) use ($search) {
-                      $userQuery->where('name', 'ilike', "%{$search}%");
+            $likeOperator = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $likeOperator) {
+                $q->where('description', $likeOperator, "%{$search}%")
+                  ->orWhere('action', $likeOperator, "%{$search}%")
+                  ->orWhereHas('user', function ($userQuery) use ($search, $likeOperator) {
+                      $userQuery->where('name', $likeOperator, "%{$search}%");
                   });
             });
         }

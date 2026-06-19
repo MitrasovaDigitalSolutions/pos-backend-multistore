@@ -75,6 +75,14 @@
         {
             "name": "Cash Accounts",
             "description": "Retrieve financial cash accounts configuration"
+        },
+        {
+            "name": "Expense Categories",
+            "description": "Expense category master data management"
+        },
+        {
+            "name": "Expenses",
+            "description": "Operational expense logging and upcoming dues"
         }
     ],
     "paths": {
@@ -5645,6 +5653,581 @@
                     }
                 }
             }
+        },
+        "/api/v1/expense-categories": {
+            "get": {
+                "tags": [
+                    "Expense Categories"
+                ],
+                "summary": "List all expense categories",
+                "description": "Retrieves list of expense categories ordered by name.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ExpenseCategory"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Expense Categories"
+                ],
+                "summary": "Create new expense category",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseCategoryRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExpenseCategory"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/expense-categories/{id}": {
+            "get": {
+                "tags": [
+                    "Expense Categories"
+                ],
+                "summary": "Show an expense category",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExpenseCategory"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Category not found."
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Expense Categories"
+                ],
+                "summary": "Update an expense category",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseCategoryRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExpenseCategory"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Category not found."
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Expense Categories"
+                ],
+                "summary": "Delete an expense category",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Kategori pengeluaran berhasil dihapus."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Category not found."
+                    }
+                }
+            }
+        },
+        "/api/v1/expenses": {
+            "get": {
+                "tags": [
+                    "Expenses"
+                ],
+                "summary": "List and filter expenses",
+                "description": "Retrieves paginated operational expenses. Supports date range, category, cash account, and text search.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "date_start",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "date_end",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "expense_category_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "cash_account_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Search by name or expense number."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Expense"
+                                            }
+                                        },
+                                        "current_page": {
+                                            "type": "integer",
+                                            "example": 1
+                                        },
+                                        "last_page": {
+                                            "type": "integer",
+                                            "example": 1
+                                        },
+                                        "per_page": {
+                                            "type": "integer",
+                                            "example": 15
+                                        },
+                                        "total": {
+                                            "type": "integer",
+                                            "example": 5
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Expenses"
+                ],
+                "summary": "Record a new operational expense",
+                "description": "Logs an expense. Validates that the cash account has sufficient balance.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExpenseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Recorded successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Expense"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error (e.g., insufficient balance).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Saldo tidak mencukupi."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "properties": {
+                                                "cash_account_id": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "example": [
+                                                        "Saldo tidak mencukupi."
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/expenses/upcoming-dues": {
+            "get": {
+                "tags": [
+                    "Expenses"
+                ],
+                "summary": "List unpaid recurring expenses",
+                "description": "Calculates and returns recurring categories that have not been logged for the current month.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/UpcomingDue"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/expenses/{id}": {
+            "get": {
+                "tags": [
+                    "Expenses"
+                ],
+                "summary": "Show expense details",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Expense"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Expense not found."
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Expenses"
+                ],
+                "summary": "Update an expense record",
+                "description": "Updates expense details and syncs ledger record. Recalculates balance sufficiency if cash account or amount changes.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "expense_category_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "cash_account_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "amount": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 250000
+                                    },
+                                    "nama": {
+                                        "type": "string",
+                                        "example": "Listrik Baru"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "example": "Catatan diupdate"
+                                    },
+                                    "tanggal": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-06-19"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Expense"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Expense not found."
+                    },
+                    "422": {
+                        "description": "Validation error or insufficient balance."
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Expenses"
+                ],
+                "summary": "Delete/void an expense",
+                "description": "Deletes the expense record. Automatically reverses the cash ledger entry and restores the cash account balance.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Data pengeluaran berhasil dihapus."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Expense not found."
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -7952,6 +8535,217 @@
                     "purchase_return_credit_total": {
                         "type": "integer",
                         "example": 200000
+                    }
+                }
+            },
+            "ExpenseCategory": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "nama",
+                    "is_recurring"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "nama": {
+                        "type": "string",
+                        "example": "Listrik"
+                    },
+                    "keterangan": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Biaya listrik bulanan toko"
+                    },
+                    "is_recurring": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "hari_jatuh_tempo": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 20
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
+            "ExpenseCategoryRequest": {
+                "type": "object",
+                "required": [
+                    "nama"
+                ],
+                "properties": {
+                    "nama": {
+                        "type": "string",
+                        "example": "Listrik"
+                    },
+                    "keterangan": {
+                        "type": "string",
+                        "example": "Biaya listrik bulanan toko"
+                    },
+                    "is_recurring": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "hari_jatuh_tempo": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31,
+                        "example": 20
+                    }
+                }
+            },
+            "Expense": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "nomor_pengeluaran",
+                    "nama",
+                    "expense_category_id",
+                    "cash_account_id",
+                    "amount",
+                    "tanggal",
+                    "user_id"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "nomor_pengeluaran": {
+                        "type": "string",
+                        "example": "EXP-20260619-8D52A7"
+                    },
+                    "nama": {
+                        "type": "string",
+                        "example": "190626#Listrik"
+                    },
+                    "expense_category_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "cash_account_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "example": 150000
+                    },
+                    "catatan": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Pembayaran listrik bulan Juni"
+                    },
+                    "tanggal": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-06-19"
+                    },
+                    "user_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
+            "ExpenseRequest": {
+                "type": "object",
+                "required": [
+                    "expense_category_id",
+                    "cash_account_id",
+                    "amount",
+                    "tanggal"
+                ],
+                "properties": {
+                    "expense_category_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "cash_account_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "example": 150000
+                    },
+                    "nama": {
+                        "type": "string",
+                        "description": "If not provided, auto-generated in format DDMMYY#CategoryName",
+                        "example": "Listrik Juni"
+                    },
+                    "catatan": {
+                        "type": "string",
+                        "example": "Pembayaran listrik bulan Juni"
+                    },
+                    "tanggal": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-06-19"
+                    }
+                }
+            },
+            "UpcomingDue": {
+                "type": "object",
+                "required": [
+                    "expense_category_id",
+                    "category_name",
+                    "hari_jatuh_tempo",
+                    "due_date",
+                    "days_left",
+                    "status"
+                ],
+                "properties": {
+                    "expense_category_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "category_name": {
+                        "type": "string",
+                        "example": "Wifi"
+                    },
+                    "hari_jatuh_tempo": {
+                        "type": "integer",
+                        "example": 20
+                    },
+                    "due_date": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-06-20"
+                    },
+                    "days_left": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "upcoming",
+                            "overdue"
+                        ],
+                        "example": "upcoming"
                     }
                 }
             }
