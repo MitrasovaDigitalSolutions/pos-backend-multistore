@@ -14,6 +14,7 @@ Stores customizable categories of expenses.
 *   `nama` (Varchar, Unique) - e.g., `"Listrik"`, `"Wifi"`, `"Sewa Gedung"`
 *   `keterangan` (Text, Nullable) - Description of the category
 *   `is_recurring` (Boolean, Default `false`) - Distinguishes between recurring operational expenses (`true`) and one-time asset purchases (`false`)
+*   `hari_jatuh_tempo` (Integer, Nullable) - For recurring expenses, the day of the month when payment is due (value between 1 and 31)
 *   `created_at` / `updated_at` (Timestamps)
 
 ### `expenses` (Transaction Data)
@@ -64,10 +65,22 @@ All endpoints will be prefix-grouped under `/api/v1/`:
 | **PUT** | `/expense-categories/{id}` | Update Category | `manage_expenses` |
 | **DELETE** | `/expense-categories/{id}` | Delete Category | `manage_expenses` |
 | **GET** | `/expenses` | List/Filter Expenses | `view_expenses` |
+| **GET** | `/expenses/upcoming-dues` | List Upcoming/Overdue Bills | `view_expenses` |
 | **GET** | `/expenses/{id}` | Expense Details | `view_expenses` |
 | **POST** | `/expenses` | Create Expense | `manage_expenses` |
 | **PUT** | `/expenses/{id}` | Update Expense | `manage_expenses` |
 | **DELETE** | `/expenses/{id}` | Delete/Void Expense | `manage_expenses` |
+
+#### Upcoming/Overdue Logic (`GET /api/v1/expenses/upcoming-dues`)
+This endpoint returns all recurring categories (`is_recurring = true` and `hari_jatuh_tempo` is not null) that do not have an expense logged in the current calendar month.
+For each matching category, the API returns:
+*   `category_name`: The category name (e.g., `"Wifi"`).
+*   `hari_jatuh_tempo`: The day of the month it is due (e.g., `20`).
+*   `tanggal_jatuh_tempo`: The calculated full date for the current month (e.g., `"2026-06-20"`).
+*   `status`: 
+    *   `"overdue"`: if the calculated due date is in the past (e.g. current date is 21st, due date was 20th).
+    *   `"upcoming"`: if the calculated due date is today or in the future.
+*   `days_left`: Number of days remaining until the due date (negative if overdue).
 
 ### Spatie Permissions
 *   `manage_expenses`: Assigned to **Admin** and **Manajer Toko**
