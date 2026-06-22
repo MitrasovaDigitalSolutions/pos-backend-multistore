@@ -32,16 +32,16 @@
 <table class="report-table">
     <thead>
         <tr>
-            <th style="width: 5%" class="text-center">No</th>
-            <th style="width: 10%">Tanggal</th>
-            <th style="width: 12%">No. Faktur</th>
+            <th style="width: 4%" class="text-center">No</th>
+            <th style="width: 10%" class="nowrap">Tanggal</th>
+            <th style="width: 12%" class="nowrap">No. Faktur</th>
             <th>Supplier</th>
-            <th style="width: 10%">Operator</th>
-            <th style="width: 8%">Pemb.</th>
+            <th style="width: 10%" class="nowrap">Operator</th>
+            <th style="width: 7%" class="nowrap">Pemb.</th>
             <th style="width: 10%" class="text-right">Jumlah</th>
             <th style="width: 10%" class="text-right">Retur</th>
             <th style="width: 10%" class="text-right">Total Net</th>
-            <th style="width: 13%" class="text-right">Hutang</th>
+            <th style="width: 11%" class="text-right">Hutang</th>
         </tr>
     </thead>
     @forelse($receivings as $index => $row)
@@ -56,11 +56,11 @@
             <!-- Parent Row -->
             <tr class="purchase-parent-row">
                 <td class="text-center">{{ $index + 1 }}</td>
-                <td>{{ $row->tanggal_terima->format('d/m/Y') }}</td>
-                <td>{{ $row->nomor_faktur ?? $row->nomor_penerimaan }}</td>
+                <td class="nowrap">{{ $row->tanggal_terima->format('d/m/Y') }}</td>
+                <td class="nowrap">{{ $row->nomor_faktur ?? $row->nomor_penerimaan }}</td>
                 <td>{{ $row->supplier ?: ($row->supplier_relationship->nama ?? '-') }}</td>
-                <td>{{ $row->user->name ?? '-' }}</td>
-                <td>{{ $row->status_pembayaran === 'paid' ? 'LUNAS' : 'TEMPO' }}</td>
+                <td class="nowrap">{{ $row->user->name ?? '-' }}</td>
+                <td class="nowrap">{{ $row->status_pembayaran === 'paid' ? 'LUNAS' : 'TEMPO' }}</td>
                 <td class="text-right tabular-nums">{{ $formatCurrency($row->nilai_faktur) }}</td>
                 <td class="text-right tabular-nums text-red">{{ $rowReturned > 0 ? $formatCurrency($rowReturned) : '-' }}</td>
                 <td class="text-right tabular-nums">{{ $formatCurrency($rowNet) }}</td>

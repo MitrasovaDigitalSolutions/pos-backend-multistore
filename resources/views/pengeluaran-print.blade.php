@@ -32,24 +32,24 @@
 <table class="report-table report-table-striped">
     <thead>
         <tr>
-            <th style="width: 5%" class="text-center">No</th>
-            <th style="width: 12%">Tanggal</th>
-            <th style="width: 18%">No. Pengeluaran</th>
-            <th style="width: 20%">Nama Operasional</th>
+            <th style="width: 4%" class="text-center">No</th>
+            <th style="width: 12%" class="nowrap">Tanggal</th>
+            <th style="width: 18%" class="nowrap">No. Pengeluaran</th>
+            <th style="width: 18%" class="nowrap">Nama Operasional</th>
             <th>Catatan</th>
-            <th style="width: 15%">Sumber Kas</th>
-            <th style="width: 15%" class="text-right">Jumlah</th>
+            <th style="width: 15%" class="nowrap">Sumber Kas</th>
+            <th style="width: 13%" class="text-right">Jumlah</th>
         </tr>
     </thead>
     <tbody>
         @forelse($expenses as $index => $row)
             <tr>
                 <td class="text-center">{{ $index + 1 }}</td>
-                <td>{{ $row->tanggal->format('d/m/Y') }}</td>
-                <td>{{ $row->nomor_pengeluaran }}</td>
-                <td>{{ $row->category->nama ?? 'Umum' }}</td>
+                <td class="nowrap">{{ $row->tanggal->format('d/m/Y') }}</td>
+                <td class="nowrap">{{ $row->nomor_pengeluaran }}</td>
+                <td class="nowrap">{{ $row->category->nama ?? 'Umum' }}</td>
                 <td>{{ $row->catatan ?? '-' }}</td>
-                <td>{{ $row->cashAccount->nama ?? '-' }}</td>
+                <td class="nowrap">{{ $row->cashAccount->nama ?? '-' }}</td>
                 <td class="text-right tabular-nums">{{ $formatCurrency($row->amount) }}</td>
             </tr>
         @empty

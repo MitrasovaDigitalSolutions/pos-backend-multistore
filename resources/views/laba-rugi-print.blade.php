@@ -32,23 +32,23 @@
 <table class="report-table report-table-striped">
     <thead>
         <tr>
-            <th style="width: 5%" class="text-center">No</th>
-            <th style="width: 12%">Tanggal</th>
-            <th style="width: 18%">No. Faktur</th>
+            <th style="width: 4%" class="text-center">No</th>
+            <th style="width: 12%" class="nowrap">Tanggal</th>
+            <th style="width: 16%" class="nowrap">No. Faktur</th>
             <th>Keterangan</th>
-            <th style="width: 15%" class="text-right">H. Jual</th>
-            <th style="width: 15%" class="text-right">HPP</th>
+            <th style="width: 12%" class="text-right">H. Jual</th>
+            <th style="width: 12%" class="text-right">HPP</th>
             <th style="width: 10%" class="text-right">Diskon</th>
-            <th style="width: 15%" class="text-right">Laba Rugi</th>
+            <th style="width: 12%" class="text-right">Laba Rugi</th>
         </tr>
     </thead>
     <tbody>
         @forelse($reportData as $index => $row)
             <tr>
                 <td class="text-center">{{ $index + 1 }}</td>
-                <td>{{ $row['tanggal'] }}</td>
-                <td>{{ $row['no_faktur'] }}</td>
-                <td>{{ $row['keterangan'] }}</td>
+                <td class="nowrap">{{ $row['tanggal'] }}</td>
+                <td class="nowrap">{{ $row['no_faktur'] }}</td>
+                <td class="nowrap">{{ $row['keterangan'] }}</td>
                 <td class="text-right tabular-nums">{{ $row['h_jual'] > 0 ? $formatCurrency($row['h_jual']) : '' }}</td>
                 <td class="text-right tabular-nums {{ $row['hpp'] < 0 ? 'text-red' : '' }}">
                     {{ $row['hpp'] != 0 ? $formatCurrency($row['hpp']) : '' }}

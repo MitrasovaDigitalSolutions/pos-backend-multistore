@@ -22,8 +22,8 @@
             background-color: #ffffff;
             color: #061c11;
             font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-size: 11px;
-            line-height: 1.5;
+            font-size: 10px;
+            line-height: 1.4;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
@@ -144,7 +144,7 @@
 
         .report-meta {
             font-size: 10px;
-            color: #064e3b;
+            color: #000000;
             display: flex;
             flex-direction: column;
             gap: 2px;
@@ -155,7 +155,7 @@
         }
 
         .meta-label {
-            color: #8aa396;
+            color: #000000;
             font-weight: 500;
         }
 
@@ -167,28 +167,29 @@
         }
 
         .report-table th {
-            border-top: 1px solid #a7f3d0;
-            border-bottom: 2px solid #059669;
-            border-right: 1px solid #a7f3d0;
-            padding: 8px 10px;
+            border-top: 1px solid #064e3b;
+            border-bottom: 2px solid #022c22;
+            border-right: 1px solid #047857;
+            padding: 5px 8px;
             font-weight: 700;
-            color: #064e3b;
+            color: #ffffff;
             text-align: left;
-            background-color: #f0fdf4;
-            font-size: 9px;
+            background-color: #064e3b;
+            font-size: 8.5px;
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
         .report-table th:first-child {
-            border-left: 1px solid #a7f3d0;
+            border-left: 1px solid #064e3b;
         }
 
         .report-table td {
             border-bottom: 1px solid #a7f3d0;
             border-right: 1px solid #a7f3d0;
-            padding: 8px 10px;
+            padding: 5px 8px;
             vertical-align: middle;
             color: #061c11;
+            font-size: 9.5px;
         }
         .report-table td:first-child {
             border-left: 1px solid #a7f3d0;
@@ -201,17 +202,17 @@
 
         /* Totals Row */
         .report-table tr.total-row td {
-            border-top: 2px solid #059669;
-            border-bottom: 2px solid #059669;
-            border-right: 1px solid #a7f3d0;
+            border-top: 2px solid #064e3b;
+            border-bottom: 2px solid #022c22;
+            border-right: 1px solid #047857;
             font-weight: 700;
-            background-color: #ecfdf5;
-            color: #064e3b;
-            padding: 12px;
-            font-size: 11px;
+            background-color: #064e3b;
+            color: #ffffff;
+            padding: 6px 8px;
+            font-size: 10px;
         }
         .report-table tr.total-row td:first-child {
-            border-left: 1px solid #a7f3d0;
+            border-left: 1px solid #064e3b;
         }
 
         /* Alignments & Formatting */
@@ -228,8 +229,13 @@
             font-weight: 600;
         }
 
+        .nowrap {
+            white-space: nowrap !important;
+        }
+
         .tabular-nums {
             font-variant-numeric: tabular-nums;
+            white-space: nowrap !important;
         }
 
         tbody.avoid-break {
