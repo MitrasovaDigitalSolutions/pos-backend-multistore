@@ -677,9 +677,7 @@ class ReportController extends Controller
         });
         $totalNet = $totalOriginal - $totalRetur;
         $totalHutang = $receivings->sum(function ($r) {
-            $paid = $r->payments->sum('jumlah_bayar');
-            $credit = $r->creditSettlements->sum('amount');
-            return max(0, $r->nilai_faktur - ($paid + $credit));
+            return $r->sisa_hutang;
         });
 
         $includeItems = filter_var($request->input('include_items', true), FILTER_VALIDATE_BOOLEAN);
@@ -705,9 +703,7 @@ class ReportController extends Controller
         $formattedReceivings = $data['receivings']->map(function ($row, $index) use ($data) {
             $rowReturned = (int) $row->purchaseReturns->sum('total_nominal');
             $rowNet = (int) ($row->nilai_faktur - $rowReturned);
-            $rowPaid = (int) $row->payments->sum('jumlah_bayar');
-            $rowCredit = (int) $row->creditSettlements->sum('amount');
-            $rowHutang = (int) max(0, $row->nilai_faktur - ($rowPaid + $rowCredit));
+            $rowHutang = (int) $row->sisa_hutang;
 
             $formattedRow = [
                 'no' => $index + 1,
@@ -790,7 +786,7 @@ class ReportController extends Controller
                 $totalGrossPaid = $totalPaid + $totalCredits;
                 $totalRefunds = (int) collect($refundSettlements)->sum('amount');
                 $totalNetPaid = $totalGrossPaid - $totalRefunds;
-                $sisaHutang = (int) max(0, $row->nilai_faktur - $totalGrossPaid);
+                $sisaHutang = (int) $row->sisa_hutang;
 
                 $formattedRow['riwayat_pembayaran'] = [
                     'history' => $history,

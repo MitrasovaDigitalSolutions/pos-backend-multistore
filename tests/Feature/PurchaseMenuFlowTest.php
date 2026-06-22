@@ -965,4 +965,77 @@ class PurchaseMenuFlowTest extends TestCase
         // Verify PO's nilai_estimasi is updated: 300,000 + (5 * 12,000) = 360,000
         $this->assertEquals(360000, $poFresh->nilai_estimasi);
     }
+
+    public function test_purchase_return_automatically_reduces_debt(): void
+    {
+        // 1. Create a stock receiving with 1.210.000 value (unpaid)
+        $receiving = StockReceiving::create([
+            'store_id' => 1,
+            'nomor_penerimaan' => 'RCV-AUTO-REDUCE-DEBT',
+            'supplier_id' => $this->supplier->id,
+            'nomor_faktur' => 'INV-AUTO-REDUCE-DEBT',
+            'tanggal_terima' => '2026-06-19',
+            'nilai_faktur' => 1210000,
+            'status' => 'completed',
+            'status_pembayaran' => 'unpaid',
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        $receiving->items()->create([
+            'product_id' => $this->product->id,
+            'kuantitas' => 10,
+            'harga_beli' => 121000,
+        ]);
+
+        // Sisa hutang should be 1.210.000
+        $this->assertEquals(1210000, $receiving->fresh()->sisa_hutang);
+
+        // 2. Create a purchase return of 345.200 (draft)
+        $return = PurchaseReturn::create([
+            'store_id' => 1,
+            'nomor_retur' => 'PRT-AUTO-REDUCE-DEBT',
+            'stock_receiving_id' => $receiving->id,
+            'supplier_id' => $this->supplier->id,
+            'tanggal_retur' => '2026-06-19',
+            'total_nominal' => 345200,
+            'status' => 'draft',
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        $return->items()->create([
+            'product_id' => $this->product->id,
+            'kuantitas' => 2,
+            'harga_beli' => 172600,
+        ]);
+
+        // Draft return should not reduce sisa_hutang
+        $this->assertEquals(1210000, $receiving->fresh()->sisa_hutang);
+
+        // 3. Finalize return (status becomes completed)
+        $finalizeResponse = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/purchase/return/{$return->id}/finalize", [
+                'resolution_type' => 'credit',
+                'stock_receiving_id' => $receiving->id,
+            ]);
+        $finalizeResponse->assertStatus(200);
+
+        // Completed return must automatically reduce sisa_hutang to 864.800
+        $this->assertEquals(864800, $receiving->fresh()->sisa_hutang);
+        $this->assertEquals('partial', $receiving->fresh()->status_pembayaran);
+
+        // 4. Pay the remaining net debt of 864.800
+        $payResponse = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/purchase/payment', [
+                'stock_receiving_id' => $receiving->id,
+                'nominal' => 864800,
+                'tanggal_bayar' => '2026-06-19',
+                'cash_account_id' => $this->cashAccount->id,
+                'metode_pembayaran' => 'cash',
+            ]);
+        $payResponse->assertStatus(201);
+
+        // Receiving should now be fully paid (status_pembayaran => paid) and sisa_hutang => 0
+        $this->assertEquals(0, $receiving->fresh()->sisa_hutang);
+        $this->assertEquals('paid', $receiving->fresh()->status_pembayaran);
+    }
 }

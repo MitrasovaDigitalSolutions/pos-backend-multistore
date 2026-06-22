@@ -61,4 +61,21 @@ class PurchaseReturn extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    protected static function booted()
+    {
+        static::updated(function (PurchaseReturn $return) {
+            if ($return->isDirty('status') || $return->isDirty('total_nominal')) {
+                if ($return->stock_receiving_id) {
+                    SupplierPayment::recalculateReceivingPayment($return->stock_receiving_id);
+                }
+            }
+        });
+
+        static::deleted(function (PurchaseReturn $return) {
+            if ($return->stock_receiving_id) {
+                SupplierPayment::recalculateReceivingPayment($return->stock_receiving_id);
+            }
+        });
+    }
 }

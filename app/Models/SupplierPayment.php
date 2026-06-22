@@ -154,11 +154,18 @@ class SupplierPayment extends Model
             ->where('status', '!=', 'void')
             ->sum('jumlah_bayar');
 
-        $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $receivingId)
+        $totalReturns = PurchaseReturn::where('stock_receiving_id', $receivingId)
+            ->where('status', 'completed')
+            ->sum('total_nominal');
+
+        $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receivingId) {
+            $q->where('stock_receiving_id', $receivingId);
+        })
+            ->where('resolution_type', 'refund')
             ->where('status', '!=', 'void')
             ->sum('amount');
 
-        $totalEffectivePaid = $totalPaid + $totalCredits;
+        $totalEffectivePaid = $totalPaid + $totalReturns - $totalRefunds;
         $nilaiFaktur = $receiving->nilai_faktur ?? 0;
 
         if ($totalEffectivePaid <= 0) {

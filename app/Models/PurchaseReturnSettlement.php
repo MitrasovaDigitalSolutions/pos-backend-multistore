@@ -46,8 +46,9 @@ class PurchaseReturnSettlement extends Model
                     ]);
                 }
 
-                if ($settlement->resolution_type === 'credit' && $settlement->target_receiving_id) {
-                    SupplierPayment::recalculateReceivingPayment($settlement->target_receiving_id);
+                $receivingId = $settlement->target_receiving_id ?: ($settlement->purchaseReturn?->stock_receiving_id ?? null);
+                if ($receivingId) {
+                    SupplierPayment::recalculateReceivingPayment($receivingId);
                 }
             }
         });
@@ -58,16 +59,18 @@ class PurchaseReturnSettlement extends Model
 
             if ($oldStatus !== 'void' && $newStatus === 'void') {
                 CashLedger::where('purchase_return_settlement_id', $settlement->id)->delete();
-                if ($settlement->resolution_type === 'credit' && $settlement->target_receiving_id) {
-                    SupplierPayment::recalculateReceivingPayment($settlement->target_receiving_id);
+                $receivingId = $settlement->target_receiving_id ?: ($settlement->purchaseReturn?->stock_receiving_id ?? null);
+                if ($receivingId) {
+                    SupplierPayment::recalculateReceivingPayment($receivingId);
                 }
             }
         });
 
         static::deleted(function (PurchaseReturnSettlement $settlement) {
             CashLedger::where('purchase_return_settlement_id', $settlement->id)->delete();
-            if ($settlement->resolution_type === 'credit' && $settlement->target_receiving_id) {
-                SupplierPayment::recalculateReceivingPayment($settlement->target_receiving_id);
+            $receivingId = $settlement->target_receiving_id ?: ($settlement->purchaseReturn?->stock_receiving_id ?? null);
+            if ($receivingId) {
+                SupplierPayment::recalculateReceivingPayment($receivingId);
             }
         });
     }

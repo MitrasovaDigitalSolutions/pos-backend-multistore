@@ -38,6 +38,24 @@ class StockReceiving extends Model
         ];
     }
 
+    protected $appends = ['sisa_hutang'];
+
+    public function getSisaHutangAttribute(): int
+    {
+        $totalPaid = $this->payments()->where('status', '!=', 'void')->sum('jumlah_bayar');
+        $totalReturns = $this->purchaseReturns()->where('status', 'completed')->sum('total_nominal');
+        
+        $receivingId = $this->id;
+        $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receivingId) {
+            $q->where('stock_receiving_id', $receivingId);
+        })
+            ->where('resolution_type', 'refund')
+            ->where('status', '!=', 'void')
+            ->sum('amount');
+
+        return (int) max(0, ($this->nilai_faktur ?? 0) - $totalReturns - $totalPaid + $totalRefunds);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(StockReceivingItem::class);

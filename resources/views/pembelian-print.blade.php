@@ -48,9 +48,7 @@
         @php
             $rowReturned = $row->purchaseReturns->sum('total_nominal');
             $rowNet = $row->nilai_faktur - $rowReturned;
-            $rowPaid = $row->payments->sum('jumlah_bayar');
-            $rowCredit = $row->creditSettlements->sum('amount');
-            $rowHutang = max(0, $row->nilai_faktur - ($rowPaid + $rowCredit));
+            $rowHutang = $row->sisa_hutang;
         @endphp
         <tbody class="avoid-break">
             <!-- Parent Row -->
@@ -182,7 +180,7 @@
                                         $totalGrossPaid = $totalPaid + $totalCredits;
                                         $totalRefunds = collect($refundSettlements)->sum('amount');
                                         $totalNetPaid = $totalGrossPaid - $totalRefunds;
-                                        $sisaHutang = max(0, $row->nilai_faktur - $totalGrossPaid);
+                                        $sisaHutang = $row->sisa_hutang;
                                     @endphp
                                     @if($totalRefunds > 0)
                                         <tr style="font-weight: bold; background-color: #ecfdf5;">

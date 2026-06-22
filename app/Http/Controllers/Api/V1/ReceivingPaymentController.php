@@ -7,6 +7,7 @@ use App\Http\Requests\ReceivingPaymentRequest;
 use App\Models\SupplierPayment;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\StockReceiving;
+use App\Models\PurchaseReturn;
 use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -52,16 +53,7 @@ class ReceivingPaymentController extends Controller
             return response()->json(['message' => 'Tidak dapat melakukan pembayaran pada penerimaan barang yang belum selesai.'], 422);
         }
 
-        // Calculate total paid so far
-        $totalPaid = SupplierPayment::where('stock_receiving_id', $receiving->id)
-            ->where('status', '!=', 'void')
-            ->sum('jumlah_bayar');
-
-        $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $receiving->id)
-            ->where('status', '!=', 'void')
-            ->sum('amount');
-
-        $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - ($totalPaid + $totalCredits));
+        $sisaHutang = $receiving->sisa_hutang;
 
         if ($nominal > $sisaHutang) {
             return response()->json([
@@ -139,11 +131,18 @@ class ReceivingPaymentController extends Controller
                 ->where('id', '!=', $payment->id)
                 ->sum('jumlah_bayar');
 
-            $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $receiving->id)
+            $totalReturns = PurchaseReturn::where('stock_receiving_id', $receiving->id)
+                ->where('status', 'completed')
+                ->sum('total_nominal');
+
+            $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receiving) {
+                $q->where('stock_receiving_id', $receiving->id);
+            })
+                ->where('resolution_type', 'refund')
                 ->where('status', '!=', 'void')
                 ->sum('amount');
 
-            $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - ($totalPaid + $totalCredits));
+            $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - $totalReturns - $totalPaid + $totalRefunds);
 
             if ($nominal > $sisaHutang) {
                 return response()->json([
@@ -209,12 +208,19 @@ class ReceivingPaymentController extends Controller
 
         $totalPaid = $payments->sum('jumlah_bayar');
 
-        $totalCredits = PurchaseReturnSettlement::where('target_receiving_id', $id)
+        $totalReturns = PurchaseReturn::where('stock_receiving_id', $id)
+            ->where('status', 'completed')
+            ->sum('total_nominal');
+
+        $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($id) {
+            $q->where('stock_receiving_id', $id);
+        })
+            ->where('resolution_type', 'refund')
             ->where('status', '!=', 'void')
             ->sum('amount');
 
-        $totalEffectivePaid = $totalPaid + $totalCredits;
-        $sisaHutang = max(0, ($receiving->nilai_faktur ?? 0) - $totalEffectivePaid);
+        $totalEffectivePaid = $totalPaid + $totalReturns - $totalRefunds;
+        $sisaHutang = $receiving->sisa_hutang;
 
         $statusPembayaran = $receiving->status_pembayaran;
         if ($statusPembayaran === 'unpaid') {
