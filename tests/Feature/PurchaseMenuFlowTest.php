@@ -336,7 +336,7 @@ class PurchaseMenuFlowTest extends TestCase
         // Verify stock movement logged
         $this->assertDatabaseHas('stock_movements', [
             'product_id' => $this->product->id,
-            'tipe' => 'void',
+            'tipe' => 'retur',
             'kuantitas' => -2,
             'referensi_id' => $returnId,
             'referensi_tipe' => 'purchase_return',

@@ -232,7 +232,7 @@ class PurchaseReturnController extends Controller
                     StockMovement::create([
                         'store_id' => $request->user()->store_id,
                         'product_id' => $product->id,
-                        'tipe' => 'void', // using standard type for deductions
+                        'tipe' => 'retur',
                         'kuantitas' => -$item->kuantitas,
                         'stok_sebelum' => $stokSebelum,
                         'stok_sesudah' => $stokSesudah,

@@ -902,7 +902,8 @@
                                 "receive",
                                 "adjustment",
                                 "void",
-                                "opname"
+                                "opname",
+                                "retur"
                             ]
                         }
                     },
@@ -985,7 +986,8 @@
                                 "receive",
                                 "adjustment",
                                 "void",
-                                "opname"
+                                "opname",
+                                "retur"
                             ]
                         }
                     }
@@ -8751,7 +8753,8 @@
                             "receive",
                             "adjustment",
                             "void",
-                            "opname"
+                            "opname",
+                            "retur"
                         ],
                         "example": "receive"
                     },
