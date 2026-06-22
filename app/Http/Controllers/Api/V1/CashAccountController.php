@@ -157,4 +157,96 @@ class CashAccountController extends Controller
             'to_account' => $toAccount->fresh(),
         ], 'Transfer saldo akun kas berhasil dicatat.');
     }
+
+    public function cashFlow(Request $request): JsonResponse
+    {
+        $query = $this->getLedgerQuery($request);
+        $movements = $query->paginate($request->integer('per_page', 15));
+        return $this->responsePaginated($movements);
+    }
+
+    public function accountCashFlow(Request $request, int $id): JsonResponse
+    {
+        $account = CashAccount::findOrFail($id);
+        $query = $this->getLedgerQuery($request, $account->id);
+        $movements = $query->paginate($request->integer('per_page', 15));
+        return $this->responsePaginated($movements);
+    }
+
+    private function getLedgerQuery(Request $request, ?int $accountId = null)
+    {
+        $query = CashLedger::query()->with([
+            'cashAccount',
+            'sale',
+            'supplierPayment',
+            'purchaseReturnSettlement.purchaseReturn',
+            'expense.category',
+            'cashDrawerMovement',
+            'cashDrawerSession'
+        ]);
+
+        if ($accountId !== null) {
+            $query->where('cash_account_id', $accountId);
+        } elseif ($request->filled('cash_account_id')) {
+            $query->where('cash_account_id', $request->integer('cash_account_id'));
+        }
+
+        if ($request->filled('tipe')) {
+            $query->where('tipe', $request->string('tipe'));
+        }
+
+        if ($request->filled('kategori')) {
+            $query->where('kategori', $request->string('kategori'));
+        }
+
+        if ($request->filled('from') || $request->filled('start_date')) {
+            $from = $request->string('from') ?: $request->string('start_date');
+            $query->whereDate('created_at', '>=', $from);
+        }
+
+        if ($request->filled('to') || $request->filled('end_date')) {
+            $to = $request->string('to') ?: $request->string('end_date');
+            $query->whereDate('created_at', '<=', $to);
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->string('search');
+            $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+            $likeOperator = $isSqlite ? 'like' : 'ilike';
+
+            $query->where(function ($q) use ($search, $likeOperator) {
+                $q->where('kategori', $likeOperator, "%{$search}%")
+                  ->orWhereHas('sale', function ($sq) use ($search, $likeOperator) {
+                      $sq->where('nomor_transaksi', $likeOperator, "%{$search}%");
+                  })
+                  ->orWhereHas('supplierPayment', function ($sq) use ($search, $likeOperator) {
+                      $sq->where('nomor_pembayaran', $likeOperator, "%{$search}%")
+                        ->orWhere('catatan', $likeOperator, "%{$search}%");
+                  })
+                  ->orWhereHas('purchaseReturnSettlement', function ($sq) use ($search, $likeOperator) {
+                      $sq->where('nomor_transaksi', $likeOperator, "%{$search}%");
+                  })
+                  ->orWhereHas('expense', function ($sq) use ($search, $likeOperator) {
+                      $sq->where('nomor_pengeluaran', $likeOperator, "%{$search}%")
+                        ->orWhere('nama', $likeOperator, "%{$search}%")
+                        ->orWhere('catatan', $likeOperator, "%{$search}%");
+                  })
+                  ->orWhereHas('cashDrawerMovement', function ($sq) use ($search, $likeOperator) {
+                      $sq->where('note', $likeOperator, "%{$search}%");
+                  });
+            });
+        }
+
+        $sortBy = $request->input('sort_by', 'created_at');
+        $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $allowedSortColumns = ['created_at', 'amount', 'tipe', 'kategori'];
+
+        if (in_array($sortBy, $allowedSortColumns)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('created_at', 'desc');
+        }
+
+        return $query;
+    }
 }

@@ -135,6 +135,8 @@ Route::prefix('v1')->group(function () {
         Route::get('cash-accounts', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'index']);
 
         Route::middleware(['permission:manage_cash_accounts'])->group(function () {
+            Route::get('cash-flow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'cashFlow']);
+            Route::get('cash-accounts/{id}/cashflow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'accountCashFlow']);
             Route::post('cash-accounts/transfer', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'transfer']);
             Route::post('cash-accounts/{id}/debit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'debit']);
             Route::post('cash-accounts/{id}/credit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'credit']);

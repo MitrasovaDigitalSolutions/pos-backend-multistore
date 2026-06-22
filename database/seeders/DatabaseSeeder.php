@@ -35,6 +35,12 @@ class DatabaseSeeder extends Seeder
             'saldo' => 0,
         ]);
 
+        \App\Models\CashAccount::updateOrCreate(['id' => 3], [
+            'nama' => 'Saldo Bank',
+            'tipe' => 'bank',
+            'saldo' => 0,
+        ]);
+
         collect([
             ['nama' => 'Kopi Sachet', 'merek' => 'Kapal Api', 'barcode' => '8991234560012', 'stok' => 40, 'harga' => 1500, 'is_jasa' => false],
             ['nama' => 'Mi Instan Goreng', 'merek' => 'Indomie', 'barcode' => '8991234560029', 'stok' => 30, 'harga' => 3500, 'is_jasa' => false],
