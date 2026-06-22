@@ -29,7 +29,7 @@ use App\Models\Sale;
 // API Routes V1
 Route::prefix('v1')->group(function () {
 
-    Route::get('/transactions-print/{sale}', [ReportController::class, 'printStrukKasir']);
+    
     // Auth Routes
     Route::prefix('auth')->group(function () {
         Route::post('login', [AuthController::class, 'login']);
@@ -163,6 +163,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_sales|create_sales'])->group(function () {
             Route::get('transactions', [TransactionController::class, 'index']); // Paginated history
             Route::get('transactions/{sale_id}', [TransactionController::class, 'show']);
+            Route::get('transactions-print/{sale}', [ReportController::class, 'printStrukKasir']);
         });
 
         // Cashier Operations (create_sales)

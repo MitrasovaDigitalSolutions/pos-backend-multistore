@@ -308,12 +308,9 @@
 </div>
 
 <script>
-    window.addEventListener('load', function () {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('auto_print') === '1') {
-            window.print();
-        }
-    });
+    window.onload = function () {
+        window.print();
+    };
 </script>
 </body>
 </html>
