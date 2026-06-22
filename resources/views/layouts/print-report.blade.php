@@ -144,7 +144,7 @@
 
         .report-meta {
             font-size: 10px;
-            color: #000000;
+            color: #064e3b;
             display: flex;
             flex-direction: column;
             gap: 2px;
@@ -167,20 +167,20 @@
         }
 
         .report-table th {
-            border-top: 1px solid #064e3b;
-            border-bottom: 2px solid #022c22;
-            border-right: 1px solid #047857;
+            border-top: 1px solid #a7f3d0;
+            border-bottom: 2px solid #059669;
+            border-right: 1px solid #a7f3d0;
             padding: 5px 8px;
             font-weight: 700;
-            color: #ffffff;
+            color: #064e3b;
             text-align: left;
-            background-color: #064e3b;
+            background-color: #d1fae5;
             font-size: 8.5px;
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
         .report-table th:first-child {
-            border-left: 1px solid #064e3b;
+            border-left: 1px solid #a7f3d0;
         }
 
         .report-table td {
@@ -202,17 +202,17 @@
 
         /* Totals Row */
         .report-table tr.total-row td {
-            border-top: 2px solid #064e3b;
-            border-bottom: 2px solid #022c22;
-            border-right: 1px solid #047857;
+            border-top: 2px solid #059669;
+            border-bottom: 2px solid #059669;
+            border-right: 1px solid #a7f3d0;
             font-weight: 700;
-            background-color: #064e3b;
-            color: #ffffff;
+            background-color: #d1fae5;
+            color: #064e3b;
             padding: 6px 8px;
             font-size: 10px;
         }
         .report-table tr.total-row td:first-child {
-            border-left: 1px solid #064e3b;
+            border-left: 1px solid #a7f3d0;
         }
 
         /* Alignments & Formatting */
@@ -226,7 +226,7 @@
 
         .text-red {
             color: #ef4444 !important;
-            font-weight: 600;
+            font-weight: 700;
         }
 
         .nowrap {
