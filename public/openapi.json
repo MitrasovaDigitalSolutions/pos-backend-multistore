@@ -2043,6 +2043,143 @@
                 }
             }
         },
+        "/api/v1/cash-flow": {
+            "get": {
+                "tags": [
+                    "Cash Accounts"
+                ],
+                "summary": "Retrieve global cash flow ledger",
+                "description": "Retrieves paginated history of cash inflow, outflow, and transfers across all accounts. Restricted to manage_cash_accounts permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "cash_account_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Filter by cash account ID"
+                    },
+                    {
+                        "name": "tipe",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["inflow", "outflow", "transfer"]
+                        },
+                        "description": "Filter by flow type"
+                    },
+                    {
+                        "name": "kategori",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Filter by flow category (e.g. sales, expense, debit_manual)"
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Filter from start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Filter to end date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Keyword search across categories and transaction reference numbers"
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["created_at", "amount", "tipe", "kategori"],
+                            "default": "created_at"
+                        }
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["asc", "desc"],
+                            "default": "desc"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/CashLedger"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    }
+                }
+            }
+        },
         "/api/v1/cash-accounts": {
             "get": {
                 "tags": [
@@ -2081,6 +2218,146 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/v1/cash-accounts/{id}/cashflow": {
+            "get": {
+                "tags": [
+                    "Cash Accounts"
+                ],
+                "summary": "Retrieve cash flow ledger for a specific account",
+                "description": "Retrieves paginated history of cash ledger entries specifically for the chosen account. Restricted to manage_cash_accounts permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "The Cash Account ID"
+                    },
+                    {
+                        "name": "tipe",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["inflow", "outflow", "transfer"]
+                        },
+                        "description": "Filter by flow type"
+                    },
+                    {
+                        "name": "kategori",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Filter by flow category (e.g. sales, expense, debit_manual)"
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Filter from start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Filter to end date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Keyword search across categories and transaction reference numbers"
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["created_at", "amount", "tipe", "kategori"],
+                            "default": "created_at"
+                        }
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["asc", "desc"],
+                            "default": "desc"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/CashLedger"
+                                            }
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "Cash account not found."
                     }
                 }
             }
@@ -9704,6 +9981,111 @@
                     "updated_at": {
                         "type": "string",
                         "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
+            "CashLedger": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "cash_account_id",
+                    "amount",
+                    "tipe",
+                    "kategori"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "cash_account_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "example": 100000
+                    },
+                    "tipe": {
+                        "type": "string",
+                        "enum": [
+                            "inflow",
+                            "outflow",
+                            "transfer"
+                        ],
+                        "example": "inflow"
+                    },
+                    "kategori": {
+                        "type": "string",
+                        "example": "sales"
+                    },
+                    "sale_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "supplier_payment_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "purchase_return_settlement_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "stock_receiving_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "cash_drawer_session_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "cash_drawer_movement_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "expense_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "cash_account": {
+                        "$ref": "#/components/schemas/CashAccount"
+                    },
+                    "sale": {
+                        "$ref": "#/components/schemas/Sale"
+                    },
+                    "supplier_payment": {
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "purchase_return_settlement": {
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "expense": {
+                        "$ref": "#/components/schemas/Expense"
+                    },
+                    "cash_drawer_movement": {
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "cash_drawer_session": {
+                        "type": "object",
                         "nullable": true
                     }
                 }
