@@ -1,0 +1,51 @@
+services:
+  app:
+    image: ghcr.io/hanungaddi/pos-backend:latest
+    container_name: pos-backend-app-prod
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - laravel-storage:/var/www/html/storage
+    networks:
+      - pos-network
+    # Resource limits for a 2GB VPS
+    mem_limit: 512m
+    mem_reservation: 256m
+    cpus: 1.4
+
+  nginx:
+    image: nginx:alpine
+    container_name: pos-backend-nginx-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"   # Port 80 untuk production
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - laravel-storage:/var/www/html/storage:ro
+    depends_on:
+      - app
+    networks:
+      - pos-network
+    mem_limit: 64m
+    cpus: 0.3
+
+  redis:
+    image: redis:7-alpine
+    container_name: pos-backend-redis-prod
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - pos-network
+    mem_limit: 150m
+    cpus: 0.3
+
+networks:
+  pos-network:
+    driver: bridge
+
+volumes:
+  laravel-storage:
+  redis-data:
