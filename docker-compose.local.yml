@@ -1,0 +1,55 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pos-backend-app-test
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - laravel-storage:/var/www/html/storage
+    networks:
+      - pos-network
+    # Simulasi VPS 2 vCPU / 2GB RAM.
+    # mem_limit & cpus di sini DIPAKSAKAN langsung oleh `docker compose up`
+    # (berbeda dari deploy.resources.limits yang hanya berlaku di mode Swarm)
+    mem_limit: 512m
+    mem_reservation: 256m
+    cpus: 1.4      # sisakan sedikit untuk nginx & redis dari total 2 vCPU
+
+  nginx:
+    image: nginx:alpine
+    container_name: pos-backend-nginx-test
+    restart: unless-stopped
+    ports:
+      - "8080:80"   # akses lewat http://localhost:8080
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - laravel-storage:/var/www/html/storage:ro
+    depends_on:
+      - app
+    networks:
+      - pos-network
+    mem_limit: 64m
+    cpus: 0.3
+
+  redis:
+    image: redis:7-alpine
+    container_name: pos-backend-redis-test
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - pos-network
+    mem_limit: 150m
+    cpus: 0.3
+
+networks:
+  pos-network:
+    driver: bridge
+
+volumes:
+  laravel-storage:
+  redis-data:
