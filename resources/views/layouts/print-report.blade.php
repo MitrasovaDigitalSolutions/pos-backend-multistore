@@ -226,7 +226,6 @@
 
         .text-red {
             color: #ef4444 !important;
-            font-weight: 700;
         }
 
         .nowrap {
@@ -244,12 +243,21 @@
 
         /* Sub-table styling for nested views */
         .item-subtable-container {
-            padding: 8px 12px 10px 20px;
+            padding: 5px 8px 6px 12px;
             background-color: #f4faf6;
-            border-left: 4px solid #10b981;
-            margin: 2px 8px 8px 8px;
-            border-radius: 0 6px 6px 0;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,0.01);
+            border-left: 2px solid #10b981;
+            margin: 2px 4px 4px 4px;
+            border-radius: 0 3px 3px 0;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.01);
+        }
+
+        .item-subtable-title {
+            margin-bottom: 5px;
+            font-weight: 700;
+            color: #064e3b;
+            font-size: 8.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
         }
 
         .item-subtable {
@@ -263,11 +271,11 @@
             border-right: 1px solid #a7f3d0 !important;
             background-color: transparent !important;
             color: #4b6b5d;
-            font-weight: 600 !important;
-            font-size: 9px;
+            font-weight: 700 !important;
+            font-size: 7.5px;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
-            padding: 4px 6px !important;
+            letter-spacing: 0.04em;
+            padding: 2px 4px !important;
         }
         .item-subtable th:first-child {
             border-left: 1px solid #a7f3d0 !important;
@@ -276,8 +284,8 @@
         .item-subtable td {
             border-bottom: 1px solid #a7f3d0 !important;
             border-right: 1px solid #a7f3d0 !important;
-            font-size: 10px;
-            padding: 4px 6px !important;
+            font-size: 8.0px;
+            padding: 2px 4px !important;
             color: #064e3b;
         }
         .item-subtable td:first-child {
@@ -290,7 +298,7 @@
 
         .purchase-parent-row {
             background-color: #f0fdf4;
-            font-weight: 600;
+            font-weight: normal;
         }
 
         /* Hide in printing */

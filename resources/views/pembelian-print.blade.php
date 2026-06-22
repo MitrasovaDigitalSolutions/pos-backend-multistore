@@ -72,8 +72,8 @@
             <tr class="detail-row">
                 <td></td>
                 <td colspan="9" style="padding: 0;">
-                    <div class="item-subtable-container" style="margin-bottom: 0; padding-bottom: 8px; border-bottom-right-radius: 0;">
-                        <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;">Daftar Barang</div>
+                    <div class="item-subtable-container" style="margin-bottom: 0; padding-bottom: 6px; border-bottom-right-radius: 0;">
+                        <div class="item-subtable-title">Daftar Barang</div>
                         <table class="item-subtable">
                             <thead>
                                 <tr>
@@ -136,8 +136,8 @@
                 <td></td>
                 <td colspan="9" style="padding: 0;">
                     @if($hasHistory)
-                        <div class="item-subtable-container" style="margin-top: 0; padding-top: 8px; border-top-right-radius: 0; border-top: 1px dashed #a7f3d0; border-top-left-radius: 0;">
-                            <div style="margin-bottom: 8px; font-weight: bold; color: #064e3b; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;">Riwayat Pembayaran</div>
+                        <div class="item-subtable-container" style="margin-top: 0; padding-top: 6px; border-top-right-radius: 0; border-top: 1px dashed #a7f3d0; border-top-left-radius: 0;">
+                            <div class="item-subtable-title">Riwayat Pembayaran</div>
                             <table class="item-subtable" style="margin-bottom: 8px;">
                                 <thead>
                                     <tr>
@@ -213,8 +213,8 @@
                             </table>
                         </div>
                     @else
-                        <div class="item-subtable-container" style="margin-top: 0; padding-top: 12px; border-top-right-radius: 0; border-top: 1px dashed #a7f3d0; border-top-left-radius: 0; padding-bottom: 12px;">
-                            <div style="font-style: italic; color: #4b6b5d; font-size: 10px;">Belum ada riwayat pembayaran.</div>
+                        <div class="item-subtable-container" style="margin-top: 0; padding-top: 6px; border-top-right-radius: 0; border-top: 1px dashed #a7f3d0; border-top-left-radius: 0; padding-bottom: 6px;">
+                            <div style="font-style: italic; color: #4b6b5d; font-size: 8.0px;">Belum ada riwayat pembayaran.</div>
                         </div>
                     @endif
                 </td>
