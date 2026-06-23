@@ -186,6 +186,7 @@ Route::prefix('v1')->group(function () {
             Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
             Route::get('sales/daily', [ReportController::class, 'daily']);
             Route::get('chart-histories', [ReportController::class, 'chartHistories']);
+            Route::get('sales/jasa-vs-product', [ReportController::class, 'salesJasaVsProduct']);
             
             // JSON Data endpoints
             Route::get('laba-rugi', [ReportController::class, 'labaRugi']);
