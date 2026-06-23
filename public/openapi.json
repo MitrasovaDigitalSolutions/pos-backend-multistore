@@ -7396,6 +7396,14 @@
                                                 "total_laba_rugi": {
                                                     "type": "integer",
                                                     "example": 4000
+                                                },
+                                                "total_pendapatan": {
+                                                    "type": "integer",
+                                                    "example": 10000
+                                                },
+                                                "total_pengeluaran": {
+                                                    "type": "integer",
+                                                    "example": 0
                                                 }
                                             }
                                         }

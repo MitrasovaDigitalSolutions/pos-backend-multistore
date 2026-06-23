@@ -550,6 +550,9 @@ class ReportController extends Controller
         $totalDiskon = $sales->sum('diskon');
         $totalLabaRugi = $reportData->sum('laba_rugi');
 
+        $totalPendapatan = $totalHJual - $totalDiskon;
+        $totalExpensesAmount = - (int) $expenses->sum('hpp');
+
         return [
             'from' => $from,
             'to' => $to,
@@ -559,6 +562,8 @@ class ReportController extends Controller
             'totalHpp' => $totalHpp,
             'totalDiskon' => $totalDiskon,
             'totalLabaRugi' => $totalLabaRugi,
+            'totalPendapatan' => $totalPendapatan,
+            'totalPengeluaran' => $totalExpensesAmount,
         ];
     }
 
@@ -574,6 +579,8 @@ class ReportController extends Controller
             'total_hpp' => $data['totalHpp'],
             'total_diskon' => $data['totalDiskon'],
             'total_laba_rugi' => $data['totalLabaRugi'],
+            'total_pendapatan' => $data['totalPendapatan'],
+            'total_pengeluaran' => $data['totalPengeluaran'],
         ], 'Data laba rugi berhasil diambil.');
     }
 
