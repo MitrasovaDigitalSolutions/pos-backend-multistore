@@ -14,6 +14,7 @@ class Sale extends Model
     protected $fillable = [
         'store_id',
         'user_id',
+        'member_id',
         'cash_drawer_session_id',
         'nomor_transaksi',
         'subtotal',
@@ -106,5 +107,10 @@ class Sale extends Model
     public function voidBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'void_by');
+    }
+
+    public function member(): BelongsTo
+    {
+        return $this->belongsTo(Member::class);
     }
 }
