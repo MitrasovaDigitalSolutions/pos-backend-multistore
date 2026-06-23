@@ -840,6 +840,171 @@ class ReportController extends Controller
         $pdf->setOption('isRemoteEnabled', true);
         return $pdf->stream('laporan-pembelian.pdf');
     }
+
+    private function getPenjualanData(Request $request): array
+    {
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+
+        $sales = Sale::with(['items.product', 'user'])
+            ->where('status', 'completed')
+            ->whereDate('created_at', '>=', $from->toDateString())
+            ->whereDate('created_at', '<=', $to->toDateString())
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        $totalOriginal = $sales->sum('total');
+        $totalRetur = 0;
+        $totalNet = $totalOriginal - $totalRetur;
+        $totalHutang = 0;
+
+        $includeItems = filter_var($request->input('include_items', true), FILTER_VALIDATE_BOOLEAN);
+        $includePayments = filter_var($request->input('include_payments', true), FILTER_VALIDATE_BOOLEAN);
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'sales' => $sales,
+            'totalAmount' => $totalOriginal,
+            'totalRetur' => $totalRetur,
+            'totalNet' => $totalNet,
+            'totalHutang' => $totalHutang,
+            'includeItems' => $includeItems,
+            'includePayments' => $includePayments,
+        ];
+    }
+
+    public function penjualan(Request $request): JsonResponse
+    {
+        $data = $this->getPenjualanData($request);
+
+        $formattedSales = $data['sales']->map(function ($row, $index) use ($data) {
+            $formattedRow = [
+                'no' => $index + 1,
+                'tanggal' => $row->created_at->format('d/m/Y'),
+                'tanggal_raw' => $row->created_at->toDateString(),
+                'no_faktur' => $row->nomor_transaksi,
+                'supplier' => 'Umum',
+                'operator' => $row->user->name ?? '-',
+                'pembayaran' => 'LUNAS',
+                'jumlah' => (int) $row->total,
+                'retur' => 0,
+                'total_net' => (int) $row->total,
+                'hutang' => 0,
+            ];
+
+            if ($data['includeItems']) {
+                $formattedRow['daftar_barang'] = $row->items->map(function ($item) {
+                    return [
+                        'nama_barang' => $item->nama_produk ?? ($item->product->nama ?? 'Produk Dihapus'),
+                        'satuan' => 'PCS',
+                        'qty_beli' => (int) $item->kuantitas,
+                        'qty_retur' => 0,
+                        'net_qty' => (int) $item->kuantitas,
+                        'harga_beli' => (int) $item->harga_satuan,
+                        'subtotal_net' => (int) $item->subtotal,
+                    ];
+                })->all();
+            }
+
+            if ($data['includePayments']) {
+                $history = [];
+
+                if ($row->metode_pembayaran === 'split') {
+                    $cashAmount = (int) $row->cash_amount;
+                    $cardAmount = (int) $row->card_amount;
+
+                    if ($cashAmount > 0) {
+                        $history[] = [
+                            'tanggal' => $row->created_at->format('d/m/Y'),
+                            'no_pembayaran_ref' => $row->nomor_transaksi,
+                            'metode_akun' => 'CASH',
+                            'keterangan' => 'Pembayaran Tunai (Split)',
+                            'jumlah_bayar' => $cashAmount,
+                        ];
+                    }
+
+                    if ($cardAmount > 0) {
+                        $cardMethod = strtoupper($row->jenis_kartu ?: 'CARD');
+                        if ($row->nomor_kartu_akhir) {
+                            $cardMethod .= ' (xxxx-' . $row->nomor_kartu_akhir . ')';
+                        }
+                        $history[] = [
+                            'tanggal' => $row->created_at->format('d/m/Y'),
+                            'no_pembayaran_ref' => $row->referensi_edc ?? '-',
+                            'metode_akun' => $cardMethod,
+                            'keterangan' => $row->referensi_edc ? 'EDC Ref: ' . $row->referensi_edc : 'Pembayaran Kartu (Split)',
+                            'jumlah_bayar' => $cardAmount,
+                        ];
+                    }
+                } else if ($row->metode_pembayaran === 'cash') {
+                    $history[] = [
+                        'tanggal' => $row->created_at->format('d/m/Y'),
+                        'no_pembayaran_ref' => $row->nomor_transaksi,
+                        'metode_akun' => 'CASH',
+                        'keterangan' => 'Pembayaran Tunai',
+                        'jumlah_bayar' => (int) $row->total,
+                    ];
+                } else if ($row->metode_pembayaran === 'card') {
+                    $cardMethod = strtoupper($row->jenis_kartu ?: 'CARD');
+                    if ($row->nomor_kartu_akhir) {
+                        $cardMethod .= ' (xxxx-' . $row->nomor_kartu_akhir . ')';
+                    }
+                    $history[] = [
+                        'tanggal' => $row->created_at->format('d/m/Y'),
+                        'no_pembayaran_ref' => $row->referensi_edc ?? '-',
+                        'metode_akun' => $cardMethod,
+                        'keterangan' => $row->referensi_edc ? 'EDC Ref: ' . $row->referensi_edc : 'Pembayaran Kartu',
+                        'jumlah_bayar' => (int) $row->total,
+                    ];
+                }
+
+                $formattedRow['riwayat_pembayaran'] = [
+                    'history' => $history,
+                    'total_dibayar_kotor' => (int) $row->total,
+                    'pengembalian_dana_refund' => 0,
+                    'total_dibayar_bersih' => (int) $row->total,
+                    'sisa_hutang' => 0,
+                ];
+            }
+
+            return $formattedRow;
+        });
+
+        return $this->responseSuccess([
+            'from' => $data['from']->toDateString(),
+            'to' => $data['to']->toDateString(),
+            'sales' => $formattedSales,
+            'receivings' => $formattedSales,
+            'total_amount' => $data['totalAmount'],
+            'total_retur' => $data['totalRetur'],
+            'total_net' => $data['totalNet'],
+            'total_hutang' => $data['totalHutang'],
+            'include_items' => $data['includeItems'],
+            'include_payments' => $data['includePayments'],
+        ], 'Data penjualan berhasil diambil.');
+    }
+
+    public function printPenjualan(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->getPenjualanData($request);
+
+        $pdf = Pdf::loadView('penjualan-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-penjualan.pdf');
+    }
+
     public function printStrukKasir(Sale $sale){
         $sale->load(['items.product', 'user']);
         return view('receipt-print', compact('sale'));

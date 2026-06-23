@@ -184,11 +184,13 @@ Route::prefix('v1')->group(function () {
             Route::get('laba-rugi', [ReportController::class, 'labaRugi']);
             Route::get('pengeluaran', [ReportController::class, 'pengeluaran']);
             Route::get('pembelian', [ReportController::class, 'pembelian']);
+            Route::get('penjualan', [ReportController::class, 'penjualan']);
             
             // Print layouts
             Route::get('print/laba-rugi', [ReportController::class, 'printLabaRugi']);
             Route::get('print/pengeluaran', [ReportController::class, 'printPengeluaran']);
             Route::get('print/pembelian', [ReportController::class, 'printPembelian']);
+            Route::get('print/penjualan', [ReportController::class, 'printPenjualan']);
         });
     });
 
