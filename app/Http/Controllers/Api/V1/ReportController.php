@@ -11,6 +11,7 @@ use App\Models\SaleItem;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Models\Expense;
+use App\Models\PurchaseReturn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -605,19 +606,28 @@ class ReportController extends Controller
         return $pdf->stream('laporan-laba-rugi.pdf');
     }
 
-    private function getPengeluaranData(Request $request): array
+    private function getPengeluaranData(Request $request, bool $paginate = false): array
     {
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
 
-        $expenses = Expense::with(['category', 'cashAccount', 'user'])
-            ->whereDate('tanggal', '>=', $from->toDateString())
-            ->whereDate('tanggal', '<=', $to->toDateString())
-            ->orderBy('tanggal')
-            ->orderBy('id')
-            ->get();
+        $query = Expense::whereDate('tanggal', '>=', $from->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString());
 
-        $totalAmount = $expenses->sum('amount');
+        $totalAmount = (int) $query->sum('amount');
+
+        if ($paginate) {
+            $perPage = (int) $request->input('per_page', 15);
+            $expenses = $query->with(['category', 'cashAccount', 'user'])
+                ->orderBy('tanggal')
+                ->orderBy('id')
+                ->paginate($perPage);
+        } else {
+            $expenses = $query->with(['category', 'cashAccount', 'user'])
+                ->orderBy('tanggal')
+                ->orderBy('id')
+                ->get();
+        }
 
         return [
             'from' => $from,
@@ -629,7 +639,8 @@ class ReportController extends Controller
 
     public function pengeluaran(Request $request): JsonResponse
     {
-        $data = $this->getPengeluaranData($request);
+        $paginate = $request->has('per_page');
+        $data = $this->getPengeluaranData($request, $paginate);
         return $this->responseSuccess([
             'from' => $data['from']->toDateString(),
             'to' => $data['to']->toDateString(),
@@ -657,40 +668,72 @@ class ReportController extends Controller
         return $pdf->stream('laporan-pengeluaran.pdf');
     }
 
-    private function getPembelianData(Request $request): array
+    private function getPembelianData(Request $request, bool $paginate = false): array
     {
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
 
-        $receivings = StockReceiving::with([
-            'items.product',
-            'user',
-            'supplier_relationship',
-            'purchaseReturns' => fn($q) => $q->where('status', 'completed')->with([
-                'items.product',
-                'settlements' => fn($sq) => $sq->where('status', '!=', 'void')->with('cashAccount')
-            ]),
-            'payments' => fn($q) => $q->where('status', '!=', 'void')->with('cashAccount'),
-            'creditSettlements' => fn($q) => $q->where('status', '!=', 'void')->with('purchaseReturn')
-        ])
-            ->where('status', 'completed')
+        $query = StockReceiving::where('status', 'completed')
             ->whereDate('tanggal_terima', '>=', $from->toDateString())
-            ->whereDate('tanggal_terima', '<=', $to->toDateString())
-            ->orderBy('tanggal_terima')
-            ->orderBy('id')
-            ->get();
+            ->whereDate('tanggal_terima', '<=', $to->toDateString());
 
-        $totalOriginal = $receivings->sum('nilai_faktur');
-        $totalRetur = $receivings->sum(function ($r) {
-            return $r->purchaseReturns->sum('total_nominal');
-        });
+        // Optimize aggregate sum calculations by plucking IDs to avoid model instances loading
+        $receivingIds = (clone $query)->pluck('id');
+
+        $totalOriginal = (int) (clone $query)->sum('nilai_faktur');
+        $totalRetur = 0;
+        $totalPaid = 0;
+        $totalRefunds = 0;
+
+        if (!$receivingIds->isEmpty()) {
+            $totalRetur = (int) PurchaseReturn::where('status', 'completed')
+                ->whereIn('stock_receiving_id', $receivingIds)
+                ->sum('total_nominal');
+
+            $totalPaid = (int) SupplierPayment::where('status', '!=', 'void')
+                ->whereIn('stock_receiving_id', $receivingIds)
+                ->sum('jumlah_bayar');
+
+            $totalRefunds = (int) PurchaseReturnSettlement::where('status', '!=', 'void')
+                ->where('resolution_type', 'refund')
+                ->whereHas('purchaseReturn', function ($q) use ($receivingIds) {
+                    $q->whereIn('stock_receiving_id', $receivingIds);
+                })
+                ->sum('amount');
+        }
+
         $totalNet = $totalOriginal - $totalRetur;
-        $totalHutang = $receivings->sum(function ($r) {
-            return $r->sisa_hutang;
-        });
+        $totalHutang = max(0, $totalOriginal - $totalRetur - $totalPaid + $totalRefunds);
 
         $includeItems = filter_var($request->input('include_items', true), FILTER_VALIDATE_BOOLEAN);
         $includePayments = filter_var($request->input('include_payments', true), FILTER_VALIDATE_BOOLEAN);
+
+        // Define eager load relationships conditionally
+        $eagerLoads = ['user', 'supplier_relationship'];
+        if ($includeItems) {
+            $eagerLoads[] = 'items.product';
+        }
+        if ($includePayments) {
+            $eagerLoads['purchaseReturns'] = fn($q) => $q->where('status', 'completed')->with([
+                'items.product',
+                'settlements' => fn($sq) => $sq->where('status', '!=', 'void')->with('cashAccount')
+            ]);
+            $eagerLoads['payments'] = fn($q) => $q->where('status', '!=', 'void')->with('cashAccount');
+            $eagerLoads['creditSettlements'] = fn($q) => $q->where('status', '!=', 'void')->with('purchaseReturn');
+        }
+
+        if ($paginate) {
+            $perPage = (int) $request->input('per_page', 15);
+            $receivings = $query->with($eagerLoads)
+                ->orderBy('tanggal_terima')
+                ->orderBy('id')
+                ->paginate($perPage);
+        } else {
+            $receivings = $query->with($eagerLoads)
+                ->orderBy('tanggal_terima')
+                ->orderBy('id')
+                ->get();
+        }
 
         return [
             'from' => $from,
@@ -707,15 +750,23 @@ class ReportController extends Controller
 
     public function pembelian(Request $request): JsonResponse
     {
-        $data = $this->getPembelianData($request);
+        $paginate = $request->has('per_page');
+        $data = $this->getPembelianData($request, $paginate);
 
-        $formattedReceivings = $data['receivings']->map(function ($row, $index) use ($data) {
+        $collection = $paginate ? $data['receivings']->getCollection() : $data['receivings'];
+
+        $formattedReceivings = $collection->map(function ($row, $index) use ($data, $paginate) {
             $rowReturned = (int) $row->purchaseReturns->sum('total_nominal');
             $rowNet = (int) ($row->nilai_faktur - $rowReturned);
             $rowHutang = (int) $row->sisa_hutang;
 
+            $offset = 0;
+            if ($paginate && $data['receivings'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+                $offset = ($data['receivings']->currentPage() - 1) * $data['receivings']->perPage();
+            }
+
             $formattedRow = [
-                'no' => $index + 1,
+                'no' => $offset + $index + 1,
                 'tanggal' => $row->tanggal_terima->format('d/m/Y'),
                 'tanggal_raw' => $row->tanggal_terima->toDateString(),
                 'no_faktur' => $row->nomor_faktur ?? $row->nomor_penerimaan,
@@ -809,10 +860,17 @@ class ReportController extends Controller
             return $formattedRow;
         });
 
+        if ($paginate && $data['receivings'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+            $data['receivings']->setCollection($formattedReceivings);
+            $receivingsOutput = $data['receivings'];
+        } else {
+            $receivingsOutput = $formattedReceivings;
+        }
+
         return $this->responseSuccess([
             'from' => $data['from']->toDateString(),
             'to' => $data['to']->toDateString(),
-            'receivings' => $formattedReceivings,
+            'receivings' => $receivingsOutput,
             'total_amount' => $data['totalAmount'],
             'total_retur' => $data['totalRetur'],
             'total_net' => $data['totalNet'],
@@ -841,26 +899,40 @@ class ReportController extends Controller
         return $pdf->stream('laporan-pembelian.pdf');
     }
 
-    private function getPenjualanData(Request $request): array
+    private function getPenjualanData(Request $request, bool $paginate = false): array
     {
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
 
-        $sales = Sale::with(['items.product', 'user'])
-            ->where('status', 'completed')
+        $query = Sale::where('status', 'completed')
             ->whereDate('created_at', '>=', $from->toDateString())
-            ->whereDate('created_at', '<=', $to->toDateString())
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
+            ->whereDate('created_at', '<=', $to->toDateString());
 
-        $totalOriginal = $sales->sum('total');
+        $totalOriginal = (int) (clone $query)->sum('total');
         $totalRetur = 0;
         $totalNet = $totalOriginal - $totalRetur;
         $totalHutang = 0;
 
         $includeItems = filter_var($request->input('include_items', true), FILTER_VALIDATE_BOOLEAN);
         $includePayments = filter_var($request->input('include_payments', true), FILTER_VALIDATE_BOOLEAN);
+
+        $eagerLoads = ['user'];
+        if ($includeItems) {
+            $eagerLoads[] = 'items.product';
+        }
+
+        if ($paginate) {
+            $perPage = (int) $request->input('per_page', 15);
+            $sales = $query->with($eagerLoads)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->paginate($perPage);
+        } else {
+            $sales = $query->with($eagerLoads)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->get();
+        }
 
         return [
             'from' => $from,
@@ -877,11 +949,19 @@ class ReportController extends Controller
 
     public function penjualan(Request $request): JsonResponse
     {
-        $data = $this->getPenjualanData($request);
+        $paginate = $request->has('per_page');
+        $data = $this->getPenjualanData($request, $paginate);
 
-        $formattedSales = $data['sales']->map(function ($row, $index) use ($data) {
+        $collection = $paginate ? $data['sales']->getCollection() : $data['sales'];
+
+        $formattedSales = $collection->map(function ($row, $index) use ($data, $paginate) {
+            $offset = 0;
+            if ($paginate && $data['sales'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+                $offset = ($data['sales']->currentPage() - 1) * $data['sales']->perPage();
+            }
+
             $formattedRow = [
-                'no' => $index + 1,
+                'no' => $offset + $index + 1,
                 'tanggal' => $row->created_at->format('d/m/Y'),
                 'tanggal_raw' => $row->created_at->toDateString(),
                 'no_faktur' => $row->nomor_transaksi,
@@ -972,11 +1052,20 @@ class ReportController extends Controller
             return $formattedRow;
         });
 
+        if ($paginate && $data['sales'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+            $data['sales']->setCollection($formattedSales);
+            $salesOutput = $data['sales'];
+            $receivingsOutput = $data['sales'];
+        } else {
+            $salesOutput = $formattedSales;
+            $receivingsOutput = $formattedSales;
+        }
+
         return $this->responseSuccess([
             'from' => $data['from']->toDateString(),
             'to' => $data['to']->toDateString(),
-            'sales' => $formattedSales,
-            'receivings' => $formattedSales,
+            'sales' => $salesOutput,
+            'receivings' => $receivingsOutput,
             'total_amount' => $data['totalAmount'],
             'total_retur' => $data['totalRetur'],
             'total_net' => $data['totalNet'],
