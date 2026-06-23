@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\CashDrawerMovement;
 use App\Models\CashDrawerSession;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\Sale;
@@ -82,7 +83,10 @@ class TransactionController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             
             // Payment fields
-            'metode_pembayaran' => ['required', 'string', 'in:cash,card,split'],
+            'metode_pembayaran' => ['required', 'string', 'in:cash,card,split,debt'],
+            
+            // Debt payment validation
+            'member_id' => ['nullable', 'integer', 'exists:members,id'],
             
             // Cash payment validation
             'cash_received' => ['nullable', 'numeric', 'min:0'],
@@ -334,6 +338,43 @@ class TransactionController extends Controller
 
                 $logAction = 'checkout_split';
                 $logMessage = "Transaction #{$transaction->id} was paid using Split payment.";
+            } elseif ($metode === 'debt') {
+                $memberId = $validated['member_id'] ?? null;
+                
+                if (!$memberId) {
+                    throw ValidationException::withMessages([
+                        'member_id' => ['Member ID wajib diisi untuk pembayaran hutang.'],
+                    ]);
+                }
+                
+                $member = Member::find($memberId);
+                if (!$member) {
+                    throw ValidationException::withMessages([
+                        'member_id' => ['Member tidak ditemukan.'],
+                    ]);
+                }
+                
+                if ($member->status !== 'active') {
+                    throw ValidationException::withMessages([
+                        'member_id' => ['Member tidak aktif.'],
+                    ]);
+                }
+
+                $this->validateAndDeductStock($transaction, $request->user());
+
+                // Update member hutang
+                $member->increment('hutang', $total);
+
+                $paymentDetails = [
+                    'status' => 'completed',
+                    'metode_pembayaran' => 'debt',
+                    'member_id' => $memberId,
+                    'nominal_bayar' => $total,
+                    'kembalian' => 0,
+                ];
+
+                $logAction = 'checkout_debt';
+                $logMessage = "Transaction #{$transaction->id} was paid on credit by member {$member->nama}.";
             }
 
             $transaction->update($paymentDetails);

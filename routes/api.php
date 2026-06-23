@@ -128,6 +128,12 @@ Route::prefix('v1')->group(function () {
             Route::patch('members/{id}/points', [MemberController::class, 'updatePoints']);
             Route::delete('members/{id}', [MemberController::class, 'destroy']);
         });
+
+        // Member Debt Management
+        Route::middleware(['permission:create_sales|manage_members'])->group(function () {
+            Route::post('members/pay-debt/{id}', [MemberController::class, 'payDebt']);
+            Route::get('members/debt-history/{id}', [MemberController::class, 'debtHistory']);
+        });
     });
 
     // Transaction & Report Management Routes (V1)
