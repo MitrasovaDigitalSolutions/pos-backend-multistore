@@ -111,23 +111,23 @@
     <table style="width: 100%; border-collapse: collapse;">
         <tr>
             <td style="padding: 4px 0; color: #475569;">Total Pendapatan (Penjualan Bersih)</td>
-            <td style="padding: 4px 0; text-align: right; font-weight: bold; font-family: 'Courier New', monospace;">{{ $formatCurrency($totalPendapatan) }}</td>
+            <td class="tabular-nums" style="padding: 4px 0; text-align: right; font-weight: bold;">{{ $formatCurrency($totalPendapatan) }}</td>
         </tr>
         <tr>
             <td style="padding: 4px 0; color: #475569;">Total HPP (Harga Pokok Penjualan)</td>
-            <td style="padding: 4px 0; text-align: right; font-family: 'Courier New', monospace;">{{ $formatCurrency($totalHJual - $totalDiskon - $totalLabaRugi - $totalPengeluaran) }}</td>
+            <td class="tabular-nums" style="padding: 4px 0; text-align: right;">{{ $formatCurrency($totalHJual - $totalDiskon - $totalLabaRugi - $totalPengeluaran) }}</td>
         </tr>
         <tr style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 6px 0; color: #0f172a; font-weight: bold;">Laba Kotor (Gross Profit)</td>
-            <td style="padding: 6px 0; text-align: right; font-weight: bold; color: #064e3b; font-family: 'Courier New', monospace;">{{ $formatCurrency($totalLabaRugi + $totalPengeluaran) }}</td>
+            <td class="tabular-nums" style="padding: 6px 0; text-align: right; font-weight: bold; color: #064e3b;">{{ $formatCurrency($totalLabaRugi + $totalPengeluaran) }}</td>
         </tr>
         <tr>
             <td style="padding: 4px 0; color: #475569; padding-top: 8px;">Total Pengeluaran (Beban Operasional)</td>
-            <td style="padding: 4px 0; text-align: right; color: #ef4444; font-family: 'Courier New', monospace; padding-top: 8px;">{{ $formatCurrency($totalPengeluaran) }}</td>
+            <td class="tabular-nums" style="padding: 4px 0; text-align: right; color: #ef4444; padding-top: 8px;">{{ $formatCurrency($totalPengeluaran) }}</td>
         </tr>
         <tr style="border-top: 1.5px solid #0f172a; font-size: 10px;">
             <td style="padding: 8px 0; color: #0f172a; font-weight: bold; text-transform: uppercase;">Laba / Rugi Bersih</td>
-            <td style="padding: 8px 0; text-align: right; font-weight: bold; font-family: 'Courier New', monospace; color: {{ $totalLabaRugi < 0 ? '#ef4444' : '#064e3b' }}">{{ $formatCurrency($totalLabaRugi) }}</td>
+            <td class="tabular-nums" style="padding: 8px 0; text-align: right; font-weight: bold; color: {{ $totalLabaRugi < 0 ? '#ef4444' : '#064e3b' }}">{{ $formatCurrency($totalLabaRugi) }}</td>
         </tr>
     </table>
 </div>
