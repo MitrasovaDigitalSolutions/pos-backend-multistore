@@ -277,7 +277,7 @@ class PurchaseMenuFlowTest extends TestCase
             'nomor_faktur' => 'INV-RET-123',
             'nilai_faktur' => 150000,
             'status' => 'completed',
-            'status_pembayaran' => 'unpaid',
+            'status_pembayaran' => 'paid',
             'user_id' => $this->managerUser->id,
         ]);
 
@@ -285,6 +285,22 @@ class PurchaseMenuFlowTest extends TestCase
             'product_id' => $this->product->id,
             'kuantitas' => 10,
             'harga_beli' => 30000,
+        ]);
+
+        // Adjust cash account balance to accommodate payment
+        $this->cashAccount->update(['saldo' => 1150000]);
+
+        // Create supplier payment to make the receiving paid
+        \App\Models\SupplierPayment::create([
+            'store_id' => 1,
+            'stock_receiving_id' => $receiving->id,
+            'user_id' => $this->managerUser->id,
+            'nomor_pembayaran' => 'PAY-RET-TEST',
+            'jumlah_bayar' => 150000,
+            'metode_pembayaran' => 'cash',
+            'cash_account_id' => $this->cashAccount->id,
+            'tanggal_bayar' => '2026-06-10',
+            'status' => 'completed',
         ]);
 
         // 1. Create Return Draft
@@ -387,6 +403,48 @@ class PurchaseMenuFlowTest extends TestCase
 
         // Verify Kas Utama balance remains unchanged: 1.000.000
         $this->assertEquals(1000000, $this->cashAccount->fresh()->saldo);
+    }
+
+    public function test_cannot_finalize_refund_on_unpaid_receiving(): void
+    {
+        // Setup initial receiving as unpaid
+        $receiving = StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-TEST-RET-UNPAID',
+            'supplier_id' => $this->supplier->id,
+            'nomor_faktur' => 'INV-RET-789',
+            'nilai_faktur' => 150000,
+            'status' => 'completed',
+            'status_pembayaran' => 'unpaid',
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        // Create Return Draft
+        $return = PurchaseReturn::create([
+            'nomor_retur' => 'PRT-UNPAID-TEST',
+            'stock_receiving_id' => $receiving->id,
+            'supplier_id' => $this->supplier->id,
+            'tanggal_retur' => '2026-06-10',
+            'total_nominal' => 60000,
+            'status' => 'draft',
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        $return->items()->create([
+            'product_id' => $this->product->id,
+            'kuantitas' => 2,
+            'harga_beli' => 30000,
+        ]);
+
+        // Try to Finalize Return with Cash Refund on unpaid receiving
+        $responseFinalize = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/purchase/return/{$return->id}/finalize", [
+                'impact_type' => 'refund',
+                'cash_account_id' => $this->cashAccount->id,
+            ]);
+
+        // Should return 422 Unprocessable Entity
+        $responseFinalize->assertStatus(422)
+            ->assertJsonPath('message', 'Tidak dapat melakukan refund tunai pada penerimaan barang yang belum dibayar.');
     }
 
     public function test_can_create_and_update_purchase_order_without_items(): void
@@ -1022,6 +1080,18 @@ class PurchaseMenuFlowTest extends TestCase
         // Completed return must automatically reduce sisa_hutang to 864.800
         $this->assertEquals(864800, $receiving->fresh()->sisa_hutang);
         $this->assertEquals('partial', $receiving->fresh()->status_pembayaran);
+
+        // Verify sisa_hutang is returned correctly in the receiving detail API response
+        $getReceivingResponse = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/purchase/receiving/{$receiving->id}");
+        $getReceivingResponse->assertStatus(200)
+            ->assertJsonPath('data.sisa_hutang', 864800);
+
+        // Verify sisa_hutang is returned correctly in the receiving list API response
+        $getReceivingsList = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/purchase/receiving");
+        $getReceivingsList->assertStatus(200)
+            ->assertJsonPath('data.0.sisa_hutang', 864800);
 
         // 4. Pay the remaining net debt of 864.800
         $payResponse = $this->actingAs($this->managerUser, 'sanctum')

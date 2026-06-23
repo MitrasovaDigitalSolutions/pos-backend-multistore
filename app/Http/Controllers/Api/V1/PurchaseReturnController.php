@@ -218,6 +218,15 @@ class PurchaseReturnController extends Controller
 
         $resolutionType = $validated['resolution_type'] ?? $validated['impact_type'];
 
+        if ($resolutionType === 'refund' && $return->stock_receiving_id) {
+            $receiving = $return->stockReceiving;
+            if ($receiving && in_array($receiving->status_pembayaran, ['pending', 'unpaid'])) {
+                return response()->json([
+                    'message' => 'Tidak dapat melakukan refund tunai pada penerimaan barang yang belum dibayar.'
+                ], 422);
+            }
+        }
+
         $finalizedReturn = DB::transaction(function () use ($validated, $resolutionType, $return, $request) {
             // 1. Deduct stock and log stock movement
             foreach ($return->items as $item) {
