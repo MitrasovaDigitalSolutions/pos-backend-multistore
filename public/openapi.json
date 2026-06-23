@@ -7790,6 +7790,29 @@
                             "default": 1
                         },
                         "description": "Page number to retrieve."
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Field to sort the records by (e.g. date, amount, transaction number)."
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ],
+                            "default": "asc"
+                        },
+                        "description": "Sorting order: asc (ascending) or desc (descending)."
                     }
                 ],
                 "responses": {
@@ -7974,6 +7997,29 @@
                             "default": 1
                         },
                         "description": "Page number to retrieve."
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Field to sort the records by (e.g. date, amount, transaction number)."
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ],
+                            "default": "asc"
+                        },
+                        "description": "Sorting order: asc (ascending) or desc (descending)."
                     }
                 ],
                 "responses": {
@@ -8249,6 +8295,29 @@
                             "default": 1
                         },
                         "description": "Page number to retrieve."
+                    },
+                    {
+                        "name": "sort_by",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Field to sort the records by (e.g. date, amount, transaction number)."
+                    },
+                    {
+                        "name": "sort_order",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ],
+                            "default": "asc"
+                        },
+                        "description": "Sorting order: asc (ascending) or desc (descending)."
                     }
                 ],
                 "responses": {
