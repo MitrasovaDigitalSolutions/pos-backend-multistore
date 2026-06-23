@@ -646,10 +646,24 @@ class ReportController extends Controller
     {
         $paginate = $request->has('per_page');
         $data = $this->getPengeluaranData($request, $paginate);
+
+        $expensesOutput = $data['expenses'];
+        if ($paginate && $data['expenses'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+            $expensesOutput = [
+                'data' => $data['expenses']->items(),
+                'meta' => [
+                    'current_page' => $data['expenses']->currentPage(),
+                    'last_page' => $data['expenses']->lastPage(),
+                    'per_page' => $data['expenses']->perPage(),
+                    'total' => $data['expenses']->total(),
+                ]
+            ];
+        }
+
         return $this->responseSuccess([
             'from' => $data['from']->toDateString(),
             'to' => $data['to']->toDateString(),
-            'expenses' => $data['expenses'],
+            'expenses' => $expensesOutput,
             'total_amount' => $data['totalAmount'],
         ], 'Data pengeluaran berhasil diambil.');
     }
@@ -871,8 +885,15 @@ class ReportController extends Controller
         });
 
         if ($paginate && $data['receivings'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
-            $data['receivings']->setCollection($formattedReceivings);
-            $receivingsOutput = $data['receivings'];
+            $receivingsOutput = [
+                'data' => $formattedReceivings->all(),
+                'meta' => [
+                    'current_page' => $data['receivings']->currentPage(),
+                    'last_page' => $data['receivings']->lastPage(),
+                    'per_page' => $data['receivings']->perPage(),
+                    'total' => $data['receivings']->total(),
+                ]
+            ];
         } else {
             $receivingsOutput = $formattedReceivings;
         }
@@ -1068,9 +1089,17 @@ class ReportController extends Controller
         });
 
         if ($paginate && $data['sales'] instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
-            $data['sales']->setCollection($formattedSales);
-            $salesOutput = $data['sales'];
-            $receivingsOutput = $data['sales'];
+            $paginationWrapper = [
+                'data' => $formattedSales->all(),
+                'meta' => [
+                    'current_page' => $data['sales']->currentPage(),
+                    'last_page' => $data['sales']->lastPage(),
+                    'per_page' => $data['sales']->perPage(),
+                    'total' => $data['sales']->total(),
+                ]
+            ];
+            $salesOutput = $paginationWrapper;
+            $receivingsOutput = $paginationWrapper;
         } else {
             $salesOutput = $formattedSales;
             $receivingsOutput = $formattedSales;

@@ -537,19 +537,20 @@ class PrintReportTest extends TestCase
         $this->assertIsArray($resFullSales->json('data.sales'));
         $this->assertCount(2, $resFullSales->json('data.sales'));
 
-        // Assert paginated penjualan returns Laravel paginator envelope
+        // Assert paginated penjualan returns custom data/meta wrapper
         $resPagSales = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/reports/penjualan?from=2026-06-19&to=2026-06-19&per_page=1');
         $resPagSales->assertOk();
         $resPagSales->assertJsonStructure([
             'data' => [
                 'sales' => [
-                    'current_page', 'data', 'first_page_url', 'from', 'last_page', 'last_page_url', 'per_page', 'to', 'total'
+                    'data',
+                    'meta' => ['current_page', 'last_page', 'per_page', 'total']
                 ]
             ]
         ]);
         $this->assertCount(1, $resPagSales->json('data.sales.data'));
-        $this->assertEquals(2, $resPagSales->json('data.sales.total'));
+        $this->assertEquals(2, $resPagSales->json('data.sales.meta.total'));
         $this->assertEquals(20000, $resPagSales->json('data.total_amount'));
 
         // Assert unpaginated pembelian returns flat array
@@ -559,19 +560,20 @@ class PrintReportTest extends TestCase
         $this->assertIsArray($resFullPurchase->json('data.receivings'));
         $this->assertCount(2, $resFullPurchase->json('data.receivings'));
 
-        // Assert paginated pembelian
+        // Assert paginated pembelian returns custom data/meta wrapper
         $resPagPurchase = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/reports/pembelian?from=2026-06-19&to=2026-06-19&per_page=1');
         $resPagPurchase->assertOk();
         $resPagPurchase->assertJsonStructure([
             'data' => [
                 'receivings' => [
-                    'current_page', 'data', 'per_page', 'total'
+                    'data',
+                    'meta' => ['current_page', 'last_page', 'per_page', 'total']
                 ]
             ]
         ]);
         $this->assertCount(1, $resPagPurchase->json('data.receivings.data'));
-        $this->assertEquals(2, $resPagPurchase->json('data.receivings.total'));
+        $this->assertEquals(2, $resPagPurchase->json('data.receivings.meta.total'));
         $this->assertEquals(400000, $resPagPurchase->json('data.total_amount'));
 
         // Assert unpaginated pengeluaran
@@ -581,19 +583,20 @@ class PrintReportTest extends TestCase
         $this->assertIsArray($resFullExpense->json('data.expenses'));
         $this->assertCount(2, $resFullExpense->json('data.expenses'));
 
-        // Assert paginated pengeluaran
+        // Assert paginated pengeluaran returns custom data/meta wrapper
         $resPagExpense = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/reports/pengeluaran?from=2026-06-19&to=2026-06-19&per_page=1');
         $resPagExpense->assertOk();
         $resPagExpense->assertJsonStructure([
             'data' => [
                 'expenses' => [
-                    'current_page', 'data', 'per_page', 'total'
+                    'data',
+                    'meta' => ['current_page', 'last_page', 'per_page', 'total']
                 ]
             ]
         ]);
         $this->assertCount(1, $resPagExpense->json('data.expenses.data'));
-        $this->assertEquals(2, $resPagExpense->json('data.expenses.total'));
+        $this->assertEquals(2, $resPagExpense->json('data.expenses.meta.total'));
         $this->assertEquals(100000, $resPagExpense->json('data.total_amount'));
 
         // Assert sorting on penjualan (descending order by date/id)
