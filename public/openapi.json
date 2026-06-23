@@ -7397,9 +7397,9 @@
                                                     "type": "integer",
                                                     "example": 4000
                                                 },
-                                                "total_pendapatan": {
+                                                "total_laba_penjualan": {
                                                     "type": "integer",
-                                                    "example": 10000
+                                                    "example": 4000
                                                 },
                                                 "total_pengeluaran": {
                                                     "type": "integer",
