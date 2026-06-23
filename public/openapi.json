@@ -7480,7 +7480,7 @@
                             "type": "integer",
                             "default": 15
                         },
-                        "description": "Number of items per page. If omitted, pagination is disabled and the full list is returned for backward compatibility."
+                        "description": "Number of items per page. If specified, response list is wrapped in pagination object. If omitted, returns unpaginated raw list."
                     },
                     {
                         "name": "page",
@@ -7490,16 +7490,21 @@
                             "type": "integer",
                             "default": 1
                         },
-                        "description": "Page number to retrieve."
+                        "description": "Page number to retrieve (only applicable if per_page is specified)."
                     },
                     {
                         "name": "sort_by",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "tanggal",
+                                "amount"
+                            ],
+                            "default": "tanggal"
                         },
-                        "description": "Field to sort the records by (e.g. date, amount, transaction number)."
+                        "description": "Field to sort the records by."
                     },
                     {
                         "name": "sort_order",
@@ -7513,7 +7518,7 @@
                             ],
                             "default": "asc"
                         },
-                        "description": "Sorting order: asc (ascending) or desc (descending)."
+                        "description": "Sort order: asc (ascending) or desc (descending)."
                     }
                 ],
                 "responses": {
@@ -7538,7 +7543,7 @@
                                                 "from": {
                                                     "type": "string",
                                                     "format": "date",
-                                                    "example": "2026-05-20"
+                                                    "example": "2026-06-19"
                                                 },
                                                 "to": {
                                                     "type": "string",
@@ -7546,75 +7551,172 @@
                                                     "example": "2026-06-19"
                                                 },
                                                 "expenses": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "integer",
-                                                                "example": 1
-                                                            },
-                                                            "expense_category_id": {
-                                                                "type": "integer",
-                                                                "example": 1
-                                                            },
-                                                            "cash_account_id": {
-                                                                "type": "integer",
-                                                                "example": 1
-                                                            },
-                                                            "amount": {
-                                                                "type": "integer",
-                                                                "example": 150000
-                                                            },
-                                                            "tanggal": {
-                                                                "type": "string",
-                                                                "format": "date",
-                                                                "example": "2026-06-19"
-                                                            },
-                                                            "catatan": {
-                                                                "type": "string",
-                                                                "example": "Tagihan PLN Juni"
-                                                            },
-                                                            "category": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
                                                                 "type": "object",
                                                                 "properties": {
                                                                     "id": {
                                                                         "type": "integer",
                                                                         "example": 1
                                                                     },
-                                                                    "nama": {
-                                                                        "type": "string",
-                                                                        "example": "Listrik"
+                                                                    "expense_category_id": {
+                                                                        "type": "integer",
+                                                                        "example": 1
                                                                     },
-                                                                    "is_recurring": {
-                                                                        "type": "boolean",
-                                                                        "example": true
+                                                                    "cash_account_id": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "amount": {
+                                                                        "type": "integer",
+                                                                        "example": 150000
+                                                                    },
+                                                                    "tanggal": {
+                                                                        "type": "string",
+                                                                        "format": "date",
+                                                                        "example": "2026-06-19"
+                                                                    },
+                                                                    "catatan": {
+                                                                        "type": "string",
+                                                                        "example": "Tagihan PLN Juni"
+                                                                    },
+                                                                    "category": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "id": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "nama": {
+                                                                                "type": "string",
+                                                                                "example": "Listrik"
+                                                                            },
+                                                                            "is_recurring": {
+                                                                                "type": "boolean",
+                                                                                "example": true
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "cash_account": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "id": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "nama": {
+                                                                                "type": "string",
+                                                                                "example": "Kas Utama"
+                                                                            },
+                                                                            "tipe": {
+                                                                                "type": "string",
+                                                                                "example": "main"
+                                                                            }
+                                                                        }
                                                                     }
                                                                 }
-                                                            },
-                                                            "cash_account": {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "id": {
-                                                                        "type": "integer",
-                                                                        "example": 1
-                                                                    },
-                                                                    "nama": {
-                                                                        "type": "string",
-                                                                        "example": "Kas Utama"
-                                                                    },
-                                                                    "tipe": {
-                                                                        "type": "string",
-                                                                        "example": "main"
+                                                            }
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "data": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "id": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "expense_category_id": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "cash_account_id": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "amount": {
+                                                                                "type": "integer",
+                                                                                "example": 150000
+                                                                            },
+                                                                            "tanggal": {
+                                                                                "type": "string",
+                                                                                "format": "date",
+                                                                                "example": "2026-06-19"
+                                                                            },
+                                                                            "catatan": {
+                                                                                "type": "string",
+                                                                                "example": "Tagihan PLN Juni"
+                                                                            },
+                                                                            "category": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "id": {
+                                                                                        "type": "integer",
+                                                                                        "example": 1
+                                                                                    },
+                                                                                    "nama": {
+                                                                                        "type": "string",
+                                                                                        "example": "Listrik"
+                                                                                    },
+                                                                                    "is_recurring": {
+                                                                                        "type": "boolean",
+                                                                                        "example": true
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "cash_account": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "id": {
+                                                                                        "type": "integer",
+                                                                                        "example": 1
+                                                                                    },
+                                                                                    "nama": {
+                                                                                        "type": "string",
+                                                                                        "example": "Kas Utama"
+                                                                                    },
+                                                                                    "tipe": {
+                                                                                        "type": "string",
+                                                                                        "example": "main"
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "meta": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "current_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "last_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "per_page": {
+                                                                            "type": "integer",
+                                                                            "example": 15
+                                                                        },
+                                                                        "total": {
+                                                                            "type": "integer",
+                                                                            "example": 2
+                                                                        }
                                                                     }
                                                                 }
                                                             }
                                                         }
-                                                    }
+                                                    ]
                                                 },
                                                 "total_amount": {
                                                     "type": "integer",
-                                                    "example": 150000
+                                                    "example": 100000
                                                 }
                                             }
                                         }
@@ -7660,26 +7762,6 @@
                         "description": "End date (YYYY-MM-DD)"
                     },
                     {
-                        "name": "include_items",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "boolean",
-                            "default": true
-                        },
-                        "description": "Whether to include list of products in each receipt"
-                    },
-                    {
-                        "name": "include_payments",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "boolean",
-                            "default": true
-                        },
-                        "description": "Whether to include list of payment history in each receipt"
-                    },
-                    {
                         "name": "per_page",
                         "in": "query",
                         "required": false,
@@ -7687,7 +7769,7 @@
                             "type": "integer",
                             "default": 15
                         },
-                        "description": "Number of items per page. If omitted, pagination is disabled and the full list is returned for backward compatibility."
+                        "description": "Number of items per page. If specified, response list is wrapped in pagination object. If omitted, returns unpaginated raw list."
                     },
                     {
                         "name": "page",
@@ -7697,16 +7779,22 @@
                             "type": "integer",
                             "default": 1
                         },
-                        "description": "Page number to retrieve."
+                        "description": "Page number to retrieve (only applicable if per_page is specified)."
                     },
                     {
                         "name": "sort_by",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "tanggal_terima",
+                                "nilai_faktur",
+                                "nomor_penerimaan"
+                            ],
+                            "default": "tanggal_terima"
                         },
-                        "description": "Field to sort the records by (e.g. date, amount, transaction number)."
+                        "description": "Field to sort the records by."
                     },
                     {
                         "name": "sort_order",
@@ -7720,7 +7808,27 @@
                             ],
                             "default": "asc"
                         },
-                        "description": "Sorting order: asc (ascending) or desc (descending)."
+                        "description": "Sort order: asc (ascending) or desc (descending)."
+                    },
+                    {
+                        "name": "include_items",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Whether to include list of products in each receipt."
+                    },
+                    {
+                        "name": "include_payments",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Whether to include list of payment history in each receipt."
                     }
                 ],
                 "responses": {
@@ -7745,7 +7853,7 @@
                                                 "from": {
                                                     "type": "string",
                                                     "format": "date",
-                                                    "example": "2026-05-20"
+                                                    "example": "2026-06-19"
                                                 },
                                                 "to": {
                                                     "type": "string",
@@ -7753,158 +7861,326 @@
                                                     "example": "2026-06-19"
                                                 },
                                                 "receivings": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "no": {
-                                                                "type": "integer",
-                                                                "example": 1
-                                                            },
-                                                            "tanggal": {
-                                                                "type": "string",
-                                                                "example": "19/06/2026"
-                                                            },
-                                                            "tanggal_raw": {
-                                                                "type": "string",
-                                                                "format": "date",
-                                                                "example": "2026-06-19"
-                                                            },
-                                                            "no_faktur": {
-                                                                "type": "string",
-                                                                "example": "FAK-020230203"
-                                                            },
-                                                            "supplier": {
-                                                                "type": "string",
-                                                                "example": "PUSAT"
-                                                            },
-                                                            "operator": {
-                                                                "type": "string",
-                                                                "example": "Admin POS"
-                                                            },
-                                                            "pembayaran": {
-                                                                "type": "string",
-                                                                "example": "LUNAS"
-                                                            },
-                                                            "jumlah": {
-                                                                "type": "integer",
-                                                                "example": 2100000
-                                                            },
-                                                            "retur": {
-                                                                "type": "integer",
-                                                                "example": 1050000
-                                                            },
-                                                            "total_net": {
-                                                                "type": "integer",
-                                                                "example": 1050000
-                                                            },
-                                                            "hutang": {
-                                                                "type": "integer",
-                                                                "example": 0
-                                                            },
-                                                            "daftar_barang": {
-                                                                "type": "array",
-                                                                "items": {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "nama_barang": {
-                                                                            "type": "string",
-                                                                            "example": "BAN DALAM ASPIRA 60014"
-                                                                        },
-                                                                        "satuan": {
-                                                                            "type": "string",
-                                                                            "example": "PCS"
-                                                                        },
-                                                                        "qty_beli": {
-                                                                            "type": "integer",
-                                                                            "example": 10
-                                                                        },
-                                                                        "qty_retur": {
-                                                                            "type": "integer",
-                                                                            "example": 5
-                                                                        },
-                                                                        "net_qty": {
-                                                                            "type": "integer",
-                                                                            "example": 5
-                                                                        },
-                                                                        "harga_beli": {
-                                                                            "type": "integer",
-                                                                            "example": 90000
-                                                                        },
-                                                                        "subtotal_net": {
-                                                                            "type": "integer",
-                                                                            "example": 450000
-                                                                        }
-                                                                    }
-                                                                }
-                                                            },
-                                                            "riwayat_pembayaran": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
                                                                 "type": "object",
                                                                 "properties": {
-                                                                    "history": {
+                                                                    "no": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "tanggal": {
+                                                                        "type": "string",
+                                                                        "example": "19/06/2026"
+                                                                    },
+                                                                    "tanggal_raw": {
+                                                                        "type": "string",
+                                                                        "format": "date",
+                                                                        "example": "2026-06-19"
+                                                                    },
+                                                                    "no_faktur": {
+                                                                        "type": "string",
+                                                                        "example": "FAK-020230203"
+                                                                    },
+                                                                    "supplier": {
+                                                                        "type": "string",
+                                                                        "example": "PT USAHA BARU BAN"
+                                                                    },
+                                                                    "operator": {
+                                                                        "type": "string",
+                                                                        "example": "Admin POS"
+                                                                    },
+                                                                    "pembayaran": {
+                                                                        "type": "string",
+                                                                        "example": "LUNAS"
+                                                                    },
+                                                                    "jumlah": {
+                                                                        "type": "integer",
+                                                                        "example": 2100000
+                                                                    },
+                                                                    "retur": {
+                                                                        "type": "integer",
+                                                                        "example": 1050000
+                                                                    },
+                                                                    "total_net": {
+                                                                        "type": "integer",
+                                                                        "example": 1050000
+                                                                    },
+                                                                    "hutang": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "daftar_barang": {
                                                                         "type": "array",
                                                                         "items": {
                                                                             "type": "object",
                                                                             "properties": {
-                                                                                "tanggal": {
+                                                                                "nama_barang": {
                                                                                     "type": "string",
-                                                                                    "example": "19/06/2026"
+                                                                                    "example": "BAN DALAM ASPIRA 60014"
                                                                                 },
-                                                                                "no_pembayaran_ref": {
+                                                                                "satuan": {
                                                                                     "type": "string",
-                                                                                    "example": "TX-PAY-20260619-C2BE"
+                                                                                    "example": "PCS"
                                                                                 },
-                                                                                "metode_akun": {
-                                                                                    "type": "string",
-                                                                                    "example": "CASH (Kas Utama)"
-                                                                                },
-                                                                                "keterangan": {
-                                                                                    "type": "string",
-                                                                                    "example": "Pembayaran Supplier"
-                                                                                },
-                                                                                "jumlah_bayar": {
+                                                                                "qty_beli": {
                                                                                     "type": "integer",
-                                                                                    "example": 1000000
+                                                                                    "example": 10
+                                                                                },
+                                                                                "qty_retur": {
+                                                                                    "type": "integer",
+                                                                                    "example": 5
+                                                                                },
+                                                                                "net_qty": {
+                                                                                    "type": "integer",
+                                                                                    "example": 5
+                                                                                },
+                                                                                "harga_beli": {
+                                                                                    "type": "integer",
+                                                                                    "example": 90000
+                                                                                },
+                                                                                "subtotal_net": {
+                                                                                    "type": "integer",
+                                                                                    "example": 450000
                                                                                 }
                                                                             }
                                                                         }
                                                                     },
-                                                                    "total_dibayar_kotor": {
-                                                                        "type": "integer",
-                                                                        "example": 2100000
-                                                                    },
-                                                                    "pengembalian_dana_refund": {
-                                                                        "type": "integer",
-                                                                        "example": -1050000
-                                                                    },
-                                                                    "total_dibayar_bersih": {
-                                                                        "type": "integer",
-                                                                        "example": 1050000
-                                                                    },
-                                                                    "sisa_hutang": {
-                                                                        "type": "integer",
-                                                                        "example": 0
+                                                                    "riwayat_pembayaran": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "history": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "tanggal": {
+                                                                                            "type": "string",
+                                                                                            "example": "19/06/2026"
+                                                                                        },
+                                                                                        "no_pembayaran_ref": {
+                                                                                            "type": "string",
+                                                                                            "example": "TX-PAY-20260619-C2BE"
+                                                                                        },
+                                                                                        "metode_akun": {
+                                                                                            "type": "string",
+                                                                                            "example": "CASH (Kas Utama)"
+                                                                                        },
+                                                                                        "keterangan": {
+                                                                                            "type": "string",
+                                                                                            "example": "Pembayaran Supplier"
+                                                                                        },
+                                                                                        "jumlah_bayar": {
+                                                                                            "type": "integer",
+                                                                                            "example": 1000000
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "total_dibayar_kotor": {
+                                                                                "type": "integer",
+                                                                                "example": 2100000
+                                                                            },
+                                                                            "pengembalian_dana_refund": {
+                                                                                "type": "integer",
+                                                                                "example": -1050000
+                                                                            },
+                                                                            "total_dibayar_bersih": {
+                                                                                "type": "integer",
+                                                                                "example": 1050000
+                                                                            },
+                                                                            "sisa_hutang": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "data": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "no": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "tanggal": {
+                                                                                "type": "string",
+                                                                                "example": "19/06/2026"
+                                                                            },
+                                                                            "tanggal_raw": {
+                                                                                "type": "string",
+                                                                                "format": "date",
+                                                                                "example": "2026-06-19"
+                                                                            },
+                                                                            "no_faktur": {
+                                                                                "type": "string",
+                                                                                "example": "FAK-020230203"
+                                                                            },
+                                                                            "supplier": {
+                                                                                "type": "string",
+                                                                                "example": "PT USAHA BARU BAN"
+                                                                            },
+                                                                            "operator": {
+                                                                                "type": "string",
+                                                                                "example": "Admin POS"
+                                                                            },
+                                                                            "pembayaran": {
+                                                                                "type": "string",
+                                                                                "example": "LUNAS"
+                                                                            },
+                                                                            "jumlah": {
+                                                                                "type": "integer",
+                                                                                "example": 2100000
+                                                                            },
+                                                                            "retur": {
+                                                                                "type": "integer",
+                                                                                "example": 1050000
+                                                                            },
+                                                                            "total_net": {
+                                                                                "type": "integer",
+                                                                                "example": 1050000
+                                                                            },
+                                                                            "hutang": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "daftar_barang": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "nama_barang": {
+                                                                                            "type": "string",
+                                                                                            "example": "BAN DALAM ASPIRA 60014"
+                                                                                        },
+                                                                                        "satuan": {
+                                                                                            "type": "string",
+                                                                                            "example": "PCS"
+                                                                                        },
+                                                                                        "qty_beli": {
+                                                                                            "type": "integer",
+                                                                                            "example": 10
+                                                                                        },
+                                                                                        "qty_retur": {
+                                                                                            "type": "integer",
+                                                                                            "example": 5
+                                                                                        },
+                                                                                        "net_qty": {
+                                                                                            "type": "integer",
+                                                                                            "example": 5
+                                                                                        },
+                                                                                        "harga_beli": {
+                                                                                            "type": "integer",
+                                                                                            "example": 90000
+                                                                                        },
+                                                                                        "subtotal_net": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "riwayat_pembayaran": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "history": {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "object",
+                                                                                            "properties": {
+                                                                                                "tanggal": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "19/06/2026"
+                                                                                                },
+                                                                                                "no_pembayaran_ref": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "TX-PAY-20260619-C2BE"
+                                                                                                },
+                                                                                                "metode_akun": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "CASH (Kas Utama)"
+                                                                                                },
+                                                                                                "keterangan": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "Pembayaran Supplier"
+                                                                                                },
+                                                                                                "jumlah_bayar": {
+                                                                                                    "type": "integer",
+                                                                                                    "example": 1000000
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    },
+                                                                                    "total_dibayar_kotor": {
+                                                                                        "type": "integer",
+                                                                                        "example": 2100000
+                                                                                    },
+                                                                                    "pengembalian_dana_refund": {
+                                                                                        "type": "integer",
+                                                                                        "example": -1050000
+                                                                                    },
+                                                                                    "total_dibayar_bersih": {
+                                                                                        "type": "integer",
+                                                                                        "example": 1050000
+                                                                                    },
+                                                                                    "sisa_hutang": {
+                                                                                        "type": "integer",
+                                                                                        "example": 0
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "meta": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "current_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "last_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "per_page": {
+                                                                            "type": "integer",
+                                                                            "example": 15
+                                                                        },
+                                                                        "total": {
+                                                                            "type": "integer",
+                                                                            "example": 2
+                                                                        }
                                                                     }
                                                                 }
                                                             }
                                                         }
-                                                    }
+                                                    ]
                                                 },
                                                 "total_amount": {
                                                     "type": "integer",
-                                                    "example": 1520240
+                                                    "example": 400000
                                                 },
                                                 "total_retur": {
                                                     "type": "integer",
-                                                    "example": 380060
+                                                    "example": 0
                                                 },
                                                 "total_net": {
                                                     "type": "integer",
-                                                    "example": 1140180
+                                                    "example": 400000
                                                 },
                                                 "total_hutang": {
                                                     "type": "integer",
-                                                    "example": 640180
+                                                    "example": 0
                                                 },
                                                 "include_items": {
                                                     "type": "boolean",
@@ -7929,8 +8205,8 @@
                 "tags": [
                     "Reports"
                 ],
-                "summary": "Get Penjualan Report Data",
-                "description": "Returns JSON data listing sales invoice details.",
+                "summary": "Get Penjualan (Sales) Report Data",
+                "description": "Returns JSON data listing all transaction sales during the specified range with dynamic filters, pagination, and sorting.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -7958,26 +8234,6 @@
                         "description": "End date (YYYY-MM-DD)"
                     },
                     {
-                        "name": "include_items",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "boolean",
-                            "default": true
-                        },
-                        "description": "Whether to include list of products in each sale"
-                    },
-                    {
-                        "name": "include_payments",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "boolean",
-                            "default": true
-                        },
-                        "description": "Whether to include list of payment history in each sale"
-                    },
-                    {
                         "name": "per_page",
                         "in": "query",
                         "required": false,
@@ -7985,7 +8241,7 @@
                             "type": "integer",
                             "default": 15
                         },
-                        "description": "Number of items per page. If omitted, pagination is disabled and the full list is returned for backward compatibility."
+                        "description": "Number of items per page. If specified, response list is wrapped in pagination object. If omitted, returns unpaginated raw list."
                     },
                     {
                         "name": "page",
@@ -7995,16 +8251,22 @@
                             "type": "integer",
                             "default": 1
                         },
-                        "description": "Page number to retrieve."
+                        "description": "Page number to retrieve (only applicable if per_page is specified)."
                     },
                     {
                         "name": "sort_by",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                                "created_at",
+                                "total",
+                                "nomor_transaksi"
+                            ],
+                            "default": "created_at"
                         },
-                        "description": "Field to sort the records by (e.g. date, amount, transaction number)."
+                        "description": "Field to sort the records by."
                     },
                     {
                         "name": "sort_order",
@@ -8018,7 +8280,27 @@
                             ],
                             "default": "asc"
                         },
-                        "description": "Sorting order: asc (ascending) or desc (descending)."
+                        "description": "Sort order: asc (ascending) or desc (descending)."
+                    },
+                    {
+                        "name": "include_items",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Include list of items sold in each receipt."
+                    },
+                    {
+                        "name": "include_payments",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        },
+                        "description": "Include breakdown of payments in each receipt."
                     }
                 ],
                 "responses": {
@@ -8043,7 +8325,7 @@
                                                 "from": {
                                                     "type": "string",
                                                     "format": "date",
-                                                    "example": "2026-05-20"
+                                                    "example": "2026-06-19"
                                                 },
                                                 "to": {
                                                     "type": "string",
@@ -8051,153 +8333,620 @@
                                                     "example": "2026-06-19"
                                                 },
                                                 "sales": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "no": {
-                                                                "type": "integer",
-                                                                "example": 1
-                                                            },
-                                                            "tanggal": {
-                                                                "type": "string",
-                                                                "example": "19/06/2026"
-                                                            },
-                                                            "tanggal_raw": {
-                                                                "type": "string",
-                                                                "format": "date",
-                                                                "example": "2026-06-19"
-                                                            },
-                                                            "no_faktur": {
-                                                                "type": "string",
-                                                                "example": "TRX-202606190001"
-                                                            },
-                                                            "supplier": {
-                                                                "type": "string",
-                                                                "example": "Umum"
-                                                            },
-                                                            "operator": {
-                                                                "type": "string",
-                                                                "example": "Admin POS"
-                                                            },
-                                                            "pembayaran": {
-                                                                "type": "string",
-                                                                "example": "LUNAS"
-                                                            },
-                                                            "jumlah": {
-                                                                "type": "integer",
-                                                                "example": 15000
-                                                            },
-                                                            "retur": {
-                                                                "type": "integer",
-                                                                "example": 0
-                                                            },
-                                                            "total_net": {
-                                                                "type": "integer",
-                                                                "example": 15000
-                                                            },
-                                                            "hutang": {
-                                                                "type": "integer",
-                                                                "example": 0
-                                                            },
-                                                            "daftar_barang": {
-                                                                "type": "array",
-                                                                "items": {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "nama_barang": {
-                                                                            "type": "string",
-                                                                            "example": "BAN DALAM ASPIRA 60014"
-                                                                        },
-                                                                        "satuan": {
-                                                                            "type": "string",
-                                                                            "example": "PCS"
-                                                                        },
-                                                                        "qty_beli": {
-                                                                            "type": "integer",
-                                                                            "example": 1
-                                                                        },
-                                                                        "qty_retur": {
-                                                                            "type": "integer",
-                                                                            "example": 0
-                                                                        },
-                                                                        "net_qty": {
-                                                                            "type": "integer",
-                                                                            "example": 1
-                                                                        },
-                                                                        "harga_beli": {
-                                                                            "type": "integer",
-                                                                            "example": 15000
-                                                                        },
-                                                                        "subtotal_net": {
-                                                                            "type": "integer",
-                                                                            "example": 15000
-                                                                        }
-                                                                    }
-                                                                }
-                                                            },
-                                                            "riwayat_pembayaran": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
                                                                 "type": "object",
                                                                 "properties": {
-                                                                    "history": {
+                                                                    "no": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "tanggal": {
+                                                                        "type": "string",
+                                                                        "example": "19/06/2026"
+                                                                    },
+                                                                    "tanggal_raw": {
+                                                                        "type": "string",
+                                                                        "format": "date",
+                                                                        "example": "2026-06-19"
+                                                                    },
+                                                                    "no_faktur": {
+                                                                        "type": "string",
+                                                                        "example": "TRX-202606190001"
+                                                                    },
+                                                                    "supplier": {
+                                                                        "type": "string",
+                                                                        "example": "Umum"
+                                                                    },
+                                                                    "operator": {
+                                                                        "type": "string",
+                                                                        "example": "Admin User"
+                                                                    },
+                                                                    "pembayaran": {
+                                                                        "type": "string",
+                                                                        "example": "LUNAS"
+                                                                    },
+                                                                    "jumlah": {
+                                                                        "type": "integer",
+                                                                        "example": 450000
+                                                                    },
+                                                                    "retur": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "total_net": {
+                                                                        "type": "integer",
+                                                                        "example": 450000
+                                                                    },
+                                                                    "hutang": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "daftar_barang": {
                                                                         "type": "array",
                                                                         "items": {
                                                                             "type": "object",
                                                                             "properties": {
-                                                                                "tanggal": {
+                                                                                "nama_barang": {
                                                                                     "type": "string",
-                                                                                    "example": "19/06/2026"
+                                                                                    "example": "BAN LUAR GT 1558012"
                                                                                 },
-                                                                                "no_pembayaran_ref": {
+                                                                                "satuan": {
                                                                                     "type": "string",
-                                                                                    "example": "TRX-202606190001"
+                                                                                    "example": "PCS"
                                                                                 },
-                                                                                "metode_akun": {
-                                                                                    "type": "string",
-                                                                                    "example": "CASH"
-                                                                                },
-                                                                                "keterangan": {
-                                                                                    "type": "string",
-                                                                                    "example": "Pembayaran Tunai"
-                                                                                },
-                                                                                "jumlah_bayar": {
+                                                                                "qty_beli": {
                                                                                     "type": "integer",
-                                                                                    "example": 15000
+                                                                                    "example": 1
+                                                                                },
+                                                                                "qty_retur": {
+                                                                                    "type": "integer",
+                                                                                    "example": 0
+                                                                                },
+                                                                                "net_qty": {
+                                                                                    "type": "integer",
+                                                                                    "example": 1
+                                                                                },
+                                                                                "harga_beli": {
+                                                                                    "type": "integer",
+                                                                                    "example": 450000
+                                                                                },
+                                                                                "subtotal_net": {
+                                                                                    "type": "integer",
+                                                                                    "example": 450000
                                                                                 }
                                                                             }
                                                                         }
                                                                     },
-                                                                    "total_dibayar_kotor": {
-                                                                        "type": "integer",
-                                                                        "example": 15000
-                                                                    },
-                                                                    "pengembalian_dana_refund": {
-                                                                        "type": "integer",
-                                                                        "example": 0
-                                                                    },
-                                                                    "total_dibayar_bersih": {
-                                                                        "type": "integer",
-                                                                        "example": 15000
-                                                                    },
-                                                                    "sisa_hutang": {
-                                                                        "type": "integer",
-                                                                        "example": 0
+                                                                    "riwayat_pembayaran": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "history": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "tanggal": {
+                                                                                            "type": "string",
+                                                                                            "example": "19/06/2026"
+                                                                                        },
+                                                                                        "no_pembayaran_ref": {
+                                                                                            "type": "string",
+                                                                                            "example": "TRX-202606190001"
+                                                                                        },
+                                                                                        "metode_akun": {
+                                                                                            "type": "string",
+                                                                                            "example": "CASH"
+                                                                                        },
+                                                                                        "keterangan": {
+                                                                                            "type": "string",
+                                                                                            "example": "Pembayaran Tunai"
+                                                                                        },
+                                                                                        "jumlah_bayar": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "total_dibayar_kotor": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "pengembalian_dana_refund": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "total_dibayar_bersih": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "sisa_hutang": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "data": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "no": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "tanggal": {
+                                                                                "type": "string",
+                                                                                "example": "19/06/2026"
+                                                                            },
+                                                                            "tanggal_raw": {
+                                                                                "type": "string",
+                                                                                "format": "date",
+                                                                                "example": "2026-06-19"
+                                                                            },
+                                                                            "no_faktur": {
+                                                                                "type": "string",
+                                                                                "example": "TRX-202606190001"
+                                                                            },
+                                                                            "supplier": {
+                                                                                "type": "string",
+                                                                                "example": "Umum"
+                                                                            },
+                                                                            "operator": {
+                                                                                "type": "string",
+                                                                                "example": "Admin User"
+                                                                            },
+                                                                            "pembayaran": {
+                                                                                "type": "string",
+                                                                                "example": "LUNAS"
+                                                                            },
+                                                                            "jumlah": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "retur": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "total_net": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "hutang": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "daftar_barang": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "nama_barang": {
+                                                                                            "type": "string",
+                                                                                            "example": "BAN LUAR GT 1558012"
+                                                                                        },
+                                                                                        "satuan": {
+                                                                                            "type": "string",
+                                                                                            "example": "PCS"
+                                                                                        },
+                                                                                        "qty_beli": {
+                                                                                            "type": "integer",
+                                                                                            "example": 1
+                                                                                        },
+                                                                                        "qty_retur": {
+                                                                                            "type": "integer",
+                                                                                            "example": 0
+                                                                                        },
+                                                                                        "net_qty": {
+                                                                                            "type": "integer",
+                                                                                            "example": 1
+                                                                                        },
+                                                                                        "harga_beli": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        },
+                                                                                        "subtotal_net": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "riwayat_pembayaran": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "history": {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "object",
+                                                                                            "properties": {
+                                                                                                "tanggal": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "19/06/2026"
+                                                                                                },
+                                                                                                "no_pembayaran_ref": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "TRX-202606190001"
+                                                                                                },
+                                                                                                "metode_akun": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "CASH"
+                                                                                                },
+                                                                                                "keterangan": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "Pembayaran Tunai"
+                                                                                                },
+                                                                                                "jumlah_bayar": {
+                                                                                                    "type": "integer",
+                                                                                                    "example": 450000
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    },
+                                                                                    "total_dibayar_kotor": {
+                                                                                        "type": "integer",
+                                                                                        "example": 450000
+                                                                                    },
+                                                                                    "pengembalian_dana_refund": {
+                                                                                        "type": "integer",
+                                                                                        "example": 0
+                                                                                    },
+                                                                                    "total_dibayar_bersih": {
+                                                                                        "type": "integer",
+                                                                                        "example": 450000
+                                                                                    },
+                                                                                    "sisa_hutang": {
+                                                                                        "type": "integer",
+                                                                                        "example": 0
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "meta": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "current_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "last_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "per_page": {
+                                                                            "type": "integer",
+                                                                            "example": 15
+                                                                        },
+                                                                        "total": {
+                                                                            "type": "integer",
+                                                                            "example": 2
+                                                                        }
                                                                     }
                                                                 }
                                                             }
                                                         }
-                                                    }
+                                                    ]
                                                 },
                                                 "receivings": {
-                                                    "type": "array",
-                                                    "description": "Alias for sales array to keep frontend components compatible",
-                                                    "items": {
-                                                        "type": "object"
-                                                    }
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "no": {
+                                                                        "type": "integer",
+                                                                        "example": 1
+                                                                    },
+                                                                    "tanggal": {
+                                                                        "type": "string",
+                                                                        "example": "19/06/2026"
+                                                                    },
+                                                                    "tanggal_raw": {
+                                                                        "type": "string",
+                                                                        "format": "date",
+                                                                        "example": "2026-06-19"
+                                                                    },
+                                                                    "no_faktur": {
+                                                                        "type": "string",
+                                                                        "example": "TRX-202606190001"
+                                                                    },
+                                                                    "supplier": {
+                                                                        "type": "string",
+                                                                        "example": "Umum"
+                                                                    },
+                                                                    "operator": {
+                                                                        "type": "string",
+                                                                        "example": "Admin User"
+                                                                    },
+                                                                    "pembayaran": {
+                                                                        "type": "string",
+                                                                        "example": "LUNAS"
+                                                                    },
+                                                                    "jumlah": {
+                                                                        "type": "integer",
+                                                                        "example": 450000
+                                                                    },
+                                                                    "retur": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "total_net": {
+                                                                        "type": "integer",
+                                                                        "example": 450000
+                                                                    },
+                                                                    "hutang": {
+                                                                        "type": "integer",
+                                                                        "example": 0
+                                                                    },
+                                                                    "daftar_barang": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "nama_barang": {
+                                                                                    "type": "string",
+                                                                                    "example": "BAN LUAR GT 1558012"
+                                                                                },
+                                                                                "satuan": {
+                                                                                    "type": "string",
+                                                                                    "example": "PCS"
+                                                                                },
+                                                                                "qty_beli": {
+                                                                                    "type": "integer",
+                                                                                    "example": 1
+                                                                                },
+                                                                                "qty_retur": {
+                                                                                    "type": "integer",
+                                                                                    "example": 0
+                                                                                },
+                                                                                "net_qty": {
+                                                                                    "type": "integer",
+                                                                                    "example": 1
+                                                                                },
+                                                                                "harga_beli": {
+                                                                                    "type": "integer",
+                                                                                    "example": 450000
+                                                                                },
+                                                                                "subtotal_net": {
+                                                                                    "type": "integer",
+                                                                                    "example": 450000
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "riwayat_pembayaran": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "history": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "tanggal": {
+                                                                                            "type": "string",
+                                                                                            "example": "19/06/2026"
+                                                                                        },
+                                                                                        "no_pembayaran_ref": {
+                                                                                            "type": "string",
+                                                                                            "example": "TRX-202606190001"
+                                                                                        },
+                                                                                        "metode_akun": {
+                                                                                            "type": "string",
+                                                                                            "example": "CASH"
+                                                                                        },
+                                                                                        "keterangan": {
+                                                                                            "type": "string",
+                                                                                            "example": "Pembayaran Tunai"
+                                                                                        },
+                                                                                        "jumlah_bayar": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "total_dibayar_kotor": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "pengembalian_dana_refund": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "total_dibayar_bersih": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "sisa_hutang": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "data": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "no": {
+                                                                                "type": "integer",
+                                                                                "example": 1
+                                                                            },
+                                                                            "tanggal": {
+                                                                                "type": "string",
+                                                                                "example": "19/06/2026"
+                                                                            },
+                                                                            "tanggal_raw": {
+                                                                                "type": "string",
+                                                                                "format": "date",
+                                                                                "example": "2026-06-19"
+                                                                            },
+                                                                            "no_faktur": {
+                                                                                "type": "string",
+                                                                                "example": "TRX-202606190001"
+                                                                            },
+                                                                            "supplier": {
+                                                                                "type": "string",
+                                                                                "example": "Umum"
+                                                                            },
+                                                                            "operator": {
+                                                                                "type": "string",
+                                                                                "example": "Admin User"
+                                                                            },
+                                                                            "pembayaran": {
+                                                                                "type": "string",
+                                                                                "example": "LUNAS"
+                                                                            },
+                                                                            "jumlah": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "retur": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "total_net": {
+                                                                                "type": "integer",
+                                                                                "example": 450000
+                                                                            },
+                                                                            "hutang": {
+                                                                                "type": "integer",
+                                                                                "example": 0
+                                                                            },
+                                                                            "daftar_barang": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "nama_barang": {
+                                                                                            "type": "string",
+                                                                                            "example": "BAN LUAR GT 1558012"
+                                                                                        },
+                                                                                        "satuan": {
+                                                                                            "type": "string",
+                                                                                            "example": "PCS"
+                                                                                        },
+                                                                                        "qty_beli": {
+                                                                                            "type": "integer",
+                                                                                            "example": 1
+                                                                                        },
+                                                                                        "qty_retur": {
+                                                                                            "type": "integer",
+                                                                                            "example": 0
+                                                                                        },
+                                                                                        "net_qty": {
+                                                                                            "type": "integer",
+                                                                                            "example": 1
+                                                                                        },
+                                                                                        "harga_beli": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        },
+                                                                                        "subtotal_net": {
+                                                                                            "type": "integer",
+                                                                                            "example": 450000
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            },
+                                                                            "riwayat_pembayaran": {
+                                                                                "type": "object",
+                                                                                "properties": {
+                                                                                    "history": {
+                                                                                        "type": "array",
+                                                                                        "items": {
+                                                                                            "type": "object",
+                                                                                            "properties": {
+                                                                                                "tanggal": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "19/06/2026"
+                                                                                                },
+                                                                                                "no_pembayaran_ref": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "TRX-202606190001"
+                                                                                                },
+                                                                                                "metode_akun": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "CASH"
+                                                                                                },
+                                                                                                "keterangan": {
+                                                                                                    "type": "string",
+                                                                                                    "example": "Pembayaran Tunai"
+                                                                                                },
+                                                                                                "jumlah_bayar": {
+                                                                                                    "type": "integer",
+                                                                                                    "example": 450000
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    },
+                                                                                    "total_dibayar_kotor": {
+                                                                                        "type": "integer",
+                                                                                        "example": 450000
+                                                                                    },
+                                                                                    "pengembalian_dana_refund": {
+                                                                                        "type": "integer",
+                                                                                        "example": 0
+                                                                                    },
+                                                                                    "total_dibayar_bersih": {
+                                                                                        "type": "integer",
+                                                                                        "example": 450000
+                                                                                    },
+                                                                                    "sisa_hutang": {
+                                                                                        "type": "integer",
+                                                                                        "example": 0
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "meta": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "current_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "last_page": {
+                                                                            "type": "integer",
+                                                                            "example": 1
+                                                                        },
+                                                                        "per_page": {
+                                                                            "type": "integer",
+                                                                            "example": 15
+                                                                        },
+                                                                        "total": {
+                                                                            "type": "integer",
+                                                                            "example": 2
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    ]
                                                 },
                                                 "total_amount": {
                                                     "type": "integer",
-                                                    "example": 15000
+                                                    "example": 20000
                                                 },
                                                 "total_retur": {
                                                     "type": "integer",
@@ -8205,7 +8954,7 @@
                                                 },
                                                 "total_net": {
                                                     "type": "integer",
-                                                    "example": 15000
+                                                    "example": 20000
                                                 },
                                                 "total_hutang": {
                                                     "type": "integer",
