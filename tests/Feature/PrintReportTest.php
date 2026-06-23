@@ -377,34 +377,22 @@ class PrintReportTest extends TestCase
             'status',
             'message',
             'data' => [
-                'from', 'to', 'sales', 'receivings', 'total_amount', 'total_retur', 'total_net', 'total_hutang', 'include_items', 'include_payments'
+                'from', 'to', 'sales', 'total_amount', 'include_items'
             ]
         ]);
         
         $sales = $response->json('data.sales');
         $this->assertCount(1, $sales);
         $this->assertEquals('TRX-202606190001', $sales[0]['no_faktur']);
-        $this->assertEquals('Umum', $sales[0]['supplier']);
-        $this->assertEquals('LUNAS', $sales[0]['pembayaran']);
         $this->assertEquals(450000, $sales[0]['jumlah']);
-        $this->assertEquals(0, $sales[0]['retur']);
-        $this->assertEquals(450000, $sales[0]['total_net']);
-        $this->assertEquals(0, $sales[0]['hutang']);
         
         // Assert nested items structure
         $this->assertArrayHasKey('daftar_barang', $sales[0]);
         $this->assertCount(1, $sales[0]['daftar_barang']);
         $this->assertEquals('BAN LUAR GT 1558012', $sales[0]['daftar_barang'][0]['nama_barang']);
-        $this->assertEquals(1, $sales[0]['daftar_barang'][0]['qty_beli']);
-        $this->assertEquals(450000, $sales[0]['daftar_barang'][0]['harga_beli']);
-        $this->assertEquals(450000, $sales[0]['daftar_barang'][0]['subtotal_net']);
-        
-        // Assert payment history structure
-        $this->assertArrayHasKey('riwayat_pembayaran', $sales[0]);
-        $this->assertEquals(450000, $sales[0]['riwayat_pembayaran']['total_dibayar_bersih']);
-        $this->assertCount(1, $sales[0]['riwayat_pembayaran']['history']);
-        $this->assertEquals('CASH', $sales[0]['riwayat_pembayaran']['history'][0]['metode_akun']);
-        $this->assertEquals(450000, $sales[0]['riwayat_pembayaran']['history'][0]['jumlah_bayar']);
+        $this->assertEquals(1, $sales[0]['daftar_barang'][0]['qty']);
+        $this->assertEquals(450000, $sales[0]['daftar_barang'][0]['harga_jual']);
+        $this->assertEquals(450000, $sales[0]['daftar_barang'][0]['subtotal']);
     }
 
     public function test_penjualan_print_data(): void
@@ -451,9 +439,9 @@ class PrintReportTest extends TestCase
         $response->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $response->getContent());
 
-        // Test with include_items=false and include_payments=false
+        // Test with include_items=false
         $responseNoDetails = $this->actingAs($this->adminUser, 'sanctum')
-            ->getJson('/api/v1/reports/print/penjualan?from=2026-06-19&to=2026-06-19&include_items=false&include_payments=false');
+            ->getJson('/api/v1/reports/print/penjualan?from=2026-06-19&to=2026-06-19&include_items=false');
 
         $responseNoDetails->assertOk();
         $responseNoDetails->assertHeader('Content-Type', 'application/pdf');

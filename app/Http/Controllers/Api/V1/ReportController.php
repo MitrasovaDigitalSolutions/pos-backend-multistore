@@ -417,101 +417,25 @@ class ReportController extends Controller
     {
         $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
-        $interval = $request->input('interval', 'daily'); // daily, weekly, monthly
 
-        $driver = DB::connection()->getDriverName();
-
-        if ($driver === 'sqlite') {
-            if ($interval === 'weekly') {
-                $dateExpression = "date(sales.created_at, 'weekday 0', '-6 days')";
-            } elseif ($interval === 'monthly') {
-                $dateExpression = "strftime('%Y-%m-01', sales.created_at)";
-            } else {
-                $dateExpression = "date(sales.created_at)";
-            }
-        } else {
-            // postgresql
-            if ($interval === 'weekly') {
-                $dateExpression = "DATE(date_trunc('week', sales.created_at))";
-            } elseif ($interval === 'monthly') {
-                $dateExpression = "DATE(date_trunc('month', sales.created_at))";
-            } else {
-                $dateExpression = "DATE(sales.created_at)";
-            }
-        }
-
-        // Query sale items grouped by date expression
-        $rawChartData = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
+        // Run a single aggregated query for total sales and quantities
+        $data = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->join('products', 'sale_items.product_id', '=', 'products.id')
             ->where('sales.status', 'completed')
             ->whereBetween('sales.created_at', [$from, $to])
-            ->select(DB::raw("{$dateExpression} as date"))
-            ->selectRaw("SUM(CASE WHEN products.is_jasa THEN sale_items.subtotal ELSE 0 END) as jasa_sales")
-            ->selectRaw("SUM(CASE WHEN NOT products.is_jasa THEN sale_items.subtotal ELSE 0 END) as product_sales")
-            ->selectRaw("SUM(CASE WHEN products.is_jasa THEN sale_items.kuantitas ELSE 0 END) as jasa_quantity")
-            ->selectRaw("SUM(CASE WHEN NOT products.is_jasa THEN sale_items.kuantitas ELSE 0 END) as product_quantity")
-            ->groupBy('date')
-            ->orderBy('date', 'asc')
-            ->get()
-            ->keyBy('date');
-
-        // Fill missing date intervals
-        $chartData = [];
-        $current = $from->copy();
-
-        while ($current->lte($to)) {
-            if ($interval === 'weekly') {
-                $dateStr = $current->copy()->startOfWeek(\Carbon\Carbon::MONDAY)->toDateString();
-            } elseif ($interval === 'monthly') {
-                $dateStr = $current->copy()->startOfMonth()->toDateString();
-            } else {
-                $dateStr = $current->toDateString();
-            }
-
-            if (!isset($chartData[$dateStr])) {
-                $row = $rawChartData->get($dateStr);
-
-                $chartData[$dateStr] = [
-                    'date' => $dateStr,
-                    'jasa_sales' => $row ? (int) $row->jasa_sales : 0,
-                    'product_sales' => $row ? (int) $row->product_sales : 0,
-                    'jasa_quantity' => $row ? (int) $row->jasa_quantity : 0,
-                    'product_quantity' => $row ? (int) $row->product_quantity : 0,
-                ];
-            }
-
-            if ($interval === 'weekly') {
-                $current->addWeek();
-            } elseif ($interval === 'monthly') {
-                $current->addMonth();
-            } else {
-                $current->addDay();
-            }
-        }
-
-        $chartList = array_values($chartData);
-
-        // Calculate summary totals
-        $totalJasaSales = 0;
-        $totalProductSales = 0;
-        $totalJasaQty = 0;
-        $totalProductQty = 0;
-
-        foreach ($chartList as $item) {
-            $totalJasaSales += $item['jasa_sales'];
-            $totalProductSales += $item['product_sales'];
-            $totalJasaQty += $item['jasa_quantity'];
-            $totalProductQty += $item['product_quantity'];
-        }
+            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_jasa_sales")
+            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_product_sales")
+            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.kuantitas ELSE 0 END), 0) as total_jasa_quantity")
+            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN sale_items.kuantitas ELSE 0 END), 0) as total_product_quantity")
+            ->first();
 
         return $this->responseSuccess([
-            'summary' => [
-                'total_jasa_sales' => $totalJasaSales,
-                'total_product_sales' => $totalProductSales,
-                'total_jasa_quantity' => $totalJasaQty,
-                'total_product_quantity' => $totalProductQty,
-            ],
-            'chart' => $chartList,
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'total_jasa_sales' => (int) $data->total_jasa_sales,
+            'total_product_sales' => (int) $data->total_product_sales,
+            'total_jasa_quantity' => (int) $data->total_jasa_quantity,
+            'total_product_quantity' => (int) $data->total_product_quantity,
         ], 'Data penjualan jasa vs produk berhasil diambil.');
     }
 
@@ -1042,12 +966,8 @@ class ReportController extends Controller
             ->whereDate('created_at', '<=', $to->toDateString());
 
         $totalOriginal = (int) (clone $query)->sum('total');
-        $totalRetur = 0;
-        $totalNet = $totalOriginal - $totalRetur;
-        $totalHutang = 0;
 
         $includeItems = filter_var($request->input('include_items', true), FILTER_VALIDATE_BOOLEAN);
-        $includePayments = filter_var($request->input('include_payments', true), FILTER_VALIDATE_BOOLEAN);
 
         $eagerLoads = ['user'];
         if ($includeItems) {
@@ -1077,11 +997,7 @@ class ReportController extends Controller
             'to' => $to,
             'sales' => $sales,
             'totalAmount' => $totalOriginal,
-            'totalRetur' => $totalRetur,
-            'totalNet' => $totalNet,
-            'totalHutang' => $totalHutang,
             'includeItems' => $includeItems,
-            'includePayments' => $includePayments,
         ];
     }
 
@@ -1103,13 +1019,8 @@ class ReportController extends Controller
                 'tanggal' => $row->created_at->format('d/m/Y'),
                 'tanggal_raw' => $row->created_at->toDateString(),
                 'no_faktur' => $row->nomor_transaksi,
-                'supplier' => 'Umum',
                 'operator' => $row->user->name ?? '-',
-                'pembayaran' => 'LUNAS',
                 'jumlah' => (int) $row->total,
-                'retur' => 0,
-                'total_net' => (int) $row->total,
-                'hutang' => 0,
             ];
 
             if ($data['includeItems']) {
@@ -1117,74 +1028,11 @@ class ReportController extends Controller
                     return [
                         'nama_barang' => $item->nama_produk ?? ($item->product->nama ?? 'Produk Dihapus'),
                         'satuan' => 'PCS',
-                        'qty_beli' => (int) $item->kuantitas,
-                        'qty_retur' => 0,
-                        'net_qty' => (int) $item->kuantitas,
-                        'harga_beli' => (int) $item->harga_satuan,
-                        'subtotal_net' => (int) $item->subtotal,
+                        'qty' => (int) $item->kuantitas,
+                        'harga_jual' => (int) $item->harga_satuan,
+                        'subtotal' => (int) $item->subtotal,
                     ];
                 })->all();
-            }
-
-            if ($data['includePayments']) {
-                $history = [];
-
-                if ($row->metode_pembayaran === 'split') {
-                    $cashAmount = (int) $row->cash_amount;
-                    $cardAmount = (int) $row->card_amount;
-
-                    if ($cashAmount > 0) {
-                        $history[] = [
-                            'tanggal' => $row->created_at->format('d/m/Y'),
-                            'no_pembayaran_ref' => $row->nomor_transaksi,
-                            'metode_akun' => 'CASH',
-                            'keterangan' => 'Pembayaran Tunai (Split)',
-                            'jumlah_bayar' => $cashAmount,
-                        ];
-                    }
-
-                    if ($cardAmount > 0) {
-                        $cardMethod = strtoupper($row->jenis_kartu ?: 'CARD');
-                        if ($row->nomor_kartu_akhir) {
-                            $cardMethod .= ' (xxxx-' . $row->nomor_kartu_akhir . ')';
-                        }
-                        $history[] = [
-                            'tanggal' => $row->created_at->format('d/m/Y'),
-                            'no_pembayaran_ref' => $row->referensi_edc ?? '-',
-                            'metode_akun' => $cardMethod,
-                            'keterangan' => $row->referensi_edc ? 'EDC Ref: ' . $row->referensi_edc : 'Pembayaran Kartu (Split)',
-                            'jumlah_bayar' => $cardAmount,
-                        ];
-                    }
-                } else if ($row->metode_pembayaran === 'cash') {
-                    $history[] = [
-                        'tanggal' => $row->created_at->format('d/m/Y'),
-                        'no_pembayaran_ref' => $row->nomor_transaksi,
-                        'metode_akun' => 'CASH',
-                        'keterangan' => 'Pembayaran Tunai',
-                        'jumlah_bayar' => (int) $row->total,
-                    ];
-                } else if ($row->metode_pembayaran === 'card') {
-                    $cardMethod = strtoupper($row->jenis_kartu ?: 'CARD');
-                    if ($row->nomor_kartu_akhir) {
-                        $cardMethod .= ' (xxxx-' . $row->nomor_kartu_akhir . ')';
-                    }
-                    $history[] = [
-                        'tanggal' => $row->created_at->format('d/m/Y'),
-                        'no_pembayaran_ref' => $row->referensi_edc ?? '-',
-                        'metode_akun' => $cardMethod,
-                        'keterangan' => $row->referensi_edc ? 'EDC Ref: ' . $row->referensi_edc : 'Pembayaran Kartu',
-                        'jumlah_bayar' => (int) $row->total,
-                    ];
-                }
-
-                $formattedRow['riwayat_pembayaran'] = [
-                    'history' => $history,
-                    'total_dibayar_kotor' => (int) $row->total,
-                    'pengembalian_dana_refund' => 0,
-                    'total_dibayar_bersih' => (int) $row->total,
-                    'sisa_hutang' => 0,
-                ];
             }
 
             return $formattedRow;
@@ -1201,23 +1049,16 @@ class ReportController extends Controller
                 ]
             ];
             $salesOutput = $paginationWrapper;
-            $receivingsOutput = $paginationWrapper;
         } else {
             $salesOutput = $formattedSales;
-            $receivingsOutput = $formattedSales;
         }
 
         return $this->responseSuccess([
             'from' => $data['from']->toDateString(),
             'to' => $data['to']->toDateString(),
             'sales' => $salesOutput,
-            'receivings' => $receivingsOutput,
             'total_amount' => $data['totalAmount'],
-            'total_retur' => $data['totalRetur'],
-            'total_net' => $data['totalNet'],
-            'total_hutang' => $data['totalHutang'],
             'include_items' => $data['includeItems'],
-            'include_payments' => $data['includePayments'],
         ], 'Data penjualan berhasil diambil.');
     }
 

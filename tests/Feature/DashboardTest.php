@@ -372,43 +372,19 @@ class DashboardTest extends TestCase
                 'status',
                 'message',
                 'data' => [
-                    'summary' => [
-                        'total_jasa_sales',
-                        'total_product_sales',
-                        'total_jasa_quantity',
-                        'total_product_quantity',
-                    ],
-                    'chart' => [
-                        '*' => [
-                            'date',
-                            'jasa_sales',
-                            'product_sales',
-                            'jasa_quantity',
-                            'product_quantity',
-                        ]
-                    ]
+                    'from',
+                    'to',
+                    'total_jasa_sales',
+                    'total_product_sales',
+                    'total_jasa_quantity',
+                    'total_product_quantity',
                 ]
             ]);
 
         // Verify summary values
-        $this->assertEquals(50000, $response->json('data.summary.total_jasa_sales'));
-        $this->assertEquals(60000, $response->json('data.summary.total_product_sales'));
-        $this->assertEquals(1, $response->json('data.summary.total_jasa_quantity'));
-        $this->assertEquals(1, $response->json('data.summary.total_product_quantity'));
-
-        // Verify chart values for the specific date
-        $chart = $response->json('data.chart');
-        $dateFound = false;
-        foreach ($chart as $item) {
-            if ($item['date'] === $date->toDateString()) {
-                $this->assertEquals(50000, $item['jasa_sales']);
-                $this->assertEquals(60000, $item['product_sales']);
-                $this->assertEquals(1, $item['jasa_quantity']);
-                $this->assertEquals(1, $item['product_quantity']);
-                $dateFound = true;
-                break;
-            }
-        }
-        $this->assertTrue($dateFound, "Did not find chart record for date " . $date->toDateString());
+        $this->assertEquals(50000, $response->json('data.total_jasa_sales'));
+        $this->assertEquals(60000, $response->json('data.total_product_sales'));
+        $this->assertEquals(1, $response->json('data.total_jasa_quantity'));
+        $this->assertEquals(1, $response->json('data.total_product_quantity'));
     }
 }
