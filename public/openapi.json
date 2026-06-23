@@ -7379,7 +7379,7 @@
             }
         },
         
-        "/api/v1/members/{id}/pay-debt": {
+        "/api/v1/members/pay-debt/{id}": {
             "patch": {
                 "tags": [
                     "Members"
@@ -7456,7 +7456,7 @@
                 }
             }
         },
-        "/api/v1/members/{id}/debt-history": {
+        "/api/v1/members/debt-history/{id}": {
             "get": {
                 "tags": [
                     "Members"
