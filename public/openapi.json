@@ -9072,6 +9072,133 @@
                     }
                 }
             }
+        },
+        "/api/v1/reports/sales/jasa-vs-product": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "Get Jasa vs Product Sales Report Data",
+                "description": "Returns JSON data analyzing and comparing sales (revenue and quantity) of services (jasa) versus physical products grouped by interval.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "End date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "interval",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "daily",
+                                "weekly",
+                                "monthly"
+                            ],
+                            "default": "daily"
+                        },
+                        "description": "Grouping interval: daily, weekly, or monthly."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Data penjualan jasa vs produk berhasil diambil."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "summary": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "total_jasa_sales": {
+                                                            "type": "integer",
+                                                            "example": 1500000
+                                                        },
+                                                        "total_product_sales": {
+                                                            "type": "integer",
+                                                            "example": 3500000
+                                                        },
+                                                        "total_jasa_quantity": {
+                                                            "type": "integer",
+                                                            "example": 50
+                                                        },
+                                                        "total_product_quantity": {
+                                                            "type": "integer",
+                                                            "example": 200
+                                                        }
+                                                    }
+                                                },
+                                                "chart": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "date": {
+                                                                "type": "string",
+                                                                "example": "2026-06-19"
+                                                            },
+                                                            "jasa_sales": {
+                                                                "type": "integer",
+                                                                "example": 500000
+                                                            },
+                                                            "product_sales": {
+                                                                "type": "integer",
+                                                                "example": 1000000
+                                                            },
+                                                            "jasa_quantity": {
+                                                                "type": "integer",
+                                                                "example": 15
+                                                            },
+                                                            "product_quantity": {
+                                                                "type": "integer",
+                                                                "example": 60
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {

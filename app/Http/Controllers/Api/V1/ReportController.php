@@ -413,6 +413,108 @@ class ReportController extends Controller
         return $this->responseSuccess(array_values($chartData), 'Histori grafik penjualan berhasil diambil.');
     }
 
+    public function salesJasaVsProduct(Request $request): JsonResponse
+    {
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
+        $interval = $request->input('interval', 'daily'); // daily, weekly, monthly
+
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            if ($interval === 'weekly') {
+                $dateExpression = "date(sales.created_at, 'weekday 0', '-6 days')";
+            } elseif ($interval === 'monthly') {
+                $dateExpression = "strftime('%Y-%m-01', sales.created_at)";
+            } else {
+                $dateExpression = "date(sales.created_at)";
+            }
+        } else {
+            // postgresql
+            if ($interval === 'weekly') {
+                $dateExpression = "DATE(date_trunc('week', sales.created_at))";
+            } elseif ($interval === 'monthly') {
+                $dateExpression = "DATE(date_trunc('month', sales.created_at))";
+            } else {
+                $dateExpression = "DATE(sales.created_at)";
+            }
+        }
+
+        // Query sale items grouped by date expression
+        $rawChartData = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
+            ->join('products', 'sale_items.product_id', '=', 'products.id')
+            ->where('sales.status', 'completed')
+            ->whereBetween('sales.created_at', [$from, $to])
+            ->select(DB::raw("{$dateExpression} as date"))
+            ->selectRaw("SUM(CASE WHEN products.is_jasa THEN sale_items.subtotal ELSE 0 END) as jasa_sales")
+            ->selectRaw("SUM(CASE WHEN NOT products.is_jasa THEN sale_items.subtotal ELSE 0 END) as product_sales")
+            ->selectRaw("SUM(CASE WHEN products.is_jasa THEN sale_items.kuantitas ELSE 0 END) as jasa_quantity")
+            ->selectRaw("SUM(CASE WHEN NOT products.is_jasa THEN sale_items.kuantitas ELSE 0 END) as product_quantity")
+            ->groupBy('date')
+            ->orderBy('date', 'asc')
+            ->get()
+            ->keyBy('date');
+
+        // Fill missing date intervals
+        $chartData = [];
+        $current = $from->copy();
+
+        while ($current->lte($to)) {
+            if ($interval === 'weekly') {
+                $dateStr = $current->copy()->startOfWeek(\Carbon\Carbon::MONDAY)->toDateString();
+            } elseif ($interval === 'monthly') {
+                $dateStr = $current->copy()->startOfMonth()->toDateString();
+            } else {
+                $dateStr = $current->toDateString();
+            }
+
+            if (!isset($chartData[$dateStr])) {
+                $row = $rawChartData->get($dateStr);
+
+                $chartData[$dateStr] = [
+                    'date' => $dateStr,
+                    'jasa_sales' => $row ? (int) $row->jasa_sales : 0,
+                    'product_sales' => $row ? (int) $row->product_sales : 0,
+                    'jasa_quantity' => $row ? (int) $row->jasa_quantity : 0,
+                    'product_quantity' => $row ? (int) $row->product_quantity : 0,
+                ];
+            }
+
+            if ($interval === 'weekly') {
+                $current->addWeek();
+            } elseif ($interval === 'monthly') {
+                $current->addMonth();
+            } else {
+                $current->addDay();
+            }
+        }
+
+        $chartList = array_values($chartData);
+
+        // Calculate summary totals
+        $totalJasaSales = 0;
+        $totalProductSales = 0;
+        $totalJasaQty = 0;
+        $totalProductQty = 0;
+
+        foreach ($chartList as $item) {
+            $totalJasaSales += $item['jasa_sales'];
+            $totalProductSales += $item['product_sales'];
+            $totalJasaQty += $item['jasa_quantity'];
+            $totalProductQty += $item['product_quantity'];
+        }
+
+        return $this->responseSuccess([
+            'summary' => [
+                'total_jasa_sales' => $totalJasaSales,
+                'total_product_sales' => $totalProductSales,
+                'total_jasa_quantity' => $totalJasaQty,
+                'total_product_quantity' => $totalProductQty,
+            ],
+            'chart' => $chartList,
+        ], 'Data penjualan jasa vs produk berhasil diambil.');
+    }
+
     private function applyFilters(Builder $query, Request $request): Builder
     {
         return $query

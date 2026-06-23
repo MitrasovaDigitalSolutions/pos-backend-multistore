@@ -299,4 +299,116 @@ class DashboardTest extends TestCase
 
         $response->assertOk();
     }
+
+    public function test_sales_jasa_vs_product_endpoint(): void
+    {
+        // 1. Create a service product (is_jasa = true)
+        $jasaProduct = Product::create([
+            'nama' => 'Service Jasa Cuci Mobil',
+            'merek' => 'Clean',
+            'stok' => 0,
+            'harga_beli' => 0,
+            'harga' => 50000,
+            'is_jasa' => true,
+            'status' => 'active',
+        ]);
+
+        // 2. Create a physical product (is_jasa = false)
+        $physicalProduct = Product::create([
+            'nama' => 'Oli Mesin Pertamina',
+            'merek' => 'Pertamina',
+            'stok' => 100,
+            'harga_beli' => 40000,
+            'harga' => 60000,
+            'is_jasa' => false,
+            'status' => 'active',
+        ]);
+
+        // 3. Create completed sale for both products
+        $date = now()->subDays(2);
+        
+        $sale = Sale::create([
+            'store_id' => $this->adminUser->store_id,
+            'user_id' => $this->adminUser->id,
+            'nomor_transaksi' => 'TRX-JASA-PRODUCT-TEST',
+            'status' => 'completed',
+            'subtotal' => 110000,
+            'diskon' => 0,
+            'pajak' => 0,
+            'total' => 110000,
+            'metode_pembayaran' => 'cash',
+        ]);
+
+        $sale->items()->create([
+            'product_id' => $jasaProduct->id,
+            'nama_produk' => $jasaProduct->nama,
+            'barcode' => $jasaProduct->barcode,
+            'harga_satuan' => 50000,
+            'harga_beli' => 0,
+            'kuantitas' => 1,
+            'subtotal' => 50000,
+        ]);
+
+        $sale->items()->create([
+            'product_id' => $physicalProduct->id,
+            'nama_produk' => $physicalProduct->nama,
+            'barcode' => $physicalProduct->barcode,
+            'harga_satuan' => 60000,
+            'harga_beli' => 40000,
+            'kuantitas' => 1,
+            'subtotal' => 60000,
+        ]);
+
+        // Override created_at for sales and items to ensure consistency
+        \Illuminate\Support\Facades\DB::table('sales')->where('id', $sale->id)->update(['created_at' => $date, 'updated_at' => $date]);
+        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_id', $sale->id)->update(['created_at' => $date, 'updated_at' => $date]);
+
+        // 4. Send request to endpoint
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/sales/jasa-vs-product?from=' . now()->subDays(5)->toDateString() . '&to=' . now()->toDateString());
+
+        $response->assertOk()
+            ->assertJsonStructure([
+                'status',
+                'message',
+                'data' => [
+                    'summary' => [
+                        'total_jasa_sales',
+                        'total_product_sales',
+                        'total_jasa_quantity',
+                        'total_product_quantity',
+                    ],
+                    'chart' => [
+                        '*' => [
+                            'date',
+                            'jasa_sales',
+                            'product_sales',
+                            'jasa_quantity',
+                            'product_quantity',
+                        ]
+                    ]
+                ]
+            ]);
+
+        // Verify summary values
+        $this->assertEquals(50000, $response->json('data.summary.total_jasa_sales'));
+        $this->assertEquals(60000, $response->json('data.summary.total_product_sales'));
+        $this->assertEquals(1, $response->json('data.summary.total_jasa_quantity'));
+        $this->assertEquals(1, $response->json('data.summary.total_product_quantity'));
+
+        // Verify chart values for the specific date
+        $chart = $response->json('data.chart');
+        $dateFound = false;
+        foreach ($chart as $item) {
+            if ($item['date'] === $date->toDateString()) {
+                $this->assertEquals(50000, $item['jasa_sales']);
+                $this->assertEquals(60000, $item['product_sales']);
+                $this->assertEquals(1, $item['jasa_quantity']);
+                $this->assertEquals(1, $item['product_quantity']);
+                $dateFound = true;
+                break;
+            }
+        }
+        $this->assertTrue($dateFound, "Did not find chart record for date " . $date->toDateString());
+    }
 }
