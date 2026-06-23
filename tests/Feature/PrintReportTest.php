@@ -459,4 +459,141 @@ class PrintReportTest extends TestCase
         $responseNoDetails->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $responseNoDetails->getContent());
     }
+
+    public function test_reports_support_optional_pagination(): void
+    {
+        // 1. Seed necessary resources for Penjualan
+        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        $product = \App\Models\Product::create([
+            'nama' => 'Buku',
+            'barcode' => '112233',
+            'stok' => 20,
+            'harga_beli' => 6000,
+            'harga_jual' => 10000,
+            'status' => 'active',
+        ]);
+
+        // Create 2 Sales on 2026-06-19
+        for ($i = 1; $i <= 2; $i++) {
+            $sale = \App\Models\Sale::create([
+                'nomor_transaksi' => "TRX-PAGE-$i",
+                'subtotal' => 10000,
+                'total' => 10000,
+                'metode_pembayaran' => 'cash',
+                'status' => 'completed',
+                'user_id' => $this->adminUser->id,
+            ]);
+            $sale->created_at = '2026-06-19 12:00:00';
+            $sale->save();
+            $sale->items()->create([
+                'product_id' => $product->id,
+                'nama_produk' => 'Buku',
+                'kuantitas' => 1,
+                'harga_beli' => 6000,
+                'harga_jual' => 10000,
+                'harga_satuan' => 10000,
+                'subtotal' => 10000,
+            ]);
+        }
+
+        // Create 2 StockReceivings on 2026-06-19
+        $supplier = \App\Models\Supplier::create(['nama' => 'PT Test', 'telepon' => '123', 'alamat' => 'Solo']);
+        for ($i = 1; $i <= 2; $i++) {
+            $rec = \App\Models\StockReceiving::create([
+                'nomor_penerimaan' => "RCV-PAGE-$i",
+                'supplier_id' => $supplier->id,
+                'supplier' => $supplier->nama,
+                'nomor_faktur' => "FAK-PAGE-$i",
+                'tanggal_terima' => '2026-06-19',
+                'nilai_faktur' => 200000,
+                'status' => 'completed',
+                'status_pembayaran' => 'paid',
+                'user_id' => $this->adminUser->id,
+            ]);
+            $rec->items()->create([
+                'product_id' => $product->id,
+                'kuantitas' => 20,
+                'harga_beli' => 10000,
+            ]);
+        }
+
+        // Create 2 Expenses on 2026-06-19
+        $category = \App\Models\ExpenseCategory::create(['nama' => 'Wifi', 'is_recurring' => true]);
+        for ($i = 1; $i <= 2; $i++) {
+            \App\Models\Expense::create([
+                'expense_category_id' => $category->id,
+                'cash_account_id' => 1,
+                'amount' => 50000,
+                'tanggal' => '2026-06-19',
+                'catatan' => "Expense $i",
+                'user_id' => $this->adminUser->id,
+            ]);
+        }
+
+        // Assert unpaginated penjualan returns flat array
+        $resFullSales = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/penjualan?from=2026-06-19&to=2026-06-19');
+        $resFullSales->assertOk();
+        $this->assertIsArray($resFullSales->json('data.sales'));
+        $this->assertCount(2, $resFullSales->json('data.sales'));
+
+        // Assert paginated penjualan returns Laravel paginator envelope
+        $resPagSales = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/penjualan?from=2026-06-19&to=2026-06-19&per_page=1');
+        $resPagSales->assertOk();
+        $resPagSales->assertJsonStructure([
+            'data' => [
+                'sales' => [
+                    'current_page', 'data', 'first_page_url', 'from', 'last_page', 'last_page_url', 'per_page', 'to', 'total'
+                ]
+            ]
+        ]);
+        $this->assertCount(1, $resPagSales->json('data.sales.data'));
+        $this->assertEquals(2, $resPagSales->json('data.sales.total'));
+        $this->assertEquals(20000, $resPagSales->json('data.total_amount'));
+
+        // Assert unpaginated pembelian returns flat array
+        $resFullPurchase = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pembelian?from=2026-06-19&to=2026-06-19');
+        $resFullPurchase->assertOk();
+        $this->assertIsArray($resFullPurchase->json('data.receivings'));
+        $this->assertCount(2, $resFullPurchase->json('data.receivings'));
+
+        // Assert paginated pembelian
+        $resPagPurchase = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pembelian?from=2026-06-19&to=2026-06-19&per_page=1');
+        $resPagPurchase->assertOk();
+        $resPagPurchase->assertJsonStructure([
+            'data' => [
+                'receivings' => [
+                    'current_page', 'data', 'per_page', 'total'
+                ]
+            ]
+        ]);
+        $this->assertCount(1, $resPagPurchase->json('data.receivings.data'));
+        $this->assertEquals(2, $resPagPurchase->json('data.receivings.total'));
+        $this->assertEquals(400000, $resPagPurchase->json('data.total_amount'));
+
+        // Assert unpaginated pengeluaran
+        $resFullExpense = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pengeluaran?from=2026-06-19&to=2026-06-19');
+        $resFullExpense->assertOk();
+        $this->assertIsArray($resFullExpense->json('data.expenses'));
+        $this->assertCount(2, $resFullExpense->json('data.expenses'));
+
+        // Assert paginated pengeluaran
+        $resPagExpense = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pengeluaran?from=2026-06-19&to=2026-06-19&per_page=1');
+        $resPagExpense->assertOk();
+        $resPagExpense->assertJsonStructure([
+            'data' => [
+                'expenses' => [
+                    'current_page', 'data', 'per_page', 'total'
+                ]
+            ]
+        ]);
+        $this->assertCount(1, $resPagExpense->json('data.expenses.data'));
+        $this->assertEquals(2, $resPagExpense->json('data.expenses.total'));
+        $this->assertEquals(100000, $resPagExpense->json('data.total_amount'));
+    }
 }
