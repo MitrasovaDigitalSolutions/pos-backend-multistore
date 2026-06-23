@@ -595,5 +595,29 @@ class PrintReportTest extends TestCase
         $this->assertCount(1, $resPagExpense->json('data.expenses.data'));
         $this->assertEquals(2, $resPagExpense->json('data.expenses.total'));
         $this->assertEquals(100000, $resPagExpense->json('data.total_amount'));
+
+        // Assert sorting on penjualan (descending order by date/id)
+        $resSortSales = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/penjualan?from=2026-06-19&to=2026-06-19&sort_by=created_at&sort_order=desc');
+        $resSortSales->assertOk();
+        $salesList = $resSortSales->json('data.sales');
+        $this->assertEquals('TRX-PAGE-2', $salesList[0]['no_faktur']);
+        $this->assertEquals('TRX-PAGE-1', $salesList[1]['no_faktur']);
+
+        // Assert sorting on pembelian (descending order by date/id)
+        $resSortPurchase = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pembelian?from=2026-06-19&to=2026-06-19&sort_by=tanggal_terima&sort_order=desc');
+        $resSortPurchase->assertOk();
+        $receivingsList = $resSortPurchase->json('data.receivings');
+        $this->assertEquals('FAK-PAGE-2', $receivingsList[0]['no_faktur']);
+        $this->assertEquals('FAK-PAGE-1', $receivingsList[1]['no_faktur']);
+
+        // Assert sorting on pengeluaran (descending order by date/id)
+        $resSortExpense = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/pengeluaran?from=2026-06-19&to=2026-06-19&sort_by=tanggal&sort_order=desc');
+        $resSortExpense->assertOk();
+        $expensesList = $resSortExpense->json('data.expenses');
+        $this->assertEquals('Expense 2', $expensesList[0]['catatan']);
+        $this->assertEquals('Expense 1', $expensesList[1]['catatan']);
     }
 }

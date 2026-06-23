@@ -616,16 +616,21 @@ class ReportController extends Controller
 
         $totalAmount = (int) $query->sum('amount');
 
+        $sortBy = $request->input('sort_by', 'tanggal');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSort = ['tanggal', 'amount'];
+        if (!in_array($sortBy, $allowedSort)) {
+            $sortBy = 'tanggal';
+        }
+
+        $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+
         if ($paginate) {
             $perPage = (int) $request->input('per_page', 15);
             $expenses = $query->with(['category', 'cashAccount', 'user'])
-                ->orderBy('tanggal')
-                ->orderBy('id')
                 ->paginate($perPage);
         } else {
             $expenses = $query->with(['category', 'cashAccount', 'user'])
-                ->orderBy('tanggal')
-                ->orderBy('id')
                 ->get();
         }
 
@@ -722,16 +727,21 @@ class ReportController extends Controller
             $eagerLoads['creditSettlements'] = fn($q) => $q->where('status', '!=', 'void')->with('purchaseReturn');
         }
 
+        $sortBy = $request->input('sort_by', 'tanggal_terima');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSort = ['tanggal_terima', 'nilai_faktur', 'nomor_penerimaan'];
+        if (!in_array($sortBy, $allowedSort)) {
+            $sortBy = 'tanggal_terima';
+        }
+
+        $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+
         if ($paginate) {
             $perPage = (int) $request->input('per_page', 15);
             $receivings = $query->with($eagerLoads)
-                ->orderBy('tanggal_terima')
-                ->orderBy('id')
                 ->paginate($perPage);
         } else {
             $receivings = $query->with($eagerLoads)
-                ->orderBy('tanggal_terima')
-                ->orderBy('id')
                 ->get();
         }
 
@@ -921,16 +931,21 @@ class ReportController extends Controller
             $eagerLoads[] = 'items.product';
         }
 
+        $sortBy = $request->input('sort_by', 'created_at');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSort = ['created_at', 'total', 'nomor_transaksi'];
+        if (!in_array($sortBy, $allowedSort)) {
+            $sortBy = 'created_at';
+        }
+
+        $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+
         if ($paginate) {
             $perPage = (int) $request->input('per_page', 15);
             $sales = $query->with($eagerLoads)
-                ->orderBy('created_at')
-                ->orderBy('id')
                 ->paginate($perPage);
         } else {
             $sales = $query->with($eagerLoads)
-                ->orderBy('created_at')
-                ->orderBy('id')
                 ->get();
         }
 
