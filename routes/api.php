@@ -116,6 +116,7 @@ Route::prefix('v1')->group(function () {
         // Members Read-Only
         Route::middleware(['permission:view_members|manage_members'])->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
+            Route::get('members/debts', [MemberController::class, 'debtList']);
             Route::get('members', [MemberController::class, 'index']);
             Route::get('members/{id}', [MemberController::class, 'show']);
         });

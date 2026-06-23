@@ -239,6 +239,57 @@ class MemberController extends Controller
 
         return $code;
     }
+    /**
+     * List all members with outstanding debt (hutang > 0)
+     */
+    public function debtList(Request $request): JsonResponse
+    {
+        $query = Member::where('hutang', '>', 0);
+
+        if ($request->filled('search')) {
+            $search = $request->string('search');
+            $query->where(function ($q) use ($search) {
+                $q->where('kode', 'ilike', "%{$search}%")
+                    ->orWhere('nama', 'ilike', "%{$search}%")
+                    ->orWhere('email', 'ilike', "%{$search}%")
+                    ->orWhere('nomor_telepon', 'ilike', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status'));
+        }
+
+        $sortBy = $request->input('sort_by', 'hutang');
+        $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $allowedSort = ['kode', 'nama', 'hutang', 'status', 'created_at'];
+
+        if (in_array($sortBy, $allowedSort, true)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('hutang', 'desc');
+        }
+
+        $members = $query->paginate($request->integer('per_page', 10));
+
+        $summary = [
+            'total_members_with_debt' => Member::where('hutang', '>', 0)->count(),
+            'total_hutang' => Member::where('hutang', '>', 0)->sum('hutang'),
+        ];
+
+        return response()->json([
+            'data' => $members->items(),
+            'meta' => [
+                'current_page' => $members->currentPage(),
+                'last_page'    => $members->lastPage(),
+                'per_page'     => $members->perPage(),
+                'total'        => $members->total(),
+            ],
+            'summary' => $summary,
+            'message' => 'Daftar hutang member berhasil diambil.',
+            'success' => true,
+        ]);
+    }
 
     /**
      * Pay member debt
