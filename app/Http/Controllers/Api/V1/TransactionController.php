@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\CashDrawerMovement;
 use App\Models\CashDrawerSession;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\Sale;
@@ -82,7 +83,13 @@ class TransactionController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             
             // Payment fields
-            'metode_pembayaran' => ['required', 'string', 'in:cash,card,split'],
+            'metode_pembayaran' => ['required', 'string', 'in:cash,card,split,debt'],
+            
+            // Debt payment validation
+            'member_id' => ['nullable', 'string', 'exists:members,uid'],
+            'debt_details' => ['nullable', 'array'],
+            'debt_details.cash_received' => ['nullable', 'numeric', 'min:0'],
+            'debt_details.debt_amount' => ['nullable', 'numeric', 'min:0'],
             
             // Cash payment validation
             'cash_received' => ['nullable', 'numeric', 'min:0'],
@@ -334,6 +341,70 @@ class TransactionController extends Controller
 
                 $logAction = 'checkout_split';
                 $logMessage = "Transaction #{$transaction->uid} was paid using Split payment.";
+            } elseif ($metode === 'debt') {
+                $memberId = $validated['member_id'] ?? null;
+
+                if (! $memberId) {
+                    throw ValidationException::withMessages([
+                        'member_id' => ['Member ID wajib diisi untuk pembayaran hutang.'],
+                    ]);
+                }
+
+                $member = Member::find($memberId);
+                if (! $member) {
+                    throw ValidationException::withMessages([
+                        'member_id' => ['Member tidak ditemukan.'],
+                    ]);
+                }
+
+                if ($member->status !== 'active') {
+                    throw ValidationException::withMessages([
+                        'member_id' => ['Member tidak aktif.'],
+                    ]);
+                }
+
+                $cashReceived = (int) (
+                    $validated['cash_received']
+                    ?? data_get($validated, 'debt_details.cash_received')
+                    ?? 0
+                );
+
+                if ($cashReceived < 0 || $cashReceived > $total) {
+                    throw ValidationException::withMessages([
+                        'cash_received' => ['Nominal bayar tunai tidak valid.'],
+                    ]);
+                }
+
+                $debtAmount = $total - $cashReceived;
+
+                $this->validateAndDeductStock($transaction, $request->user());
+                $cashDrawerSessionId = null;
+                if ($cashReceived > 0) {
+                    $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $cashReceived);
+                }
+
+                $debtAmount = (int) (
+                    $validated['debt_amount']
+                    ?? data_get($validated, 'debt_details.debt_amount')
+                    ?? ($total - $cashReceived)
+                );
+                if ($debtAmount > 0) {
+                    $member->increment('hutang', $debtAmount);
+                }
+
+                $paymentDetails = [
+                    'status' => 'completed',
+                    'metode_pembayaran' => 'debt',
+                    'member_id' => $memberId,
+                    'nominal_bayar' => $total,
+                    'kembalian' => 0,
+                    'cash_received' => $cashReceived,
+                    'debt_amount' => $debtAmount,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId,
+                ];
+
+                $logAction = 'checkout_debt';
+                $logMessage = "Transaction #{$transaction->uid} paid by member {$member->nama}: cash Rp {$cashReceived}, debt Rp {$debtAmount}.";
             }
 
             $transaction->update($paymentDetails);

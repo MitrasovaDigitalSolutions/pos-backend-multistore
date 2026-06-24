@@ -18,6 +18,7 @@ class Sale extends Model
     protected $fillable = [
         'store_uid',
         'user_uid',
+        'member_id',
         'cash_drawer_session_uid',
         'nomor_transaksi',
         'subtotal',
@@ -52,6 +53,7 @@ class Sale extends Model
             'kembalian' => 'integer',
             'cash_amount' => 'integer',
             'card_amount' => 'integer',
+            'member_id' => 'string',
             'cash_drawer_session_uid' => 'string',
             'user_uid' => 'string',
             'is_offline' => 'boolean',
@@ -106,6 +108,11 @@ class Sale extends Model
     public function cashDrawerSession(): BelongsTo
     {
         return $this->belongsTo(CashDrawerSession::class, 'cash_drawer_session_uid', 'uid');
+    }
+
+    public function member(): BelongsTo
+    {
+        return $this->belongsTo(Member::class, 'member_id', 'uid');
     }
 
     public function voidBy(): BelongsTo
