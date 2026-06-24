@@ -22,7 +22,6 @@ return new class extends Migration
             $table->date('tanggal_lahir')->nullable();
             $table->enum('jenis_kelamin', ['L', 'P'])->nullable();
             $table->unsignedInteger('poin')->default(0);
-            $table->unsignedInteger('hutang')->default(0);
             $table->string('status')->default('active');
             $table->timestamps();
         });
