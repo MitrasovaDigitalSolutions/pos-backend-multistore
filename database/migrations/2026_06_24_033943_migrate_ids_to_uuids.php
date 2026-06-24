@@ -124,6 +124,7 @@ return new class extends Migration
                 $table->uuid('user_uid')->nullable();
                 $table->uuid('cash_drawer_session_uid')->nullable();
                 $table->uuid('void_by_uid')->nullable();
+                $table->uuid('member_uid')->nullable();
             });
             Schema::table('product_import_jobs', function (Blueprint $table) {
                 $table->uuid('user_uid')->nullable();
@@ -219,6 +220,7 @@ return new class extends Migration
             DB::statement("UPDATE products SET brand_uid = (SELECT uid FROM brands WHERE brands.id = products.brand_id) WHERE brand_id IS NOT NULL");
             DB::statement("UPDATE sessions SET user_uid = (SELECT uid FROM users WHERE users.id = sessions.user_id) WHERE user_id IS NOT NULL");
             DB::statement("UPDATE personal_access_tokens SET tokenable_uuid = (SELECT uid FROM users WHERE users.id = personal_access_tokens.tokenable_id) WHERE tokenable_type = 'App\\\\Models\\\\User'");
+            DB::statement("DELETE FROM personal_access_tokens WHERE tokenable_uuid IS NULL");
             if (DB::getDriverName() !== 'sqlite') {
                 DB::statement("UPDATE model_has_permissions SET model_uuid = (SELECT uid FROM users WHERE users.id = model_has_permissions.model_id) WHERE model_type = 'App\\\\Models\\\\User'");
                 DB::statement("UPDATE model_has_roles SET model_uuid = (SELECT uid FROM users WHERE users.id = model_has_roles.model_id) WHERE model_type = 'App\\\\Models\\\\User'");
@@ -252,6 +254,7 @@ return new class extends Migration
             DB::statement("UPDATE sales SET user_uid = (SELECT uid FROM users WHERE users.id = sales.user_id) WHERE user_id IS NOT NULL");
             DB::statement("UPDATE sales SET cash_drawer_session_uid = (SELECT uid FROM cash_drawer_sessions WHERE cash_drawer_sessions.id = sales.cash_drawer_session_id) WHERE cash_drawer_session_id IS NOT NULL");
             DB::statement("UPDATE sales SET void_by_uid = (SELECT uid FROM users WHERE users.id = sales.void_by) WHERE void_by IS NOT NULL");
+            DB::statement("UPDATE sales SET member_uid = (SELECT uid FROM members WHERE members.id = sales.member_id) WHERE member_id IS NOT NULL");
             DB::statement("UPDATE product_import_jobs SET user_uid = (SELECT uid FROM users WHERE users.id = product_import_jobs.user_id) WHERE user_id IS NOT NULL");
 
             // Populate store_uid by casting store_id to string
@@ -338,6 +341,9 @@ return new class extends Migration
                 $table->dropForeign(['user_id']);
                 $table->dropForeign(['cash_drawer_session_id']);
                 $table->dropForeign(['void_by']);
+                if (DB::getDriverName() !== 'sqlite') {
+                    $table->dropForeign('sales_member_id_foreign');
+                }
             });
             Schema::table('product_import_jobs', function (Blueprint $table) {
                 $table->dropForeign(['user_id']);
@@ -527,7 +533,7 @@ return new class extends Migration
                 $table->dropColumn(['cash_drawer_session_id', 'user_id']);
             });
             Schema::table('sales', function (Blueprint $table) {
-                $table->dropColumn(['user_id', 'cash_drawer_session_id', 'void_by']);
+                $table->dropColumn(['user_id', 'cash_drawer_session_id', 'void_by', 'member_id']);
             });
             Schema::table('product_import_jobs', function (Blueprint $table) {
                 $table->dropColumn('user_id');
@@ -732,6 +738,7 @@ return new class extends Migration
                 $table->foreign('user_uid')->references('uid')->on('users')->onDelete('restrict');
                 $table->foreign('cash_drawer_session_uid')->references('uid')->on('cash_drawer_sessions')->onDelete('set null');
                 $table->foreign('void_by_uid')->references('uid')->on('users')->onDelete('set null');
+                $table->foreign('member_uid')->references('uid')->on('members')->onDelete('set null');
             });
             Schema::table('product_import_jobs', function (Blueprint $table) {
                 $table->foreign('user_uid')->references('uid')->on('users')->onDelete('set null');
