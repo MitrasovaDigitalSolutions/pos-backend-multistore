@@ -14,6 +14,12 @@ return new class extends Migration
     public function up(): void
     {
         DB::transaction(function () {
+            if (DB::getDriverName() === 'pgsql') {
+                // Supabase/PostgreSQL can time out on the long table-alter steps in this migration.
+                // SET LOCAL keeps the relaxed timeout scoped to this transaction only.
+                DB::statement('SET LOCAL statement_timeout = 0');
+            }
+
             // Disable foreign key checks for raw SQL updates
             Schema::disableForeignKeyConstraints();
 
