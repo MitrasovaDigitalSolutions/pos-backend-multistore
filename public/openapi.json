@@ -4886,6 +4886,128 @@
                 }
             }
         },
+        "/api/v1/purchase/receiving/debts": {
+            "get": {
+                "tags": [
+                    "Purchase Receiving"
+                ],
+                "summary": "List supplier receivings with outstanding debt",
+                "description": "Returns a list of completed receiving notes that have unpaid or partially paid status, grouped or filtered by supplier. Access is restricted to users with 'view_purchase' or 'manage_purchase' permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Search by receiving number or supplier name.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Start date (YYYY-MM-DD)"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of receivings with outstanding debt.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "example": 1
+                                                    },
+                                                    "nomor_penerimaan": {
+                                                        "type": "string",
+                                                        "example": "RCV-20260610-ABCD"
+                                                    },
+                                                    "supplier_id": {
+                                                        "type": "integer",
+                                                        "nullable": true,
+                                                        "example": 1
+                                                    },
+                                                    "tanggal_terima": {
+                                                        "type": "string",
+                                                        "format": "date",
+                                                        "example": "2026-06-10"
+                                                    },
+                                                    "nilai_faktur": {
+                                                        "type": "integer",
+                                                        "example": 500000
+                                                    },
+                                                    "status_pembayaran": {
+                                                        "type": "string",
+                                                        "enum": ["pending", "partial", "paid"],
+                                                        "example": "pending"
+                                                    },
+                                                    "total_dibayar": {
+                                                        "type": "integer",
+                                                        "example": 200000
+                                                    },
+                                                    "sisa_hutang": {
+                                                        "type": "integer",
+                                                        "example": 300000
+                                                    },
+                                                    "supplier": {
+                                                        "type": "object",
+                                                        "nullable": true,
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "integer",
+                                                                "example": 1
+                                                            },
+                                                            "nama": {
+                                                                "type": "string",
+                                                                "example": "PT Sembako Makmur"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden."
+                    }
+                }
+            }
+        },
         "/api/v1/purchase/receiving/{id}": {
             "get": {
                 "tags": [

@@ -62,6 +62,48 @@ class StockReceivingController extends Controller
         return $this->responsePaginated($receivings);
     }
 
+    public function debtIndex(Request $request): JsonResponse
+    {
+        $query = StockReceiving::query()
+        ->with(['user', 'supplier_relationship'])
+        ->where('status_pembayaran', 'pending');
+
+        if ($request->filled('tanggal_dari')) {
+            $query->whereDate('tanggal_terima', '>=', $request->input('from'));
+        }
+
+        if ($request->filled('tanggal_sampai')) {
+            $query->whereDate('tanggal_terima', '<=', $request->input('to'));
+        }
+
+        $search = $request->input('search') ?? $request->input('q');
+        if (!empty($search)) {
+            $keyword = (string) $search;
+            $query->where(function ($q) use ($keyword) {
+                $q->where('nomor_penerimaan', 'ilike', "%{$keyword}%")
+                  ->orWhere('supplier', 'ilike', "%{$keyword}%")
+                  ->orWhere('nomor_faktur', 'ilike', "%{$keyword}%")
+                  ->orWhereHas('supplier_relationship', function ($supQuery) use ($keyword) {
+                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
+                  });
+            });
+        }
+
+        $sortBy = $request->input('sort_by', 'tanggal_terima');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSortColumns = ['created_at', 'tanggal_terima', 'nomor_penerimaan', 'supplier', 'nomor_faktur', 'nilai_faktur'];
+
+        if (in_array($sortBy, $allowedSortColumns)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('tanggal_terima', 'asc');
+        }
+
+        $receivings = $query->paginate($request->integer('per_page', 15));
+
+        return $this->responsePaginated($receivings);
+    }
+
     public function store(StockReceivingRequest $request): JsonResponse
     {
         $validated = $request->validated();
