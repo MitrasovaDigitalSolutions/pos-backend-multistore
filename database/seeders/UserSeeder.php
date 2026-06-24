@@ -32,7 +32,7 @@ class UserSeeder extends Seeder
             'email' => 'budi@pos.com',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1, // Assume default store id is 1
+            'store_uid' => '1', // Default store UID placeholder
         ]);
         $cashier->syncRoles(['kasir']);
 
@@ -44,7 +44,7 @@ class UserSeeder extends Seeder
             'email' => 'manager@pos.com',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => '1',
         ]);
         $manager->syncRoles(['manajer_toko']);
 
@@ -56,7 +56,7 @@ class UserSeeder extends Seeder
             'email' => 'supervisor@pos.com',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => '1',
         ]);
         $supervisor->syncRoles(['supervisor']);
     }

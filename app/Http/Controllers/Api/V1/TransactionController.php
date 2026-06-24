@@ -25,7 +25,7 @@ class TransactionController extends Controller
 
         // Kasir can only view their own transactions
         if ($user->hasRole('kasir')) {
-            $query->where('user_id', $user->id);
+            $query->where('user_uid', $user->uid);
         }
 
         // Filters
@@ -78,7 +78,7 @@ class TransactionController extends Controller
             'diskon' => ['nullable', 'integer', 'min:0'],
             'pajak' => ['nullable', 'integer', 'min:0'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required_without:items.*.barcode', 'nullable', 'integer', 'exists:products,id'],
+            'items.*.product_uid' => ['required_without:items.*.barcode', 'nullable', 'string', 'exists:products,uid'],
             'items.*.barcode' => ['nullable', 'string'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             
@@ -86,7 +86,7 @@ class TransactionController extends Controller
             'metode_pembayaran' => ['required', 'string', 'in:cash,card,split,debt'],
             
             // Debt payment validation
-            'member_id' => ['nullable', 'integer', 'exists:members,id'],
+            'member_id' => ['nullable', 'string', 'exists:members,uid'],
             'debt_details' => ['nullable', 'array'],
             'debt_details.cash_received' => ['nullable', 'numeric', 'min:0'],
             'debt_details.debt_amount' => ['nullable', 'numeric', 'min:0'],
@@ -133,8 +133,8 @@ class TransactionController extends Controller
             $nomorTransaksi = $validated['nomor_transaksi'] ?? $this->generateTransactionNumber();
             
             $transaction = Sale::create([
-                'store_id' => $request->user()->store_id,
-                'user_id' => $request->user()->id,
+                'store_uid' => $request->user()->store_uid,
+                'user_uid' => $request->user()->uid,
                 'nomor_transaksi' => $nomorTransaksi,
                 'status' => 'draft',
                 'diskon' => $validated['diskon'] ?? 0,
@@ -147,8 +147,8 @@ class TransactionController extends Controller
             // Add items
             foreach ($validated['items'] as $itemData) {
                 $product = null;
-                if (!empty($itemData['product_id'])) {
-                    $product = Product::find($itemData['product_id']);
+                if (!empty($itemData['product_uid'])) {
+                    $product = Product::find($itemData['product_uid']);
                 } elseif (!empty($itemData['barcode'])) {
                     $product = Product::where('barcode', $itemData['barcode'])->first();
                 }
@@ -168,7 +168,7 @@ class TransactionController extends Controller
                 $subtotal = $product->harga * $itemData['quantity'];
 
                 $transaction->items()->create([
-                    'product_id' => $product->id,
+                    'product_uid' => $product->uid,
                     'nama_produk' => $product->nama,
                     'barcode' => $product->barcode,
                     'harga_satuan' => $product->harga,
@@ -216,11 +216,11 @@ class TransactionController extends Controller
                     'metode_pembayaran' => 'cash',
                     'nominal_bayar' => $cashReceived,
                     'kembalian' => $cashReceived - $total,
-                    'cash_drawer_session_id' => $cashDrawerSessionId,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId,
                 ];
                 
                 $logAction = 'checkout_cash';
-                $logMessage = "Transaction #{$transaction->id} was paid using Cash.";
+                $logMessage = "Transaction #{$transaction->uid} was paid using Cash.";
             } elseif ($metode === 'card') {
                 $jenisKartu = $validated['jenis_kartu'] 
                     ?? $validated['card_type'] 
@@ -255,7 +255,7 @@ class TransactionController extends Controller
                 ];
 
                 $logAction = 'checkout_card';
-                $logMessage = "Transaction #{$transaction->id} was paid using Card.";
+                $logMessage = "Transaction #{$transaction->uid} was paid using Card.";
             } elseif ($metode === 'split') {
                 $cashAmount = $validated['cash_amount'] 
                     ?? data_get($validated, 'split_details.cash_amount') 
@@ -336,27 +336,27 @@ class TransactionController extends Controller
                     'jenis_kartu' => $jenisKartu,
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
-                    'cash_drawer_session_id' => $cashDrawerSessionId,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId,
                 ];
 
                 $logAction = 'checkout_split';
-                $logMessage = "Transaction #{$transaction->id} was paid using Split payment.";
-            }   elseif ($metode === 'debt') {
+                $logMessage = "Transaction #{$transaction->uid} was paid using Split payment.";
+            } elseif ($metode === 'debt') {
                 $memberId = $validated['member_id'] ?? null;
-                
-                if (!$memberId) {
+
+                if (! $memberId) {
                     throw ValidationException::withMessages([
                         'member_id' => ['Member ID wajib diisi untuk pembayaran hutang.'],
                     ]);
                 }
-                
+
                 $member = Member::find($memberId);
-                if (!$member) {
+                if (! $member) {
                     throw ValidationException::withMessages([
                         'member_id' => ['Member tidak ditemukan.'],
                     ]);
                 }
-                
+
                 if ($member->status !== 'active') {
                     throw ValidationException::withMessages([
                         'member_id' => ['Member tidak aktif.'],
@@ -382,6 +382,7 @@ class TransactionController extends Controller
                 if ($cashReceived > 0) {
                     $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $cashReceived);
                 }
+
                 $debtAmount = (int) (
                     $validated['debt_amount']
                     ?? data_get($validated, 'debt_details.debt_amount')
@@ -399,11 +400,11 @@ class TransactionController extends Controller
                     'kembalian' => 0,
                     'cash_received' => $cashReceived,
                     'debt_amount' => $debtAmount,
-                    'cash_drawer_session_id' => $cashDrawerSessionId,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId,
                 ];
 
                 $logAction = 'checkout_debt';
-                $logMessage = "Transaction #{$transaction->id} paid by member {$member->nama}: cash Rp {$cashReceived}, debt Rp {$debtAmount}.";
+                $logMessage = "Transaction #{$transaction->uid} paid by member {$member->nama}: cash Rp {$cashReceived}, debt Rp {$debtAmount}.";
             }
 
             $transaction->update($paymentDetails);
@@ -417,20 +418,21 @@ class TransactionController extends Controller
         return $this->responseSuccess($updatedTransaction, 'Transaksi berhasil dibayar.', 201);
     }
 
-    public function show(Request $request, string $sale_id): JsonResponse
+    public function show(Request $request, string $sale_uid): JsonResponse
     {
         $user = $request->user() ?? auth()->user();
         $query = Sale::with(['items.product', 'user', 'voidBy']);
 
         if ($user && $user->hasRole('kasir')) {
-            $query->where('user_id', $user->id);
+            $query->where('user_uid', $user->uid);
         }
 
-        $transaction = is_numeric($sale_id)
-            ? $query->where('id', $sale_id)->first()
-            : $query->where(function ($q) use ($sale_id) {
-                $q->where('nomor_transaksi', $sale_id)
-                  ->orWhere('offline_id', $sale_id);
+        $transaction = is_numeric($sale_uid)
+            ? $query->where('uid', $sale_uid)->first()
+            : $query->where(function ($q) use ($sale_uid) {
+                $q->where('uid', $sale_uid)
+                  ->orWhere('nomor_transaksi', $sale_uid)
+                  ->orWhere('offline_id', $sale_uid);
             })->first();
 
         if (!$transaction) {
@@ -449,7 +451,7 @@ class TransactionController extends Controller
         }
 
         foreach ($transaction->items as $item) {
-            $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
+            $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
             
             if (!$product) {
                 throw ValidationException::withMessages([
@@ -474,21 +476,21 @@ class TransactionController extends Controller
             $product->decrement('stok', $item->kuantitas);
 
             StockMovement::create([
-                'store_id' => $user->store_id,
-                'product_id' => $product->id,
+                'store_uid' => $user->store_uid,
+                'product_uid' => $product->uid,
                 'tipe' => 'sale',
                 'kuantitas' => -$item->kuantitas,
                 'stok_sebelum' => $stokSebelum,
                 'stok_sesudah' => $stokSesudah,
-                'referensi_id' => $transaction->id,
+                'referensi_uid' => $transaction->uid,
                 'referensi_tipe' => 'sale',
                 'alasan' => 'Transaksi penjualan ' . $transaction->nomor_transaksi,
-                'user_id' => $user->id,
+                'user_uid' => $user->uid,
             ]);
         }
     }
 
-    private function recordCashDrawerSale(Sale $transaction, $user, int $cashAmount): ?int
+    private function recordCashDrawerSale(Sale $transaction, $user, int $cashAmount): ?string
     {
         if ($cashAmount <= 0) {
             return null;
@@ -496,7 +498,7 @@ class TransactionController extends Controller
 
         $session = CashDrawerSession::query()
             ->open()
-            ->where('user_id', $user->id)
+            ->where('user_uid', $user->uid)
             ->lockForUpdate()
             ->first();
 
@@ -519,17 +521,17 @@ class TransactionController extends Controller
             $balanceAfter,
             $user,
             'Pembayaran tunai transaksi ' . $transaction->nomor_transaksi,
-            $transaction->id,
+            $transaction->uid,
             'sale'
         );
 
         \App\Models\ActivityLog::log(
             'cash_drawer_cash_sale',
-            "Cash drawer #{$session->id} recorded cash sale for transaction {$transaction->nomor_transaksi}.",
+            "Cash drawer #{$session->uid} recorded cash sale for transaction {$transaction->nomor_transaksi}.",
             $session,
             [
-                'movement_id' => $movement->id,
-                'transaction_id' => $transaction->id,
+                'movement_uid' => $movement->uid,
+                'transaction_uid' => $transaction->uid,
                 'transaction_number' => $transaction->nomor_transaksi,
                 'amount' => $cashAmount,
                 'balance_before' => $balanceBefore,
@@ -537,7 +539,7 @@ class TransactionController extends Controller
             ]
         );
 
-        return $session->id;
+        return $session->uid;
     }
 
 

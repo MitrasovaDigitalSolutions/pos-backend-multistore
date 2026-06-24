@@ -2,17 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchaseOrderItem extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'purchase_order_id',
-        'product_id',
+        'purchase_order_uid',
+        'product_uid',
         'kuantitas',
         'kuantitas_diterima',
         'harga_estimasi',
@@ -21,8 +26,8 @@ class PurchaseOrderItem extends Model
     protected function casts(): array
     {
         return [
-            'purchase_order_id' => 'integer',
-            'product_id' => 'integer',
+            'purchase_order_uid' => 'string',
+            'product_uid' => 'string',
             'kuantitas' => 'integer',
             'kuantitas_diterima' => 'integer',
             'harga_estimasi' => 'integer',
@@ -31,11 +36,11 @@ class PurchaseOrderItem extends Model
 
     public function purchaseOrder(): BelongsTo
     {
-        return $this->belongsTo(PurchaseOrder::class);
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_uid', 'uid');
     }
 
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class, 'product_uid', 'uid');
     }
 }

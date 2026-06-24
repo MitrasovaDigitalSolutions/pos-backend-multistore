@@ -21,8 +21,8 @@ class ReportProfitTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->adminUser = User::create([
             'name' => 'Admin POS',
@@ -51,14 +51,14 @@ class ReportProfitTest extends TestCase
                 'diskon' => 2000,
                 'pajak' => 1000,
                 'items' => [
-                    ['product_id' => $product->id, 'quantity' => 3],
+                    ['product_uid' => $product->uid, 'quantity' => 3],
                 ],
             ]);
 
         $response->assertCreated();
 
         $this->assertDatabaseHas('sale_items', [
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'harga_beli' => 6000,
             'harga_satuan' => 10000,
             'kuantitas' => 3,
@@ -84,7 +84,7 @@ class ReportProfitTest extends TestCase
                 'diskon' => 0,
                 'pajak' => 0,
                 'items' => [
-                    ['product_id' => $product->id, 'quantity' => 1],
+                    ['product_uid' => $product->uid, 'quantity' => 1],
                 ],
             ]);
 
@@ -95,7 +95,7 @@ class ReportProfitTest extends TestCase
 
         // Verify the existing sale item cost price remains 6000
         $this->assertDatabaseHas('sale_items', [
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'harga_beli' => 6000,
         ]);
     }
@@ -134,8 +134,8 @@ class ReportProfitTest extends TestCase
                 'diskon' => 2000,
                 'pajak' => 1000,
                 'items' => [
-                    ['product_id' => $productA->id, 'quantity' => 2],
-                    ['product_id' => $productB->id, 'quantity' => 3],
+                    ['product_uid' => $productA->uid, 'quantity' => 2],
+                    ['product_uid' => $productB->uid, 'quantity' => 3],
                 ],
             ])->assertCreated();
 

@@ -2,17 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockOpnameItem extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'stock_opname_id',
-        'product_id',
+        'stock_opname_uid',
+        'product_uid',
         'stok_sistem',
         'stok_fisik',
         'selisih',
@@ -21,11 +26,11 @@ class StockOpnameItem extends Model
 
     public function opname(): BelongsTo
     {
-        return $this->belongsTo(StockOpname::class, 'stock_opname_id');
+        return $this->belongsTo(StockOpname::class, 'stock_opname_uid', 'uid');
     }
 
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class, 'product_uid', 'uid');
     }
 }

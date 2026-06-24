@@ -51,7 +51,7 @@ class CategoryController extends Controller
 
         $category = Category::create([
             'nama' => $validated['nama'],
-            'store_id' => $request->user()?->store_id,
+            'store_uid' => $request->user()?->store_uid,
         ]);
 
         ActivityLog::log(
@@ -72,7 +72,7 @@ class CategoryController extends Controller
     public function update(Request $request, Category $category): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category->id)],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category->uid)],
         ]);
 
         $oldData = $category->toArray();

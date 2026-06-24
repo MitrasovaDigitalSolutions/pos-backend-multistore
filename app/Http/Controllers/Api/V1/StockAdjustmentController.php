@@ -16,7 +16,7 @@ class StockAdjustmentController extends Controller
         $validated = $request->validated();
 
         $movement = DB::transaction(function () use ($validated, $request) {
-            $product = Product::where('id', $validated['product_id'])->lockForUpdate()->first();
+            $product = Product::where('uid', $validated['product_uid'])->lockForUpdate()->first();
 
             $stokSebelum = $product->stok;
             $stokSesudah = $stokSebelum + $validated['kuantitas'];
@@ -27,16 +27,16 @@ class StockAdjustmentController extends Controller
 
             // Log stock movement
             $movement = StockMovement::create([
-                'store_id' => $request->user()->store_id,
-                'product_id' => $product->id,
+                'store_uid' => $request->user()->store_uid,
+                'product_uid' => $product->uid,
                 'tipe' => 'adjustment',
                 'kuantitas' => $validated['kuantitas'],
                 'stok_sebelum' => $stokSebelum,
                 'stok_sesudah' => $stokSesudah,
-                'referensi_id' => null,
+                'referensi_uid' => null,
                 'referensi_tipe' => 'manual',
                 'alasan' => $validated['alasan'],
-                'user_id' => $request->user()->id,
+                'user_uid' => $request->user()->uid,
             ]);
 
             return $movement->load('product');

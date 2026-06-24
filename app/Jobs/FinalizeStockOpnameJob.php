@@ -17,14 +17,14 @@ class FinalizeStockOpnameJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    protected int $stockOpnameId;
-    protected int $userId;
-    protected ?int $storeId;
+    protected string $stockOpnameId;
+    protected string $userId;
+    protected ?string $storeId;
 
     /**
      * Create a new job instance.
      */
-    public function __construct(int $stockOpnameId, int $userId, ?int $storeId = null)
+    public function __construct(string $stockOpnameId, string $userId, ?string $storeId = null)
     {
         $this->stockOpnameId = $stockOpnameId;
         $this->userId = $userId;
@@ -44,7 +44,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
         }
 
         // Lock for update to ensure status doesn't change
-        $opname = StockOpname::where('id', $opname->id)->lockForUpdate()->first();
+        $opname = StockOpname::where('uid', $opname->uid)->lockForUpdate()->first();
 
         if ($opname->status !== 'processing') {
             return;
@@ -63,7 +63,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
                 ]);
 
                 foreach ($items as $index => $item) {
-                    $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
+                    $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
 
                     if ($product && !$product->is_jasa) {
                         $stokSistem = $product->stok;
@@ -82,16 +82,16 @@ class FinalizeStockOpnameJob implements ShouldQueue
                             $product->save();
 
                             StockMovement::create([
-                                'store_id' => $this->storeId,
-                                'product_id' => $product->id,
+                                'store_uid' => $this->storeId,
+                                'product_uid' => $product->uid,
                                 'tipe' => 'opname',
                                 'kuantitas' => $selisih,
                                 'stok_sebelum' => $stokSistem,
                                 'stok_sesudah' => $stokFisik,
-                                'referensi_id' => $opname->id,
+                                'referensi_uid' => $opname->uid,
                                 'referensi_tipe' => 'opname',
                                 'alasan' => $item->alasan ?? 'Penyesuaian hasil stock opname',
-                                'user_id' => $this->userId,
+                                'user_uid' => $this->userId,
                             ]);
                         }
                     }

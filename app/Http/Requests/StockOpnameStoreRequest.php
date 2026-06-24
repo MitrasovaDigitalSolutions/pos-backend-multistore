@@ -16,10 +16,10 @@ class StockOpnameStoreRequest extends FormRequest
         return [
             'catatan' => ['nullable', 'string'],
             'items' => ['nullable', 'array'],
-            'items.*.product_id' => [
+            'items.*.product_uid' => [
                 'required_with:items',
-                'integer',
-                \Illuminate\Validation\Rule::exists('products', 'id')->where('is_jasa', 0)
+                'string',
+                \Illuminate\Validation\Rule::exists('products', 'uid')->where('is_jasa', 0)
             ],
             'items.*.stok_fisik' => ['required_with:items', 'integer', 'min:0'],
             'items.*.alasan' => ['nullable', 'string', 'max:1000'],

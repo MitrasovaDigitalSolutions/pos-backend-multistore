@@ -47,7 +47,7 @@ class FinishProductImport implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
-        ProductImportJob::where('id', $this->importJobId)->update([
+        ProductImportJob::where('uid', $this->importJobId)->update([
             'status'        => 'failed',
             'error_message' => Str::limit($e->getMessage(), 1000),
             'updated_at'    => now(),

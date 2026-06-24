@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,18 +11,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockReceiving extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'store_id',
-        'purchase_order_id',
+        'store_uid',
+        'purchase_order_uid',
         'nomor_penerimaan',
         'supplier',
-        'supplier_id',
+        'supplier_uid',
         'nomor_faktur',
         'tanggal_terima',
         'catatan',
-        'user_id',
+        'user_uid',
         'status',
         'nilai_faktur',
         'status_pembayaran',
@@ -29,10 +34,10 @@ class StockReceiving extends Model
     protected function casts(): array
     {
         return [
-            'store_id' => 'integer',
-            'purchase_order_id' => 'integer',
-            'supplier_id' => 'integer',
-            'user_id' => 'integer',
+            'store_uid' => 'string',
+            'purchase_order_uid' => 'string',
+            'supplier_uid' => 'string',
+            'user_uid' => 'string',
             'nilai_faktur' => 'integer',
             'tanggal_terima' => 'date',
         ];
@@ -45,9 +50,9 @@ class StockReceiving extends Model
         $totalPaid = $this->payments()->where('status', '!=', 'void')->sum('jumlah_bayar');
         $totalReturns = $this->purchaseReturns()->where('status', 'completed')->sum('total_nominal');
         
-        $receivingId = $this->id;
-        $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receivingId) {
-            $q->where('stock_receiving_id', $receivingId);
+        $receivingUid = $this->uid;
+        $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receivingUid) {
+            $q->where('stock_receiving_uid', $receivingUid);
         })
             ->where('resolution_type', 'refund')
             ->where('status', '!=', 'void')
@@ -58,36 +63,36 @@ class StockReceiving extends Model
 
     public function items(): HasMany
     {
-        return $this->hasMany(StockReceivingItem::class);
+        return $this->hasMany(StockReceivingItem::class, 'stock_receiving_uid', 'uid');
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 
     public function supplier_relationship(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id');
+        return $this->belongsTo(Supplier::class, 'supplier_uid', 'uid');
     }
 
     public function purchaseOrder(): BelongsTo
     {
-        return $this->belongsTo(PurchaseOrder::class);
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_order_uid', 'uid');
     }
 
     public function payments(): HasMany
     {
-        return $this->hasMany(SupplierPayment::class, 'stock_receiving_id');
+        return $this->hasMany(SupplierPayment::class, 'stock_receiving_uid');
     }
 
     public function purchaseReturns(): HasMany
     {
-        return $this->hasMany(PurchaseReturn::class);
+        return $this->hasMany(PurchaseReturn::class, 'stock_receiving_uid', 'uid');
     }
 
     public function creditSettlements(): HasMany
     {
-        return $this->hasMany(PurchaseReturnSettlement::class, 'target_receiving_id');
+        return $this->hasMany(PurchaseReturnSettlement::class, 'target_receiving_uid');
     }
 }

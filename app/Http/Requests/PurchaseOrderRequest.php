@@ -20,7 +20,7 @@ class PurchaseOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'supplier_id' => 'nullable|exists:suppliers,id',
+            'supplier_uid' => 'nullable|exists:suppliers,uid',
             'supplier_name' => 'nullable|string|max:255',
             'tanggal_po' => 'required|date',
             'catatan' => 'nullable|string',

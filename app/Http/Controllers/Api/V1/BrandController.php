@@ -51,7 +51,7 @@ class BrandController extends Controller
 
         $brand = Brand::create([
             'nama' => $validated['nama'],
-            'store_id' => $request->user()?->store_id,
+            'store_uid' => $request->user()?->store_uid,
         ]);
 
         ActivityLog::log(
@@ -72,7 +72,7 @@ class BrandController extends Controller
     public function update(Request $request, Brand $brand): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand->id)],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand->uid)],
         ]);
 
         $oldData = $brand->toArray();

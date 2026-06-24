@@ -79,7 +79,7 @@ class ReportController extends Controller
 
         // 2. Top Products by Profit
         $topProductsByProfit = (clone $itemsQuery)
-            ->join('products', 'sale_items.product_id', '=', 'products.id')
+            ->join('products', 'sale_items.product_uid', '=', 'products.uid')
             ->where('products.is_jasa', false)
             ->select('sale_items.nama_produk')
             ->selectRaw('SUM(sale_items.kuantitas) as quantity')
@@ -104,13 +104,13 @@ class ReportController extends Controller
 
         // 3. Top Categories
         $topCategories = (clone $itemsQuery)
-            ->join('products', 'sale_items.product_id', '=', 'products.id')
-            ->leftJoin('categories', 'products.category_id', '=', 'categories.id')
+            ->join('products', 'sale_items.product_uid', '=', 'products.uid')
+            ->leftJoin('categories', 'products.category_uid', '=', 'categories.uid')
             ->selectRaw('COALESCE(categories.nama, \'Uncategorized\') as category_name')
             ->selectRaw('SUM(sale_items.kuantitas) as quantity')
             ->selectRaw('SUM(sale_items.subtotal) as revenue')
             ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as cogs')
-            ->groupBy('products.category_id', 'categories.nama')
+            ->groupBy('products.category_uid', 'categories.nama')
             ->orderByDesc('quantity')
             ->limit(5)
             ->get()
@@ -169,7 +169,7 @@ class ReportController extends Controller
         $totalPayments = $receivingIds->isEmpty()
             ? 0
             : (int) SupplierPayment::query()
-                ->whereIn('stock_receiving_id', $receivingIds)
+                ->whereIn('stock_receiving_uid', $receivingIds)
                 ->where('status', '!=', 'void')
                 ->whereDate('tanggal_bayar', '<=', $asOfDateString)
                 ->sum('jumlah_bayar');
@@ -177,7 +177,7 @@ class ReportController extends Controller
         $totalReturnSettlements = $receivingIds->isEmpty()
             ? 0
             : (int) PurchaseReturnSettlement::query()
-                ->whereIn('target_receiving_id', $receivingIds)
+                ->whereIn('target_receiving_uid', $receivingIds)
                 ->where('status', '!=', 'void')
                 ->where('resolution_type', 'credit')
                 ->whereDate('created_at', '<=', $asOfDateString)
@@ -347,7 +347,7 @@ class ReportController extends Controller
         // 2. Get daily/weekly/monthly COGS
         $salesCreatedDateExpression = str_replace('created_at', 'sales.created_at', $dateExpression);
 
-        $cogsData = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
+        $cogsData = SaleItem::join('sales', 'sale_items.sale_uid', '=', 'sales.uid')
             ->where('sales.status', 'completed')
             ->whereBetween('sales.created_at', [$from, $to])
             ->select(DB::raw("{$salesCreatedDateExpression} as date"))
@@ -419,8 +419,8 @@ class ReportController extends Controller
         $to = $request->date('to') ? $request->date('to')->endOfDay() : now()->endOfDay();
 
         // Run a single aggregated query for total sales and quantities
-        $data = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_items.product_id', '=', 'products.id')
+        $data = SaleItem::join('sales', 'sale_items.sale_uid', '=', 'sales.uid')
+            ->join('products', 'sale_items.product_uid', '=', 'products.uid')
             ->where('sales.status', 'completed')
             ->whereBetween('sales.created_at', [$from, $to])
             ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_jasa_sales")
@@ -492,7 +492,7 @@ class ReportController extends Controller
                 // Fetch COGS of transactions completed on this date block
                 $salesCreatedDateExpression = str_replace('created_at', 'sales.created_at', $dateExpression);
                 $cogs = DB::table('sale_items')
-                    ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+                    ->join('sales', 'sale_items.sale_uid', '=', 'sales.uid')
                     ->where('sales.status', 'completed')
                     ->where(DB::raw($salesCreatedDateExpression), $s->date)
                     ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as total_cogs')
@@ -732,17 +732,17 @@ class ReportController extends Controller
 
         if (!$receivingIds->isEmpty()) {
             $totalRetur = (int) PurchaseReturn::where('status', 'completed')
-                ->whereIn('stock_receiving_id', $receivingIds)
+                ->whereIn('stock_receiving_uid', $receivingIds)
                 ->sum('total_nominal');
 
             $totalPaid = (int) SupplierPayment::where('status', '!=', 'void')
-                ->whereIn('stock_receiving_id', $receivingIds)
+                ->whereIn('stock_receiving_uid', $receivingIds)
                 ->sum('jumlah_bayar');
 
             $totalRefunds = (int) PurchaseReturnSettlement::where('status', '!=', 'void')
                 ->where('resolution_type', 'refund')
                 ->whereHas('purchaseReturn', function ($q) use ($receivingIds) {
-                    $q->whereIn('stock_receiving_id', $receivingIds);
+                    $q->whereIn('stock_receiving_uid', $receivingIds);
                 })
                 ->sum('amount');
         }
@@ -833,12 +833,12 @@ class ReportController extends Controller
                 $returnedQuantities = [];
                 foreach ($row->purchaseReturns as $ret) {
                     foreach ($ret->items as $retItem) {
-                        $returnedQuantities[$retItem->product_id] = ($returnedQuantities[$retItem->product_id] ?? 0) + $retItem->kuantitas;
+                        $returnedQuantities[$retItem->product_uid] = ($returnedQuantities[$retItem->product_uid] ?? 0) + $retItem->kuantitas;
                     }
                 }
 
                 $formattedRow['daftar_barang'] = $row->items->map(function ($item) use ($returnedQuantities) {
-                    $retQty = $returnedQuantities[$item->product_id] ?? 0;
+                    $retQty = $returnedQuantities[$item->product_uid] ?? 0;
                     $netQty = max(0, $item->kuantitas - $retQty);
                     return [
                         'nama_barang' => $item->product->nama ?? 'Produk Dihapus',

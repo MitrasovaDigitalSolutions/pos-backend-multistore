@@ -145,7 +145,7 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
     {
         // Jangan update status jika sudah failed
         DB::table('product_import_jobs')
-            ->where('id', $this->importJobId)
+            ->where('uid', $this->importJobId)
             ->whereNotIn('status', ['failed'])
             ->update([
                 'processed_rows' => DB::raw('processed_rows + 1'),
@@ -171,7 +171,7 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
             
             // Update dengan connection baru
             DB::table('product_import_jobs')
-                ->where('id', $this->importJobId)
+                ->where('uid', $this->importJobId)
                 ->update([
                     'status'        => 'failed',
                     'error_message' => Str::limit(
@@ -212,7 +212,7 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
         ]);
 
         // Update status ke failed dan simpan error message
-        $updated = ProductImportJob::where('id', $this->importJobId)
+        $updated = ProductImportJob::where('uid', $this->importJobId)
             ->whereNotIn('status', ['failed']) // Jangan overwrite jika sudah failed
             ->update([
                 'status'        => 'failed',

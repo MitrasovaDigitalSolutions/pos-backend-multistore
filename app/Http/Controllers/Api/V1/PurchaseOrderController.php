@@ -21,8 +21,8 @@ class PurchaseOrderController extends Controller
             $query->where('status', $request->string('status'));
         }
 
-        if ($request->filled('supplier_id')) {
-            $query->where('supplier_id', $request->integer('supplier_id'));
+        if ($request->filled('supplier_uid')) {
+            $query->where('supplier_uid', $request->input('supplier_uid'));
         }
 
         if ($request->filled('start_date')) {
@@ -68,15 +68,15 @@ class PurchaseOrderController extends Controller
             $nomorPo = $this->generateNomorPo();
 
             $po = PurchaseOrder::create([
-                'store_id' => $request->user()->store_id,
+                'store_uid' => $request->user()->store_uid,
                 'nomor_po' => $nomorPo,
-                'supplier_id' => $validated['supplier_id'] ?? null,
+                'supplier_uid' => $validated['supplier_uid'] ?? null,
                 'supplier_name' => $validated['supplier_name'] ?? null,
                 'tanggal_po' => $validated['tanggal_po'],
                 'status' => 'draft',
                 'nilai_estimasi' => 0,
                 'catatan' => $validated['catatan'] ?? null,
-                'user_id' => $request->user()->id,
+                'user_uid' => $request->user()->uid,
             ]);
 
             return $po->load(['items.product', 'user', 'supplier']);
@@ -92,7 +92,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po, 'Draft Purchase Order berhasil disimpan.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $po = PurchaseOrder::with(['items.product', 'user', 'supplier'])->find($id);
 
@@ -100,7 +100,7 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
-        $po->receivings_count = \App\Models\StockReceiving::where('purchase_order_id', $id)->count();
+        $po->receivings_count = \App\Models\StockReceiving::where('purchase_order_uid', $id)->count();
 
         foreach ($po->items as $item) {
             $item->sisa_belum_diterima = max(0, $item->kuantitas - $item->kuantitas_diterima);
@@ -109,7 +109,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po, 'Detail Purchase Order.');
     }
 
-    public function update(PurchaseOrderRequest $request, int $id): JsonResponse
+    public function update(PurchaseOrderRequest $request, string $id): JsonResponse
     {
         $po = PurchaseOrder::find($id);
 
@@ -125,7 +125,7 @@ class PurchaseOrderController extends Controller
 
         $updatedPo = DB::transaction(function () use ($validated, $po) {
             $po->update([
-                'supplier_id' => $validated['supplier_id'] ?? $po->supplier_id,
+                'supplier_uid' => $validated['supplier_uid'] ?? $po->supplier_uid,
                 'supplier_name' => $validated['supplier_name'] ?? $po->supplier_name,
                 'tanggal_po' => $validated['tanggal_po'] ?? $po->tanggal_po,
                 'catatan' => $validated['catatan'] ?? $po->catatan,
@@ -144,7 +144,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($updatedPo, 'Purchase Order berhasil diperbarui.');
     }
 
-    public function updateItems(Request $request, int $id): JsonResponse
+    public function updateItems(Request $request, string $id): JsonResponse
     {
         $po = PurchaseOrder::find($id);
 
@@ -158,7 +158,7 @@ class PurchaseOrderController extends Controller
 
         $validated = $request->validate([
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_uid' => 'required|exists:products,uid',
             'items.*.kuantitas' => 'required|integer|min:1',
             'items.*.harga_estimasi' => 'required|integer|min:0',
         ]);
@@ -175,7 +175,7 @@ class PurchaseOrderController extends Controller
 
             foreach ($validated['items'] as $itemData) {
                 $po->items()->create([
-                    'product_id' => $itemData['product_id'],
+                    'product_uid' => $itemData['product_uid'],
                     'kuantitas' => $itemData['kuantitas'],
                     'kuantitas_diterima' => 0,
                     'harga_estimasi' => $itemData['harga_estimasi'],
@@ -195,7 +195,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($updatedPo, 'Item Purchase Order berhasil diperbarui.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $po = PurchaseOrder::find($id);
 
@@ -225,7 +225,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess(null, 'Draft Purchase Order berhasil dihapus.');
     }
 
-    public function finalize(int $id): JsonResponse
+    public function finalize(string $id): JsonResponse
     {
         $po = PurchaseOrder::find($id);
 
@@ -253,7 +253,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po->load(['items.product', 'user', 'supplier']), 'Purchase Order berhasil difinalisasi.');
     }
 
-    public function cancel(int $id): JsonResponse
+    public function cancel(string $id): JsonResponse
     {
         $po = PurchaseOrder::find($id);
 
@@ -269,7 +269,7 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order sudah dibatalkan.'], 422);
         }
 
-        $hasReceiving = \App\Models\StockReceiving::where('purchase_order_id', $id)->exists();
+        $hasReceiving = \App\Models\StockReceiving::where('purchase_order_uid', $id)->exists();
         if ($hasReceiving) {
             return response()->json(['message' => 'Tidak dapat membatalkan Purchase Order yang memiliki penerimaan terkait.'], 422);
         }
@@ -292,8 +292,8 @@ class PurchaseOrderController extends Controller
             ->with(['supplier'])
             ->whereIn('status', ['ordered', 'partially_received']);
 
-        if ($request->filled('supplier_id')) {
-            $query->where('supplier_id', $request->integer('supplier_id'));
+        if ($request->filled('supplier_uid')) {
+            $query->where('supplier_uid', $request->input('supplier_uid'));
         }
 
         $pos = $query->latest()->get();
@@ -301,7 +301,7 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($pos, 'Outstanding Purchase Orders.');
     }
 
-    public function receivings(int $id): JsonResponse
+    public function receivings(string $id): JsonResponse
     {
         $po = PurchaseOrder::find($id);
         if (!$po) {
@@ -309,7 +309,7 @@ class PurchaseOrderController extends Controller
         }
 
         $receivings = \App\Models\StockReceiving::with(['user', 'supplier_relationship'])
-            ->where('purchase_order_id', $id)
+            ->where('purchase_order_uid', $id)
             ->latest()
             ->get();
 

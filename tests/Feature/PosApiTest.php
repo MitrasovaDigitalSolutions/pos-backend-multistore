@@ -19,8 +19,8 @@ class PosApiTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->adminUser = User::create([
             'name' => 'Admin POS',
@@ -77,7 +77,7 @@ class PosApiTest extends TestCase
                 'diskon' => 1000,
                 'pajak' => 500,
                 'items' => [
-                    ['product_id' => $product->id, 'quantity' => 2],
+                    ['product_uid' => $product->uid, 'quantity' => 2],
                 ],
             ]);
 
@@ -91,12 +91,12 @@ class PosApiTest extends TestCase
             ->assertJsonPath('data.items.0.nama_produk', 'Beras 1kg');
 
         $this->assertDatabaseHas('products', [
-            'id' => $product->id,
+            'uid' => $product->uid,
             'stok' => 8,
         ]);
 
         $this->assertDatabaseHas('sale_items', [
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'kuantitas' => 2,
             'subtotal' => 16000,
         ]);
@@ -117,14 +117,14 @@ class PosApiTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 30000,
                 'items' => [
-                    ['product_id' => $product->id, 'quantity' => 2],
+                    ['product_uid' => $product->uid, 'quantity' => 2],
                 ],
             ]);
 
         $response->assertUnprocessable();
 
         $this->assertDatabaseHas('products', [
-            'id' => $product->id,
+            'uid' => $product->uid,
             'stok' => 1,
         ]);
     }
@@ -144,7 +144,7 @@ class PosApiTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 10000,
                 'items' => [
-                    ['product_id' => $product->id, 'quantity' => 2],
+                    ['product_uid' => $product->uid, 'quantity' => 2],
                 ],
             ]);
 

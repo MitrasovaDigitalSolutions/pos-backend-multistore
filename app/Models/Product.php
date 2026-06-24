@@ -7,15 +7,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 class Product extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
+
     public ?string $price_log_sumber = null;
-    public ?int $price_log_referensi_id = null;
+    public ?string $price_log_referensi_uid = null;
     public ?string $price_log_catatan = null;
 
     protected $fillable = [
-        'category_id',
-        'brand_id',
+        'category_uid',
+        'brand_uid',
         'nama',
         'merek',
         'barcode',
@@ -34,8 +40,8 @@ class Product extends Model
     protected function casts(): array
     {
         return [
-            'category_id' => 'integer',
-            'brand_id' => 'integer',
+            'category_uid' => 'string',
+            'brand_uid' => 'string',
             'stok' => 'integer',
             'harga' => 'integer',
             'harga_beli' => 'integer',
@@ -129,26 +135,26 @@ class Product extends Model
 
     public function category(): BelongsTo
     {
-        return $this->belongsTo(Category::class);
+        return $this->belongsTo(Category::class, 'category_uid', 'uid');
     }
 
     public function brand(): BelongsTo
     {
-        return $this->belongsTo(Brand::class);
+        return $this->belongsTo(Brand::class, 'brand_uid', 'uid');
     }
 
     public function saleItems(): HasMany
     {
-        return $this->hasMany(SaleItem::class);
+        return $this->hasMany(SaleItem::class, 'product_uid', 'uid');
     }
 
     public function transactionItems(): HasMany
     {
-        return $this->hasMany(SaleItem::class);
+        return $this->hasMany(SaleItem::class, 'product_uid', 'uid');
     }
 
     public function priceLogs(): HasMany
     {
-        return $this->hasMany(ProductPriceLog::class);
+        return $this->hasMany(ProductPriceLog::class, 'product_uid', 'uid');
     }
 }

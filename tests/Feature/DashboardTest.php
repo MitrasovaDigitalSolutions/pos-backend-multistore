@@ -22,8 +22,8 @@ class DashboardTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->adminUser = User::create([
             'name' => 'Admin POS',
@@ -34,7 +34,7 @@ class DashboardTest extends TestCase
         $this->adminUser->assignRole('admin');
     }
 
-    public function test_transaction_show_endpoint_uses_sale_id(): void
+    public function test_transaction_show_endpoint_uses_sale_uid(): void
     {
         $product = Product::create([
             'nama' => 'Product A',
@@ -50,18 +50,18 @@ class DashboardTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 10000,
                 'items' => [
-                    ['product_id' => $product->id, 'quantity' => 1],
+                    ['product_uid' => $product->uid, 'quantity' => 1],
                 ],
             ]);
 
         $response->assertCreated();
-        $saleId = $response->json('data.id');
+        $saleId = $response->json('data.uid');
 
-        // Test show detail with integer sale_id
+        // Test show detail with integer sale_uid
         $this->actingAs($this->adminUser, 'sanctum')
             ->getJson("/api/v1/transactions/{$saleId}")
             ->assertOk()
-            ->assertJsonPath('data.id', $saleId);
+            ->assertJsonPath('data.uid', $saleId);
 
         // Test show detail with string transaction number (nomor_transaksi)
         $nomorTransaksi = $response->json('data.nomor_transaksi');
@@ -79,12 +79,12 @@ class DashboardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.offline_id', $offlineId->toString());
 
-        // Test show detail with invalid sale_id returns 404
+        // Test show detail with invalid sale_uid returns 404
         $this->actingAs($this->adminUser, 'sanctum')
             ->getJson("/api/v1/transactions/99999")
             ->assertNotFound();
 
-        // Test show detail with invalid string sale_id returns 404
+        // Test show detail with invalid string sale_uid returns 404
         $this->actingAs($this->adminUser, 'sanctum')
             ->getJson("/api/v1/transactions/nonexistent-trx-id")
             ->assertNotFound();
@@ -106,7 +106,7 @@ class DashboardTest extends TestCase
             $this->actingAs($this->adminUser, 'sanctum')
                 ->postJson('/api/v1/transactions', [
                     'metode_pembayaran' => 'card',
-                    'items' => [['product_id' => $product->id, 'quantity' => 1]],
+                    'items' => [['product_uid' => $product->uid, 'quantity' => 1]],
                 ])->assertCreated();
         }
 
@@ -116,7 +116,7 @@ class DashboardTest extends TestCase
                 ->postJson('/api/v1/transactions', [
                     'metode_pembayaran' => 'cash',
                     'cash_received' => 20000,
-                    'items' => [['product_id' => $product->id, 'quantity' => 1]],
+                    'items' => [['product_uid' => $product->uid, 'quantity' => 1]],
                 ])->assertCreated();
         }
 
@@ -154,7 +154,7 @@ class DashboardTest extends TestCase
         $productA = Product::create([
             'nama' => 'Product A',
             'merek' => 'Brand',
-            'category_id' => $categoryA->id,
+            'category_uid' => $categoryA->uid,
             'stok' => 100,
             'harga_beli' => 5000,
             'harga' => 10000,
@@ -164,7 +164,7 @@ class DashboardTest extends TestCase
         $productB = Product::create([
             'nama' => 'Product B',
             'merek' => 'Brand',
-            'category_id' => $categoryB->id,
+            'category_uid' => $categoryB->uid,
             'stok' => 100,
             'harga_beli' => 2000,
             'harga' => 6000,
@@ -177,8 +177,8 @@ class DashboardTest extends TestCase
             ->postJson('/api/v1/transactions', [
                 'metode_pembayaran' => 'card',
                 'items' => [
-                    ['product_id' => $productA->id, 'quantity' => 2],
-                    ['product_id' => $productB->id, 'quantity' => 5],
+                    ['product_uid' => $productA->uid, 'quantity' => 2],
+                    ['product_uid' => $productB->uid, 'quantity' => 5],
                 ],
             ])->assertCreated();
 
@@ -220,8 +220,8 @@ class DashboardTest extends TestCase
 
         // Transaction 1 (15 days ago): 2 units -> Net Sales 20000, COGS 8000, Gross Profit 12000
         $sale1 = Sale::create([
-            'store_id' => $this->adminUser->store_id,
-            'user_id' => $this->adminUser->id,
+            'store_uid' => $this->adminUser->store_uid,
+            'user_uid' => $this->adminUser->uid,
             'nomor_transaksi' => 'TRX-OLD1',
             'status' => 'completed',
             'subtotal' => 20000,
@@ -231,7 +231,7 @@ class DashboardTest extends TestCase
             'metode_pembayaran' => 'card',
         ]);
         $sale1->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'nama_produk' => $product->nama,
             'barcode' => $product->barcode,
             'harga_satuan' => 10000,
@@ -239,13 +239,13 @@ class DashboardTest extends TestCase
             'kuantitas' => 2,
             'subtotal' => 20000,
         ]);
-        \Illuminate\Support\Facades\DB::table('sales')->where('id', $sale1->id)->update(['created_at' => $date1, 'updated_at' => $date1]);
-        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_id', $sale1->id)->update(['created_at' => $date1, 'updated_at' => $date1]);
+        \Illuminate\Support\Facades\DB::table('sales')->where('uid', $sale1->uid)->update(['created_at' => $date1, 'updated_at' => $date1]);
+        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_uid', $sale1->uid)->update(['created_at' => $date1, 'updated_at' => $date1]);
 
         // Transaction 2 (5 days ago): 1 unit -> Net Sales 10000, COGS 4000, Gross Profit 6000
         $sale2 = Sale::create([
-            'store_id' => $this->adminUser->store_id,
-            'user_id' => $this->adminUser->id,
+            'store_uid' => $this->adminUser->store_uid,
+            'user_uid' => $this->adminUser->uid,
             'nomor_transaksi' => 'TRX-OLD2',
             'status' => 'completed',
             'subtotal' => 10000,
@@ -255,7 +255,7 @@ class DashboardTest extends TestCase
             'metode_pembayaran' => 'cash',
         ]);
         $sale2->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'nama_produk' => $product->nama,
             'barcode' => $product->barcode,
             'harga_satuan' => 10000,
@@ -263,8 +263,8 @@ class DashboardTest extends TestCase
             'kuantitas' => 1,
             'subtotal' => 10000,
         ]);
-        \Illuminate\Support\Facades\DB::table('sales')->where('id', $sale2->id)->update(['created_at' => $date2, 'updated_at' => $date2]);
-        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_id', $sale2->id)->update(['created_at' => $date2, 'updated_at' => $date2]);
+        \Illuminate\Support\Facades\DB::table('sales')->where('uid', $sale2->uid)->update(['created_at' => $date2, 'updated_at' => $date2]);
+        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_uid', $sale2->uid)->update(['created_at' => $date2, 'updated_at' => $date2]);
 
         // 1. Test Daily Chart Histories
         $response = $this->actingAs($this->adminUser, 'sanctum')
@@ -328,8 +328,8 @@ class DashboardTest extends TestCase
         $date = now()->subDays(2);
         
         $sale = Sale::create([
-            'store_id' => $this->adminUser->store_id,
-            'user_id' => $this->adminUser->id,
+            'store_uid' => $this->adminUser->store_uid,
+            'user_uid' => $this->adminUser->uid,
             'nomor_transaksi' => 'TRX-JASA-PRODUCT-TEST',
             'status' => 'completed',
             'subtotal' => 110000,
@@ -340,7 +340,7 @@ class DashboardTest extends TestCase
         ]);
 
         $sale->items()->create([
-            'product_id' => $jasaProduct->id,
+            'product_uid' => $jasaProduct->uid,
             'nama_produk' => $jasaProduct->nama,
             'barcode' => $jasaProduct->barcode,
             'harga_satuan' => 50000,
@@ -350,7 +350,7 @@ class DashboardTest extends TestCase
         ]);
 
         $sale->items()->create([
-            'product_id' => $physicalProduct->id,
+            'product_uid' => $physicalProduct->uid,
             'nama_produk' => $physicalProduct->nama,
             'barcode' => $physicalProduct->barcode,
             'harga_satuan' => 60000,
@@ -360,8 +360,8 @@ class DashboardTest extends TestCase
         ]);
 
         // Override created_at for sales and items to ensure consistency
-        \Illuminate\Support\Facades\DB::table('sales')->where('id', $sale->id)->update(['created_at' => $date, 'updated_at' => $date]);
-        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_id', $sale->id)->update(['created_at' => $date, 'updated_at' => $date]);
+        \Illuminate\Support\Facades\DB::table('sales')->where('uid', $sale->uid)->update(['created_at' => $date, 'updated_at' => $date]);
+        \Illuminate\Support\Facades\DB::table('sale_items')->where('sale_uid', $sale->uid)->update(['created_at' => $date, 'updated_at' => $date]);
 
         // 4. Send request to endpoint
         $response = $this->actingAs($this->adminUser, 'sanctum')

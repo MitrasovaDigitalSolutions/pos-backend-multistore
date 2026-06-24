@@ -29,8 +29,8 @@ class InventoryManagementTest extends TestCase
         // Seed roles and permissions
         $this->seed(RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         // Create Users
         $this->adminUser = User::create([
@@ -85,12 +85,12 @@ class InventoryManagementTest extends TestCase
     {
         // Add a dummy movement
         StockMovement::create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'tipe' => 'adjustment',
             'kuantitas' => 5,
             'stok_sebelum' => 10,
             'stok_sesudah' => 15,
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         // Supervisor can view movements
@@ -100,7 +100,7 @@ class InventoryManagementTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    '*' => ['id', 'product_id', 'tipe', 'kuantitas', 'stok_sebelum', 'stok_sesudah']
+                    '*' => ['id', 'product_uid', 'tipe', 'kuantitas', 'stok_sebelum', 'stok_sesudah']
                 ]
             ]);
 
@@ -122,14 +122,14 @@ class InventoryManagementTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.supplier', 'PT Distribusi Sembako');
 
-        $rcvId = $response->json('data.id');
+        $rcvId = $response->json('data.uid');
 
         // Add items separately
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 20,
                         'harga_beli' => 50000,
                     ]
@@ -146,12 +146,12 @@ class InventoryManagementTest extends TestCase
 
         // Verify stock movement log is created
         $this->assertDatabaseHas('stock_movements', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'tipe' => 'receive',
             'kuantitas' => 20,
             'stok_sebelum' => 10,
             'stok_sesudah' => 30,
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // Supervisor CANNOT create receiving (403)
@@ -170,14 +170,14 @@ class InventoryManagementTest extends TestCase
             'supplier' => 'PT Test Supplier',
             'nomor_faktur' => 'INV-001',
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 2. Create an opname draft as manager
         $opname = StockOpname::create([
             'nomor_opname' => 'OPN-001',
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 3. Supervisor can view list of receiving
@@ -188,7 +188,7 @@ class InventoryManagementTest extends TestCase
 
         // 4. Supervisor can view detail of receiving
         $response = $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/purchase/receiving/{$receiving->id}");
+            ->getJson("/api/v1/purchase/receiving/{$receiving->uid}");
         $response->assertStatus(200);
 
         // 5. Supervisor can view list of opname
@@ -199,19 +199,19 @@ class InventoryManagementTest extends TestCase
 
         // 6. Supervisor can view detail of opname
         $response = $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/inventory/opname/{$opname->id}");
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}");
         $response->assertStatus(200);
 
         // 7. Supervisor CANNOT update receiving
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->putJson("/api/v1/purchase/receiving/{$receiving->id}", [
+            ->putJson("/api/v1/purchase/receiving/{$receiving->uid}", [
                 'supplier' => 'PT Changed'
             ])
             ->assertStatus(403);
 
         // 8. Supervisor CANNOT update opname
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->putJson("/api/v1/inventory/opname/{$opname->id}", [
+            ->putJson("/api/v1/inventory/opname/{$opname->uid}", [
                 'status' => 'completed'
             ])
             ->assertStatus(403);
@@ -222,7 +222,7 @@ class InventoryManagementTest extends TestCase
         // Negative adjustment (losses / damage)
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/inventory/adjustment', [
-                'product_id' => $this->product->id,
+                'product_uid' => $this->product->uid,
                 'kuantitas' => -3,
                 'alasan' => 'Beras tumpah dan basah',
             ]);
@@ -236,13 +236,13 @@ class InventoryManagementTest extends TestCase
 
         // Verify stock movement log is created
         $this->assertDatabaseHas('stock_movements', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'tipe' => 'adjustment',
             'kuantitas' => -3,
             'stok_sebelum' => 10,
             'stok_sesudah' => 7,
             'alasan' => 'Beras tumpah dan basah',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -258,7 +258,7 @@ class InventoryManagementTest extends TestCase
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.catatan', 'Opname akhir bulan');
 
-        $opnameId = $response->json('data.id');
+        $opnameId = $response->json('data.uid');
 
         // 2. Update metadata (catatan)
         $response = $this->actingAs($this->managerUser, 'sanctum')
@@ -278,7 +278,7 @@ class InventoryManagementTest extends TestCase
             ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'stok_fisik' => 12, // Physical has 12 items (discrepancy of +2)
                         'alasan' => 'Selisih temuan di rak',
                     ]
@@ -311,14 +311,14 @@ class InventoryManagementTest extends TestCase
 
         // Verify stock movement log is created for the discrepancy (+2)
         $this->assertDatabaseHas('stock_movements', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'tipe' => 'opname',
             'kuantitas' => 2,
             'stok_sebelum' => 10,
             'stok_sesudah' => 12,
-            'referensi_id' => $opnameId,
+            'referensi_uid' => $opnameId,
             'referensi_tipe' => 'opname',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -330,14 +330,14 @@ class InventoryManagementTest extends TestCase
                 'catatan' => 'Opname Akhir Tahun',
             ]);
 
-        $opnameId = $response->json('data.id');
+        $opnameId = $response->json('data.uid');
 
         // Add items
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'stok_fisik' => 15,
                         'alasan' => 'Opname Tahunan',
                     ]
@@ -360,7 +360,7 @@ class InventoryManagementTest extends TestCase
             ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'stok_fisik' => 18,
                     ]
                 ]
@@ -392,7 +392,7 @@ class InventoryManagementTest extends TestCase
                 'catatan' => 'Opname Test Rollback',
             ]);
 
-        $opnameId = $response->json('data.id');
+        $opnameId = $response->json('data.uid');
 
         // Add 2 items: 1st valid, 2nd will trigger failure
         $product2 = Product::create([
@@ -405,12 +405,12 @@ class InventoryManagementTest extends TestCase
             ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'stok_fisik' => 15,
                         'alasan' => 'Valid movement',
                     ],
                     [
-                        'product_id' => $product2->id,
+                        'product_uid' => $product2->uid,
                         'stok_fisik' => 8,
                         'alasan' => 'trigger_failure',
                     ]
@@ -449,24 +449,24 @@ class InventoryManagementTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 200000,
                 'items' => [
-                    ['product_id' => $this->product->id, 'quantity' => 2],
+                    ['product_uid' => $this->product->uid, 'quantity' => 2],
                 ],
             ]);
 
         $response->assertCreated();
-        $trxId = $response->json('data.id');
+        $trxId = $response->json('data.uid');
 
         // Stock decreased from 10 to 8
         $this->assertEquals(8, $this->product->fresh()->stok);
 
         // Verify stock movement of type 'sale' with kuantitas = -2
         $this->assertDatabaseHas('stock_movements', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'tipe' => 'sale',
             'kuantitas' => -2,
             'stok_sebelum' => 10,
             'stok_sesudah' => 8,
-            'referensi_id' => $trxId,
+            'referensi_uid' => $trxId,
             'referensi_tipe' => 'sale',
         ]);
     }
@@ -477,7 +477,7 @@ class InventoryManagementTest extends TestCase
         $opname = StockOpname::create([
             'nomor_opname' => 'OPN-TEST-PAGINATE',
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // Create 3 products
@@ -486,13 +486,13 @@ class InventoryManagementTest extends TestCase
         $p3 = Product::create(['nama' => 'Product 3', 'stok' => 15, 'harga' => 3000]);
 
         // Add them to opname items
-        $opname->items()->create(['product_id' => $p1->id, 'stok_sistem' => 5, 'stok_fisik' => 5, 'selisih' => 0]);
-        $opname->items()->create(['product_id' => $p2->id, 'stok_sistem' => 10, 'stok_fisik' => 10, 'selisih' => 0]);
-        $opname->items()->create(['product_id' => $p3->id, 'stok_sistem' => 15, 'stok_fisik' => 15, 'selisih' => 0]);
+        $opname->items()->create(['product_uid' => $p1->uid, 'stok_sistem' => 5, 'stok_fisik' => 5, 'selisih' => 0]);
+        $opname->items()->create(['product_uid' => $p2->uid, 'stok_sistem' => 10, 'stok_fisik' => 10, 'selisih' => 0]);
+        $opname->items()->create(['product_uid' => $p3->uid, 'stok_sistem' => 15, 'stok_fisik' => 15, 'selisih' => 0]);
 
         // 2. Call show endpoint (GET /opname/{id})
         $response = $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/inventory/opname/{$opname->id}");
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}");
 
         $response->assertStatus(200)
             ->assertJsonPath('data.items_count', 3);
@@ -502,7 +502,7 @@ class InventoryManagementTest extends TestCase
 
         // 3. Call items endpoint (GET /opname/{id}/items) with pagination per_page = 2
         $response = $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/inventory/opname/{$opname->id}/items?per_page=2");
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}/items?per_page=2");
 
         $response->assertStatus(200)
             ->assertJsonPath('meta.total', 3)
@@ -512,7 +512,7 @@ class InventoryManagementTest extends TestCase
 
         // 4. Call items endpoint for Page 2
         $response = $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/inventory/opname/{$opname->id}/items?per_page=2&page=2");
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}/items?per_page=2&page=2");
 
         $response->assertStatus(200)
             ->assertJsonPath('meta.current_page', 2)

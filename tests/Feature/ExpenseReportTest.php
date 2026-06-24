@@ -28,7 +28,7 @@ class ExpenseReportTest extends TestCase
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
 
-        $this->cashAccount = CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 10000000]);
+        $this->cashAccount = CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 10000000]);
 
         $this->recurringCategory = ExpenseCategory::create([
             'nama' => 'Wifi',
@@ -69,10 +69,10 @@ class ExpenseReportTest extends TestCase
             'total' => 100000,
             'metode_pembayaran' => 'cash',
             'status' => 'completed',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
         $sale->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'nama_produk' => 'Buku',
             'kuantitas' => 1,
             'harga_beli' => 60000, // cogs: 60k
@@ -86,19 +86,19 @@ class ExpenseReportTest extends TestCase
         // 2. Create operational expenses (total: 30,000)
         // Recurring: 10k
         Expense::create([
-            'expense_category_id' => $this->recurringCategory->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->recurringCategory->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 10000,
             'tanggal' => Carbon::now()->toDateString(),
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
         // One-time: 20k
         Expense::create([
-            'expense_category_id' => $this->oneTimeCategory->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->oneTimeCategory->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 20000,
             'tanggal' => Carbon::now()->toDateString(),
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         // Fetch summary
@@ -118,11 +118,11 @@ class ExpenseReportTest extends TestCase
 
         // Log an expense today
         Expense::create([
-            'expense_category_id' => $this->recurringCategory->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->recurringCategory->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 50000,
             'tanggal' => $dateStr,
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $response = $this->actingAs($this->adminUser, 'sanctum')

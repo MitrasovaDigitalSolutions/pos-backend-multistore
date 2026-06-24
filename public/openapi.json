@@ -77,6 +77,10 @@
             "description": "Retrieve financial cash accounts configuration"
         },
         {
+            "name": "Settings",
+            "description": "Admin-managed application settings and system variables"
+        },
+        {
             "name": "Expense Categories",
             "description": "Expense category master data management"
         },
@@ -2192,6 +2196,179 @@
                 }
             }
         },
+        "/api/v1/settings": {
+            "get": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "List system settings",
+                "description": "Returns the editable application settings used by the API, including system cash account mappings.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "System settings berhasil dimuat."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "uid": {
+                                                        "type": "string",
+                                                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                                                    },
+                                                    "key": {
+                                                        "type": "string",
+                                                        "example": "cash_account_register_uid"
+                                                    },
+                                                    "value": {
+                                                        "type": "string",
+                                                        "example": "550e8400-e29b-41d4-a716-446655440001"
+                                                    },
+                                                    "label": {
+                                                        "type": "string",
+                                                        "example": "Kas Kasir"
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "example": "Akun kas yang dipakai untuk transaksi penjualan tunai dan split."
+                                                    },
+                                                    "group_name": {
+                                                        "type": "string",
+                                                        "example": "cash_accounts"
+                                                    },
+                                                    "value_type": {
+                                                        "type": "string",
+                                                        "example": "string"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden - Admin role required."
+                    }
+                }
+            }
+        },
+        "/api/v1/settings/{key}": {
+            "get": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Get a system setting",
+                "description": "Returns a single editable application setting by key.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "cash_account_register_uid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden - Admin role required."
+                    },
+                    "404": {
+                        "description": "System setting not found."
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Update a system setting",
+                "description": "Updates the value of a system setting. Cash account keys must reference an existing cash account UID.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "cash_account_register_uid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "value": {
+                                        "type": "string",
+                                        "example": "550e8400-e29b-41d4-a716-446655440001"
+                                    }
+                                },
+                                "required": [
+                                    "value"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden - Admin role required."
+                    },
+                    "404": {
+                        "description": "System setting not found."
+                    }
+                }
+            }
+        },
         "/api/v1/cash-accounts": {
             "get": {
                 "tags": [
@@ -2252,9 +2429,10 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         },
-                        "description": "The Cash Account ID"
+                        "description": "The Cash Account UID"
                     },
                     {
                         "name": "tipe",
@@ -4087,7 +4265,8 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     },
                     {
@@ -4148,12 +4327,13 @@
                                         "items": {
                                             "type": "object",
                                             "required": [
-                                                "id",
+                                                "uid",
                                                 "quantity"
                                             ],
                                             "properties": {
-                                                "id": {
-                                                    "type": "integer"
+                                                "uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
                                                 },
                                                 "quantity": {
                                                     "type": "integer"
@@ -9111,11 +9291,12 @@
             "ProductId": {
                 "name": "product",
                 "in": "path",
-                "description": "Product ID.",
+                "description": "Product UID.",
                 "required": true,
                 "schema": {
-                    "type": "integer",
-                    "example": 1
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
                 }
             },
             "SaleId": {
@@ -9124,8 +9305,8 @@
                 "description": "Sale ID (integer ID, transaction number, or offline UUID).",
                 "required": true,
                 "schema": {
-                    "type": "integer",
-                    "example": "1"
+                    "type": "string",
+                    "example": "00000000-0000-0000-0000-000000000001"
                 }
             },
             "FromDate": {
@@ -9187,7 +9368,7 @@
             "Product": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nama",
                     "merek",
                     "stok",
@@ -9200,9 +9381,10 @@
                     "updated_at"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
                     "nama": {
                         "type": "string",
@@ -9247,15 +9429,17 @@
                         "format": "date-time",
                         "nullable": true
                     },
-                    "category_id": {
-                        "type": "integer",
+                    "category_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
-                    "brand_id": {
-                        "type": "integer",
+                    "brand_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
                     "is_jasa": {
                         "type": "boolean",
@@ -9313,15 +9497,17 @@
                         "type": "number",
                         "example": 25
                     },
-                    "category_id": {
-                        "type": "integer",
+                    "category_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
-                    "brand_id": {
-                        "type": "integer",
+                    "brand_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
                     "is_jasa": {
                         "type": "boolean",
@@ -11166,8 +11352,8 @@
             "ProductPriceLog": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "product_id",
+                    "uid",
+                    "product_uid",
                     "harga_beli_lama",
                     "harga_beli_baru",
                     "harga_jual_lama",
@@ -11176,18 +11362,21 @@
                     "created_at"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
-                    "user_id": {
-                        "type": "integer",
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
                     "harga_beli_lama": {
                         "type": "integer",
@@ -11224,10 +11413,11 @@
                         ],
                         "example": "manual"
                     },
-                    "referensi_id": {
-                        "type": "integer",
+                    "referensi_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000003"
                     },
                     "catatan": {
                         "type": "string",
@@ -11242,15 +11432,16 @@
             "CashAccount": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nama",
                     "tipe",
                     "saldo"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
                     "nama": {
                         "type": "string",
@@ -11279,20 +11470,22 @@
             "CashLedger": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "cash_account_id",
+                    "uid",
+                    "cash_account_uid",
                     "amount",
                     "tipe",
                     "kategori"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
-                    "cash_account_id": {
-                        "type": "integer",
-                        "example": 1
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
                     "amount": {
                         "type": "integer",
@@ -11311,40 +11504,47 @@
                         "type": "string",
                         "example": "sales"
                     },
-                    "sale_id": {
-                        "type": "integer",
+                    "sale_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
-                    "supplier_payment_id": {
-                        "type": "integer",
+                    "supplier_payment_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000003"
                     },
-                    "purchase_return_settlement_id": {
-                        "type": "integer",
+                    "purchase_return_settlement_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000004"
                     },
-                    "stock_receiving_id": {
-                        "type": "integer",
+                    "stock_receiving_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000005"
                     },
-                    "cash_drawer_session_id": {
-                        "type": "integer",
+                    "cash_drawer_session_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000006"
                     },
-                    "cash_drawer_movement_id": {
-                        "type": "integer",
+                    "cash_drawer_movement_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000007"
                     },
-                    "expense_id": {
-                        "type": "integer",
+                    "expense_uid": {
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true,
-                        "example": 1
+                        "example": "00000000-0000-0000-0000-000000000008"
                     },
                     "created_at": {
                         "type": "string",
@@ -11595,19 +11795,20 @@
             "Expense": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nomor_pengeluaran",
                     "nama",
-                    "expense_category_id",
-                    "cash_account_id",
+                    "expense_category_uid",
+                    "cash_account_uid",
                     "amount",
                     "tanggal",
-                    "user_id"
+                    "user_uid"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
                     },
                     "nomor_pengeluaran": {
                         "type": "string",
@@ -11617,13 +11818,15 @@
                         "type": "string",
                         "example": "190626#Listrik"
                     },
-                    "expense_category_id": {
-                        "type": "integer",
-                        "example": 1
+                    "expense_category_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
-                    "cash_account_id": {
-                        "type": "integer",
-                        "example": 1
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000003"
                     },
                     "amount": {
                         "type": "integer",
@@ -11639,9 +11842,10 @@
                         "format": "date",
                         "example": "2026-06-19"
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000004"
                     },
                     "created_at": {
                         "type": "string",
@@ -11658,19 +11862,21 @@
             "ExpenseRequest": {
                 "type": "object",
                 "required": [
-                    "expense_category_id",
-                    "cash_account_id",
+                    "expense_category_uid",
+                    "cash_account_uid",
                     "amount",
                     "tanggal"
                 ],
                 "properties": {
-                    "expense_category_id": {
-                        "type": "integer",
-                        "example": 1
+                    "expense_category_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
-                    "cash_account_id": {
-                        "type": "integer",
-                        "example": 1
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000003"
                     },
                     "amount": {
                         "type": "integer",
@@ -11696,7 +11902,7 @@
             "UpcomingDue": {
                 "type": "object",
                 "required": [
-                    "expense_category_id",
+                    "expense_category_uid",
                     "category_name",
                     "hari_jatuh_tempo",
                     "due_date",
@@ -11704,9 +11910,10 @@
                     "status"
                 ],
                 "properties": {
-                    "expense_category_id": {
-                        "type": "integer",
-                        "example": 1
+                    "expense_category_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000002"
                     },
                     "category_name": {
                         "type": "string",

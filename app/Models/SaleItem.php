@@ -6,13 +6,17 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 class SaleItem extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids;
+
+    protected $primaryKey = 'uid';
 
     protected $fillable = [
-        'sale_id',
-        'product_id',
+        'sale_uid',
+        'product_uid',
         'nama_produk',
         'barcode',
         'harga_satuan',
@@ -26,8 +30,8 @@ class SaleItem extends Model
     protected function casts(): array
     {
         return [
-            'sale_id' => 'integer',
-            'product_id' => 'integer',
+            'sale_uid' => 'string',
+            'product_uid' => 'string',
             'harga_satuan' => 'integer',
             'harga_beli' => 'integer',
             'kuantitas' => 'integer',
@@ -39,11 +43,11 @@ class SaleItem extends Model
 
     public function sale(): BelongsTo
     {
-        return $this->belongsTo(Sale::class);
+        return $this->belongsTo(Sale::class, 'sale_uid', 'uid');
     }
 
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class, 'product_uid', 'uid');
     }
 }

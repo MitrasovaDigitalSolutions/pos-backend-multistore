@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\CashDrawerController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
+use App\Http\Controllers\Api\V1\SettingController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
@@ -68,6 +69,9 @@ Route::prefix('v1')->group(function () {
         Route::get('permissions', [RolePermissionController::class, 'indexPermissions']);
         Route::post('roles/{role}/permissions', [RolePermissionController::class, 'assignPermission']);
         Route::delete('roles/{role}/permissions/{permission}', [RolePermissionController::class, 'revokePermission']);
+        Route::get('settings', [SettingController::class, 'index']);
+        Route::get('settings/{key}', [SettingController::class, 'show']);
+        Route::patch('settings/{key}', [SettingController::class, 'update']);
     });
 
     // Product, Category, and Brand V1 Routes

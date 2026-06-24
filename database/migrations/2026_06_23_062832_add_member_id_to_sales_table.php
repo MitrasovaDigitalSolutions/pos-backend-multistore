@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('sales', function (Blueprint $table) {
-            $table->foreignId('member_id')->nullable()->after('user_id')->constrained('members')->onDelete('set null');
+            $table->uuid('member_id')->nullable()->after('user_uid');
         });
     }
 

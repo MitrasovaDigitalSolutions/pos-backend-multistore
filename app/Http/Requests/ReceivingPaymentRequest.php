@@ -20,12 +20,12 @@ class ReceivingPaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'stock_receiving_id' => 'required_without:receiving_id|exists:stock_receivings,id',
-            'receiving_id' => 'required_without:stock_receiving_id|exists:stock_receivings,id',
+            'stock_receiving_uid' => 'required_without:receiving_uid|exists:stock_receivings,uid',
+            'receiving_uid' => 'required_without:stock_receiving_uid|exists:stock_receivings,uid',
             'nominal' => 'required_without:jumlah_bayar|integer|min:1',
             'jumlah_bayar' => 'required_without:nominal|integer|min:1',
             'tanggal_bayar' => 'required|date',
-            'cash_account_id' => 'required|exists:cash_accounts,id',
+            'cash_account_uid' => 'required|exists:cash_accounts,uid',
             'metode_pembayaran' => 'required|string|max:50',
             'catatan' => 'nullable|string',
         ];

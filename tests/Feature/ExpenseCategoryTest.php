@@ -25,8 +25,8 @@ class ExpenseCategoryTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
 
         // Create Cash Accounts needed by seeder or tests
-        CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 1000000]);
-        CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 5000000]);
+        CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 1000000]);
+        CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 5000000]);
 
         $this->adminUser = User::create([
             'name' => 'Admin POS',
@@ -94,7 +94,7 @@ class ExpenseCategoryTest extends TestCase
 
         // View single detail
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/expense-categories/{$category->id}")
+            ->getJson("/api/v1/expense-categories/{$category->uid}")
             ->assertOk()
             ->assertJsonPath('data.nama', 'Listrik');
     }
@@ -165,7 +165,7 @@ class ExpenseCategoryTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->putJson("/api/v1/expense-categories/{$category->id}", [
+            ->putJson("/api/v1/expense-categories/{$category->uid}", [
                 'nama' => 'Tagihan Listrik PLN',
                 'hari_jatuh_tempo' => 10,
             ]);
@@ -182,11 +182,11 @@ class ExpenseCategoryTest extends TestCase
         ]);
 
         $this->actingAs($this->managerUser, 'sanctum')
-            ->deleteJson("/api/v1/expense-categories/{$category->id}")
+            ->deleteJson("/api/v1/expense-categories/{$category->uid}")
             ->assertOk();
 
         $this->assertDatabaseMissing('expense_categories', [
-            'id' => $category->id,
+            'uid' => $category->uid,
         ]);
     }
 }

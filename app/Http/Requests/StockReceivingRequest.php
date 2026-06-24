@@ -14,9 +14,9 @@ class StockReceivingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'purchase_order_id' => ['nullable', 'integer', 'exists:purchase_orders,id'],
+            'purchase_order_uid' => ['nullable', 'string', 'exists:purchase_orders,uid'],
             'supplier' => ['nullable', 'string', 'max:255'],
-            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'supplier_uid' => ['nullable', 'string', 'exists:suppliers,uid'],
             'nomor_faktur' => ['nullable', 'string', 'max:255'],
             'tanggal_terima' => ['nullable', 'date'],
             'catatan' => ['nullable', 'string'],

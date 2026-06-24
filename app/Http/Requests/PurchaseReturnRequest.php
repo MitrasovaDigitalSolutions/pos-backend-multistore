@@ -20,9 +20,9 @@ class PurchaseReturnRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'stock_receiving_id' => 'required_without:receiving_id|exists:stock_receivings,id',
-            'receiving_id' => 'required_without:stock_receiving_id|exists:stock_receivings,id',
-            'supplier_id' => 'required|exists:suppliers,id',
+            'stock_receiving_uid' => 'required_without:receiving_uid|exists:stock_receivings,uid',
+            'receiving_uid' => 'required_without:stock_receiving_uid|exists:stock_receivings,uid',
+            'supplier_uid' => 'required|exists:suppliers,uid',
             'tanggal_retur' => 'required|date',
             'catatan' => 'nullable|string',
         ];

@@ -26,15 +26,15 @@ class CashDrawerTest extends TestCase
 
         $this->seed(RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->cashierUser = User::create([
             'name' => 'Cashier User',
             'username' => 'cashier_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->cashierUser->assignRole('kasir');
 
@@ -43,7 +43,7 @@ class CashDrawerTest extends TestCase
             'username' => 'other_cashier',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->otherCashierUser->assignRole('kasir');
 
@@ -52,7 +52,7 @@ class CashDrawerTest extends TestCase
             'username' => 'supervisor_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->supervisorUser->assignRole('supervisor');
 
@@ -61,7 +61,7 @@ class CashDrawerTest extends TestCase
             'username' => 'manager_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->managerUser->assignRole('manajer_toko');
 
@@ -88,12 +88,12 @@ class CashDrawerTest extends TestCase
             ->assertJsonPath('data.opening_balance', 100000)
             ->assertJsonPath('data.expected_cash', 100000);
 
-        $sessionId = $response->json('data.id');
+        $sessionId = $response->json('data.uid');
 
         $this->actingAs($this->cashierUser, 'sanctum')
             ->getJson('/api/v1/cash-drawer/current')
             ->assertOk()
-            ->assertJsonPath('data.id', $sessionId);
+            ->assertJsonPath('data.uid', $sessionId);
 
         $this->actingAs($this->cashierUser, 'sanctum')
             ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/cash-in", [
@@ -124,13 +124,13 @@ class CashDrawerTest extends TestCase
             ->assertJsonPath('data.difference', -1000);
 
         $this->assertDatabaseHas('cash_drawer_movements', [
-            'cash_drawer_session_id' => $sessionId,
+            'cash_drawer_session_uid' => $sessionId,
             'type' => 'opening',
             'amount' => 100000,
         ]);
 
         $this->assertDatabaseHas('cash_drawer_movements', [
-            'cash_drawer_session_id' => $sessionId,
+            'cash_drawer_session_uid' => $sessionId,
             'type' => 'close',
             'balance_before' => 105000,
             'balance_after' => 104000,
@@ -160,50 +160,50 @@ class CashDrawerTest extends TestCase
                 'opening_balance' => 50000,
             ]);
 
-        $sessionId = $openResponse->json('data.id');
+        $sessionId = $openResponse->json('data.uid');
 
         $transactionResponse = $this->actingAs($this->cashierUser, 'sanctum')
             ->postJson('/api/v1/transactions', [
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 50000,
                 'items' => [
-                    ['product_id' => $this->product->id, 'quantity' => 2],
+                    ['product_uid' => $this->product->uid, 'quantity' => 2],
                 ],
             ]);
 
         $transactionResponse->assertCreated()
             ->assertJsonPath('data.status', 'completed')
             ->assertJsonPath('data.metode_pembayaran', 'cash')
-            ->assertJsonPath('data.cash_drawer_session_id', $sessionId);
+            ->assertJsonPath('data.cash_drawer_session_uid', $sessionId);
 
-        $transactionId = $transactionResponse->json('data.id');
+        $transactionId = $transactionResponse->json('data.uid');
 
         $this->assertDatabaseHas('cash_drawer_sessions', [
-            'id' => $sessionId,
+            'uid' => $sessionId,
             'expected_cash' => 70000,
             'cash_sales_total' => 20000,
         ]);
 
         $this->assertDatabaseHas('cash_drawer_movements', [
-            'cash_drawer_session_id' => $sessionId,
+            'cash_drawer_session_uid' => $sessionId,
             'type' => 'cash_sale',
             'amount' => 20000,
-            'reference_id' => $transactionId,
+            'reference_uid' => $transactionId,
             'reference_type' => 'sale',
         ]);
 
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'cash_drawer_cash_sale',
             'model_type' => CashDrawerSession::class,
-            'model_id' => $sessionId,
+            'model_uid' => $sessionId,
         ]);
     }
 
     public function test_cashier_cannot_operate_other_cashiers_drawer(): void
     {
         $session = CashDrawerSession::create([
-            'store_id' => 1,
-            'user_id' => $this->otherCashierUser->id,
+            'store_uid' => 1,
+            'user_uid' => $this->otherCashierUser->uid,
             'opening_balance' => 30000,
             'expected_cash' => 30000,
             'status' => 'open',
@@ -211,14 +211,14 @@ class CashDrawerTest extends TestCase
         ]);
 
         $this->actingAs($this->cashierUser, 'sanctum')
-            ->postJson("/api/v1/cash-drawer/sessions/{$session->id}/cash-in", [
+            ->postJson("/api/v1/cash-drawer/sessions/{$session->uid}/cash-in", [
                 'amount' => 10000,
                 'note' => 'Tidak boleh.',
             ])
             ->assertForbidden();
 
         $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/cash-drawer/sessions/{$session->id}/cash-in", [
+            ->postJson("/api/v1/cash-drawer/sessions/{$session->uid}/cash-in", [
                 'amount' => 10000,
                 'note' => 'Supervisor menambah kas.',
             ])

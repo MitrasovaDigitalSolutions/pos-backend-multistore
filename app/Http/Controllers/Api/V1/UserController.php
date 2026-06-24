@@ -73,7 +73,7 @@ class UserController extends Controller
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'status' => $request->status ?? 'active',
-            'store_id' => $request->store_id,
+            'store_uid' => $request->store_uid,
         ]);
 
         $user->syncRoles($request->roles);
@@ -106,7 +106,7 @@ class UserController extends Controller
             'username' => $request->username,
             'email' => $request->email,
             'status' => $request->status,
-            'store_id' => $request->store_id,
+            'store_uid' => $request->store_uid,
         ];
 
         if ($request->filled('password')) {

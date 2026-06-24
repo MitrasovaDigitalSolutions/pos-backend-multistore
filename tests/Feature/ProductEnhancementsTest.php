@@ -74,7 +74,7 @@ class ProductEnhancementsTest extends TestCase
 
         // 3. Update category
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->putJson("/api/v1/categories/{$category->id}", [
+            ->putJson("/api/v1/categories/{$category->uid}", [
                 'nama' => 'Snack & Makanan Ringan',
             ]);
 
@@ -83,10 +83,10 @@ class ProductEnhancementsTest extends TestCase
 
         // 4. Delete category
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->deleteJson("/api/v1/categories/{$category->id}");
+            ->deleteJson("/api/v1/categories/{$category->uid}");
 
         $response->assertStatus(200);
-        $this->assertNull(Category::find($category->id));
+        $this->assertNull(Category::find($category->uid));
 
         // Check delete activity log
         $this->assertTrue(
@@ -126,10 +126,10 @@ class ProductEnhancementsTest extends TestCase
 
         // 3. Delete brand
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->deleteJson("/api/v1/brands/{$brand->id}");
+            ->deleteJson("/api/v1/brands/{$brand->uid}");
 
         $response->assertStatus(200);
-        $this->assertNull(Brand::find($brand->id));
+        $this->assertNull(Brand::find($brand->uid));
     }
 
     public function test_cashier_cannot_manage_categories_or_brands(): void
@@ -198,16 +198,16 @@ class ProductEnhancementsTest extends TestCase
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/products', [
                 'nama' => 'Milo Box 1L',
-                'category_id' => $category->id,
-                'brand_id' => $brand->id,
+                'category_uid' => $category->uid,
+                'brand_uid' => $brand->uid,
                 'harga' => 18000,
                 'image' => $image,
             ]);
 
         $response->assertStatus(201)
             ->assertJsonPath('data.nama', 'Milo Box 1L')
-            ->assertJsonPath('data.category_id', $category->id)
-            ->assertJsonPath('data.brand_id', $brand->id)
+            ->assertJsonPath('data.category_uid', $category->uid)
+            ->assertJsonPath('data.brand_uid', $brand->uid)
             ->assertJsonStructure(['data' => ['image_url']]);
 
         $product = Product::first();
@@ -232,7 +232,7 @@ class ProductEnhancementsTest extends TestCase
 
         // 1. Single barcode print HTML view
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->get("/api/v1/products/{$product->id}/print-barcode?quantity=6");
+            ->get("/api/v1/products/{$product->uid}/print-barcode?quantity=6");
 
         $response->assertStatus(200)
             ->assertSee('Indomie Goreng')
@@ -244,7 +244,7 @@ class ProductEnhancementsTest extends TestCase
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/products/print-barcodes', [
                 'products' => [
-                    ['id' => $product->id, 'quantity' => 2],
+                    ['uid' => $product->uid, 'quantity' => 2],
                 ],
             ]);
 

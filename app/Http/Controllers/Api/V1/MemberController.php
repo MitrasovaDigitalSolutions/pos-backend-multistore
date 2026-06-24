@@ -89,7 +89,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Member berhasil ditambahkan.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -100,7 +100,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Detail member fetched.');
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -109,10 +109,10 @@ class MemberController extends Controller
         }
 
         $validated = $request->validate([
-            'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->id)],
+            'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid)],
             'nama' => 'required|string|max:255',
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->id)],
-            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->id)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->uid)],
+            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->uid)],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => ['nullable', Rule::in(['L', 'P'])],
@@ -141,7 +141,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Member berhasil diperbarui.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -164,7 +164,7 @@ class MemberController extends Controller
         return $this->responseSuccess(null, 'Member berhasil dihapus.');
     }
 
-    public function changeStatus(Request $request, int $id): JsonResponse
+    public function changeStatus(Request $request, string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -189,7 +189,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Status member berhasil diperbarui.');
     }
 
-    public function updatePoints(Request $request, int $id): JsonResponse
+    public function updatePoints(Request $request, string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -229,7 +229,7 @@ class MemberController extends Controller
 
     private function generateCode(): string
     {
-        $lastMember = Member::where('kode', 'like', 'MBR%')->orderByDesc('id')->first();
+        $lastMember = Member::where('kode', 'like', 'MBR%')->orderByDesc('created_at')->first();
         $lastNumber = $lastMember ? (int) substr($lastMember->kode, 3) : 0;
 
         do {
@@ -294,7 +294,7 @@ class MemberController extends Controller
     /**
      * Pay member debt
      */
-    public function payDebt(Request $request, $memberId): JsonResponse
+    public function payDebt(Request $request, string $memberId): JsonResponse
     {
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -334,7 +334,7 @@ class MemberController extends Controller
             
             $metode = $validated['metode_pembayaran'];
             $paymentData = [
-                'member_id' => $member->id,
+                'member_id' => $member->uid,
                 'amount' => $amount,
                 'payment_method' => $metode,
                 'catatan' => $validated['catatan'] ?? null,
@@ -365,7 +365,7 @@ class MemberController extends Controller
                 
                 // Record in cash drawer
                 $cashDrawerSessionId = $this->recordCashDrawerDebtPayment($member, $request->user(), $amount);
-                $paymentData['cash_drawer_session_id'] = $cashDrawerSessionId;
+                $paymentData['cash_drawer_session_uid'] = $cashDrawerSessionId;
             }
             
             // Handle card payment
@@ -400,7 +400,7 @@ class MemberController extends Controller
     /**
      * Get member debt history
      */
-    public function debtHistory(Request $request, int $memberId): JsonResponse
+    public function debtHistory(Request $request, string $memberId): JsonResponse
     {
         $member = Member::find($memberId);
         
@@ -418,7 +418,7 @@ class MemberController extends Controller
         // Get payment history from activity logs
         $payments = \App\Models\ActivityLog::where('action', 'member_debt_payment')
             ->where('model_type', Member::class)
-            ->where('model_id', $memberId)
+            ->where('model_uid', $memberId)
             ->orderByDesc('created_at')
             ->paginate(15);
         
@@ -429,11 +429,11 @@ class MemberController extends Controller
         ]);
     }
 
-    private function recordCashDrawerDebtPayment(Member $member, $user, int $amount): ?int
+    private function recordCashDrawerDebtPayment(Member $member, $user, int $amount): ?string
     {
         $session = CashDrawerSession::query()
             ->open()
-            ->where('user_id', $user->id)
+            ->where('user_uid', $user->uid)
             ->lockForUpdate()
             ->first();
 
@@ -456,7 +456,7 @@ class MemberController extends Controller
             $balanceAfter,
             $user,
             "Pembayaran hutang member {$member->nama}",
-            $member->id,
+            $member->uid,
             'member'
         );
 
@@ -466,7 +466,7 @@ class MemberController extends Controller
             $session,
             [
                 'movement_id' => $movement->id,
-                'member_id' => $member->id,
+                'member_id' => $member->uid,
                 'member_name' => $member->nama,
                 'amount' => $amount,
                 'balance_before' => $balanceBefore,
@@ -474,6 +474,6 @@ class MemberController extends Controller
             ]
         );
 
-        return $session->id;
+        return $session->uid;
     }
 }

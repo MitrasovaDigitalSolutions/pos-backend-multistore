@@ -63,11 +63,11 @@ class UserManagementTest extends TestCase
             ->assertJsonStructure([
                 'data' => [
                     '*' => [
-                        'id',
+                        'uid',
                         'name',
                         'username',
                         'email',
-                        'store_id',
+                        'store_uid',
                         'status',
                         'roles',
                         'permissions',
@@ -93,7 +93,7 @@ class UserManagementTest extends TestCase
                 'password' => 'password123',
                 'roles' => ['kasir'],
                 'status' => 'active',
-                'store_id' => 1
+                'store_uid' => null
             ]);
 
         $response->assertStatus(201)
@@ -121,13 +121,13 @@ class UserManagementTest extends TestCase
         $targetUser->assignRole('supervisor');
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->putJson("/api/v1/users/{$targetUser->id}", [
+            ->putJson("/api/v1/users/{$targetUser->uid}", [
                 'name' => 'John Store Manager',
                 'username' => 'mgr_john', // Changed username
                 'email' => 'john@pos.com',
                 'roles' => ['manajer_toko'], // Changed role
                 'status' => 'active',
-                'store_id' => 2
+                'store_uid' => null
             ]);
 
         $response->assertStatus(200)
@@ -135,7 +135,7 @@ class UserManagementTest extends TestCase
             ->assertJsonPath('data.roles.0', 'manajer_toko');
 
         $this->assertDatabaseHas('users', [
-            'id' => $targetUser->id,
+            'uid' => $targetUser->uid,
             'username' => 'mgr_john',
             'name' => 'John Store Manager',
         ]);
@@ -160,13 +160,13 @@ class UserManagementTest extends TestCase
         $targetUser->assignRole('kasir');
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->deleteJson("/api/v1/users/{$targetUser->id}");
+            ->deleteJson("/api/v1/users/{$targetUser->uid}");
 
         $response->assertStatus(200)
             ->assertJsonPath('message', 'User berhasil dinonaktifkan.');
 
         $this->assertDatabaseHas('users', [
-            'id' => $targetUser->id,
+            'uid' => $targetUser->uid,
             'status' => 'inactive',
         ]);
     }
@@ -180,7 +180,7 @@ class UserManagementTest extends TestCase
 
         // 2. Manager can view a user detail
         $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/users/{$this->cashierUser->id}")
+            ->getJson("/api/v1/users/{$this->cashierUser->uid}")
             ->assertStatus(200);
 
         // 3. Manager can create a user
@@ -194,7 +194,7 @@ class UserManagementTest extends TestCase
                 'status' => 'active',
             ]);
         $response->assertStatus(201);
-        $newUserId = $response->json('data.id');
+        $newUserId = $response->json('data.uid');
 
         // 4. Manager can update a user
         $this->actingAs($this->managerUser, 'sanctum')
@@ -231,7 +231,7 @@ class UserManagementTest extends TestCase
 
         // 3. Cannot delete/deactivate
         $this->actingAs($this->cashierUser, 'sanctum')
-            ->deleteJson("/api/v1/users/{$this->adminUser->id}")
+            ->deleteJson("/api/v1/users/{$this->adminUser->uid}")
             ->assertStatus(403);
     }
 }

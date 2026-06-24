@@ -111,7 +111,7 @@ class RolePermissionTest extends TestCase
         $this->assertFalse($role->hasPermissionTo('manage_products'));
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->postJson("/api/v1/roles/{$role->id}/permissions", [
+            ->postJson("/api/v1/roles/{$role->getKey()}/permissions", [
                 'permission' => 'manage_products',
             ]);
 
@@ -148,7 +148,7 @@ class RolePermissionTest extends TestCase
         $this->assertTrue($role->hasPermissionTo('create_sales'));
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->deleteJson("/api/v1/roles/{$role->id}/permissions/create_sales");
+            ->deleteJson("/api/v1/roles/{$role->getKey()}/permissions/create_sales");
 
         $response->assertStatus(200);
         $this->assertFalse($role->fresh()->hasPermissionTo('create_sales'));
@@ -186,7 +186,7 @@ class RolePermissionTest extends TestCase
         $this->assertFalse($role->hasPermissionTo('manage_users'));
 
         $this->actingAs($this->adminUser, 'sanctum')
-            ->deleteJson("/api/v1/roles/{$role->id}/permissions/manage_users")
+            ->deleteJson("/api/v1/roles/{$role->getKey()}/permissions/manage_users")
             ->assertStatus(400)
             ->assertJsonPath('message', "Role 'kasir' tidak memiliki permission 'manage_users'.");
     }

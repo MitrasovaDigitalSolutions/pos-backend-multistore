@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExpenseCategory extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
@@ -24,6 +29,6 @@ class ExpenseCategory extends Model
 
     public function expenses(): HasMany
     {
-        return $this->hasMany(Expense::class, 'expense_category_id');
+        return $this->hasMany(Expense::class, 'expense_category_uid');
     }
 }

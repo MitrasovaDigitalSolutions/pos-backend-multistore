@@ -14,7 +14,7 @@ class MarkProductImportFailed
     public function __invoke(ImportFailed $event): void
     {
         DB::table('product_import_jobs')
-            ->where('id', $this->importJobId)
+            ->where('uid', $this->importJobId)
             ->update([
                 'status'        => 'failed',
                 'error_message' => 'Import gagal diproses oleh queue.',

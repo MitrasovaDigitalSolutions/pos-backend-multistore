@@ -24,14 +24,14 @@ class StockReceivingController extends Controller
             $query->where('status', $request->string('status'));
         }
 
-        // Filter supplier_id
-        if ($request->filled('supplier_id')) {
-            $query->where('supplier_id', $request->integer('supplier_id'));
+        // Filter supplier_uid
+        if ($request->filled('supplier_uid')) {
+            $query->where('supplier_uid', $request->input('supplier_uid'));
         }
 
-        // Filter purchase_order_id
-        if ($request->filled('purchase_order_id')) {
-            $query->where('purchase_order_id', $request->integer('purchase_order_id'));
+        // Filter purchase_order_uid
+        if ($request->filled('purchase_order_uid')) {
+            $query->where('purchase_order_uid', $request->input('purchase_order_uid'));
         }
 
         $search = $request->input('search') ?? $request->input('q');
@@ -113,10 +113,10 @@ class StockReceivingController extends Controller
             $nomorPenerimaan = $this->generateNomorPenerimaan();
 
             $receiving = StockReceiving::create([
-                'store_id' => $request->user()->store_id,
-                'purchase_order_id' => $validated['purchase_order_id'] ?? null,
+                'store_uid' => $request->user()->store_uid,
+                'purchase_order_uid' => $validated['purchase_order_uid'] ?? null,
                 'nomor_penerimaan' => $nomorPenerimaan,
-                'supplier_id' => $validated['supplier_id'] ?? null,
+                'supplier_uid' => $validated['supplier_uid'] ?? null,
                 'supplier' => $validated['supplier'] ?? null,
                 'nomor_faktur' => $validated['nomor_faktur'] ?? null,
                 'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
@@ -124,16 +124,16 @@ class StockReceivingController extends Controller
                 'nilai_faktur' => $validated['nilai_faktur'] ?? null,
                 'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
                 'status' => $status,
-                'user_id' => $request->user()->id,
+                'user_uid' => $request->user()->uid,
             ]);
 
             // Automatically populate items from linked Purchase Order (PO)
-            if ($receiving->purchase_order_id) {
-                $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_id);
+            if ($receiving->purchase_order_uid) {
+                $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
-                    if (!$receiving->supplier_id) {
+                    if (!$receiving->supplier_uid) {
                         $receiving->update([
-                            'supplier_id' => $po->supplier_id,
+                            'supplier_uid' => $po->supplier_uid,
                             'supplier' => $po->supplier_name,
                         ]);
                     }
@@ -141,7 +141,7 @@ class StockReceivingController extends Controller
                     foreach ($po->items as $poItem) {
                         $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
                         $receiving->items()->create([
-                            'product_id' => $poItem->product_id,
+                            'product_uid' => $poItem->product_uid,
                             'kuantitas' => $sisa,
                             'harga_beli' => $poItem->harga_estimasi,
                             'update_harga_jual' => false,
@@ -164,7 +164,7 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($receiving, 'Penerimaan barang berhasil disimpan.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $receiving = StockReceiving::find($id);
 
@@ -177,7 +177,7 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($receiving, 'Detail penerimaan barang.');
     }
 
-    public function update(StockReceivingRequest $request, int $id): JsonResponse
+    public function update(StockReceivingRequest $request, string $id): JsonResponse
     {
         $receiving = StockReceiving::find($id);
 
@@ -192,12 +192,12 @@ class StockReceivingController extends Controller
         $validated = $request->validated();
 
         $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
-            $oldPoId = $receiving->purchase_order_id;
-            $newPoId = array_key_exists('purchase_order_id', $validated) ? $validated['purchase_order_id'] : $receiving->purchase_order_id;
+            $oldPoId = $receiving->purchase_order_uid;
+            $newPoId = array_key_exists('purchase_order_uid', $validated) ? $validated['purchase_order_uid'] : $receiving->purchase_order_uid;
 
             $receiving->update([
-                'purchase_order_id' => $newPoId,
-                'supplier_id' => array_key_exists('supplier_id', $validated) ? $validated['supplier_id'] : $receiving->supplier_id,
+                'purchase_order_uid' => $newPoId,
+                'supplier_uid' => array_key_exists('supplier_uid', $validated) ? $validated['supplier_uid'] : $receiving->supplier_uid,
                 'supplier' => array_key_exists('supplier', $validated) ? $validated['supplier'] : $receiving->supplier,
                 'nomor_faktur' => array_key_exists('nomor_faktur', $validated) ? $validated['nomor_faktur'] : $receiving->nomor_faktur,
                 'tanggal_terima' => array_key_exists('tanggal_terima', $validated) ? $validated['tanggal_terima'] : $receiving->tanggal_terima,
@@ -206,18 +206,18 @@ class StockReceivingController extends Controller
                 'status_pembayaran' => array_key_exists('status_pembayaran', $validated) ? $validated['status_pembayaran'] : $receiving->status_pembayaran,
             ]);
 
-            // If purchase_order_id changed, delete old items
+            // If purchase_order_uid changed, delete old items
             if ($newPoId != $oldPoId) {
                 $receiving->items()->delete();
             }
 
-            // If purchase_order_id is set and (changed or items are empty), populate items
+            // If purchase_order_uid is set and (changed or items are empty), populate items
             if ($newPoId && ($newPoId != $oldPoId || $receiving->items()->count() === 0)) {
                 $po = \App\Models\PurchaseOrder::with('items')->find($newPoId);
                 if ($po) {
-                    if (!$receiving->supplier_id) {
+                    if (!$receiving->supplier_uid) {
                         $receiving->update([
-                            'supplier_id' => $po->supplier_id,
+                            'supplier_uid' => $po->supplier_uid,
                             'supplier' => $po->supplier_name,
                         ]);
                     }
@@ -225,7 +225,7 @@ class StockReceivingController extends Controller
                     foreach ($po->items as $poItem) {
                         $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
                         $receiving->items()->create([
-                            'product_id' => $poItem->product_id,
+                            'product_uid' => $poItem->product_uid,
                             'kuantitas' => $sisa,
                             'harga_beli' => $poItem->harga_estimasi,
                             'update_harga_jual' => false,
@@ -247,7 +247,7 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($updatedReceiving, 'Penerimaan barang berhasil diperbarui.');
     }
 
-    public function updateItems(Request $request, int $id): JsonResponse
+    public function updateItems(Request $request, string $id): JsonResponse
     {
         $receiving = StockReceiving::find($id);
 
@@ -261,7 +261,7 @@ class StockReceivingController extends Controller
 
         $validated = $request->validate([
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_uid' => 'required|exists:products,uid',
             'items.*.kuantitas' => 'required|integer|min:0',
             'items.*.harga_beli' => 'required|integer|min:0',
             'items.*.update_harga_jual' => 'nullable|boolean',
@@ -269,7 +269,7 @@ class StockReceivingController extends Controller
             'items.*.margin_baru' => 'nullable|numeric|min:0',
         ]);
 
-        $purchaseOrderId = $receiving->purchase_order_id;
+        $purchaseOrderId = $receiving->purchase_order_uid;
         if ($purchaseOrderId) {
             $po = \App\Models\PurchaseOrder::with('items')->find($purchaseOrderId);
             if (!$po) {
@@ -277,7 +277,7 @@ class StockReceivingController extends Controller
             }
 
             foreach ($validated['items'] as $itemData) {
-                $poItem = $po->items->where('product_id', $itemData['product_id'])->first();
+                $poItem = $po->items->where('product_uid', $itemData['product_uid'])->first();
                 if ($poItem) {
                     $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
                     if ($itemData['kuantitas'] > $sisa) {
@@ -294,7 +294,7 @@ class StockReceivingController extends Controller
 
             foreach ($validated['items'] as $itemData) {
                 $receiving->items()->create([
-                    'product_id' => $itemData['product_id'],
+                    'product_uid' => $itemData['product_uid'],
                     'kuantitas' => $itemData['kuantitas'],
                     'harga_beli' => $itemData['harga_beli'],
                     'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
@@ -316,7 +316,7 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($updatedReceiving, 'Item penerimaan barang berhasil diperbarui.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $receiving = StockReceiving::find($id);
 
@@ -346,7 +346,7 @@ class StockReceivingController extends Controller
         return $this->responseSuccess(null, 'Draft penerimaan berhasil dihapus.');
     }
 
-    public function updatePaymentStatus(Request $request, int $id): JsonResponse
+    public function updatePaymentStatus(Request $request, string $id): JsonResponse
     {
         $receiving = StockReceiving::find($id);
 
@@ -377,14 +377,14 @@ class StockReceivingController extends Controller
     {
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
             'items.*.harga_beli' => ['required', 'integer', 'min:0'],
         ]);
 
         $results = [];
 
         foreach ($validated['items'] as $itemData) {
-            $product = Product::find($itemData['product_id']);
+            $product = Product::where('uid', $itemData['product_uid'])->first();
             if (!$product) {
                 continue;
             }
@@ -404,7 +404,7 @@ class StockReceivingController extends Controller
             $perluAlert = $hargaBeliBaru > $hargaBeliLama;
 
             $results[] = [
-                'product_id' => $product->id,
+                'product_uid' => $product->uid,
                 'nama' => $product->nama,
                 'harga_beli_lama' => $hargaBeliLama,
                 'harga_beli_baru' => $hargaBeliBaru,
@@ -421,7 +421,7 @@ class StockReceivingController extends Controller
         ]);
     }
 
-    public function complete(int $id, Request $request): JsonResponse
+    public function complete(string $id, Request $request): JsonResponse
     {
         $receiving = StockReceiving::find($id);
 
@@ -448,7 +448,7 @@ class StockReceivingController extends Controller
 
             foreach ($receiving->items as $item) {
                 // Adjust stock and log movement
-                $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
+                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
                 if ($product) {
                     $isPhysical = !$product->is_jasa;
 
@@ -466,7 +466,7 @@ class StockReceivingController extends Controller
                         
                         // Pass details to ProductObserver
                         $product->price_log_sumber = 'receiving';
-                        $product->price_log_referensi_id = $receiving->id;
+                        $product->price_log_referensi_uid = $receiving->uid;
 
                         $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
                         if ($updateHargaJual) {
@@ -485,39 +485,44 @@ class StockReceivingController extends Controller
                         if ($isPhysical) {
                             // Log stock movement
                             StockMovement::create([
-                                'store_id' => $request->user()->store_id,
-                                'product_id' => $product->id,
+                                'store_uid' => $request->user()->store_uid,
+                                'product_uid' => $product->uid,
                                 'tipe' => 'receive',
                                 'kuantitas' => $item->kuantitas,
                                 'stok_sebelum' => $stokSebelum,
                                 'stok_sesudah' => $stokSesudah,
-                                'referensi_id' => $receiving->id,
+                                'referensi_uid' => $receiving->uid,
                                 'referensi_tipe' => 'receiving',
                                 'alasan' => 'Penerimaan barang dari supplier (finalisasi)',
-                                'user_id' => $request->user()->id,
+                                'user_uid' => $request->user()->uid,
                             ]);
                         }
                     }
 
                     // Update PO item quantity received
-                    if ($receiving->purchase_order_id && $item->kuantitas > 0) {
-                        $poItem = \App\Models\PurchaseOrderItem::where('purchase_order_id', $receiving->purchase_order_id)
-                            ->where('product_id', $product->id)
+                    if ($receiving->purchase_order_uid && $item->kuantitas > 0) {
+                        \Log::info("SR COMPLETE: PO UID = " . $receiving->purchase_order_uid);
+                        \Log::info("SR COMPLETE: Product UID = " . $product->uid);
+                        $poItem = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                            ->where('product_uid', $product->uid)
                             ->first();
                         if ($poItem) {
+                            \Log::info("SR COMPLETE: Found PO item. Old Qty received = " . $poItem->kuantitas_diterima . ", Incrementing by: " . $item->kuantitas);
                             $poItem->increment('kuantitas_diterima', $item->kuantitas);
+                            \Log::info("SR COMPLETE: New Qty received = " . $poItem->fresh()->kuantitas_diterima);
                         } else {
+                            \Log::info("SR COMPLETE: NOT FOUND PO item!");
                             // Dynamically add new item to the PO
                             \App\Models\PurchaseOrderItem::create([
-                                'purchase_order_id' => $receiving->purchase_order_id,
-                                'product_id' => $product->id,
+                                'purchase_order_uid' => $receiving->purchase_order_uid,
+                                'product_uid' => $product->uid,
                                 'kuantitas' => $item->kuantitas,
                                 'kuantitas_diterima' => $item->kuantitas,
                                 'harga_estimasi' => $item->harga_beli,
                             ]);
 
                             // Update PO estimation value
-                            $po = \App\Models\PurchaseOrder::find($receiving->purchase_order_id);
+                            $po = \App\Models\PurchaseOrder::find($receiving->purchase_order_uid);
                             if ($po) {
                                 $po->increment('nilai_estimasi', $item->kuantitas * $item->harga_beli);
                             }
@@ -527,12 +532,14 @@ class StockReceivingController extends Controller
             }
 
             // Update PO status
-            if ($receiving->purchase_order_id) {
-                $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_id);
+            if ($receiving->purchase_order_uid) {
+                $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
+                    \Log::info("SR COMPLETE: PO Status Update, items count = " . $po->items->count());
                     $allReceived = true;
                     $anyReceived = false;
                     foreach ($po->items as $poItem) {
+                        \Log::info("SR COMPLETE: PO Item: Product=" . $poItem->product_uid . ", QtyOrdered=" . $poItem->kuantitas . ", QtyReceived=" . $poItem->kuantitas_diterima);
                         if ($poItem->kuantitas_diterima < $poItem->kuantitas) {
                             $allReceived = false;
                         }
@@ -547,7 +554,10 @@ class StockReceivingController extends Controller
                     } else {
                         $po->status = 'ordered';
                     }
+                    \Log::info("SR COMPLETE: Final PO Status set to = " . $po->status);
                     $po->save();
+                } else {
+                    \Log::info("SR COMPLETE: PO Status Update failed, PO not found");
                 }
             }
 
@@ -568,7 +578,7 @@ class StockReceivingController extends Controller
     {
         $validated = $request->validate([
             'barcode' => 'required|string',
-            'purchase_order_id' => 'nullable|integer|exists:purchase_orders,id',
+            'purchase_order_uid' => 'nullable|string|exists:purchase_orders,uid',
         ]);
 
         $product = Product::where('barcode', $validated['barcode'])->first();
@@ -577,9 +587,9 @@ class StockReceivingController extends Controller
         }
 
         $poItemInfo = null;
-        if (!empty($validated['purchase_order_id'])) {
-            $poItem = \App\Models\PurchaseOrderItem::where('purchase_order_id', $validated['purchase_order_id'])
-                ->where('product_id', $product->id)
+        if (!empty($validated['purchase_order_uid'])) {
+            $poItem = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $validated['purchase_order_uid'])
+                ->where('product_uid', $product->uid)
                 ->first();
             
             if ($poItem) {
@@ -594,7 +604,7 @@ class StockReceivingController extends Controller
 
         return response()->json([
             'product' => [
-                'id' => $product->id,
+                'uid' => $product->uid,
                 'nama' => $product->nama,
                 'barcode' => $product->barcode,
                 'harga_beli_terakhir' => $product->harga_beli,
@@ -617,13 +627,13 @@ class StockReceivingController extends Controller
     {
         $receiving->load(['items.product', 'user', 'supplier_relationship']);
 
-        if ($receiving->purchase_order_id) {
-            $poItems = \App\Models\PurchaseOrderItem::where('purchase_order_id', $receiving->purchase_order_id)
+        if ($receiving->purchase_order_uid) {
+            $poItems = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
                 ->get()
-                ->keyBy('product_id');
+                ->keyBy('product_uid');
 
             foreach ($receiving->items as $item) {
-                $poItem = $poItems->get($item->product_id);
+                $poItem = $poItems->get($item->product_uid);
                 if ($poItem) {
                     $item->setAttribute('kuantitas_po', $poItem->kuantitas);
                     $item->setAttribute('kuantitas_diterima_po', $poItem->kuantitas_diterima);
