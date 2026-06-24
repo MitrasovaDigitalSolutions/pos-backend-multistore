@@ -77,6 +77,10 @@
             "description": "Retrieve financial cash accounts configuration"
         },
         {
+            "name": "Settings",
+            "description": "Admin-managed application settings and system variables"
+        },
+        {
             "name": "Expense Categories",
             "description": "Expense category master data management"
         },
@@ -2188,6 +2192,179 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/Forbidden"
+                    }
+                }
+            }
+        },
+        "/api/v1/settings": {
+            "get": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "List system settings",
+                "description": "Returns the editable application settings used by the API, including system cash account mappings.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "System settings berhasil dimuat."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "uid": {
+                                                        "type": "string",
+                                                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                                                    },
+                                                    "key": {
+                                                        "type": "string",
+                                                        "example": "cash_account_register_uid"
+                                                    },
+                                                    "value": {
+                                                        "type": "string",
+                                                        "example": "550e8400-e29b-41d4-a716-446655440001"
+                                                    },
+                                                    "label": {
+                                                        "type": "string",
+                                                        "example": "Kas Kasir"
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "example": "Akun kas yang dipakai untuk transaksi penjualan tunai dan split."
+                                                    },
+                                                    "group_name": {
+                                                        "type": "string",
+                                                        "example": "cash_accounts"
+                                                    },
+                                                    "value_type": {
+                                                        "type": "string",
+                                                        "example": "string"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden - Admin role required."
+                    }
+                }
+            }
+        },
+        "/api/v1/settings/{key}": {
+            "get": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Get a system setting",
+                "description": "Returns a single editable application setting by key.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "cash_account_register_uid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden - Admin role required."
+                    },
+                    "404": {
+                        "description": "System setting not found."
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Settings"
+                ],
+                "summary": "Update a system setting",
+                "description": "Updates the value of a system setting. Cash account keys must reference an existing cash account UID.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "cash_account_register_uid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "value": {
+                                        "type": "string",
+                                        "example": "550e8400-e29b-41d4-a716-446655440001"
+                                    }
+                                },
+                                "required": [
+                                    "value"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success"
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden - Admin role required."
+                    },
+                    "404": {
+                        "description": "System setting not found."
                     }
                 }
             }

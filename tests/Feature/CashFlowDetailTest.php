@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CashAccount;
 use App\Models\CashLedger;
+use App\Models\AppSetting;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\DatabaseSeeder;
@@ -226,8 +227,16 @@ class CashFlowDetailTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertDatabaseHas('cash_accounts', ['uid' => '00000000-0000-0000-0000-000000000001', 'nama' => 'Kas Kasir', 'tipe' => 'register']);
-        $this->assertDatabaseHas('cash_accounts', ['uid' => '00000000-0000-0000-0000-000000000002', 'nama' => 'Kas Utama', 'tipe' => 'cash']);
-        $this->assertDatabaseHas('cash_accounts', ['uid' => '00000000-0000-0000-0000-000000000003', 'nama' => 'Saldo Bank', 'tipe' => 'bank']);
+        $register = CashAccount::where('tipe', 'register')->firstOrFail();
+        $main = CashAccount::where('tipe', 'cash')->firstOrFail();
+        $bank = CashAccount::where('tipe', 'bank')->firstOrFail();
+
+        $this->assertDatabaseHas('cash_accounts', ['uid' => $register->uid, 'nama' => 'Kas Kasir', 'tipe' => 'register']);
+        $this->assertDatabaseHas('cash_accounts', ['uid' => $main->uid, 'nama' => 'Kas Utama', 'tipe' => 'cash']);
+        $this->assertDatabaseHas('cash_accounts', ['uid' => $bank->uid, 'nama' => 'Saldo Bank', 'tipe' => 'bank']);
+
+        $this->assertSame($register->uid, AppSetting::getValue(AppSetting::CASH_ACCOUNT_REGISTER_UID));
+        $this->assertSame($main->uid, AppSetting::getValue(AppSetting::CASH_ACCOUNT_MAIN_UID));
+        $this->assertSame($bank->uid, AppSetting::getValue(AppSetting::CASH_ACCOUNT_BANK_UID));
     }
 }

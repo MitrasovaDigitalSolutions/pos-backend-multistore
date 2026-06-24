@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\CashAccount;
+use App\Models\AppSetting;
 use App\Models\CashDrawerSession;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -373,19 +373,11 @@ class CashDrawerController extends Controller
 
     private function getRegisterCashAccountUid(): string
     {
-        return CashAccount::query()
-            ->where('tipe', 'register')
-            ->orWhere('nama', 'Kas Kasir')
-            ->value('uid')
-            ?? throw new \RuntimeException('Akun kas register default tidak ditemukan.');
+        return AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID);
     }
 
     private function getMainCashAccountUid(): string
     {
-        return CashAccount::query()
-            ->where('tipe', 'cash')
-            ->orWhere('nama', 'Kas Utama')
-            ->value('uid')
-            ?? throw new \RuntimeException('Akun kas utama default tidak ditemukan.');
+        return AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_MAIN_UID);
     }
 }

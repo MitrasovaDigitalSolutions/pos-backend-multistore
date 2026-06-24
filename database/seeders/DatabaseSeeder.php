@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Product;
 use App\Models\User;
+use App\Models\AppSetting;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -23,23 +24,30 @@ class DatabaseSeeder extends Seeder
             MemberSeeder::class,
         ]);
 
-        \App\Models\CashAccount::updateOrCreate(['uid' => '00000000-0000-0000-0000-000000000001'], [
-            'nama' => 'Kas Kasir',
+        $register = \App\Models\CashAccount::updateOrCreate([
             'tipe' => 'register',
+        ], [
+            'nama' => 'Kas Kasir',
             'saldo' => 0,
         ]);
 
-        \App\Models\CashAccount::updateOrCreate(['uid' => '00000000-0000-0000-0000-000000000002'], [
-            'nama' => 'Kas Utama',
+        $main = \App\Models\CashAccount::updateOrCreate([
             'tipe' => 'cash',
+        ], [
+            'nama' => 'Kas Utama',
             'saldo' => 0,
         ]);
 
-        \App\Models\CashAccount::updateOrCreate(['uid' => '00000000-0000-0000-0000-000000000003'], [
-            'nama' => 'Saldo Bank',
+        $bank = \App\Models\CashAccount::updateOrCreate([
             'tipe' => 'bank',
+        ], [
+            'nama' => 'Saldo Bank',
             'saldo' => 0,
         ]);
+
+        AppSetting::setValue(AppSetting::CASH_ACCOUNT_REGISTER_UID, $register->uid, AppSetting::cashAccountSettings()[AppSetting::CASH_ACCOUNT_REGISTER_UID]);
+        AppSetting::setValue(AppSetting::CASH_ACCOUNT_MAIN_UID, $main->uid, AppSetting::cashAccountSettings()[AppSetting::CASH_ACCOUNT_MAIN_UID]);
+        AppSetting::setValue(AppSetting::CASH_ACCOUNT_BANK_UID, $bank->uid, AppSetting::cashAccountSettings()[AppSetting::CASH_ACCOUNT_BANK_UID]);
 
         collect([
             ['nama' => 'Kopi Sachet', 'merek' => 'Kapal Api', 'barcode' => '8991234560012', 'stok' => 40, 'harga' => 1500, 'is_jasa' => false],

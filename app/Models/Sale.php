@@ -69,7 +69,7 @@ class Sale extends Model
                 $cashAmount = $sale->metode_pembayaran === 'split' ? (int)$sale->cash_amount : (int)$sale->total;
                 if ($cashAmount > 0) {
                     CashLedger::create([
-                        'cash_account_uid' => '00000000-0000-0000-0000-000000000001', // Kas Kasir UUID
+                        'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID),
                         'amount' => $cashAmount,
                         'tipe' => 'inflow',
                         'kategori' => 'sales',
