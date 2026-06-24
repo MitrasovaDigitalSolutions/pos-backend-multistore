@@ -28,8 +28,8 @@ class ExpenseManagementTest extends TestCase
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
 
-        $this->cashAccount = CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 1000000]);
-        CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 5000000]);
+        $this->cashAccount = CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 1000000]);
+        CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 5000000]);
 
         $this->category = ExpenseCategory::create([
             'nama' => 'Wifi',
@@ -96,8 +96,8 @@ class ExpenseManagementTest extends TestCase
     public function test_manager_and_above_can_create_expense_with_ledger_sync(): void
     {
         $payload = [
-            'expense_category_id' => $this->category->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->category->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 300000,
             'catatan' => 'Wifi Juni 2026',
             'tanggal' => '2026-06-19',
@@ -111,15 +111,15 @@ class ExpenseManagementTest extends TestCase
             ->assertJsonPath('data.amount', 300000)
             ->assertJsonPath('data.nama', '190626#Wifi'); // Generated pattern: DDMMYY#CategoryName
 
-        $expenseId = $response->json('data.id');
+        $expenseId = $response->json('data.uid');
 
         // Check cash account balance is decremented (1,000,000 - 300,000 = 700,000)
         $this->assertEquals(700000, $this->cashAccount->fresh()->saldo);
 
         // Verify credit entry is registered in CashLedger
         $this->assertDatabaseHas('cash_ledger', [
-            'expense_id' => $expenseId,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_uid' => $expenseId,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => -300000, // Negative for credit outflow
             'tipe' => 'credit',
             'kategori' => 'expense',
@@ -131,31 +131,31 @@ class ExpenseManagementTest extends TestCase
         // Try to log an expense of 1,200,000 (exceeds balance of 1,000,000)
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/expenses', [
-                'expense_category_id' => $this->category->id,
-                'cash_account_id' => $this->cashAccount->id,
+                'expense_category_uid' => $this->category->uid,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'amount' => 1200000,
                 'tanggal' => '2026-06-19',
             ]);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['cash_account_id']);
+            ->assertJsonValidationErrors(['cash_account_uid']);
     }
 
     public function test_update_expense_syncs_ledger(): void
     {
         $expense = Expense::create([
-            'expense_category_id' => $this->category->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->category->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 200000,
             'tanggal' => '2026-06-19',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $this->assertEquals(800000, $this->cashAccount->fresh()->saldo);
 
         // Update amount from 200,000 to 250,000
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->putJson("/api/v1/expenses/{$expense->id}", [
+            ->putJson("/api/v1/expenses/{$expense->uid}", [
                 'amount' => 250000,
             ]);
 
@@ -166,7 +166,7 @@ class ExpenseManagementTest extends TestCase
 
         // Ledger is updated
         $this->assertDatabaseHas('cash_ledger', [
-            'expense_id' => $expense->id,
+            'expense_uid' => $expense->uid,
             'amount' => -250000,
         ]);
     }
@@ -174,18 +174,18 @@ class ExpenseManagementTest extends TestCase
     public function test_delete_expense_reverses_ledger(): void
     {
         $expense = Expense::create([
-            'expense_category_id' => $this->category->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->category->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 300000,
             'tanggal' => '2026-06-19',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $this->assertEquals(700000, $this->cashAccount->fresh()->saldo);
 
         // Delete/void expense
         $this->actingAs($this->managerUser, 'sanctum')
-            ->deleteJson("/api/v1/expenses/{$expense->id}")
+            ->deleteJson("/api/v1/expenses/{$expense->uid}")
             ->assertOk();
 
         // Balance restored back to 1,000,000
@@ -193,7 +193,7 @@ class ExpenseManagementTest extends TestCase
 
         // Ledger is deleted
         $this->assertDatabaseMissing('cash_ledger', [
-            'expense_id' => $expense->id,
+            'expense_uid' => $expense->uid,
         ]);
     }
 
@@ -210,11 +210,11 @@ class ExpenseManagementTest extends TestCase
 
         // 2. Pay the wifi bill for this month
         Expense::create([
-            'expense_category_id' => $this->category->id,
-            'cash_account_id' => $this->cashAccount->id,
+            'expense_category_uid' => $this->category->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
             'amount' => 300000,
             'tanggal' => Carbon::now()->toDateString(), // paid today
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         // 3. Fetch upcoming again: Wifi should no longer show up since it is paid

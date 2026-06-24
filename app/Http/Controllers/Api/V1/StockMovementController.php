@@ -13,8 +13,8 @@ class StockMovementController extends Controller
     {
         $query = StockMovement::query()->with(['product', 'user']);
 
-        if ($request->filled('product_id')) {
-            $query->where('product_id', $request->integer('product_id'));
+        if ($request->filled('product_uid')) {
+            $query->where('product_uid', $request->input('product_uid'));
         }
 
         if ($request->filled('tipe')) {
@@ -47,7 +47,7 @@ class StockMovementController extends Controller
     public function showByProduct(int $productId, Request $request): JsonResponse
     {
         $query = StockMovement::query()
-            ->where('product_id', $productId)
+            ->where('product_uid', $productId)
             ->with(['product', 'user']);
 
         if ($request->filled('tipe')) {

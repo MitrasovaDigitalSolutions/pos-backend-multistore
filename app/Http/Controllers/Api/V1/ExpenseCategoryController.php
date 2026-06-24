@@ -15,7 +15,7 @@ class ExpenseCategoryController extends Controller
         return response()->json(['data' => $categories]);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $category = ExpenseCategory::find($id);
         if (!$category) {
@@ -37,7 +37,7 @@ class ExpenseCategoryController extends Controller
         return response()->json(['data' => $category], 201);
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, string $id): JsonResponse
     {
         $category = ExpenseCategory::find($id);
         if (!$category) {
@@ -55,7 +55,7 @@ class ExpenseCategoryController extends Controller
         return response()->json(['data' => $category]);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $category = ExpenseCategory::find($id);
         if (!$category) {

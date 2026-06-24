@@ -27,8 +27,8 @@ class ActivityLogController extends Controller
         }
 
         // Filtering
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->integer('user_id'));
+        if ($request->filled('user_uid')) {
+            $query->where('user_uid', $request->input('user_uid'));
         }
 
         if ($request->filled('action')) {
@@ -46,7 +46,7 @@ class ActivityLogController extends Controller
         // Sorting
         $sortBy = $request->input('sort_by', 'created_at');
         $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $allowedSort = ['created_at', 'action', 'user_id'];
+        $allowedSort = ['created_at', 'action', 'user_uid'];
 
         if (in_array($sortBy, $allowedSort)) {
             $query->orderBy($sortBy, $sortOrder);

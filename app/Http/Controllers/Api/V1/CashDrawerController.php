@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\CashAccount;
 use App\Models\CashDrawerSession;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -21,8 +22,8 @@ class CashDrawerController extends Controller
             $query->where('status', $request->string('status'));
         }
 
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->integer('user_id'));
+        if ($request->filled('user_uid')) {
+            $query->where('user_uid', $request->input('user_uid'));
         }
 
         if ($request->filled('from')) {
@@ -51,7 +52,7 @@ class CashDrawerController extends Controller
         $session = CashDrawerSession::query()
             ->with(['movements' => fn ($query) => $query->latest()->limit(25), 'user'])
             ->open()
-            ->where('user_id', $request->user()->id)
+            ->where('user_uid', $request->user()->uid)
             ->first();
 
         return $this->responseSuccess($session, 'Status cash drawer berhasil dimuat.');
@@ -79,7 +80,7 @@ class CashDrawerController extends Controller
 
             $existingSession = CashDrawerSession::query()
                 ->open()
-                ->where('user_id', $user->id)
+                ->where('user_uid', $user->uid)
                 ->lockForUpdate()
                 ->first();
 
@@ -92,8 +93,8 @@ class CashDrawerController extends Controller
             $openingBalance = (int) $validated['opening_balance'];
 
             $session = CashDrawerSession::create([
-                'store_id' => $user->store_id,
-                'user_id' => $user->id,
+                'store_uid' => $user->store_uid,
+                'user_uid' => $user->uid,
                 'opening_balance' => $openingBalance,
                 'expected_cash' => $openingBalance,
                 'status' => 'open',
@@ -112,25 +113,25 @@ class CashDrawerController extends Controller
 
             if ($openingBalance > 0) {
                 \App\Models\CashLedger::create([
-                    'cash_account_id' => 2, // Kas Utama
+                    'cash_account_uid' => $this->getMainCashAccountUid(),
                     'amount' => -$openingBalance,
                     'tipe' => 'transfer',
                     'kategori' => 'cash_drawer_open',
-                    'cash_drawer_session_id' => $session->id,
+                    'cash_drawer_session_uid' => $session->uid,
                 ]);
                 \App\Models\CashLedger::create([
-                    'cash_account_id' => 1, // Kas Kasir
+                    'cash_account_uid' => $this->getRegisterCashAccountUid(),
                     'amount' => $openingBalance,
                     'tipe' => 'transfer',
                     'kategori' => 'cash_drawer_open',
-                    'cash_drawer_session_id' => $session->id,
+                    'cash_drawer_session_uid' => $session->uid,
                 ]);
             }
 
             return $session->load(['user', 'movements']);
         });
 
-        ActivityLog::log('open_cash_drawer', "Cash drawer #{$session->id} was opened.", $session, [
+        ActivityLog::log('open_cash_drawer', "Cash drawer #{$session->uid} was opened.", $session, [
             'opening_balance' => $session->opening_balance,
         ]);
 
@@ -168,26 +169,26 @@ class CashDrawerController extends Controller
 
             // Double-entry transfer: Kas Utama -> Kas Kasir
             \App\Models\CashLedger::create([
-                'cash_account_id' => 2, // Kas Utama
+                'cash_account_uid' => $this->getMainCashAccountUid(),
                 'amount' => -$amount,
                 'tipe' => 'transfer',
                 'kategori' => 'cash_in',
-                'cash_drawer_session_id' => $lockedSession->id,
-                'cash_drawer_movement_id' => $movement->id,
+                'cash_drawer_session_uid' => $lockedSession->uid,
+                'cash_drawer_movement_uid' => $movement->uid,
             ]);
             \App\Models\CashLedger::create([
-                'cash_account_id' => 1, // Kas Kasir
+                'cash_account_uid' => $this->getRegisterCashAccountUid(),
                 'amount' => $amount,
                 'tipe' => 'transfer',
                 'kategori' => 'cash_in',
-                'cash_drawer_session_id' => $lockedSession->id,
-                'cash_drawer_movement_id' => $movement->id,
+                'cash_drawer_session_uid' => $lockedSession->uid,
+                'cash_drawer_movement_uid' => $movement->uid,
             ]);
 
             return $lockedSession->fresh(['user', 'movements']);
         });
 
-        ActivityLog::log('cash_drawer_cash_in', "Cash drawer #{$session->id} received cash in.", $session, [
+        ActivityLog::log('cash_drawer_cash_in', "Cash drawer #{$session->uid} received cash in.", $session, [
             'amount' => (int) $validated['amount'],
         ]);
 
@@ -232,18 +233,18 @@ class CashDrawerController extends Controller
 
             // Cash Out is an outflow from Kas Kasir
             \App\Models\CashLedger::create([
-                'cash_account_id' => 1, // Kas Kasir
+                'cash_account_uid' => $this->getRegisterCashAccountUid(),
                 'amount' => -$amount,
                 'tipe' => 'outflow',
                 'kategori' => 'cash_out',
-                'cash_drawer_session_id' => $lockedSession->id,
-                'cash_drawer_movement_id' => $movement->id,
+                'cash_drawer_session_uid' => $lockedSession->uid,
+                'cash_drawer_movement_uid' => $movement->uid,
             ]);
 
             return $lockedSession->fresh(['user', 'movements']);
         });
 
-        ActivityLog::log('cash_drawer_cash_out', "Cash drawer #{$session->id} paid cash out.", $session, [
+        ActivityLog::log('cash_drawer_cash_out', "Cash drawer #{$session->uid} paid cash out.", $session, [
             'amount' => (int) $validated['amount'],
         ]);
 
@@ -271,7 +272,7 @@ class CashDrawerController extends Controller
                 'status' => 'closed',
                 'closing_note' => $validated['closing_note'] ?? null,
                 'closed_at' => now(),
-                'closed_by' => $request->user()->id,
+                'closed_by' => $request->user()->uid,
             ]);
 
             $movement = $lockedSession->recordMovement(
@@ -286,48 +287,48 @@ class CashDrawerController extends Controller
             // 1. Transfer actualClosingBalance from Kas Kasir to Kas Utama
             if ($actualClosingBalance > 0) {
                 \App\Models\CashLedger::create([
-                    'cash_account_id' => 1, // Kas Kasir
+                    'cash_account_uid' => $this->getRegisterCashAccountUid(),
                     'amount' => -$actualClosingBalance,
                     'tipe' => 'transfer',
                     'kategori' => 'cash_drawer_close',
-                    'cash_drawer_session_id' => $lockedSession->id,
-                    'cash_drawer_movement_id' => $movement->id,
+                    'cash_drawer_session_uid' => $lockedSession->uid,
+                    'cash_drawer_movement_uid' => $movement->uid,
                 ]);
                 \App\Models\CashLedger::create([
-                    'cash_account_id' => 2, // Kas Utama
+                    'cash_account_uid' => $this->getMainCashAccountUid(),
                     'amount' => $actualClosingBalance,
                     'tipe' => 'transfer',
                     'kategori' => 'cash_drawer_close',
-                    'cash_drawer_session_id' => $lockedSession->id,
-                    'cash_drawer_movement_id' => $movement->id,
+                    'cash_drawer_session_uid' => $lockedSession->uid,
+                    'cash_drawer_movement_uid' => $movement->uid,
                 ]);
             }
 
             // 2. Shortage or Overage adjustment on Kas Kasir
             if ($difference < 0) {
                 \App\Models\CashLedger::create([
-                    'cash_account_id' => 1, // Kas Kasir
+                    'cash_account_uid' => $this->getRegisterCashAccountUid(),
                     'amount' => $difference, // negative amount
                     'tipe' => 'outflow',
                     'kategori' => 'shortage',
-                    'cash_drawer_session_id' => $lockedSession->id,
-                    'cash_drawer_movement_id' => $movement->id,
+                    'cash_drawer_session_uid' => $lockedSession->uid,
+                    'cash_drawer_movement_uid' => $movement->uid,
                 ]);
             } elseif ($difference > 0) {
                 \App\Models\CashLedger::create([
-                    'cash_account_id' => 1, // Kas Kasir
+                    'cash_account_uid' => $this->getRegisterCashAccountUid(),
                     'amount' => $difference, // positive amount
                     'tipe' => 'inflow',
                     'kategori' => 'overage',
-                    'cash_drawer_session_id' => $lockedSession->id,
-                    'cash_drawer_movement_id' => $movement->id,
+                    'cash_drawer_session_uid' => $lockedSession->uid,
+                    'cash_drawer_movement_uid' => $movement->uid,
                 ]);
             }
 
             return $lockedSession->fresh(['user', 'closedBy', 'movements']);
         });
 
-        ActivityLog::log('close_cash_drawer', "Cash drawer #{$session->id} was closed.", $session, [
+        ActivityLog::log('close_cash_drawer', "Cash drawer #{$session->uid} was closed.", $session, [
             'expected_cash' => $session->expected_cash,
             'actual_closing_balance' => (int) $validated['actual_closing_balance'],
             'difference' => $session->difference,
@@ -339,7 +340,7 @@ class CashDrawerController extends Controller
     private function lockOpenSession(CashDrawerSession $session): CashDrawerSession
     {
         $lockedSession = CashDrawerSession::query()
-            ->whereKey($session->id)
+            ->whereKey($session->uid)
             ->lockForUpdate()
             ->first();
 
@@ -354,7 +355,7 @@ class CashDrawerController extends Controller
 
     private function authorizeOperate(CashDrawerSession $session, User $user): void
     {
-        if ($session->user_id === $user->id || $user->can('manage_cash_drawer')) {
+        if ($session->user_uid === $user->uid || $user->can('manage_cash_drawer')) {
             return;
         }
 
@@ -363,10 +364,28 @@ class CashDrawerController extends Controller
 
     private function authorizeView(CashDrawerSession $session, User $user): void
     {
-        if ($session->user_id === $user->id || $user->can('view_cash_drawer')) {
+        if ($session->user_uid === $user->uid || $user->can('view_cash_drawer')) {
             return;
         }
 
         abort(403, 'Anda tidak memiliki akses ke cash drawer ini.');
+    }
+
+    private function getRegisterCashAccountUid(): string
+    {
+        return CashAccount::query()
+            ->where('tipe', 'register')
+            ->orWhere('nama', 'Kas Kasir')
+            ->value('uid')
+            ?? throw new \RuntimeException('Akun kas register default tidak ditemukan.');
+    }
+
+    private function getMainCashAccountUid(): string
+    {
+        return CashAccount::query()
+            ->where('tipe', 'cash')
+            ->orWhere('nama', 'Kas Utama')
+            ->value('uid')
+            ?? throw new \RuntimeException('Akun kas utama default tidak ditemukan.');
     }
 }

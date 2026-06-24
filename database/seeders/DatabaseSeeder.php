@@ -23,19 +23,19 @@ class DatabaseSeeder extends Seeder
             MemberSeeder::class,
         ]);
 
-        \App\Models\CashAccount::updateOrCreate(['id' => 1], [
+        \App\Models\CashAccount::updateOrCreate(['uid' => '00000000-0000-0000-0000-000000000001'], [
             'nama' => 'Kas Kasir',
             'tipe' => 'register',
             'saldo' => 0,
         ]);
 
-        \App\Models\CashAccount::updateOrCreate(['id' => 2], [
+        \App\Models\CashAccount::updateOrCreate(['uid' => '00000000-0000-0000-0000-000000000002'], [
             'nama' => 'Kas Utama',
             'tipe' => 'cash',
             'saldo' => 0,
         ]);
 
-        \App\Models\CashAccount::updateOrCreate(['id' => 3], [
+        \App\Models\CashAccount::updateOrCreate(['uid' => '00000000-0000-0000-0000-000000000003'], [
             'nama' => 'Saldo Bank',
             'tipe' => 'bank',
             'saldo' => 0,

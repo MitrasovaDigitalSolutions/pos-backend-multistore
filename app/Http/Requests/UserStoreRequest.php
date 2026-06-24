@@ -31,7 +31,7 @@ class UserStoreRequest extends FormRequest
             'roles' => ['required', 'array'],
             'roles.*' => ['string', Rule::in(['admin', 'manajer_toko', 'supervisor', 'kasir'])],
             'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
-            'store_id' => ['nullable', 'integer'],
+            'store_uid' => ['nullable', 'string'],
         ];
     }
 }

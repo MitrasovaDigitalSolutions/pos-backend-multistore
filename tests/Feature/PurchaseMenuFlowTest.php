@@ -66,7 +66,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create PO Draft
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/order', [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_po' => '2026-06-10',
                 'catatan' => 'Pesanan minyak goreng',
             ]);
@@ -75,14 +75,14 @@ class PurchaseMenuFlowTest extends TestCase
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.nilai_estimasi', 0);
 
-        $poId = $response->json('data.id');
+        $poId = $response->json('data.uid');
 
         // Add items to PO Draft
         $responseAdd = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/order/{$poId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 20,
                         'harga_estimasi' => 28000,
                     ]
@@ -95,7 +95,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 2. Update PO Draft
         $responseUpdate = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/order/{$poId}", [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_po' => '2026-06-10',
                 'catatan' => 'Pesanan minyak goreng update',
             ]);
@@ -107,7 +107,7 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/order/{$poId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 30, // Increase quantity
                         'harga_estimasi' => 28000,
                     ]
@@ -137,15 +137,15 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create & Finalize PO
         $po = PurchaseOrder::create([
             'nomor_po' => 'PO-TEST-1234',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_po' => '2026-06-10',
             'status' => 'ordered',
             'nilai_estimasi' => 600000,
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $po->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 20,
             'harga_estimasi' => 30000,
         ]);
@@ -153,21 +153,21 @@ class PurchaseMenuFlowTest extends TestCase
         // 2. Create Stock Receiving referencing PO (as draft first)
         $responseReceiving = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
-                'purchase_order_id' => $po->id,
-                'supplier_id' => $this->supplier->id,
+                'purchase_order_uid' => $po->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-999',
                 'nilai_faktur' => 600000,
             ]);
 
         $responseReceiving->assertStatus(201);
-        $rcvId = $responseReceiving->json('data.id');
+        $rcvId = $responseReceiving->json('data.uid');
 
         // Add items to receiving note
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 20,
                         'harga_beli' => 30000,
                         'update_harga_jual' => false,
@@ -195,27 +195,27 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create completed Stock Receiving
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-TEST-123',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-PAY-123',
             'nilai_faktur' => 500000, // Rp 500.000
             'status' => 'completed',
             'status_pembayaran' => 'unpaid',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 2. Pay Partially (Rp 200.000)
         $response1 = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
                 'nominal' => 200000,
                 'tanggal_bayar' => '2026-06-10',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'metode_pembayaran' => 'cash',
                 'catatan' => 'Dp Pembayaran',
             ]);
 
         $response1->assertStatus(201);
-        $paymentId = $response1->json('data.id');
+        $paymentId = $response1->json('data.uid');
 
         // Assert payment status updated to 'partial'
         $this->assertEquals('partial', $receiving->fresh()->status_pembayaran);
@@ -227,7 +227,7 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/payment/{$paymentId}", [
                 'nominal' => 300000,
                 'tanggal_bayar' => '2026-06-10',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'metode_pembayaran' => 'cash',
                 'catatan' => 'Dp Pembayaran Update',
             ]);
@@ -242,10 +242,10 @@ class PurchaseMenuFlowTest extends TestCase
         // 4. Pay remaining (Rp 200.000)
         $response2 = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
                 'nominal' => 200000,
                 'tanggal_bayar' => '2026-06-10',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'metode_pembayaran' => 'cash',
             ]);
 
@@ -273,16 +273,16 @@ class PurchaseMenuFlowTest extends TestCase
         // Setup initial receiving
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-TEST-RET',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-RET-123',
             'nilai_faktur' => 150000,
             'status' => 'completed',
             'status_pembayaran' => 'paid',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $receiving->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 10,
             'harga_beli' => 30000,
         ]);
@@ -292,13 +292,13 @@ class PurchaseMenuFlowTest extends TestCase
 
         // Create supplier payment to make the receiving paid
         \App\Models\SupplierPayment::create([
-            'store_id' => 1,
-            'stock_receiving_id' => $receiving->id,
-            'user_id' => $this->managerUser->id,
+            'store_uid' => 1,
+            'stock_receiving_uid' => $receiving->uid,
+            'user_uid' => $this->managerUser->uid,
             'nomor_pembayaran' => 'PAY-RET-TEST',
             'jumlah_bayar' => 150000,
             'metode_pembayaran' => 'cash',
-            'cash_account_id' => $this->cashAccount->id,
+            'cash_account_uid' => $this->cashAccount->uid,
             'tanggal_bayar' => '2026-06-10',
             'status' => 'completed',
         ]);
@@ -306,8 +306,8 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create Return Draft
         $responseReturn = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/return', [
-                'stock_receiving_id' => $receiving->id,
-                'supplier_id' => $this->supplier->id,
+                'stock_receiving_uid' => $receiving->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_retur' => '2026-06-10',
                 'catatan' => 'Minyak bocor',
             ]);
@@ -316,14 +316,14 @@ class PurchaseMenuFlowTest extends TestCase
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.total_nominal', 0);
 
-        $returnId = $responseReturn->json('data.id');
+        $returnId = $responseReturn->json('data.uid');
 
         // Add items to return draft
         $responseAddItems = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/return/{$returnId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 2,
                         'harga_beli' => 30000,
                     ]
@@ -337,7 +337,7 @@ class PurchaseMenuFlowTest extends TestCase
         $responseFinalize = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson("/api/v1/purchase/return/{$returnId}/finalize", [
                 'impact_type' => 'refund',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
             ]);
 
         $responseFinalize->assertStatus(200)
@@ -351,10 +351,10 @@ class PurchaseMenuFlowTest extends TestCase
 
         // Verify stock movement logged
         $this->assertDatabaseHas('stock_movements', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'tipe' => 'retur',
             'kuantitas' => -2,
-            'referensi_id' => $returnId,
+            'referensi_uid' => $returnId,
             'referensi_tipe' => 'purchase_return',
         ]);
     }
@@ -364,36 +364,36 @@ class PurchaseMenuFlowTest extends TestCase
         // Setup initial receiving
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-TEST-RET-CREDIT',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-RET-456',
             'nilai_faktur' => 100000,
             'status' => 'completed',
             'status_pembayaran' => 'unpaid',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 1. Create Return Draft
         $return = PurchaseReturn::create([
             'nomor_retur' => 'PRT-CREDIT-TEST',
-            'stock_receiving_id' => $receiving->id,
-            'supplier_id' => $this->supplier->id,
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_retur' => '2026-06-10',
             'total_nominal' => 100000, // Fully returns the invoice value
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $return->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 5,
             'harga_beli' => 20000,
         ]);
 
         // 2. Finalize Return with Credit deduction on receiving invoice
         $responseFinalize = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/purchase/return/{$return->id}/finalize", [
+            ->postJson("/api/v1/purchase/return/{$return->uid}/finalize", [
                 'impact_type' => 'credit',
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
             ]);
 
         $responseFinalize->assertStatus(200);
@@ -410,36 +410,36 @@ class PurchaseMenuFlowTest extends TestCase
         // Setup initial receiving as unpaid
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-TEST-RET-UNPAID',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-RET-789',
             'nilai_faktur' => 150000,
             'status' => 'completed',
             'status_pembayaran' => 'unpaid',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // Create Return Draft
         $return = PurchaseReturn::create([
             'nomor_retur' => 'PRT-UNPAID-TEST',
-            'stock_receiving_id' => $receiving->id,
-            'supplier_id' => $this->supplier->id,
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_retur' => '2026-06-10',
             'total_nominal' => 60000,
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $return->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 2,
             'harga_beli' => 30000,
         ]);
 
         // Try to Finalize Return with Cash Refund on unpaid receiving
         $responseFinalize = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/purchase/return/{$return->id}/finalize", [
+            ->postJson("/api/v1/purchase/return/{$return->uid}/finalize", [
                 'impact_type' => 'refund',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
             ]);
 
         // Should return 422 Unprocessable Entity
@@ -452,7 +452,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create PO Draft with items omitted
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/order', [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_po' => '2026-06-11',
                 'catatan' => 'Draft PO without items',
             ]);
@@ -462,12 +462,12 @@ class PurchaseMenuFlowTest extends TestCase
             ->assertJsonPath('data.nilai_estimasi', 0)
             ->assertJsonCount(0, 'data.items');
 
-        $poId = $response->json('data.id');
+        $poId = $response->json('data.uid');
 
         // 2. Update PO Draft header only (keep items omitted)
         $responseHeaderUpdate = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/order/{$poId}", [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_po' => '2026-06-11',
                 'catatan' => 'Draft PO without items updated',
             ]);
@@ -479,7 +479,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 3. Update PO Draft and add items
         $responseHeaderUpdate2 = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/order/{$poId}", [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_po' => '2026-06-11',
                 'catatan' => 'Draft PO with items now',
             ]);
@@ -489,7 +489,7 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/order/{$poId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_estimasi' => 29000,
                     ]
@@ -499,7 +499,7 @@ class PurchaseMenuFlowTest extends TestCase
         $responseAddItems->assertStatus(200)
             ->assertJsonPath('data.nilai_estimasi', 290000)
             ->assertJsonCount(1, 'data.items')
-            ->assertJsonPath('data.items.0.product_id', $this->product->id);
+            ->assertJsonPath('data.items.0.product_uid', $this->product->uid);
     }
 
     public function test_can_create_and_update_stock_receiving_without_items(): void
@@ -507,7 +507,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create Stock Receiving Draft with items omitted
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-DRAFT-123',
                 'status' => 'draft',
                 'catatan' => 'Draft receiving without items',
@@ -517,12 +517,12 @@ class PurchaseMenuFlowTest extends TestCase
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonCount(0, 'data.items');
 
-        $rcvId = $response->json('data.id');
+        $rcvId = $response->json('data.uid');
 
         // 2. Update Stock Receiving Draft header only (keep items omitted)
         $responseHeaderUpdate = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}", [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-DRAFT-123-NEW',
                 'status' => 'draft',
                 'catatan' => 'Draft receiving updated header',
@@ -535,7 +535,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 3. Update Stock Receiving Draft and add items
         $responseHeaderUpdate2 = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}", [
-                'supplier_id' => $this->supplier->id,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-DRAFT-123-NEW',
                 'status' => 'draft',
                 'catatan' => 'Draft receiving with items now',
@@ -546,7 +546,7 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 15,
                         'harga_beli' => 29000,
                     ]
@@ -555,7 +555,7 @@ class PurchaseMenuFlowTest extends TestCase
 
         $responseAddItems->assertStatus(200)
             ->assertJsonCount(1, 'data.items')
-            ->assertJsonPath('data.items.0.product_id', $this->product->id);
+            ->assertJsonPath('data.items.0.product_uid', $this->product->uid);
     }
 
     public function test_can_create_and_update_purchase_return_without_items(): void
@@ -563,17 +563,17 @@ class PurchaseMenuFlowTest extends TestCase
         // Setup receiving to return from
         $receiving = \App\Models\StockReceiving::create([
             'nomor_penerimaan' => 'RCV-TEST-RET-NO-ITEMS',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-RET-NO-ITEMS',
             'tanggal_terima' => '2026-06-18',
             'nilai_faktur' => 150000,
             'status' => 'completed',
             'status_pembayaran' => 'pending',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $receiving->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 5,
             'harga_beli' => 30000,
         ]);
@@ -581,8 +581,8 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create Purchase Return Draft with items omitted
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/return', [
-                'receiving_id' => $receiving->id,
-                'supplier_id' => $this->supplier->id,
+                'receiving_uid' => $receiving->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_retur' => '2026-06-19',
                 'catatan' => 'Draft return without items',
             ]);
@@ -592,13 +592,13 @@ class PurchaseMenuFlowTest extends TestCase
             ->assertJsonPath('data.total_nominal', 0)
             ->assertJsonCount(0, 'data.items');
 
-        $returnId = $response->json('data.id');
+        $returnId = $response->json('data.uid');
 
         // 2. Update Purchase Return Draft header only (keep items omitted)
         $responseUpdate = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/return/{$returnId}", [
-                'receiving_id' => $receiving->id,
-                'supplier_id' => $this->supplier->id,
+                'receiving_uid' => $receiving->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'tanggal_retur' => '2026-06-19',
                 'catatan' => 'Draft return updated without items',
             ]);
@@ -613,7 +613,7 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/return/{$returnId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 2,
                         'harga_beli' => 30000,
                     ]
@@ -623,7 +623,7 @@ class PurchaseMenuFlowTest extends TestCase
         $responseUpdateWithItems->assertStatus(200)
             ->assertJsonPath('data.total_nominal', 60000)
             ->assertJsonCount(1, 'data.items')
-            ->assertJsonPath('data.items.0.product_id', $this->product->id);
+            ->assertJsonPath('data.items.0.product_uid', $this->product->uid);
     }
 
     public function test_new_purchase_flow_enhancements(): void
@@ -631,14 +631,14 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Setup a PO
         $po = PurchaseOrder::create([
             'nomor_po' => 'PO-NEW-ENHANCE',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_po' => '2026-06-11',
             'status' => 'ordered',
             'nilai_estimasi' => 300000,
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
         $poItem = $po->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 10,
             'harga_estimasi' => 30000,
         ]);
@@ -650,25 +650,25 @@ class PurchaseMenuFlowTest extends TestCase
         $scanResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving/scan', [
                 'barcode' => '8999999999999',
-                'purchase_order_id' => $po->id,
+                'purchase_order_uid' => $po->uid,
             ]);
         $scanResponse->assertStatus(200)
-            ->assertJsonPath('product.id', $this->product->id)
+            ->assertJsonPath('product.uid', $this->product->uid)
             ->assertJsonPath('po_item.kuantitas_dipesan', 10);
 
         // 2. Create Stock Receiving Draft
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-NEW-ENHANCE',
-            'purchase_order_id' => $po->id,
-            'supplier_id' => $this->supplier->id,
+            'purchase_order_uid' => $po->uid,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-NEW-ENHANCE',
             'nilai_faktur' => 300000,
             'status' => 'completed',
             'status_pembayaran' => 'unpaid',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
         $rcvItem = $receiving->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 10,
             'harga_beli' => 30000,
         ]);
@@ -681,7 +681,7 @@ class PurchaseMenuFlowTest extends TestCase
 
         // 4. Test payment summary before payment
         $summaryResponse1 = $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/purchase/payment/summary?receiving_id={$receiving->id}");
+            ->getJson("/api/v1/purchase/payment/summary?receiving_uid={$receiving->uid}");
         $summaryResponse1->assertStatus(200)
             ->assertJsonPath('total_faktur', 300000)
             ->assertJsonPath('total_dibayar', 0)
@@ -691,10 +691,10 @@ class PurchaseMenuFlowTest extends TestCase
         // 5. Test pay exceeding sisa_hutang should fail
         $payFailResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
                 'nominal' => 350000, // exceeds 300k
                 'tanggal_bayar' => '2026-06-11',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'metode_pembayaran' => 'cash',
             ]);
         $payFailResponse->assertStatus(422);
@@ -702,17 +702,17 @@ class PurchaseMenuFlowTest extends TestCase
         // 6. Pay partially
         $payResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
                 'nominal' => 100000,
                 'tanggal_bayar' => '2026-06-11',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'metode_pembayaran' => 'cash',
             ]);
         $payResponse->assertStatus(201);
 
         // Test payment summary after partial payment
         $summaryResponse2 = $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/purchase/payment/summary?receiving_id={$receiving->id}");
+            ->getJson("/api/v1/purchase/payment/summary?receiving_uid={$receiving->uid}");
         $summaryResponse2->assertStatus(200)
             ->assertJsonPath('total_dibayar', 100000)
             ->assertJsonPath('sisa_hutang', 200000)
@@ -720,40 +720,40 @@ class PurchaseMenuFlowTest extends TestCase
 
         // 7. Test returnable items endpoint
         $returnableResponse = $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/purchase/receiving/{$receiving->id}/returnable-items");
+            ->getJson("/api/v1/purchase/receiving/{$receiving->uid}/returnable-items");
         $returnableResponse->assertStatus(200)
-            ->assertJsonPath('data.0.product_id', $this->product->id)
+            ->assertJsonPath('data.0.product_uid', $this->product->uid)
             ->assertJsonPath('data.0.kuantitas_sisa', 10);
 
         // Test scan product on return
         $scanReturnResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/return/scan', [
                 'barcode' => '8999999999999',
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
             ]);
         $scanReturnResponse->assertStatus(200)
-            ->assertJsonPath('product.id', $this->product->id)
+            ->assertJsonPath('product.uid', $this->product->uid)
             ->assertJsonPath('kuantitas_sisa', 10);
 
         // 8. Test finalize return with credit_note resolution
         $returnCredit = PurchaseReturn::create([
             'nomor_retur' => 'PRT-CREDIT-NOTE-ENH',
-            'stock_receiving_id' => $receiving->id,
-            'supplier_id' => $this->supplier->id,
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_retur' => '2026-06-11',
             'total_nominal' => 60000, // 2 items * 30000
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
         $returnCredit->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 2,
             'harga_beli' => 30000,
             'alasan' => 'damaged',
         ]);
 
         $finalizeCreditResponse = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/purchase/return/{$returnCredit->id}/finalize", [
+            ->postJson("/api/v1/purchase/return/{$returnCredit->uid}/finalize", [
                 'resolution_type' => 'credit_note',
                 'catatan_penyelesaian' => 'Credit note added to supplier credits',
             ]);
@@ -761,29 +761,29 @@ class PurchaseMenuFlowTest extends TestCase
 
         // Assert SupplierCredit record created
         $this->assertDatabaseHas('supplier_credits', [
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'amount' => 60000,
         ]);
 
         // 9. Test finalize return with exchange resolution
         $returnExchange = PurchaseReturn::create([
             'nomor_retur' => 'PRT-EXCHANGE-ENH',
-            'stock_receiving_id' => $receiving->id,
-            'supplier_id' => $this->supplier->id,
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_retur' => '2026-06-11',
             'total_nominal' => 90000, // 3 items * 30000
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
         $returnExchange->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 3,
             'harga_beli' => 30000,
             'alasan' => 'expired',
         ]);
 
         $finalizeExchangeResponse = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/purchase/return/{$returnExchange->id}/finalize", [
+            ->postJson("/api/v1/purchase/return/{$returnExchange->uid}/finalize", [
                 'resolution_type' => 'exchange',
                 'catatan_penyelesaian' => 'Exchange items draft created',
             ]);
@@ -791,7 +791,7 @@ class PurchaseMenuFlowTest extends TestCase
 
         // Assert StockReceiving draft created with exchange items
         $this->assertDatabaseHas('stock_receivings', [
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'EXCH-PRT-EXCHANGE-ENH',
             'status' => 'draft',
         ]);
@@ -810,22 +810,22 @@ class PurchaseMenuFlowTest extends TestCase
 
         $po = PurchaseOrder::create([
             'nomor_po' => 'PO-QTY-DETAILS',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_po' => '2026-06-11',
             'status' => 'ordered',
             'nilai_estimasi' => 200000,
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $po->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 5,
             'harga_estimasi' => 28000,
             'kuantitas_diterima' => 2, // 2 already received previously
         ]);
 
         $po->items()->create([
-            'product_id' => $product2->id,
+            'product_uid' => $product2->uid,
             'kuantitas' => 3,
             'harga_estimasi' => 60000,
             'kuantitas_diterima' => 3, // fully received previously
@@ -834,20 +834,20 @@ class PurchaseMenuFlowTest extends TestCase
         // 2. Create Stock Receiving Note Draft referencing this PO
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
-                'purchase_order_id' => $po->id,
-                'supplier_id' => $this->supplier->id,
+                'purchase_order_uid' => $po->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-QTY-DETAILS',
                 'nilai_faktur' => 200000,
             ]);
 
         $response->assertStatus(201);
-        $rcvId = $response->json('data.id');
+        $rcvId = $response->json('data.uid');
 
         // Assert items are automatically populated
         $response->assertJsonCount(2, 'data.items');
 
         // Check PO details on the first item (should have kuantitas = 3, kuantitas_po = 5, kuantitas_diterima_po = 2)
-        $item1 = collect($response->json('data.items'))->where('product_id', $this->product->id)->first();
+        $item1 = collect($response->json('data.items'))->where('product_uid', $this->product->uid)->first();
         $this->assertNotNull($item1);
         $this->assertEquals(3, $item1['kuantitas']); // sisa = 5 - 2 = 3
         $this->assertEquals(5, $item1['kuantitas_po']);
@@ -855,30 +855,30 @@ class PurchaseMenuFlowTest extends TestCase
         $this->assertEquals(3, $item1['sisa_belum_diterima_po']);
 
         // Check PO details on the second item (should have kuantitas = 0, kuantitas_po = 3, kuantitas_diterima_po = 3)
-        $item2 = collect($response->json('data.items'))->where('product_id', $product2->id)->first();
+        $item2 = collect($response->json('data.items'))->where('product_uid', $product2->uid)->first();
         $this->assertNotNull($item2);
         $this->assertEquals(0, $item2['kuantitas']); // fully received, so sisa = 0
         $this->assertEquals(3, $item2['kuantitas_po']);
         $this->assertEquals(3, $item2['kuantitas_diterima_po']);
         $this->assertEquals(0, $item2['sisa_belum_diterima_po']);
 
-        // 3. Test update header (changing purchase_order_id from $po->id to null)
+        // 3. Test update header (changing purchase_order_uid from $po->uid to null)
         $updateResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}", [
-                'purchase_order_id' => null,
-                'supplier_id' => $this->supplier->id,
+                'purchase_order_uid' => null,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-QTY-DETAILS-UPDATED',
             ]);
 
         $updateResponse->assertStatus(200);
-        // If purchase_order_id is null, it should have items reset or kept
+        // If purchase_order_uid is null, it should have items reset or kept
         $updateResponse->assertJsonCount(0, 'data.items');
 
-        // Update back to $po->id
+        // Update back to $po->uid
         $updateResponse2 = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}", [
-                'purchase_order_id' => $po->id,
-                'supplier_id' => $this->supplier->id,
+                'purchase_order_uid' => $po->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-QTY-DETAILS-UPDATED',
             ]);
         $updateResponse2->assertStatus(200);
@@ -889,12 +889,12 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 0, // allowed now
                         'harga_beli' => 28000,
                     ],
                     [
-                        'product_id' => $product2->id,
+                        'product_uid' => $product2->uid,
                         'kuantitas' => 0, // trying to receive 0 on a fully received PO item
                         'harga_beli' => 60000,
                     ]
@@ -913,12 +913,12 @@ class PurchaseMenuFlowTest extends TestCase
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 2,
                         'harga_beli' => 28000,
                     ],
                     [
-                        'product_id' => $product2->id,
+                        'product_uid' => $product2->uid,
                         'kuantitas' => 0,
                         'harga_beli' => 60000,
                     ]
@@ -936,11 +936,11 @@ class PurchaseMenuFlowTest extends TestCase
         $this->assertEquals(10, $product2->fresh()->stok); // unchanged (10)
 
         // Verify PO item kuantitas_diterima updated for product 1 (2 + 2 = 4)
-        $poItem1 = $po->fresh()->items()->where('product_id', $this->product->id)->first();
+        $poItem1 = $po->fresh()->items()->where('product_uid', $this->product->uid)->first();
         $this->assertEquals(4, $poItem1->kuantitas_diterima);
 
         // Verify PO item kuantitas_diterima unchanged for product 2 (3)
-        $poItem2 = $po->fresh()->items()->where('product_id', $product2->id)->first();
+        $poItem2 = $po->fresh()->items()->where('product_uid', $product2->uid)->first();
         $this->assertEquals(3, $poItem2->kuantitas_diterima);
     }
 
@@ -949,14 +949,14 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create a PO with 1 item
         $po = PurchaseOrder::create([
             'nomor_po' => 'PO-FLEXIBLE-TEST',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_po' => '2026-06-11',
             'status' => 'ordered',
             'nilai_estimasi' => 300000,
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
         $po->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 10,
             'harga_estimasi' => 30000,
         ]);
@@ -973,24 +973,24 @@ class PurchaseMenuFlowTest extends TestCase
         // 2. Create Stock Receiving Note Draft referencing this PO
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
-                'purchase_order_id' => $po->id,
-                'supplier_id' => $this->supplier->id,
+                'purchase_order_uid' => $po->uid,
+                'supplier_uid' => $this->supplier->uid,
                 'nomor_faktur' => 'INV-FLEX-123',
             ]);
         $response->assertStatus(201);
-        $rcvId = $response->json('data.id');
+        $rcvId = $response->json('data.uid');
 
         // 3. Update items, adding the second product (which is not in the PO)
         $updateItemsResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_beli' => 30000,
                     ],
                     [
-                        'product_id' => $product2->id,
+                        'product_uid' => $product2->uid,
                         'kuantitas' => 5, // 5 units of product not in PO
                         'harga_beli' => 12000,
                     ]
@@ -1000,7 +1000,7 @@ class PurchaseMenuFlowTest extends TestCase
         $updateItemsResponse->assertStatus(200);
 
         // Verify the second product has kuantitas_po = 0 in response
-        $item2 = collect($updateItemsResponse->json('data.items'))->where('product_id', $product2->id)->first();
+        $item2 = collect($updateItemsResponse->json('data.items'))->where('product_uid', $product2->uid)->first();
         $this->assertNotNull($item2);
         $this->assertEquals(0, $item2['kuantitas_po']);
         $this->assertEquals(0, $item2['kuantitas_diterima_po']);
@@ -1015,7 +1015,7 @@ class PurchaseMenuFlowTest extends TestCase
         $poFresh = $po->fresh();
         $this->assertEquals(2, $poFresh->items()->count());
 
-        $newPoItem = $poFresh->items()->where('product_id', $product2->id)->first();
+        $newPoItem = $poFresh->items()->where('product_uid', $product2->uid)->first();
         $this->assertNotNull($newPoItem);
         $this->assertEquals(5, $newPoItem->kuantitas);
         $this->assertEquals(5, $newPoItem->kuantitas_diterima);
@@ -1028,19 +1028,19 @@ class PurchaseMenuFlowTest extends TestCase
     {
         // 1. Create a stock receiving with 1.210.000 value (unpaid)
         $receiving = StockReceiving::create([
-            'store_id' => 1,
+            'store_uid' => 1,
             'nomor_penerimaan' => 'RCV-AUTO-REDUCE-DEBT',
-            'supplier_id' => $this->supplier->id,
+            'supplier_uid' => $this->supplier->uid,
             'nomor_faktur' => 'INV-AUTO-REDUCE-DEBT',
             'tanggal_terima' => '2026-06-19',
             'nilai_faktur' => 1210000,
             'status' => 'completed',
             'status_pembayaran' => 'unpaid',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $receiving->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 10,
             'harga_beli' => 121000,
         ]);
@@ -1050,18 +1050,18 @@ class PurchaseMenuFlowTest extends TestCase
 
         // 2. Create a purchase return of 345.200 (draft)
         $return = PurchaseReturn::create([
-            'store_id' => 1,
+            'store_uid' => 1,
             'nomor_retur' => 'PRT-AUTO-REDUCE-DEBT',
-            'stock_receiving_id' => $receiving->id,
-            'supplier_id' => $this->supplier->id,
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $this->supplier->uid,
             'tanggal_retur' => '2026-06-19',
             'total_nominal' => 345200,
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $return->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 2,
             'harga_beli' => 172600,
         ]);
@@ -1071,9 +1071,9 @@ class PurchaseMenuFlowTest extends TestCase
 
         // 3. Finalize return (status becomes completed)
         $finalizeResponse = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/purchase/return/{$return->id}/finalize", [
+            ->postJson("/api/v1/purchase/return/{$return->uid}/finalize", [
                 'resolution_type' => 'credit',
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
             ]);
         $finalizeResponse->assertStatus(200);
 
@@ -1083,7 +1083,7 @@ class PurchaseMenuFlowTest extends TestCase
 
         // Verify sisa_hutang is returned correctly in the receiving detail API response
         $getReceivingResponse = $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/purchase/receiving/{$receiving->id}");
+            ->getJson("/api/v1/purchase/receiving/{$receiving->uid}");
         $getReceivingResponse->assertStatus(200)
             ->assertJsonPath('data.sisa_hutang', 864800);
 
@@ -1096,10 +1096,10 @@ class PurchaseMenuFlowTest extends TestCase
         // 4. Pay the remaining net debt of 864.800
         $payResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_id' => $receiving->id,
+                'stock_receiving_uid' => $receiving->uid,
                 'nominal' => 864800,
                 'tanggal_bayar' => '2026-06-19',
-                'cash_account_id' => $this->cashAccount->id,
+                'cash_account_uid' => $this->cashAccount->uid,
                 'metode_pembayaran' => 'cash',
             ]);
         $payResponse->assertStatus(201);

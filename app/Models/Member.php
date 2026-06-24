@@ -2,15 +2,20 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Member extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'store_id',
+        'store_uid',
         'kode',
         'nama',
         'email',

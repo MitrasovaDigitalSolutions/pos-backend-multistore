@@ -44,19 +44,19 @@ class ProductPriceChangeLogTest extends TestCase
     public function test_manual_price_change_logs_correctly(): void
     {
         $this->actingAs($this->managerUser, 'sanctum')
-            ->putJson("/api/v1/products/{$this->product->id}", [
+            ->putJson("/api/v1/products/{$this->product->uid}", [
                 'harga_beli' => 11000,
                 'harga_jual' => 13200,
             ]);
 
         $this->assertDatabaseHas('product_price_logs', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'harga_beli_lama' => 10000,
             'harga_beli_baru' => 11000,
             'harga_jual_lama' => 12000,
             'harga_jual_baru' => 13200,
             'sumber' => 'manual',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -68,13 +68,13 @@ class ProductPriceChangeLogTest extends TestCase
             ]);
 
         $response->assertStatus(201);
-        $receivingId = $response->json('data.id');
+        $receivingId = $response->json('data.uid');
 
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$receivingId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_beli' => 12000,
                         'update_harga_jual' => true,
@@ -88,14 +88,14 @@ class ProductPriceChangeLogTest extends TestCase
             ->assertStatus(200);
 
         $this->assertDatabaseHas('product_price_logs', [
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'harga_beli_lama' => 10000,
             'harga_beli_baru' => 12000,
             'harga_jual_lama' => 12000,
             'harga_jual_baru' => 15000,
             'sumber' => 'receiving',
-            'referensi_id' => $receivingId,
-            'user_id' => $this->managerUser->id,
+            'referensi_uid' => $receivingId,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -115,7 +115,7 @@ class ProductPriceChangeLogTest extends TestCase
                 'data' => [
                     '*' => [
                         'id',
-                        'product_id',
+                        'product_uid',
                         'harga_beli_lama',
                         'harga_beli_baru',
                         'harga_jual_lama',
@@ -126,7 +126,7 @@ class ProductPriceChangeLogTest extends TestCase
             ]);
 
         $response2 = $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/products/{$this->product->id}/price-logs");
+            ->getJson("/api/v1/products/{$this->product->uid}/price-logs");
 
         $response2->assertStatus(200)
             ->assertJsonCount(1, 'data');

@@ -2,34 +2,39 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierPayment extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'store_id',
-        'stock_receiving_id',
-        'user_id',
+        'store_uid',
+        'stock_receiving_uid',
+        'user_uid',
         'nomor_pembayaran',
         'jumlah_bayar',
         'metode_pembayaran',
-        'cash_account_id',
+        'cash_account_uid',
         'tanggal_bayar',
         'catatan',
         'status',
         'catatan_void',
-        'void_by',
+        'void_by_uid',
         'voided_at',
     ];
 
     protected $appends = [
         'total',
         'nomor_transaksi',
-        'referensi_id',
+        'referensi_uid',
         'referensi_tipe',
         'tipe',
         'kategori'
@@ -55,9 +60,9 @@ class SupplierPayment extends Model
         $this->attributes['nomor_pembayaran'] = $value;
     }
 
-    public function getReferensiIdAttribute(): int
+    public function getReferensiUidAttribute(): ?string
     {
-        return (int) ($this->attributes['stock_receiving_id'] ?? 0);
+        return $this->attributes['stock_receiving_uid'] ?? null;
     }
 
     public function getReferensiTipeAttribute(): string
@@ -78,12 +83,13 @@ class SupplierPayment extends Model
     protected function casts(): array
     {
         return [
-            'store_id' => 'integer',
-            'stock_receiving_id' => 'integer',
-            'user_id' => 'integer',
+            'store_uid' => 'string',
+            'stock_receiving_uid' => 'string',
+            'user_uid' => 'string',
             'jumlah_bayar' => 'integer',
-            'cash_account_id' => 'integer',
+            'cash_account_uid' => 'string',
             'tanggal_bayar' => 'date',
+            'void_by_uid' => 'string',
             'voided_at' => 'datetime',
         ];
     }
@@ -93,15 +99,15 @@ class SupplierPayment extends Model
         static::created(function (SupplierPayment $payment) {
             if ($payment->status !== 'void') {
                 CashLedger::create([
-                    'cash_account_id' => $payment->cash_account_id,
+                    'cash_account_uid' => $payment->cash_account_uid,
                     'amount' => -$payment->jumlah_bayar,
                     'tipe' => 'outflow',
                     'kategori' => 'supplier_payment',
-                    'supplier_payment_id' => $payment->id,
-                    'stock_receiving_id' => $payment->stock_receiving_id,
+                    'supplier_payment_uid' => $payment->uid,
+                    'stock_receiving_uid' => $payment->stock_receiving_uid,
                 ]);
             }
-            self::recalculateReceivingPayment($payment->stock_receiving_id);
+            self::recalculateReceivingPayment($payment->stock_receiving_uid);
         });
 
         static::updating(function (SupplierPayment $payment) {
@@ -111,22 +117,22 @@ class SupplierPayment extends Model
             if ($oldStatus !== 'void' && $newStatus === 'void') {
                 // Insert reversing entry (positive amount to offset the negative outflow)
                 CashLedger::create([
-                    'cash_account_id' => $payment->cash_account_id,
+                    'cash_account_uid' => $payment->cash_account_uid,
                     'amount' => $payment->jumlah_bayar,
                     'tipe' => 'inflow',
                     'kategori' => 'supplier_payment_void',
-                    'supplier_payment_id' => $payment->id,
-                    'stock_receiving_id' => $payment->stock_receiving_id,
+                    'supplier_payment_uid' => $payment->uid,
+                    'stock_receiving_uid' => $payment->stock_receiving_uid,
                 ]);
             } elseif ($newStatus !== 'void') {
                 // If not void, update existing ledger entries if amount or account changed
-                $ledger = CashLedger::where('supplier_payment_id', $payment->id)
+                $ledger = CashLedger::where('supplier_payment_uid', $payment->uid)
                     ->where('kategori', 'supplier_payment')
                     ->first();
 
                 if ($ledger) {
                     $ledger->update([
-                        'cash_account_id' => $payment->cash_account_id,
+                        'cash_account_uid' => $payment->cash_account_uid,
                         'amount' => -$payment->jumlah_bayar,
                     ]);
                 }
@@ -134,32 +140,32 @@ class SupplierPayment extends Model
         });
 
         static::updated(function (SupplierPayment $payment) {
-            self::recalculateReceivingPayment($payment->stock_receiving_id);
+            self::recalculateReceivingPayment($payment->stock_receiving_uid);
         });
 
         static::deleted(function (SupplierPayment $payment) {
-            CashLedger::where('supplier_payment_id', $payment->id)->delete();
-            self::recalculateReceivingPayment($payment->stock_receiving_id);
+            CashLedger::where('supplier_payment_uid', $payment->uid)->delete();
+            self::recalculateReceivingPayment($payment->stock_receiving_uid);
         });
     }
 
-    public static function recalculateReceivingPayment(int $receivingId): void
+    public static function recalculateReceivingPayment(string $receivingId): void
     {
         $receiving = StockReceiving::find($receivingId);
         if (!$receiving) {
             return;
         }
 
-        $totalPaid = self::where('stock_receiving_id', $receivingId)
+        $totalPaid = self::where('stock_receiving_uid', $receivingId)
             ->where('status', '!=', 'void')
             ->sum('jumlah_bayar');
 
-        $totalReturns = PurchaseReturn::where('stock_receiving_id', $receivingId)
+        $totalReturns = PurchaseReturn::where('stock_receiving_uid', $receivingId)
             ->where('status', 'completed')
             ->sum('total_nominal');
 
         $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receivingId) {
-            $q->where('stock_receiving_id', $receivingId);
+            $q->where('stock_receiving_uid', $receivingId);
         })
             ->where('resolution_type', 'refund')
             ->where('status', '!=', 'void')
@@ -181,21 +187,21 @@ class SupplierPayment extends Model
 
     public function stockReceiving(): BelongsTo
     {
-        return $this->belongsTo(StockReceiving::class);
+        return $this->belongsTo(StockReceiving::class, 'stock_receiving_uid', 'uid');
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 
     public function cashAccount(): BelongsTo
     {
-        return $this->belongsTo(CashAccount::class);
+        return $this->belongsTo(CashAccount::class, 'cash_account_uid', 'uid');
     }
 
     public function voidBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'void_by');
+        return $this->belongsTo(User::class, 'void_by_uid', 'uid');
     }
 }

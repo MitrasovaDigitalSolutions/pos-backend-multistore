@@ -41,13 +41,13 @@ class ProductController extends Controller
             $query->where('status', 'active');
         }
 
-        // Support filtering by category_id and brand_id
-        if ($request->filled('category_id')) {
-            $query->where('category_id', $request->integer('category_id'));
+        // Support filtering by category_uid and brand_uid
+        if ($request->filled('category_uid')) {
+            $query->where('category_uid', $request->input('category_uid'));
         }
 
-        if ($request->filled('brand_id')) {
-            $query->where('brand_id', $request->integer('brand_id'));
+        if ($request->filled('brand_uid')) {
+            $query->where('brand_uid', $request->input('brand_uid'));
         }
 
         // Support both 'search' and 'q'
@@ -103,8 +103,8 @@ class ProductController extends Controller
             '*.harga_beli' => ['nullable', 'integer', 'min:0'],
             '*.margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             '*.status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
-            '*.category_id' => ['nullable', 'integer', 'exists:categories,id'],
-            '*.brand_id' => ['nullable', 'integer', 'exists:brands,id'],
+            '*.category_uid' => ['nullable', 'integer', 'exists:categories,uid'],
+            '*.brand_uid' => ['nullable', 'integer', 'exists:brands,uid'],
             '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
             'nama' => ['required', 'string', 'max:255'],
@@ -115,8 +115,8 @@ class ProductController extends Controller
             'harga_beli' => ['nullable', 'integer', 'min:0'],
             'margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
-            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
-            'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
+            'category_uid' => ['nullable', 'string', 'exists:categories,uid'],
+            'brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
             'image' => ['nullable', 'image', 'max:2048'],
             'is_jasa' => ['nullable', 'boolean'],
         ]);
@@ -164,14 +164,14 @@ class ProductController extends Controller
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
-            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product->id)],
+            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product->uid)],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'margin' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['sometimes', 'required', 'string', Rule::in(['active', 'inactive'])],
-            'category_id' => ['sometimes', 'nullable', 'integer', 'exists:categories,id'],
-            'brand_id' => ['sometimes', 'nullable', 'integer', 'exists:brands,id'],
+            'category_uid' => ['sometimes', 'nullable', 'string', 'exists:categories,uid'],
+            'brand_uid' => ['sometimes', 'nullable', 'string', 'exists:brands,uid'],
             'image' => ['sometimes', 'nullable', 'image', 'max:2048'],
             'is_jasa' => ['sometimes', 'boolean'],
         ]);
@@ -275,7 +275,7 @@ class ProductController extends Controller
     /**
      * Print standard grid of barcodes for a single product.
      */
-    public function printBarcode(Request $request, int $id)
+    public function printBarcode(Request $request, string $id)
     {
         $product = Product::with('brand')->find($id);
         if (!$product) {
@@ -323,7 +323,7 @@ class ProductController extends Controller
 
         $labels = [];
         foreach ($productsInput as $item) {
-            $productId = $item['id'] ?? null;
+            $productId = $item['uid'] ?? $item['id'] ?? null;
             $qty = $item['quantity'] ?? 1;
 
             if (!$productId) {
@@ -364,12 +364,12 @@ class ProductController extends Controller
     {
         $query = \App\Models\ProductPriceLog::query()->with(['product', 'user']);
 
-        if ($request->filled('product_id')) {
-            $query->where('product_id', $request->integer('product_id'));
+        if ($request->filled('product_uid')) {
+            $query->where('product_uid', $request->input('product_uid'));
         }
 
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->integer('user_id'));
+        if ($request->filled('user_uid')) {
+            $query->where('user_uid', $request->input('user_uid'));
         }
 
         if ($request->filled('sumber')) {
@@ -397,14 +397,14 @@ class ProductController extends Controller
         return $this->responsePaginated($logs);
     }
 
-    public function itemPriceLogs(int $id, Request $request): JsonResponse
+    public function itemPriceLogs(string $id, Request $request): JsonResponse
     {
         $product = Product::find($id);
         if (!$product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
-        $logs = \App\Models\ProductPriceLog::where('product_id', $id)
+        $logs = \App\Models\ProductPriceLog::where('product_uid', $id)
             ->with(['user'])
             ->orderBy('created_at', 'desc')
             ->paginate($request->integer('per_page', 15));
@@ -441,7 +441,7 @@ class ProductController extends Controller
         $totalRows = $this->countRows($fullPath);
 
         $importJob = ProductImportJob::create([
-            'user_id' => auth()->id(),
+            'user_uid' => auth()->id(),
             'file_name' => $file->getClientOriginalName(),
             'total_rows' => max($totalRows - 1, 0),
             'processed_rows' => 0,
@@ -452,13 +452,13 @@ class ProductController extends Controller
         ]);
 
         try {
-            $import = (new ProductImport($importJob->id))
+            $import = (new ProductImport($importJob->uid))
                 ->queue($path, $disk)
                 ->allOnQueue('importMasterProducts');
             
             // Chain FinishProductImport untuk finalisasi setelah semua chunk selesai
             $import->chain([
-                new FinishProductImport($importJob->id),
+                new FinishProductImport($importJob->uid),
             ]);
         } catch (Throwable $e) {
             $importJob->update([
@@ -470,14 +470,14 @@ class ProductController extends Controller
 
             return response()->json([
                 'message' => 'Import gagal dimulai.',
-                'import_id' => $importJob->id,
+                'import_uid' => $importJob->uid,
                 'error' => $e->getMessage(),
             ], 500);
         }
 
         return response()->json([
             'message' => 'Import sedang diproses.',
-            'import_id' => $importJob->id,
+            'import_uid' => $importJob->uid,
         ]);
     }
 
@@ -493,7 +493,7 @@ class ProductController extends Controller
         }
 
         return response()->json([
-            'id'             => $import->id,
+            'uid' => $import->uid,
             'status'         => $import->status,
             'total_rows'     => $import->total_rows,
             'processed_rows' => $import->processed_rows,

@@ -54,16 +54,16 @@ class StockOpnameController extends Controller
             $nomorOpname = $this->generateNomorOpname();
 
             $opname = StockOpname::create([
-                'store_id' => $request->user()->store_id,
+                'store_uid' => $request->user()->store_uid,
                 'nomor_opname' => $nomorOpname,
                 'catatan' => $validated['catatan'] ?? null,
                 'status' => 'draft',
-                'user_id' => $request->user()->id,
+                'user_uid' => $request->user()->uid,
             ]);
 
             if (!empty($validated['items'])) {
                 foreach ($validated['items'] as $itemData) {
-                    $product = Product::find($itemData['product_id']);
+                    $product = Product::where('uid', $itemData['product_uid'])->first();
 
                     if ($product) {
                         $stokSistem = $product->stok;
@@ -71,7 +71,7 @@ class StockOpnameController extends Controller
                         $selisih = $stokFisik - $stokSistem;
 
                         $opname->items()->create([
-                            'product_id' => $product->id,
+                            'product_uid' => $product->uid,
                             'stok_sistem' => $stokSistem,
                             'stok_fisik' => $stokFisik,
                             'selisih' => $selisih,
@@ -94,7 +94,7 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($opname, 'Draft stock opname berhasil disimpan.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $opname = StockOpname::with(['user'])->withCount('items')->find($id);
 
@@ -105,7 +105,7 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($opname, 'Detail stock opname.');
     }
 
-    public function showItems(Request $request, int $id): JsonResponse
+    public function showItems(Request $request, string $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
@@ -120,7 +120,7 @@ class StockOpnameController extends Controller
         return $this->responsePaginated($items);
     }
 
-    public function update(StockOpnameUpdateRequest $request, int $id): JsonResponse
+    public function update(StockOpnameUpdateRequest $request, string $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
@@ -148,7 +148,7 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($opname->load(['items.product', 'user']), 'Draft stock opname berhasil diperbarui.');
     }
 
-    public function updateItems(Request $request, int $id): JsonResponse
+    public function updateItems(Request $request, string $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
@@ -162,10 +162,10 @@ class StockOpnameController extends Controller
 
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => [
+            'items.*.product_uid' => [
                 'required',
-                'integer',
-                \Illuminate\Validation\Rule::exists('products', 'id')->where('is_jasa', 0)
+                'string',
+                \Illuminate\Validation\Rule::exists('products', 'uid')->where('is_jasa', 0)
             ],
             'items.*.stok_fisik' => ['required', 'integer', 'min:0'],
             'items.*.alasan' => ['nullable', 'string', 'max:1000'],
@@ -175,7 +175,7 @@ class StockOpnameController extends Controller
             $opname->items()->delete();
 
             foreach ($validated['items'] as $itemData) {
-                $product = Product::find($itemData['product_id']);
+                $product = Product::where('uid', $itemData['product_uid'])->first();
 
                 if ($product) {
                     $stokSistem = $product->stok;
@@ -183,7 +183,7 @@ class StockOpnameController extends Controller
                     $selisih = $stokFisik - $stokSistem;
 
                     $opname->items()->create([
-                        'product_id' => $product->id,
+                        'product_uid' => $product->uid,
                         'stok_sistem' => $stokSistem,
                         'stok_fisik' => $stokFisik,
                         'selisih' => $selisih,
@@ -205,7 +205,7 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($updatedOpname, 'Item stock opname berhasil diperbarui.');
     }
 
-    public function finalize(Request $request, int $id): JsonResponse
+    public function finalize(Request $request, string $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
@@ -236,9 +236,9 @@ class StockOpnameController extends Controller
 
         // Dispatch background job
         FinalizeStockOpnameJob::dispatch(
-            $opname->id,
-            $request->user()->id,
-            $request->user()->store_id
+            $opname->uid,
+            $request->user()->uid,
+            $request->user()->store_uid
         );
 
         return response()->json([
@@ -248,7 +248,7 @@ class StockOpnameController extends Controller
         ], 202);
     }
 
-    public function progress(Request $request, int $id): JsonResponse
+    public function progress(Request $request, string $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 
@@ -257,7 +257,7 @@ class StockOpnameController extends Controller
         }
 
         return $this->responseSuccess([
-            'id' => $opname->id,
+            'uid' => $opname->uid,
             'status' => $opname->status,
             'progress' => $opname->progress,
             'total_items' => $opname->total_items,
@@ -266,7 +266,7 @@ class StockOpnameController extends Controller
         ], 'Progress finalisasi stock opname.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $opname = StockOpname::find($id);
 

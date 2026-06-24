@@ -81,7 +81,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Member berhasil ditambahkan.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -92,7 +92,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Detail member fetched.');
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -101,10 +101,10 @@ class MemberController extends Controller
         }
 
         $validated = $request->validate([
-            'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->id)],
+            'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid)],
             'nama' => 'required|string|max:255',
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->id)],
-            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->id)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->uid)],
+            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->uid)],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => ['nullable', Rule::in(['L', 'P'])],
@@ -133,7 +133,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Member berhasil diperbarui.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -156,7 +156,7 @@ class MemberController extends Controller
         return $this->responseSuccess(null, 'Member berhasil dihapus.');
     }
 
-    public function changeStatus(Request $request, int $id): JsonResponse
+    public function changeStatus(Request $request, string $id): JsonResponse
     {
         $member = Member::find($id);
 
@@ -181,7 +181,7 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Status member berhasil diperbarui.');
     }
 
-    public function updatePoints(Request $request, int $id): JsonResponse
+    public function updatePoints(Request $request, string $id): JsonResponse
     {
         $member = Member::find($id);
 

@@ -27,7 +27,7 @@ class AuthTest extends TestCase
             'email' => 'budi@pos.com',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $user->assignRole('kasir');
 
@@ -42,11 +42,11 @@ class AuthTest extends TestCase
                 'access_token',
                 'token_type',
                 'user' => [
-                    'id',
+                    'uid',
                     'name',
                     'username',
                     'email',
-                    'store_id',
+                    'store_uid',
                     'status',
                     'roles',
                     'permissions',

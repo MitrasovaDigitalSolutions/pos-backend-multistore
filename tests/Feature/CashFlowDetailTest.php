@@ -29,21 +29,21 @@ class CashFlowDetailTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
 
         $this->accountRegister = CashAccount::create([
-            'id' => 1,
+            'uid' => 1,
             'nama' => 'Kas Kasir',
             'tipe' => 'register',
             'saldo' => 500000,
         ]);
 
         $this->accountVault = CashAccount::create([
-            'id' => 2,
+            'uid' => 2,
             'nama' => 'Kas Utama',
             'tipe' => 'cash',
             'saldo' => 1500000,
         ]);
 
         $this->accountBank = CashAccount::create([
-            'id' => 3,
+            'uid' => 3,
             'nama' => 'Saldo Bank',
             'tipe' => 'bank',
             'saldo' => 5000000,
@@ -55,7 +55,7 @@ class CashFlowDetailTest extends TestCase
             'username' => 'manager_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->managerUser->assignRole('manajer_toko');
 
@@ -65,7 +65,7 @@ class CashFlowDetailTest extends TestCase
             'username' => 'cashier_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->cashierUser->assignRole('kasir');
 
@@ -75,7 +75,7 @@ class CashFlowDetailTest extends TestCase
             'username' => 'supervisor_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->supervisorUser->assignRole('supervisor');
     }
@@ -87,7 +87,7 @@ class CashFlowDetailTest extends TestCase
             ->assertStatus(403);
 
         $this->actingAs($this->cashierUser, 'sanctum')
-            ->getJson("/api/v1/cash-accounts/{$this->accountRegister->id}/cashflow")
+            ->getJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/cashflow")
             ->assertStatus(403);
 
         $this->actingAs($this->supervisorUser, 'sanctum')
@@ -95,7 +95,7 @@ class CashFlowDetailTest extends TestCase
             ->assertStatus(403);
 
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/cash-accounts/{$this->accountRegister->id}/cashflow")
+            ->getJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/cashflow")
             ->assertStatus(403);
     }
 
@@ -103,21 +103,21 @@ class CashFlowDetailTest extends TestCase
     {
         // Create dummy ledger entries
         CashLedger::create([
-            'cash_account_id' => $this->accountRegister->id,
+            'cash_account_uid' => $this->accountRegister->uid,
             'amount' => 100000,
             'tipe' => 'inflow',
             'kategori' => 'sales',
         ]);
 
         CashLedger::create([
-            'cash_account_id' => $this->accountVault->id,
+            'cash_account_uid' => $this->accountVault->uid,
             'amount' => -200000,
             'tipe' => 'outflow',
             'kategori' => 'expense',
         ]);
 
         CashLedger::create([
-            'cash_account_id' => $this->accountBank->id,
+            'cash_account_uid' => $this->accountBank->uid,
             'amount' => 500000,
             'tipe' => 'transfer',
             'kategori' => 'transfer_manual',
@@ -133,7 +133,7 @@ class CashFlowDetailTest extends TestCase
                 'data' => [
                     '*' => [
                         'id',
-                        'cash_account_id',
+                        'cash_account_uid',
                         'amount',
                         'tipe',
                         'kategori',
@@ -146,7 +146,7 @@ class CashFlowDetailTest extends TestCase
 
         // Filter by cash account ID
         $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/cash-flow?cash_account_id={$this->accountVault->id}")
+            ->getJson("/api/v1/cash-flow?cash_account_uid={$this->accountVault->uid}")
             ->assertStatus(200)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.kategori', 'expense');
@@ -184,14 +184,14 @@ class CashFlowDetailTest extends TestCase
     {
         // Create dummy ledger entries specifically for Register
         CashLedger::create([
-            'cash_account_id' => $this->accountRegister->id,
+            'cash_account_uid' => $this->accountRegister->uid,
             'amount' => 50000,
             'tipe' => 'inflow',
             'kategori' => 'sales',
         ]);
 
         CashLedger::create([
-            'cash_account_id' => $this->accountRegister->id,
+            'cash_account_uid' => $this->accountRegister->uid,
             'amount' => -10000,
             'tipe' => 'outflow',
             'kategori' => 'expense',
@@ -199,19 +199,19 @@ class CashFlowDetailTest extends TestCase
 
         // Dummy ledger entry for Vault (should be filtered out)
         CashLedger::create([
-            'cash_account_id' => $this->accountVault->id,
+            'cash_account_uid' => $this->accountVault->uid,
             'amount' => 200000,
             'tipe' => 'inflow',
             'kategori' => 'sales',
         ]);
 
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->getJson("/api/v1/cash-accounts/{$this->accountRegister->id}/cashflow");
+            ->getJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/cashflow");
 
         $response->assertStatus(200)
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.cash_account_id', $this->accountRegister->id)
-            ->assertJsonPath('data.1.cash_account_id', $this->accountRegister->id);
+            ->assertJsonPath('data.0.cash_account_uid', $this->accountRegister->uid)
+            ->assertJsonPath('data.1.cash_account_uid', $this->accountRegister->uid);
 
         // Try viewing non-existent account
         $this->actingAs($this->managerUser, 'sanctum')
@@ -226,8 +226,8 @@ class CashFlowDetailTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertDatabaseHas('cash_accounts', ['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register']);
-        $this->assertDatabaseHas('cash_accounts', ['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash']);
-        $this->assertDatabaseHas('cash_accounts', ['id' => 3, 'nama' => 'Saldo Bank', 'tipe' => 'bank']);
+        $this->assertDatabaseHas('cash_accounts', ['uid' => '00000000-0000-0000-0000-000000000001', 'nama' => 'Kas Kasir', 'tipe' => 'register']);
+        $this->assertDatabaseHas('cash_accounts', ['uid' => '00000000-0000-0000-0000-000000000002', 'nama' => 'Kas Utama', 'tipe' => 'cash']);
+        $this->assertDatabaseHas('cash_accounts', ['uid' => '00000000-0000-0000-0000-000000000003', 'nama' => 'Saldo Bank', 'tipe' => 'bank']);
     }
 }

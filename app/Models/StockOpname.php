@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,14 +11,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockOpname extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'store_id',
+        'store_uid',
         'nomor_opname',
         'catatan',
         'status',
-        'user_id',
+        'user_uid',
         'completed_at',
         'total_items',
         'processed_items',
@@ -33,11 +38,11 @@ class StockOpname extends Model
 
     public function items(): HasMany
     {
-        return $this->hasMany(StockOpnameItem::class);
+        return $this->hasMany(StockOpnameItem::class, 'stock_opname_uid', 'uid');
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 }

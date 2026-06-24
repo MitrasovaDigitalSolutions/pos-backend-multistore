@@ -2,22 +2,27 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CashDrawerMovement extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'cash_drawer_session_id',
-        'user_id',
+        'cash_drawer_session_uid',
+        'user_uid',
         'type',
         'amount',
         'balance_before',
         'balance_after',
-        'reference_id',
+        'reference_uid',
         'reference_type',
         'note',
     ];
@@ -33,11 +38,11 @@ class CashDrawerMovement extends Model
 
     public function session(): BelongsTo
     {
-        return $this->belongsTo(CashDrawerSession::class, 'cash_drawer_session_id');
+        return $this->belongsTo(CashDrawerSession::class, 'cash_drawer_session_uid', 'uid');
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 }

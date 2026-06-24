@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,72 +11,75 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseReturn extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'store_id',
+        'store_uid',
         'nomor_retur',
-        'stock_receiving_id',
-        'supplier_id',
+        'stock_receiving_uid',
+        'supplier_uid',
         'tanggal_retur',
         'total_nominal',
         'resolution_type',
         'catatan_penyelesaian',
         'catatan',
         'status',
-        'user_id',
+        'user_uid',
     ];
 
     protected function casts(): array
     {
         return [
-            'store_id' => 'integer',
-            'stock_receiving_id' => 'integer',
-            'supplier_id' => 'integer',
+            'store_uid' => 'string',
+            'stock_receiving_uid' => 'string',
+            'supplier_uid' => 'string',
             'tanggal_retur' => 'date',
             'total_nominal' => 'integer',
-            'user_id' => 'integer',
+            'user_uid' => 'string',
         ];
     }
 
     public function items(): HasMany
     {
-        return $this->hasMany(PurchaseReturnItem::class);
+        return $this->hasMany(PurchaseReturnItem::class, 'purchase_return_uid', 'uid');
     }
 
     public function settlements(): HasMany
     {
-        return $this->hasMany(PurchaseReturnSettlement::class);
+        return $this->hasMany(PurchaseReturnSettlement::class, 'purchase_return_uid', 'uid');
     }
 
     public function stockReceiving(): BelongsTo
     {
-        return $this->belongsTo(StockReceiving::class);
+        return $this->belongsTo(StockReceiving::class, 'stock_receiving_uid', 'uid');
     }
 
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class);
+        return $this->belongsTo(Supplier::class, 'supplier_uid', 'uid');
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 
     protected static function booted()
     {
         static::updated(function (PurchaseReturn $return) {
             if ($return->isDirty('status') || $return->isDirty('total_nominal')) {
-                if ($return->stock_receiving_id) {
-                    SupplierPayment::recalculateReceivingPayment($return->stock_receiving_id);
+                if ($return->stock_receiving_uid) {
+                    SupplierPayment::recalculateReceivingPayment($return->stock_receiving_uid);
                 }
             }
         });
 
         static::deleted(function (PurchaseReturn $return) {
-            if ($return->stock_receiving_id) {
-                SupplierPayment::recalculateReceivingPayment($return->stock_receiving_id);
+            if ($return->stock_receiving_uid) {
+                SupplierPayment::recalculateReceivingPayment($return->stock_receiving_uid);
             }
         });
     }

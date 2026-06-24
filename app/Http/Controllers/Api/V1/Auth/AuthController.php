@@ -40,10 +40,10 @@ class AuthController extends Controller
         $token = $user->createToken('auth_token')->plainTextToken;
 
         \App\Models\ActivityLog::create([
-            'user_id' => $user->id,
+            'user_uid' => $user->uid,
             'action' => 'login',
             'model_type' => User::class,
-            'model_id' => $user->id,
+            'model_uid' => $user->uid,
             'description' => "User '{$user->name}' logged in successfully.",
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),

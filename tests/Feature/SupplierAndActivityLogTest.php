@@ -84,12 +84,12 @@ class SupplierAndActivityLogTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.nama', 'PT Sumber Makmur');
 
-        $supplierId = $response->json('data.id');
+        $supplierId = $response->json('data.uid');
 
         // Verify activity log is created
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'create_supplier',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 2. Read suppliers list
@@ -114,7 +114,7 @@ class SupplierAndActivityLogTest extends TestCase
         // Verify activity log for update
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'update_supplier',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 4. Delete supplier
@@ -124,12 +124,12 @@ class SupplierAndActivityLogTest extends TestCase
         $response->assertStatus(200);
 
         // Verify deleted in DB
-        $this->assertDatabaseMissing('suppliers', ['id' => $supplierId]);
+        $this->assertDatabaseMissing('suppliers', ['uid' => $supplierId]);
 
         // Verify activity log for delete
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'delete_supplier',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -137,13 +137,13 @@ class SupplierAndActivityLogTest extends TestCase
     {
         $supplier = Supplier::create([
             'nama' => 'PT Pemasok Baru',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
 
         // 1. Create a draft receiving
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
-                'supplier_id' => $supplier->id,
+                'supplier_uid' => $supplier->uid,
                 'supplier' => $supplier->nama,
                 'nomor_faktur' => 'INV-DRAFT-001',
                 'catatan' => 'Draft Penerimaan Pertama',
@@ -157,14 +157,14 @@ class SupplierAndActivityLogTest extends TestCase
             ->assertJsonPath('data.nilai_faktur', 500000)
             ->assertJsonPath('data.status_pembayaran', 'pending');
 
-        $recId = $response->json('data.id');
+        $recId = $response->json('data.uid');
 
         // Add items to the draft receiving note
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$recId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_beli' => 50000,
                     ]
@@ -177,13 +177,13 @@ class SupplierAndActivityLogTest extends TestCase
         // Verify log is recorded
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'create_receiving_draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         // 2. Update receiving draft header
         $responseHeader = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$recId}", [
-                'supplier_id' => $supplier->id,
+                'supplier_uid' => $supplier->uid,
                 'supplier' => $supplier->nama,
                 'nomor_faktur' => 'INV-DRAFT-001',
                 'catatan' => 'Penerimaan Pertama (Final)',
@@ -206,7 +206,7 @@ class SupplierAndActivityLogTest extends TestCase
         // Verify log is recorded
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'finalize_receiving',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -214,51 +214,51 @@ class SupplierAndActivityLogTest extends TestCase
     {
         $supplier = Supplier::create([
             'nama' => 'PT Pemasok Lain',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
 
         // Create a draft receiving
         $receiving = StockReceiving::create([
-            'store_id' => 1,
+            'store_uid' => 1,
             'nomor_penerimaan' => 'RCV-DRAFT-TEST',
-            'supplier_id' => $supplier->id,
+            'supplier_uid' => $supplier->uid,
             'supplier' => $supplier->nama,
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $receiving->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'kuantitas' => 5,
         ]);
 
         // Delete draft receiving
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->deleteJson("/api/v1/purchase/receiving/{$receiving->id}");
+            ->deleteJson("/api/v1/purchase/receiving/{$receiving->uid}");
 
         $response->assertStatus(200);
 
         // Verify deleted from DB
-        $this->assertDatabaseMissing('stock_receivings', ['id' => $receiving->id]);
+        $this->assertDatabaseMissing('stock_receivings', ['uid' => $receiving->uid]);
 
         // Verify activity log is recorded
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'delete_receiving_draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
     public function test_opname_delete_draft(): void
     {
         $opname = StockOpname::create([
-            'store_id' => 1,
+            'store_uid' => 1,
             'nomor_opname' => 'OPN-DRAFT-TEST',
             'status' => 'draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
 
         $opname->items()->create([
-            'product_id' => $this->product->id,
+            'product_uid' => $this->product->uid,
             'stok_sistem' => 10,
             'stok_fisik' => 10,
             'selisih' => 0,
@@ -267,17 +267,17 @@ class SupplierAndActivityLogTest extends TestCase
 
         // Delete draft opname
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->deleteJson("/api/v1/inventory/opname/{$opname->id}");
+            ->deleteJson("/api/v1/inventory/opname/{$opname->uid}");
 
         $response->assertStatus(200);
 
         // Verify deleted
-        $this->assertDatabaseMissing('stock_opnames', ['id' => $opname->id]);
+        $this->assertDatabaseMissing('stock_opnames', ['uid' => $opname->uid]);
 
         // Verify activity log
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'delete_opname_draft',
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
         ]);
     }
 
@@ -285,7 +285,7 @@ class SupplierAndActivityLogTest extends TestCase
     {
         $supplier = Supplier::create([
             'nama' => 'PT Test Perms',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
 
         // 1. Supervisor (has view_suppliers) can view suppliers
@@ -295,7 +295,7 @@ class SupplierAndActivityLogTest extends TestCase
             ->assertJsonFragment(['nama' => 'PT Test Perms']);
 
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->getJson("/api/v1/inventory/suppliers/{$supplier->id}")
+            ->getJson("/api/v1/inventory/suppliers/{$supplier->uid}")
             ->assertStatus(200);
 
         // 2. Supervisor cannot write/modify/delete suppliers
@@ -306,13 +306,13 @@ class SupplierAndActivityLogTest extends TestCase
             ->assertStatus(403);
 
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->putJson("/api/v1/inventory/suppliers/{$supplier->id}", [
+            ->putJson("/api/v1/inventory/suppliers/{$supplier->uid}", [
                 'nama' => 'PT Illegal update',
             ])
             ->assertStatus(403);
 
         $this->actingAs($this->supervisorUser, 'sanctum')
-            ->deleteJson("/api/v1/inventory/suppliers/{$supplier->id}")
+            ->deleteJson("/api/v1/inventory/suppliers/{$supplier->uid}")
             ->assertStatus(403);
 
         // 3. Cashier (no supplier permissions) cannot view or write suppliers
@@ -321,7 +321,7 @@ class SupplierAndActivityLogTest extends TestCase
             ->assertStatus(403);
 
         $this->actingAs($this->cashierUser, 'sanctum')
-            ->getJson("/api/v1/inventory/suppliers/{$supplier->id}")
+            ->getJson("/api/v1/inventory/suppliers/{$supplier->uid}")
             ->assertStatus(403);
 
         $this->actingAs($this->cashierUser, 'sanctum')
@@ -334,8 +334,8 @@ class SupplierAndActivityLogTest extends TestCase
     public function test_activity_logs_indexing_and_searching(): void
     {
         ActivityLog::create([
-            'store_id' => 1,
-            'user_id' => $this->adminUser->id,
+            'store_uid' => 1,
+            'user_uid' => $this->adminUser->uid,
             'action' => 'test_action_searchable',
             'description' => 'Special unique description string',
         ]);

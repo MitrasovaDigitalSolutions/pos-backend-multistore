@@ -21,8 +21,8 @@ class ReceivingPaymentController extends Controller
         $query = SupplierPayment::query()
             ->where('status', '!=', 'void');
 
-        if ($request->filled('stock_receiving_id')) {
-            $query->where('stock_receiving_id', $request->integer('stock_receiving_id'));
+        if ($request->filled('stock_receiving_uid')) {
+            $query->where('stock_receiving_uid', $request->input('stock_receiving_uid'));
         }
 
         if ($request->filled('start_date')) {
@@ -41,7 +41,7 @@ class ReceivingPaymentController extends Controller
     public function store(ReceivingPaymentRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $stockReceivingId = $validated['receiving_id'] ?? $validated['stock_receiving_id'];
+        $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'];
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
         $receiving = StockReceiving::find($stockReceivingId);
@@ -65,13 +65,13 @@ class ReceivingPaymentController extends Controller
             $nomorTransaksi = $this->generateNomorTransaksi();
 
             $payment = SupplierPayment::create([
-                'store_id' => $request->user()->store_id,
-                'user_id' => $request->user()->id,
+                'store_uid' => $request->user()->store_uid,
+                'user_uid' => $request->user()->uid,
                 'nomor_pembayaran' => $nomorTransaksi,
-                'stock_receiving_id' => $stockReceivingId,
+                'stock_receiving_uid' => $stockReceivingId,
                 'jumlah_bayar' => $nominal,
                 'metode_pembayaran' => $validated['metode_pembayaran'],
-                'cash_account_id' => $validated['cash_account_id'],
+                'cash_account_uid' => $validated['cash_account_uid'],
                 'tanggal_bayar' => $validated['tanggal_bayar'],
                 'catatan' => $validated['catatan'] ?? null,
                 'status' => 'completed',
@@ -90,7 +90,7 @@ class ReceivingPaymentController extends Controller
         return $this->responseSuccess($payment, 'Pembayaran berhasil dicatat.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $payment = SupplierPayment::find($id);
 
@@ -101,7 +101,7 @@ class ReceivingPaymentController extends Controller
         return $this->responseSuccess($payment, 'Detail pembayaran.');
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, string $id): JsonResponse
     {
         $payment = SupplierPayment::find($id);
 
@@ -117,26 +117,26 @@ class ReceivingPaymentController extends Controller
             'nominal' => 'required_without:jumlah_bayar|integer|min:1',
             'jumlah_bayar' => 'required_without:nominal|integer|min:1',
             'tanggal_bayar' => 'required|date',
-            'cash_account_id' => 'required|exists:cash_accounts,id',
+            'cash_account_uid' => 'required|exists:cash_accounts,uid',
             'metode_pembayaran' => 'required|string|max:50',
             'catatan' => 'nullable|string',
         ]);
 
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
-        $receiving = StockReceiving::find($payment->stock_receiving_id);
+        $receiving = StockReceiving::find($payment->stock_receiving_uid);
         if ($receiving) {
-            $totalPaid = SupplierPayment::where('stock_receiving_id', $receiving->id)
+            $totalPaid = SupplierPayment::where('stock_receiving_uid', $receiving->uid)
                 ->where('status', '!=', 'void')
-                ->where('id', '!=', $payment->id)
+                ->where('uid', '!=', $payment->uid)
                 ->sum('jumlah_bayar');
 
-            $totalReturns = PurchaseReturn::where('stock_receiving_id', $receiving->id)
+            $totalReturns = PurchaseReturn::where('stock_receiving_uid', $receiving->uid)
                 ->where('status', 'completed')
                 ->sum('total_nominal');
 
             $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($receiving) {
-                $q->where('stock_receiving_id', $receiving->id);
+                $q->where('stock_receiving_uid', $receiving->uid);
             })
                 ->where('resolution_type', 'refund')
                 ->where('status', '!=', 'void')
@@ -156,7 +156,7 @@ class ReceivingPaymentController extends Controller
         DB::transaction(function () use ($validated, $payment, $nominal) {
             $payment->update([
                 'jumlah_bayar' => $nominal,
-                'cash_account_id' => $validated['cash_account_id'],
+                'cash_account_uid' => $validated['cash_account_uid'],
                 'metode_pembayaran' => $validated['metode_pembayaran'],
                 'tanggal_bayar' => $validated['tanggal_bayar'],
                 'catatan' => $validated['catatan'] ?? $payment->catatan,
@@ -180,8 +180,8 @@ class ReceivingPaymentController extends Controller
             ->where('status', 'completed')
             ->whereIn('status_pembayaran', ['pending', 'partially_paid', 'unpaid', 'partial']);
 
-        if ($request->filled('supplier_id')) {
-            $query->where('supplier_id', $request->integer('supplier_id'));
+        if ($request->filled('supplier_uid')) {
+            $query->where('supplier_uid', $request->input('supplier_uid'));
         }
 
         $receivings = $query->latest()->get();
@@ -191,10 +191,10 @@ class ReceivingPaymentController extends Controller
 
     public function paymentSummary(Request $request): JsonResponse
     {
-        $id = $request->integer('receiving_id') ?: $request->integer('id');
+        $id = $request->input('receiving_uid') ?: $request->input('id');
 
         if (!$id) {
-            return response()->json(['message' => 'Parameter receiving_id wajib diisi.'], 400);
+            return response()->json(['message' => 'Parameter receiving_uid wajib diisi.'], 400);
         }
 
         $receiving = StockReceiving::find($id);
@@ -202,18 +202,18 @@ class ReceivingPaymentController extends Controller
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
-        $payments = SupplierPayment::where('stock_receiving_id', $id)
+        $payments = SupplierPayment::where('stock_receiving_uid', $id)
             ->where('status', '!=', 'void')
             ->get();
 
         $totalPaid = $payments->sum('jumlah_bayar');
 
-        $totalReturns = PurchaseReturn::where('stock_receiving_id', $id)
+        $totalReturns = PurchaseReturn::where('stock_receiving_uid', $id)
             ->where('status', 'completed')
             ->sum('total_nominal');
 
         $totalRefunds = PurchaseReturnSettlement::whereHas('purchaseReturn', function ($q) use ($id) {
-            $q->where('stock_receiving_id', $id);
+            $q->where('stock_receiving_uid', $id);
         })
             ->where('resolution_type', 'refund')
             ->where('status', '!=', 'void')
@@ -231,7 +231,7 @@ class ReceivingPaymentController extends Controller
 
         $formattedPayments = $payments->map(function ($payment) {
             return [
-                'id' => $payment->id,
+                'uid' => $payment->uid,
                 'jumlah' => $payment->jumlah_bayar,
                 'metode' => $payment->metode_pembayaran,
                 'tanggal' => $payment->tanggal_bayar ? $payment->tanggal_bayar->toDateString() : null,
@@ -239,7 +239,7 @@ class ReceivingPaymentController extends Controller
         });
 
         return response()->json([
-            'receiving_id' => $receiving->id,
+            'receiving_uid' => $receiving->uid,
             'nomor_penerimaan' => $receiving->nomor_penerimaan,
             'total_faktur' => $receiving->nilai_faktur ?? 0,
             'total_dibayar' => $totalEffectivePaid,
@@ -249,7 +249,7 @@ class ReceivingPaymentController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, int $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $payment = SupplierPayment::find($id);
 
@@ -267,7 +267,7 @@ class ReceivingPaymentController extends Controller
             $payment->update([
                 'status' => 'void',
                 'catatan_void' => $request->input('alasan') ?? 'Voided by user',
-                'void_by' => $request->user()->id,
+                'void_by' => $request->user()->uid,
                 'voided_at' => now(),
             ]);
         });

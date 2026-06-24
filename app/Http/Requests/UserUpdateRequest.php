@@ -23,7 +23,7 @@ class UserUpdateRequest extends FormRequest
     public function rules(): array
     {
         $user = $this->route('user');
-        $userId = $user instanceof \App\Models\User ? $user->id : $user;
+        $userId = $user instanceof \App\Models\User ? $user->uid : $user;
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -33,7 +33,7 @@ class UserUpdateRequest extends FormRequest
             'roles' => ['required', 'array'],
             'roles.*' => ['string', Rule::in(['admin', 'manajer_toko', 'supervisor', 'kasir'])],
             'status' => ['required', 'string', Rule::in(['active', 'inactive'])],
-            'store_id' => ['nullable', 'integer'],
+            'store_uid' => ['nullable', 'string'],
         ];
     }
 }

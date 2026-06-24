@@ -2,17 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockReceivingItem extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $fillable = [
-        'stock_receiving_id',
-        'product_id',
+        'stock_receiving_uid',
+        'product_uid',
         'kuantitas',
         'harga_beli',
         'update_harga_jual',
@@ -30,11 +35,11 @@ class StockReceivingItem extends Model
 
     public function receiving(): BelongsTo
     {
-        return $this->belongsTo(StockReceiving::class, 'stock_receiving_id');
+        return $this->belongsTo(StockReceiving::class, 'stock_receiving_uid', 'uid');
     }
 
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class, 'product_uid', 'uid');
     }
 }

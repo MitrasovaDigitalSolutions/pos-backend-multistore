@@ -138,7 +138,7 @@ class ProductManagementTest extends TestCase
     public function test_admin_can_change_product_status(): void
     {
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->patchJson("/api/v1/products/{$this->activeProduct->id}/status", [
+            ->patchJson("/api/v1/products/{$this->activeProduct->uid}/status", [
                 'status' => 'inactive',
             ]);
 
@@ -151,7 +151,7 @@ class ProductManagementTest extends TestCase
     public function test_cashier_cannot_change_product_status(): void
     {
         $response = $this->actingAs($this->cashierUser, 'sanctum')
-            ->patchJson("/api/v1/products/{$this->activeProduct->id}/status", [
+            ->patchJson("/api/v1/products/{$this->activeProduct->uid}/status", [
                 'status' => 'inactive',
             ]);
 
@@ -174,7 +174,7 @@ class ProductManagementTest extends TestCase
 
         // 2. Cannot show product detail
         $this->actingAs($unprivilegedUser, 'sanctum')
-            ->getJson("/api/v1/products/{$this->activeProduct->id}")
+            ->getJson("/api/v1/products/{$this->activeProduct->uid}")
             ->assertStatus(403);
 
         // 3. Cannot barcode lookup

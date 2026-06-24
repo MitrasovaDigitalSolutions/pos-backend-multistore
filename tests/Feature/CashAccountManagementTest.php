@@ -29,14 +29,14 @@ class CashAccountManagementTest extends TestCase
 
         // Setup test cash accounts
         $this->accountRegister = CashAccount::create([
-            'id' => 1,
+            'uid' => 1,
             'nama' => 'Kas Kasir',
             'tipe' => 'register',
             'saldo' => 50000,
         ]);
 
         $this->accountVault = CashAccount::create([
-            'id' => 2,
+            'uid' => 2,
             'nama' => 'Kas Utama',
             'tipe' => 'cash',
             'saldo' => 500000,
@@ -48,7 +48,7 @@ class CashAccountManagementTest extends TestCase
             'username' => 'manager_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->managerUser->assignRole('manajer_toko');
 
@@ -58,7 +58,7 @@ class CashAccountManagementTest extends TestCase
             'username' => 'cashier_user',
             'password' => Hash::make('password'),
             'status' => 'active',
-            'store_id' => 1,
+            'store_uid' => 1,
         ]);
         $this->cashierUser->assignRole('kasir');
     }
@@ -66,7 +66,7 @@ class CashAccountManagementTest extends TestCase
     public function test_manager_can_debit_cash_account(): void
     {
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/cash-accounts/{$this->accountRegister->id}/debit", [
+            ->postJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/debit", [
                 'amount' => 20000,
                 'kategori' => 'penyesuaian_saldo',
                 'catatan' => 'Debit manual uji coba.',
@@ -80,7 +80,7 @@ class CashAccountManagementTest extends TestCase
 
         // Verify ledger entry
         $this->assertDatabaseHas('cash_ledger', [
-            'cash_account_id' => $this->accountRegister->id,
+            'cash_account_uid' => $this->accountRegister->uid,
             'amount' => 20000,
             'tipe' => 'inflow',
             'kategori' => 'penyesuaian_saldo',
@@ -88,17 +88,17 @@ class CashAccountManagementTest extends TestCase
 
         // Verify activity log
         $this->assertDatabaseHas('activity_logs', [
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
             'action' => 'debit_cash_account',
             'model_type' => CashAccount::class,
-            'model_id' => $this->accountRegister->id,
+            'model_uid' => $this->accountRegister->uid,
         ]);
     }
 
     public function test_manager_can_credit_cash_account(): void
     {
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/cash-accounts/{$this->accountVault->id}/credit", [
+            ->postJson("/api/v1/cash-accounts/{$this->accountVault->uid}/credit", [
                 'amount' => 100000,
                 'kategori' => 'biaya_operasional',
                 'catatan' => 'Kredit manual uji coba.',
@@ -112,7 +112,7 @@ class CashAccountManagementTest extends TestCase
 
         // Verify ledger entry
         $this->assertDatabaseHas('cash_ledger', [
-            'cash_account_id' => $this->accountVault->id,
+            'cash_account_uid' => $this->accountVault->uid,
             'amount' => -100000,
             'tipe' => 'outflow',
             'kategori' => 'biaya_operasional',
@@ -120,17 +120,17 @@ class CashAccountManagementTest extends TestCase
 
         // Verify activity log
         $this->assertDatabaseHas('activity_logs', [
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
             'action' => 'credit_cash_account',
             'model_type' => CashAccount::class,
-            'model_id' => $this->accountVault->id,
+            'model_uid' => $this->accountVault->uid,
         ]);
     }
 
     public function test_manager_cannot_credit_cash_account_exceeding_balance(): void
     {
         $response = $this->actingAs($this->managerUser, 'sanctum')
-            ->postJson("/api/v1/cash-accounts/{$this->accountVault->id}/credit", [
+            ->postJson("/api/v1/cash-accounts/{$this->accountVault->uid}/credit", [
                 'amount' => 600000,
                 'catatan' => 'Melebihi saldo.',
             ]);
@@ -146,8 +146,8 @@ class CashAccountManagementTest extends TestCase
     {
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/cash-accounts/transfer', [
-                'from_account_id' => $this->accountVault->id,
-                'to_account_id' => $this->accountRegister->id,
+                'from_account_uid' => $this->accountVault->uid,
+                'to_account_uid' => $this->accountRegister->uid,
                 'amount' => 100000,
                 'catatan' => 'Transfer dari brankas ke kasir.',
             ]);
@@ -162,7 +162,7 @@ class CashAccountManagementTest extends TestCase
 
         // Verify outflow ledger entry
         $this->assertDatabaseHas('cash_ledger', [
-            'cash_account_id' => $this->accountVault->id,
+            'cash_account_uid' => $this->accountVault->uid,
             'amount' => -100000,
             'tipe' => 'transfer',
             'kategori' => 'transfer_manual',
@@ -170,7 +170,7 @@ class CashAccountManagementTest extends TestCase
 
         // Verify inflow ledger entry
         $this->assertDatabaseHas('cash_ledger', [
-            'cash_account_id' => $this->accountRegister->id,
+            'cash_account_uid' => $this->accountRegister->uid,
             'amount' => 100000,
             'tipe' => 'transfer',
             'kategori' => 'transfer_manual',
@@ -178,10 +178,10 @@ class CashAccountManagementTest extends TestCase
 
         // Verify activity log
         $this->assertDatabaseHas('activity_logs', [
-            'user_id' => $this->managerUser->id,
+            'user_uid' => $this->managerUser->uid,
             'action' => 'transfer_cash',
             'model_type' => CashAccount::class,
-            'model_id' => $this->accountVault->id,
+            'model_uid' => $this->accountVault->uid,
         ]);
     }
 
@@ -189,8 +189,8 @@ class CashAccountManagementTest extends TestCase
     {
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/cash-accounts/transfer', [
-                'from_account_id' => $this->accountVault->id,
-                'to_account_id' => $this->accountRegister->id,
+                'from_account_uid' => $this->accountVault->uid,
+                'to_account_uid' => $this->accountRegister->uid,
                 'amount' => 600000,
                 'catatan' => 'Transfer melebihi saldo.',
             ]);
@@ -207,19 +207,19 @@ class CashAccountManagementTest extends TestCase
     {
         // Try debit
         $this->actingAs($this->cashierUser, 'sanctum')
-            ->postJson("/api/v1/cash-accounts/{$this->accountRegister->id}/debit", ['amount' => 1000])
+            ->postJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/debit", ['amount' => 1000])
             ->assertStatus(403);
 
         // Try credit
         $this->actingAs($this->cashierUser, 'sanctum')
-            ->postJson("/api/v1/cash-accounts/{$this->accountRegister->id}/credit", ['amount' => 1000])
+            ->postJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/credit", ['amount' => 1000])
             ->assertStatus(403);
 
         // Try transfer
         $this->actingAs($this->cashierUser, 'sanctum')
             ->postJson('/api/v1/cash-accounts/transfer', [
-                'from_account_id' => $this->accountVault->id,
-                'to_account_id' => $this->accountRegister->id,
+                'from_account_uid' => $this->accountVault->uid,
+                'to_account_uid' => $this->accountRegister->uid,
                 'amount' => 1000,
             ])
             ->assertStatus(403);
@@ -228,17 +228,17 @@ class CashAccountManagementTest extends TestCase
     public function test_unauthenticated_user_cannot_access_debit_credit_transfer(): void
     {
         // Try debit
-        $this->postJson("/api/v1/cash-accounts/{$this->accountRegister->id}/debit", ['amount' => 1000])
+        $this->postJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/debit", ['amount' => 1000])
             ->assertStatus(401);
 
         // Try credit
-        $this->postJson("/api/v1/cash-accounts/{$this->accountRegister->id}/credit", ['amount' => 1000])
+        $this->postJson("/api/v1/cash-accounts/{$this->accountRegister->uid}/credit", ['amount' => 1000])
             ->assertStatus(401);
 
         // Try transfer
         $this->postJson('/api/v1/cash-accounts/transfer', [
-            'from_account_id' => $this->accountVault->id,
-            'to_account_id' => $this->accountRegister->id,
+            'from_account_uid' => $this->accountVault->uid,
+            'to_account_uid' => $this->accountRegister->uid,
             'amount' => 1000,
         ])
             ->assertStatus(401);

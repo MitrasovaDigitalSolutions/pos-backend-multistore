@@ -66,7 +66,7 @@ class PrintReportTest extends TestCase
     public function test_laba_rugi_print_data(): void
     {
         // Seed necessary accounts
-        $account = \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        $account = \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
         $category = \App\Models\ExpenseCategory::create(['nama' => 'Wifi', 'is_recurring' => true]);
 
         // Create product
@@ -86,11 +86,11 @@ class PrintReportTest extends TestCase
             'total' => 10000,
             'metode_pembayaran' => 'cash',
             'status' => 'completed',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
             'created_at' => now(),
         ]);
         $sale->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'nama_produk' => 'Buku',
             'kuantitas' => 1,
             'harga_beli' => 6000,
@@ -101,11 +101,11 @@ class PrintReportTest extends TestCase
 
         // Create expense today
         \App\Models\Expense::create([
-            'expense_category_id' => $category->id,
-            'cash_account_id' => $account->id,
+            'expense_category_uid' => $category->uid,
+            'cash_account_uid' => $account->uid,
             'amount' => 3000,
             'tanggal' => now()->toDateString(),
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
@@ -132,16 +132,16 @@ class PrintReportTest extends TestCase
 
     public function test_pengeluaran_print_data(): void
     {
-        $account = \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'main', 'saldo' => 5000000]);
+        $account = \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'main', 'saldo' => 5000000]);
         $category = \App\Models\ExpenseCategory::create(['nama' => 'Listrik', 'is_recurring' => true]);
 
         \App\Models\Expense::create([
-            'expense_category_id' => $category->id,
-            'cash_account_id' => $account->id,
+            'expense_category_uid' => $category->uid,
+            'cash_account_uid' => $account->uid,
             'amount' => 150000,
             'tanggal' => '2026-06-19',
             'catatan' => 'Tagihan PLN Juni',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
@@ -170,36 +170,36 @@ class PrintReportTest extends TestCase
         // Create stock receiving
         $receiving = \App\Models\StockReceiving::create([
             'nomor_penerimaan' => 'RCV-01',
-            'supplier_id' => $supplier->id,
+            'supplier_uid' => $supplier->uid,
             'supplier' => $supplier->nama,
             'nomor_faktur' => 'R21-180626001',
             'tanggal_terima' => '2026-06-18',
             'nilai_faktur' => 1520240,
             'status' => 'completed',
             'status_pembayaran' => 'paid',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
         
         $receiving->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'kuantitas' => 4,
             'harga_beli' => 380060,
         ]);
 
         // Create completed purchase return
         $purchaseReturn = \App\Models\PurchaseReturn::create([
-            'store_id' => $receiving->store_id ?? 1,
+            'store_uid' => $receiving->store_uid ?? 1,
             'nomor_retur' => 'PRT-20260619-TEST',
-            'stock_receiving_id' => $receiving->id,
-            'supplier_id' => $supplier->id,
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $supplier->uid,
             'tanggal_retur' => '2026-06-19',
             'total_nominal' => 380060,
             'status' => 'completed',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
         
         $purchaseReturn->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'kuantitas' => 1,
             'harga_beli' => 380060,
         ]);
@@ -213,36 +213,36 @@ class PrintReportTest extends TestCase
 
         // Create supplier payment
         $payment = \App\Models\SupplierPayment::create([
-            'store_id' => $receiving->store_id ?? 1,
-            'user_id' => $this->adminUser->id,
+            'store_uid' => $receiving->store_uid ?? 1,
+            'user_uid' => $this->adminUser->uid,
             'nomor_pembayaran' => 'TX-PAY-TEST',
-            'stock_receiving_id' => $receiving->id,
+            'stock_receiving_uid' => $receiving->uid,
             'jumlah_bayar' => 500000,
             'metode_pembayaran' => 'cash',
-            'cash_account_id' => $cashAccount->id,
+            'cash_account_uid' => $cashAccount->uid,
             'tanggal_bayar' => '2026-06-19',
             'status' => 'completed',
         ]);
 
         // Create purchase return credit settlement
         $settlement = \App\Models\PurchaseReturnSettlement::create([
-            'store_id' => $receiving->store_id ?? 1,
-            'purchase_return_id' => $purchaseReturn->id,
+            'store_uid' => $receiving->store_uid ?? 1,
+            'purchase_return_uid' => $purchaseReturn->uid,
             'resolution_type' => 'credit',
             'amount' => 380060,
-            'cash_account_id' => $cashAccount->id,
-            'target_receiving_id' => $receiving->id,
+            'cash_account_uid' => $cashAccount->uid,
+            'target_receiving_uid' => $receiving->uid,
             'nomor_transaksi' => 'TX-SETTLE-TEST',
             'status' => 'completed',
         ]);
 
         // Create purchase return refund settlement (return money)
         $refundSettlement = \App\Models\PurchaseReturnSettlement::create([
-            'store_id' => $receiving->store_id ?? 1,
-            'purchase_return_id' => $purchaseReturn->id,
+            'store_uid' => $receiving->store_uid ?? 1,
+            'purchase_return_uid' => $purchaseReturn->uid,
             'resolution_type' => 'refund',
             'amount' => 100000,
-            'cash_account_id' => $cashAccount->id,
+            'cash_account_uid' => $cashAccount->uid,
             'nomor_transaksi' => 'TX-REF-TEST',
             'status' => 'completed',
         ]);
@@ -266,7 +266,7 @@ class PrintReportTest extends TestCase
     public function test_report_endpoints_return_json_data(): void
     {
         // Seed necessary accounts
-        $account = \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        $account = \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
         $category = \App\Models\ExpenseCategory::create(['nama' => 'Wifi', 'is_recurring' => true]);
 
         // 1. Laba Rugi JSON
@@ -335,7 +335,7 @@ class PrintReportTest extends TestCase
     public function test_authorized_user_can_access_penjualan_reports(): void
     {
         // Seed necessary account
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
 
         // Create a product
         $product = \App\Models\Product::create([
@@ -354,13 +354,13 @@ class PrintReportTest extends TestCase
             'total' => 450000,
             'metode_pembayaran' => 'cash',
             'status' => 'completed',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
         $sale->created_at = '2026-06-19 10:00:00';
         $sale->save();
 
         $sale->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'nama_produk' => $product->nama,
             'kuantitas' => 1,
             'harga_beli' => 380060,
@@ -398,7 +398,7 @@ class PrintReportTest extends TestCase
     public function test_penjualan_print_data(): void
     {
         // Seed necessary account
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
 
         // Create product
         $product = \App\Models\Product::create([
@@ -417,13 +417,13 @@ class PrintReportTest extends TestCase
             'total' => 450000,
             'metode_pembayaran' => 'cash',
             'status' => 'completed',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
         $sale->created_at = '2026-06-19 11:00:00';
         $sale->save();
 
         $sale->items()->create([
-            'product_id' => $product->id,
+            'product_uid' => $product->uid,
             'nama_produk' => $product->nama,
             'kuantitas' => 1,
             'harga_beli' => 380060,
@@ -451,7 +451,7 @@ class PrintReportTest extends TestCase
     public function test_reports_support_optional_pagination(): void
     {
         // 1. Seed necessary resources for Penjualan
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 5000000]);
         $product = \App\Models\Product::create([
             'nama' => 'Buku',
             'barcode' => '112233',
@@ -469,12 +469,12 @@ class PrintReportTest extends TestCase
                 'total' => 10000,
                 'metode_pembayaran' => 'cash',
                 'status' => 'completed',
-                'user_id' => $this->adminUser->id,
+                'user_uid' => $this->adminUser->uid,
             ]);
             $sale->created_at = '2026-06-19 12:00:00';
             $sale->save();
             $sale->items()->create([
-                'product_id' => $product->id,
+                'product_uid' => $product->uid,
                 'nama_produk' => 'Buku',
                 'kuantitas' => 1,
                 'harga_beli' => 6000,
@@ -489,17 +489,17 @@ class PrintReportTest extends TestCase
         for ($i = 1; $i <= 2; $i++) {
             $rec = \App\Models\StockReceiving::create([
                 'nomor_penerimaan' => "RCV-PAGE-$i",
-                'supplier_id' => $supplier->id,
+                'supplier_uid' => $supplier->uid,
                 'supplier' => $supplier->nama,
                 'nomor_faktur' => "FAK-PAGE-$i",
                 'tanggal_terima' => '2026-06-19',
                 'nilai_faktur' => 200000,
                 'status' => 'completed',
                 'status_pembayaran' => 'paid',
-                'user_id' => $this->adminUser->id,
+                'user_uid' => $this->adminUser->uid,
             ]);
             $rec->items()->create([
-                'product_id' => $product->id,
+                'product_uid' => $product->uid,
                 'kuantitas' => 20,
                 'harga_beli' => 10000,
             ]);
@@ -509,12 +509,12 @@ class PrintReportTest extends TestCase
         $category = \App\Models\ExpenseCategory::create(['nama' => 'Wifi', 'is_recurring' => true]);
         for ($i = 1; $i <= 2; $i++) {
             \App\Models\Expense::create([
-                'expense_category_id' => $category->id,
-                'cash_account_id' => 1,
+                'expense_category_uid' => $category->uid,
+                'cash_account_uid' => 1,
                 'amount' => 50000,
                 'tanggal' => '2026-06-19',
                 'catatan' => "Expense $i",
-                'user_id' => $this->adminUser->id,
+                'user_uid' => $this->adminUser->uid,
             ]);
         }
 

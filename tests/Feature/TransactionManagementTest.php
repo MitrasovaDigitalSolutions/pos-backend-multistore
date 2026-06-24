@@ -27,8 +27,8 @@ class TransactionManagementTest extends TestCase
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->adminUser = User::create([
             'name' => 'Admin User',
@@ -90,7 +90,7 @@ class TransactionManagementTest extends TestCase
                 'diskon' => 1000,
                 'pajak' => 500,
                 'items' => [
-                    ['product_id' => $this->product1->id, 'quantity' => 5], // 15000
+                    ['product_uid' => $this->product1->uid, 'quantity' => 5], // 15000
                     ['barcode' => '8990001003', 'quantity' => 1], // 22000
                 ], // total = 37000 - 1000 + 500 = 36500
             ]);
@@ -107,7 +107,7 @@ class TransactionManagementTest extends TestCase
         $this->assertEquals(9, $this->product2->fresh()->stok);
 
         $this->assertDatabaseHas('stock_movements', [
-            'product_id' => $this->product1->id,
+            'product_uid' => $this->product1->uid,
             'tipe' => 'sale',
             'kuantitas' => -5,
             'stok_sebelum' => 50,
@@ -123,7 +123,7 @@ class TransactionManagementTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 10000,
                 'items' => [
-                    ['product_id' => $this->product1->id, 'quantity' => 5], // 15000
+                    ['product_uid' => $this->product1->uid, 'quantity' => 5], // 15000
                 ],
             ]);
 
@@ -142,7 +142,7 @@ class TransactionManagementTest extends TestCase
                 'nomor_kartu_akhir' => '4321',
                 'referensi_edc' => 'EDC-998877',
                 'items' => [
-                    ['product_id' => $this->product2->id, 'quantity' => 2], // 44000
+                    ['product_uid' => $this->product2->uid, 'quantity' => 2], // 44000
                 ],
             ]);
 
@@ -169,8 +169,8 @@ class TransactionManagementTest extends TestCase
                 'nomor_kartu_akhir' => '5678',
                 'referensi_edc' => 'EDC-665544',
                 'items' => [
-                    ['product_id' => $this->product2->id, 'quantity' => 1], // 22000
-                    ['product_id' => $this->product1->id, 'quantity' => 1], // 3000
+                    ['product_uid' => $this->product2->uid, 'quantity' => 1], // 22000
+                    ['product_uid' => $this->product1->uid, 'quantity' => 1], // 3000
                 ], // total = 25000
             ]);
 
@@ -195,7 +195,7 @@ class TransactionManagementTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 300000,
                 'items' => [
-                    ['product_id' => $this->product2->id, 'quantity' => 11], // only 10 in stock
+                    ['product_uid' => $this->product2->uid, 'quantity' => 11], // only 10 in stock
                 ],
             ]);
 
@@ -207,8 +207,8 @@ class TransactionManagementTest extends TestCase
     {
         // 1. Create a completed sale
         $trx = Sale::create([
-            'store_id' => 1,
-            'user_id' => $this->cashierUser->id,
+            'store_uid' => 1,
+            'user_uid' => $this->cashierUser->uid,
             'nomor_transaksi' => 'TRX-TEST-DETAIL',
             'status' => 'completed',
             'subtotal' => 3000,
@@ -216,7 +216,7 @@ class TransactionManagementTest extends TestCase
             'metode_pembayaran' => 'cash',
         ]);
         $trx->items()->create([
-            'product_id' => $this->product1->id,
+            'product_uid' => $this->product1->uid,
             'nama_produk' => $this->product1->nama,
             'harga_satuan' => 3000,
             'kuantitas' => 1,
@@ -225,7 +225,7 @@ class TransactionManagementTest extends TestCase
 
         // 2. Fetch detail
         $response = $this->actingAs($this->cashierUser, 'sanctum')
-            ->getJson("/api/v1/transactions/{$trx->id}");
+            ->getJson("/api/v1/transactions/{$trx->uid}");
 
         $response->assertOk()
             ->assertJsonPath('data.nomor_transaksi', 'TRX-TEST-DETAIL')
@@ -236,8 +236,8 @@ class TransactionManagementTest extends TestCase
     {
         // Cashier 1 transaction
         Sale::create([
-            'store_id' => 1,
-            'user_id' => $this->cashierUser->id,
+            'store_uid' => 1,
+            'user_uid' => $this->cashierUser->uid,
             'nomor_transaksi' => 'TRX-CASHIER-1',
             'status' => 'completed',
             'subtotal' => 3000,
@@ -247,8 +247,8 @@ class TransactionManagementTest extends TestCase
 
         // Cashier 2 transaction
         Sale::create([
-            'store_id' => 1,
-            'user_id' => $this->otherCashierUser->id,
+            'store_uid' => 1,
+            'user_uid' => $this->otherCashierUser->uid,
             'nomor_transaksi' => 'TRX-CASHIER-2',
             'status' => 'completed',
             'subtotal' => 3000,
@@ -278,7 +278,7 @@ class TransactionManagementTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 10000,
                 'items' => [
-                    ['product_id' => $this->product1->id, 'quantity' => 3],
+                    ['product_uid' => $this->product1->uid, 'quantity' => 3],
                 ],
             ])->assertCreated();
 
@@ -287,7 +287,7 @@ class TransactionManagementTest extends TestCase
             ->postJson('/api/v1/transactions', [
                 'metode_pembayaran' => 'card',
                 'items' => [
-                    ['product_id' => $this->product2->id, 'quantity' => 1],
+                    ['product_uid' => $this->product2->uid, 'quantity' => 1],
                 ],
             ])->assertCreated();
 
@@ -309,7 +309,7 @@ class TransactionManagementTest extends TestCase
                     'cash_received' => 50000,
                 ],
                 'items' => [
-                    ['product_id' => $this->product1->id, 'quantity' => 5],
+                    ['product_uid' => $this->product1->uid, 'quantity' => 5],
                 ],
             ]);
 
@@ -331,7 +331,7 @@ class TransactionManagementTest extends TestCase
                     'referensi_edc' => 'EDC-998877',
                 ],
                 'items' => [
-                    ['product_id' => $this->product2->id, 'quantity' => 2],
+                    ['product_uid' => $this->product2->uid, 'quantity' => 2],
                 ],
             ]);
 
@@ -357,8 +357,8 @@ class TransactionManagementTest extends TestCase
                     'referensi_edc' => 'EDC-665544',
                 ],
                 'items' => [
-                    ['product_id' => $this->product2->id, 'quantity' => 1],
-                    ['product_id' => $this->product1->id, 'quantity' => 1],
+                    ['product_uid' => $this->product2->uid, 'quantity' => 1],
+                    ['product_uid' => $this->product1->uid, 'quantity' => 1],
                 ],
             ]);
 

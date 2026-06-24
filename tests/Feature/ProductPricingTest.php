@@ -83,7 +83,7 @@ class ProductPricingTest extends TestCase
             ->postJson('/api/v1/purchase/receiving/compare-prices', [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'harga_beli' => 11000, // Cost increased from 10k to 11k
                     ]
                 ]
@@ -109,13 +109,13 @@ class ProductPricingTest extends TestCase
             ]);
 
         $response->assertStatus(201);
-        $rcvId = $response->json('data.id');
+        $rcvId = $response->json('data.uid');
 
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_beli' => 11000,
                         'update_harga_jual' => false,
@@ -142,13 +142,13 @@ class ProductPricingTest extends TestCase
             ]);
 
         $response2->assertStatus(201);
-        $rcvId2 = $response2->json('data.id');
+        $rcvId2 = $response2->json('data.uid');
 
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId2}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_beli' => 11000,
                         'update_harga_jual' => true,
@@ -171,13 +171,13 @@ class ProductPricingTest extends TestCase
             ]);
 
         $response3->assertStatus(201);
-        $rcvId3 = $response3->json('data.id');
+        $rcvId3 = $response3->json('data.uid');
 
         $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$rcvId3}/items", [
                 'items' => [
                     [
-                        'product_id' => $this->product->id,
+                        'product_uid' => $this->product->uid,
                         'kuantitas' => 10,
                         'harga_beli' => 11000,
                         'update_harga_jual' => true,

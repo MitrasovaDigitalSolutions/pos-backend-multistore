@@ -19,7 +19,7 @@ class CashAccountController extends Controller
         return $this->responseSuccess($accounts, 'Daftar akun kas berhasil dimuat.');
     }
 
-    public function debit(Request $request, int $id): JsonResponse
+    public function debit(Request $request, string $id): JsonResponse
     {
         $account = CashAccount::findOrFail($id);
 
@@ -35,7 +35,7 @@ class CashAccountController extends Controller
 
         DB::transaction(function () use ($account, $amount, $kategori, $catatan) {
             CashLedger::create([
-                'cash_account_id' => $account->id,
+                'cash_account_uid' => $account->uid,
                 'amount' => $amount,
                 'tipe' => 'inflow',
                 'kategori' => $kategori,
@@ -56,7 +56,7 @@ class CashAccountController extends Controller
         return $this->responseSuccess($account->fresh(), 'Debit akun kas berhasil dicatat.');
     }
 
-    public function credit(Request $request, int $id): JsonResponse
+    public function credit(Request $request, string $id): JsonResponse
     {
         $account = CashAccount::findOrFail($id);
 
@@ -78,7 +78,7 @@ class CashAccountController extends Controller
 
         DB::transaction(function () use ($account, $amount, $kategori, $catatan) {
             CashLedger::create([
-                'cash_account_id' => $account->id,
+                'cash_account_uid' => $account->uid,
                 'amount' => -$amount,
                 'tipe' => 'outflow',
                 'kategori' => $kategori,
@@ -102,19 +102,17 @@ class CashAccountController extends Controller
     public function transfer(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'from_account_id' => ['required', 'integer', 'exists:cash_accounts,id'],
-            'to_account_id' => ['required', 'integer', 'exists:cash_accounts,id', 'different:from_account_id'],
+            'from_account_uid' => ['required', 'string', 'exists:cash_accounts,uid'],
+            'to_account_uid' => ['required', 'string', 'exists:cash_accounts,uid', 'different:from_account_uid'],
             'amount' => ['required', 'integer', 'min:1'],
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $fromAccountId = (int) $validated['from_account_id'];
-        $toAccountId = (int) $validated['to_account_id'];
         $amount = (int) $validated['amount'];
         $catatan = $validated['catatan'] ?? null;
 
-        $fromAccount = CashAccount::findOrFail($fromAccountId);
-        $toAccount = CashAccount::findOrFail($toAccountId);
+        $fromAccount = CashAccount::where('uid', $validated['from_account_uid'])->firstOrFail();
+        $toAccount = CashAccount::where('uid', $validated['to_account_uid'])->firstOrFail();
 
         if ($amount > $fromAccount->saldo) {
             throw ValidationException::withMessages([
@@ -125,7 +123,7 @@ class CashAccountController extends Controller
         DB::transaction(function () use ($fromAccount, $toAccount, $amount, $catatan) {
             // Outflow from source account
             CashLedger::create([
-                'cash_account_id' => $fromAccount->id,
+                'cash_account_uid' => $fromAccount->uid,
                 'amount' => -$amount,
                 'tipe' => 'transfer',
                 'kategori' => 'transfer_manual',
@@ -133,7 +131,7 @@ class CashAccountController extends Controller
 
             // Inflow to target account
             CashLedger::create([
-                'cash_account_id' => $toAccount->id,
+                'cash_account_uid' => $toAccount->uid,
                 'amount' => $amount,
                 'tipe' => 'transfer',
                 'kategori' => 'transfer_manual',
@@ -144,8 +142,8 @@ class CashAccountController extends Controller
                 "Transfer saldo sebesar Rp " . number_format($amount, 0, ',', '.') . " dari akun kas {$fromAccount->nama} ke {$toAccount->nama}.",
                 $fromAccount,
                 [
-                    'from_account_id' => $fromAccount->id,
-                    'to_account_id' => $toAccount->id,
+                    'from_account_uid' => $fromAccount->uid,
+                    'to_account_uid' => $toAccount->uid,
                     'amount' => $amount,
                     'catatan' => $catatan,
                 ]
@@ -165,15 +163,15 @@ class CashAccountController extends Controller
         return $this->responsePaginated($movements);
     }
 
-    public function accountCashFlow(Request $request, int $id): JsonResponse
+    public function accountCashFlow(Request $request, string $id): JsonResponse
     {
         $account = CashAccount::findOrFail($id);
-        $query = $this->getLedgerQuery($request, $account->id);
+        $query = $this->getLedgerQuery($request, $account->uid);
         $movements = $query->paginate($request->integer('per_page', 15));
         return $this->responsePaginated($movements);
     }
 
-    private function getLedgerQuery(Request $request, ?int $accountId = null)
+    private function getLedgerQuery(Request $request, ?string $accountId = null)
     {
         $query = CashLedger::query()->with([
             'cashAccount',
@@ -186,9 +184,9 @@ class CashAccountController extends Controller
         ]);
 
         if ($accountId !== null) {
-            $query->where('cash_account_id', $accountId);
-        } elseif ($request->filled('cash_account_id')) {
-            $query->where('cash_account_id', $request->integer('cash_account_id'));
+            $query->where('cash_account_uid', $accountId);
+        } elseif ($request->filled('cash_account_uid')) {
+            $query->where('cash_account_uid', $request->input('cash_account_uid'));
         }
 
         if ($request->filled('tipe')) {

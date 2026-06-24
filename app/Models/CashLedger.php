@@ -2,112 +2,117 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CashLedger extends Model
 {
+    use HasUuids;
+
+    protected $primaryKey = 'uid';
     use HasFactory;
 
     protected $table = 'cash_ledger';
 
     protected $fillable = [
-        'cash_account_id',
+        'cash_account_uid',
         'amount',
         'tipe',
         'kategori',
-        'sale_id',
-        'supplier_payment_id',
-        'purchase_return_settlement_id',
-        'stock_receiving_id',
-        'cash_drawer_session_id',
-        'cash_drawer_movement_id',
-        'expense_id',
+        'sale_uid',
+        'supplier_payment_uid',
+        'purchase_return_settlement_uid',
+        'stock_receiving_uid',
+        'cash_drawer_session_uid',
+        'cash_drawer_movement_uid',
+        'expense_uid',
     ];
 
     protected function casts(): array
     {
         return [
-            'cash_account_id' => 'integer',
+            'cash_account_uid' => 'string',
             'amount' => 'integer',
-            'sale_id' => 'integer',
-            'supplier_payment_id' => 'integer',
-            'purchase_return_settlement_id' => 'integer',
-            'stock_receiving_id' => 'integer',
-            'cash_drawer_session_id' => 'integer',
-            'cash_drawer_movement_id' => 'integer',
-            'expense_id' => 'integer',
+            'sale_uid' => 'string',
+            'supplier_payment_uid' => 'string',
+            'purchase_return_settlement_uid' => 'string',
+            'stock_receiving_uid' => 'string',
+            'cash_drawer_session_uid' => 'string',
+            'cash_drawer_movement_uid' => 'string',
+            'expense_uid' => 'string',
         ];
     }
 
     protected static function booted()
     {
         static::created(function (CashLedger $ledger) {
-            CashAccount::where('id', $ledger->cash_account_id)->increment('saldo', $ledger->amount);
+            CashAccount::where('uid', $ledger->cash_account_uid)->increment('saldo', $ledger->amount);
         });
 
         static::updating(function (CashLedger $ledger) {
             $oldAmount = $ledger->getOriginal('amount');
-            $oldAccountId = $ledger->getOriginal('cash_account_id');
+            $oldAccountId = $ledger->getOriginal('cash_account_uid');
             $newAmount = $ledger->amount;
-            $newAccountId = $ledger->cash_account_id;
+            $newAccountId = $ledger->cash_account_uid;
 
             if ($oldAccountId === $newAccountId) {
                 $diff = $newAmount - $oldAmount;
                 if ($diff !== 0) {
-                    CashAccount::where('id', $newAccountId)->increment('saldo', $diff);
+                    CashAccount::where('uid', $newAccountId)->increment('saldo', $diff);
                 }
             } else {
                 // Reverse old account effect
-                CashAccount::where('id', $oldAccountId)->decrement('saldo', $oldAmount);
+                CashAccount::where('uid', $oldAccountId)->decrement('saldo', $oldAmount);
                 // Apply new account effect
-                CashAccount::where('id', $newAccountId)->increment('saldo', $newAmount);
+                CashAccount::where('uid', $newAccountId)->increment('saldo', $newAmount);
             }
         });
 
         static::deleted(function (CashLedger $ledger) {
-            CashAccount::where('id', $ledger->cash_account_id)->decrement('saldo', $ledger->amount);
+            CashAccount::where('uid', $ledger->cash_account_uid)->decrement('saldo', $ledger->amount);
         });
     }
 
     public function cashAccount(): BelongsTo
     {
-        return $this->belongsTo(CashAccount::class);
+        return $this->belongsTo(CashAccount::class, 'cash_account_uid', 'uid');
     }
 
     public function sale(): BelongsTo
     {
-        return $this->belongsTo(Sale::class);
+        return $this->belongsTo(Sale::class, 'sale_uid', 'uid');
     }
 
     public function supplierPayment(): BelongsTo
     {
-        return $this->belongsTo(SupplierPayment::class);
+        return $this->belongsTo(SupplierPayment::class, 'supplier_payment_uid', 'uid');
     }
 
     public function purchaseReturnSettlement(): BelongsTo
     {
-        return $this->belongsTo(PurchaseReturnSettlement::class);
+        return $this->belongsTo(PurchaseReturnSettlement::class, 'purchase_return_settlement_uid', 'uid');
     }
 
     public function stockReceiving(): BelongsTo
     {
-        return $this->belongsTo(StockReceiving::class);
+        return $this->belongsTo(StockReceiving::class, 'stock_receiving_uid', 'uid');
     }
 
     public function cashDrawerSession(): BelongsTo
     {
-        return $this->belongsTo(CashDrawerSession::class);
+        return $this->belongsTo(CashDrawerSession::class, 'cash_drawer_session_uid', 'uid');
     }
 
     public function cashDrawerMovement(): BelongsTo
     {
-        return $this->belongsTo(CashDrawerMovement::class);
+        return $this->belongsTo(CashDrawerMovement::class, 'cash_drawer_movement_uid', 'uid');
     }
 
     public function expense(): BelongsTo
     {
-        return $this->belongsTo(Expense::class);
+        return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
     }
 }

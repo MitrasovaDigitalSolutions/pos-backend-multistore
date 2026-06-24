@@ -27,8 +27,8 @@ class ProductTypeTest extends TestCase
         parent::setUp();
         $this->seed(\Database\Seeders\RolePermissionSeeder::class);
 
-        \App\Models\CashAccount::create(['id' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['id' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
 
         $this->adminUser = User::create([
             'name' => 'Admin POS',
@@ -66,7 +66,7 @@ class ProductTypeTest extends TestCase
             ->assertJsonPath('data.is_jasa', true)
             ->assertJsonPath('data.stok', 0); // Forced to 0
 
-        $productId = $response->json('data.id');
+        $productId = $response->json('data.uid');
 
         // 2. Update service product via API to try setting stock to 20
         $response = $this->actingAs($this->adminUser, 'sanctum')
@@ -98,7 +98,7 @@ class ProductTypeTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 250000,
                 'items' => [
-                    ['product_id' => $jasaProduct->id, 'quantity' => 5],
+                    ['product_uid' => $jasaProduct->uid, 'quantity' => 5],
                 ],
             ]);
 
@@ -108,7 +108,7 @@ class ProductTypeTest extends TestCase
         $this->assertEquals(0, $jasaProduct->fresh()->stok);
 
         // No StockMovement should be created for this sale
-        $movementsCount = StockMovement::where('product_id', $jasaProduct->id)->count();
+        $movementsCount = StockMovement::where('product_uid', $jasaProduct->uid)->count();
         $this->assertEquals(0, $movementsCount);
     }
 
@@ -125,13 +125,13 @@ class ProductTypeTest extends TestCase
         // Try to perform a manual stock adjustment for a service product
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/inventory/adjustment', [
-                'product_id' => $jasaProduct->id,
+                'product_uid' => $jasaProduct->uid,
                 'kuantitas' => 5,
                 'alasan' => 'Manual adjust',
             ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['product_id']);
+            ->assertJsonValidationErrors(['product_uid']);
     }
 
     public function test_stock_opname_rejects_jasa_products(): void
@@ -150,7 +150,7 @@ class ProductTypeTest extends TestCase
                 'catatan' => 'Opname test',
                 'items' => [
                     [
-                        'product_id' => $jasaProduct->id,
+                        'product_uid' => $jasaProduct->uid,
                         'stok_fisik' => 10,
                         'alasan' => 'Opname service item',
                     ]
@@ -158,20 +158,20 @@ class ProductTypeTest extends TestCase
             ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['items.0.product_id']);
+            ->assertJsonValidationErrors(['items.0.product_uid']);
 
         // 2. Try to update items on draft with a service product
         $draft = \App\Models\StockOpname::create([
             'nomor_opname' => 'OPN-TEST',
             'status' => 'draft',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->putJson("/api/v1/inventory/opname/{$draft->id}/items", [
+            ->putJson("/api/v1/inventory/opname/{$draft->uid}/items", [
                 'items' => [
                     [
-                        'product_id' => $jasaProduct->id,
+                        'product_uid' => $jasaProduct->uid,
                         'stok_fisik' => 10,
                         'alasan' => 'Opname service item',
                     ]
@@ -179,7 +179,7 @@ class ProductTypeTest extends TestCase
             ]);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['items.0.product_id']);
+            ->assertJsonValidationErrors(['items.0.product_uid']);
     }
 
     public function test_stock_receiving_updates_pricing_but_bypasses_stock_for_jasa(): void
@@ -196,11 +196,11 @@ class ProductTypeTest extends TestCase
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-TEST',
             'status' => 'draft',
-            'user_id' => $this->adminUser->id,
+            'user_uid' => $this->adminUser->uid,
         ]);
 
         $receiving->items()->create([
-            'product_id' => $jasaProduct->id,
+            'product_uid' => $jasaProduct->uid,
             'kuantitas' => 10,
             'harga_beli' => 5000, // New higher cost price
             'update_harga_jual' => true,
@@ -209,7 +209,7 @@ class ProductTypeTest extends TestCase
 
         // Complete the receiving
         $response = $this->actingAs($this->adminUser, 'sanctum')
-            ->postJson("/api/v1/purchase/receiving/{$receiving->id}/complete");
+            ->postJson("/api/v1/purchase/receiving/{$receiving->uid}/complete");
 
         $response->assertOk();
 
@@ -222,7 +222,7 @@ class ProductTypeTest extends TestCase
         $this->assertEquals(0, $jasaProduct->stok);
 
         // 3. Verify no stock movement was logged
-        $movementsCount = StockMovement::where('product_id', $jasaProduct->id)->count();
+        $movementsCount = StockMovement::where('product_uid', $jasaProduct->uid)->count();
         $this->assertEquals(0, $movementsCount);
     }
 
@@ -254,8 +254,8 @@ class ProductTypeTest extends TestCase
                 'metode_pembayaran' => 'cash',
                 'cash_received' => 300000,
                 'items' => [
-                    ['product_id' => $jasaProduct->id, 'quantity' => 1],
-                    ['product_id' => $goodsProduct->id, 'quantity' => 1],
+                    ['product_uid' => $jasaProduct->uid, 'quantity' => 1],
+                    ['product_uid' => $goodsProduct->uid, 'quantity' => 1],
                 ],
             ])->assertCreated();
 

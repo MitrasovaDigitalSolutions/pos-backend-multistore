@@ -7,14 +7,18 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+
 class Sale extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuids;
+
+    protected $primaryKey = 'uid';
 
     protected $fillable = [
-        'store_id',
-        'user_id',
-        'cash_drawer_session_id',
+        'store_uid',
+        'user_uid',
+        'cash_drawer_session_uid',
         'nomor_transaksi',
         'subtotal',
         'pajak',
@@ -48,7 +52,8 @@ class Sale extends Model
             'kembalian' => 'integer',
             'cash_amount' => 'integer',
             'card_amount' => 'integer',
-            'cash_drawer_session_id' => 'integer',
+            'cash_drawer_session_uid' => 'string',
+            'user_uid' => 'string',
             'is_offline' => 'boolean',
             'voided_at' => 'datetime',
             'synced_at' => 'datetime',
@@ -62,12 +67,12 @@ class Sale extends Model
                 $cashAmount = $sale->metode_pembayaran === 'split' ? (int)$sale->cash_amount : (int)$sale->total;
                 if ($cashAmount > 0) {
                     CashLedger::create([
-                        'cash_account_id' => 1, // Kas Kasir
+                        'cash_account_uid' => '00000000-0000-0000-0000-000000000001', // Kas Kasir UUID
                         'amount' => $cashAmount,
                         'tipe' => 'inflow',
                         'kategori' => 'sales',
-                        'sale_id' => $sale->id,
-                        'cash_drawer_session_id' => $sale->cash_drawer_session_id,
+                        'sale_uid' => $sale->uid,
+                        'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
                     ]);
                 }
             }
@@ -79,32 +84,32 @@ class Sale extends Model
 
             if ($oldStatus !== 'void' && $newStatus === 'void') {
                 // Remove the cash ledger entry to reverse account balance effect
-                CashLedger::where('sale_id', $sale->id)->delete();
+                CashLedger::where('sale_uid', $sale->uid)->delete();
             }
         });
 
         static::deleted(function (Sale $sale) {
-            CashLedger::where('sale_id', $sale->id)->delete();
+            CashLedger::where('sale_uid', $sale->uid)->delete();
         });
     }
 
     public function items(): HasMany
     {
-        return $this->hasMany(SaleItem::class);
+        return $this->hasMany(SaleItem::class, 'sale_uid', 'uid');
     }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 
     public function cashDrawerSession(): BelongsTo
     {
-        return $this->belongsTo(CashDrawerSession::class);
+        return $this->belongsTo(CashDrawerSession::class, 'cash_drawer_session_uid', 'uid');
     }
 
     public function voidBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'void_by');
+        return $this->belongsTo(User::class, 'void_by_uid', 'uid');
     }
 }

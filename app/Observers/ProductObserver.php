@@ -16,8 +16,8 @@ class ProductObserver
         // Check if price-related fields were changed
         if ($product->isDirty(['harga_beli', 'harga_jual', 'margin'])) {
             ProductPriceLog::create([
-                'product_id' => $product->id,
-                'user_id' => Auth::id(), // Will be null if triggered from console/CLI seeder
+                'product_uid' => $product->uid,
+                'user_uid' => Auth::id(), // Will be null if triggered from console/CLI seeder
                 'harga_beli_lama' => (int) $product->getOriginal('harga_beli'),
                 'harga_beli_baru' => (int) $product->harga_beli,
                 'harga_jual_lama' => (int) $product->getOriginal('harga_jual'),
@@ -25,7 +25,7 @@ class ProductObserver
                 'margin_lama' => $product->getOriginal('margin') !== null ? (float) $product->getOriginal('margin') : null,
                 'margin_baru' => $product->margin !== null ? (float) $product->margin : null,
                 'sumber' => $product->price_log_sumber ?? 'manual',
-                'referensi_id' => $product->price_log_referensi_id ?? null,
+                'referensi_uid' => $product->price_log_referensi_uid ?? null,
                 'catatan' => $product->price_log_catatan ?? null,
             ]);
         }

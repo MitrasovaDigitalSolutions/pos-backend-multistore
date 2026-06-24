@@ -24,11 +24,11 @@ class ExpenseController extends Controller
         if ($request->filled('date_end')) {
             $query->whereDate('tanggal', '<=', $request->date_end);
         }
-        if ($request->filled('expense_category_id')) {
-            $query->where('expense_category_id', $request->expense_category_id);
+        if ($request->filled('expense_category_uid')) {
+            $query->where('expense_category_uid', $request->expense_category_uid);
         }
-        if ($request->filled('cash_account_id')) {
-            $query->where('cash_account_id', $request->cash_account_id);
+        if ($request->filled('cash_account_uid')) {
+            $query->where('cash_account_uid', $request->cash_account_uid);
         }
         if ($request->filled('search')) {
             $query->where(function ($q) use ($request) {
@@ -41,7 +41,7 @@ class ExpenseController extends Controller
         return response()->json($expenses);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $expense = Expense::with(['category', 'cashAccount', 'user'])->find($id);
         if (!$expense) {
@@ -53,8 +53,8 @@ class ExpenseController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'expense_category_id' => ['required', 'exists:expense_categories,id'],
-            'cash_account_id' => ['required', 'exists:cash_accounts,id'],
+            'expense_category_uid' => ['required', 'exists:expense_categories,uid'],
+            'cash_account_uid' => ['required', 'exists:cash_accounts,uid'],
             'amount' => ['required', 'integer', 'min:1'],
             'nama' => ['nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string'],
@@ -62,11 +62,11 @@ class ExpenseController extends Controller
         ]);
 
         // Check balance sufficiency
-        $account = CashAccount::find($validated['cash_account_id']);
+        $account = CashAccount::find($validated['cash_account_uid']);
         if ($account->saldo < $validated['amount']) {
             return response()->json([
                 'message' => 'Saldo akun kas tidak mencukupi untuk mencatat pengeluaran ini.',
-                'errors' => ['cash_account_id' => ['Saldo tidak mencukupi.']]
+                'errors' => ['cash_account_uid' => ['Saldo tidak mencukupi.']]
             ], 422);
         }
 
@@ -82,7 +82,7 @@ class ExpenseController extends Controller
         return response()->json(['data' => $expense->load('category')], 201);
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, string $id): JsonResponse
     {
         $expense = Expense::find($id);
         if (!$expense) {
@@ -90,29 +90,29 @@ class ExpenseController extends Controller
         }
 
         $validated = $request->validate([
-            'expense_category_id' => ['sometimes', 'required', 'exists:expense_categories,id'],
-            'cash_account_id' => ['sometimes', 'required', 'exists:cash_accounts,id'],
+            'expense_category_uid' => ['sometimes', 'required', 'exists:expense_categories,uid'],
+            'cash_account_uid' => ['sometimes', 'required', 'exists:cash_accounts,uid'],
             'amount' => ['sometimes', 'required', 'integer', 'min:1'],
             'nama' => ['nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string'],
             'tanggal' => ['sometimes', 'required', 'date'],
         ]);
 
-        // Check balance sufficiency if cash_account_id or amount is changed
-        $newAccountId = $validated['cash_account_id'] ?? $expense->cash_account_id;
+        // Check balance sufficiency if cash_account_uid or amount is changed
+        $newAccountId = $validated['cash_account_uid'] ?? $expense->cash_account_uid;
         $newAmount = $validated['amount'] ?? $expense->amount;
 
-        if ($newAccountId !== $expense->cash_account_id || $newAmount !== $expense->amount) {
+        if ($newAccountId !== $expense->cash_account_uid || $newAmount !== $expense->amount) {
             $account = CashAccount::find($newAccountId);
             $availableBalance = $account->saldo;
-            if ($newAccountId === $expense->cash_account_id) {
+            if ($newAccountId === $expense->cash_account_uid) {
                 $availableBalance += $expense->amount; // Add back old amount for recalculation
             }
 
             if ($availableBalance < $newAmount) {
                 return response()->json([
                     'message' => 'Saldo akun kas tidak mencukupi untuk memperbarui pengeluaran ini.',
-                    'errors' => ['cash_account_id' => ['Saldo tidak mencukupi.']]
+                    'errors' => ['cash_account_uid' => ['Saldo tidak mencukupi.']]
                   ], 422);
             }
         }
@@ -129,7 +129,7 @@ class ExpenseController extends Controller
         return response()->json(['data' => $expense->load('category')]);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $expense = Expense::find($id);
         if (!$expense) {
@@ -163,7 +163,7 @@ class ExpenseController extends Controller
 
         foreach ($categories as $cat) {
             // Check if there is an expense logged for this category in the current month
-            $hasPaidThisMonth = Expense::where('expense_category_id', $cat->id)
+            $hasPaidThisMonth = Expense::where('expense_category_uid', $cat->uid)
                 ->whereMonth('tanggal', $currentMonth)
                 ->whereYear('tanggal', $currentYear)
                 ->exists();
@@ -177,7 +177,7 @@ class ExpenseController extends Controller
                 $daysLeft = (int) $now->startOfDay()->diffInDays($dueDate, false);
 
                 $upcoming[] = [
-                    'expense_category_id' => $cat->id,
+                    'expense_category_uid' => $cat->uid,
                     'category_name' => $cat->nama,
                     'hari_jatuh_tempo' => $cat->hari_jatuh_tempo,
                     'tanggal_jatuh_tempo' => $dueDate->toDateString(),

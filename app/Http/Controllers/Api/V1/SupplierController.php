@@ -66,7 +66,7 @@ class SupplierController extends Controller
         return $this->responseSuccess($supplier, 'Supplier berhasil ditambahkan.', 201);
     }
 
-    public function show(int $id): JsonResponse
+    public function show(string $id): JsonResponse
     {
         $supplier = Supplier::find($id);
 
@@ -77,7 +77,7 @@ class SupplierController extends Controller
         return $this->responseSuccess($supplier, 'Detail supplier fetched.');
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, string $id): JsonResponse
     {
         $supplier = Supplier::find($id);
 
@@ -115,7 +115,7 @@ class SupplierController extends Controller
         return $this->responseSuccess($supplier, 'Supplier berhasil diperbarui.');
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(string $id): JsonResponse
     {
         $supplier = Supplier::find($id);
 
