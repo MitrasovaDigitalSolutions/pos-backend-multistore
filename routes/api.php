@@ -132,7 +132,7 @@ Route::prefix('v1')->group(function () {
 
         // Member Debt Management
         Route::middleware(['permission:create_sales|manage_members'])->group(function () {
-            Route::post('members/pay-debt/{id}', [MemberController::class, 'payDebt']);
+            Route::patch('members/pay-debt/{id}', [MemberController::class, 'payDebt']);
             Route::get('members/debt-history/{id}', [MemberController::class, 'debtHistory']);
         });
     });
