@@ -272,6 +272,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
             Route::get('receiving', [StockReceivingController::class, 'index']);
             // Route::get('receivings', [StockReceivingController::class, 'index']);
+            Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
             Route::get('receiving/{id}', [StockReceivingController::class, 'show']);
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
