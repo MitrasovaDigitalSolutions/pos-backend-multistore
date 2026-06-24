@@ -341,7 +341,7 @@ class TransactionController extends Controller
 
                 $logAction = 'checkout_split';
                 $logMessage = "Transaction #{$transaction->id} was paid using Split payment.";
-            }             elseif ($metode === 'debt') {
+            }   elseif ($metode === 'debt') {
                 $memberId = $validated['member_id'] ?? null;
                 
                 if (!$memberId) {
@@ -382,6 +382,11 @@ class TransactionController extends Controller
                 if ($cashReceived > 0) {
                     $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $cashReceived);
                 }
+                $debtAmount = (int) (
+                    $validated['debt_amount']
+                    ?? data_get($validated, 'debt_details.debt_amount')
+                    ?? ($total - $cashReceived)
+                );
                 if ($debtAmount > 0) {
                     $member->increment('hutang', $debtAmount);
                 }
