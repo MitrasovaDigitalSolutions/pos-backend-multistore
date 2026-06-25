@@ -161,9 +161,9 @@ class ReportController extends Controller
         $receivings = StockReceiving::query()
             ->where('status', 'completed')
             ->whereDate('tanggal_terima', '<=', $asOfDateString)
-            ->get(['id', 'nilai_faktur']);
+            ->get(['uid', 'nilai_faktur']);
 
-        $receivingIds = $receivings->pluck('id');
+        $receivingIds = $receivings->pluck('uid');
         $totalInvoices = (int) $receivings->sum('nilai_faktur');
 
         $totalPayments = $receivingIds->isEmpty()
@@ -649,7 +649,7 @@ class ReportController extends Controller
             $sortBy = 'tanggal';
         }
 
-        $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+        $query->orderBy($sortBy, $sortOrder)->orderBy('uid', $sortOrder);
 
         if ($paginate) {
             $perPage = (int) $request->input('per_page', 15);
@@ -723,7 +723,7 @@ class ReportController extends Controller
             ->whereDate('tanggal_terima', '<=', $to->toDateString());
 
         // Optimize aggregate sum calculations by plucking IDs to avoid model instances loading
-        $receivingIds = (clone $query)->pluck('id');
+        $receivingIds = (clone $query)->pluck('uid');
 
         $totalOriginal = (int) (clone $query)->sum('nilai_faktur');
         $totalRetur = 0;
@@ -774,7 +774,7 @@ class ReportController extends Controller
             $sortBy = 'tanggal_terima';
         }
 
-        $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+        $query->orderBy($sortBy, $sortOrder)->orderBy('uid', $sortOrder);
 
         if ($paginate) {
             $perPage = (int) $request->input('per_page', 15);
@@ -981,7 +981,7 @@ class ReportController extends Controller
             $sortBy = 'created_at';
         }
 
-        $query->orderBy($sortBy, $sortOrder)->orderBy('id', $sortOrder);
+        $query->orderBy($sortBy, $sortOrder)->orderBy('uid', $sortOrder);
 
         if ($paginate) {
             $perPage = (int) $request->input('per_page', 15);

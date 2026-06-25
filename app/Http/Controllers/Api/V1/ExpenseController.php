@@ -37,7 +37,7 @@ class ExpenseController extends Controller
             });
         }
 
-        $expenses = $query->orderByDesc('tanggal')->orderByDesc('id')->paginate(15);
+        $expenses = $query->orderByDesc('tanggal')->orderByDesc('uid')->paginate(15);
         return response()->json($expenses);
     }
 
