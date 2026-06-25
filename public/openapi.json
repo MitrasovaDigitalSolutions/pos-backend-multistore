@@ -1736,7 +1736,7 @@
                 "description": "Create a new product. Access is restricted to users with 'manage_products' permission."
             }
         },
-        "/api/v1/products/{product}": {
+        "/api/v1/products/{product_uid}": {
             "get": {
                 "tags": [
                     "Products"
@@ -1744,7 +1744,7 @@
                 "summary": "Get product detail",
                 "parameters": [
                     {
-                        "$ref": "#/components/parameters/ProductId"
+                        "$ref": "#/components/parameters/ProductUid"
                     }
                 ],
                 "responses": {
@@ -1776,7 +1776,7 @@
                 "summary": "Replace or update product",
                 "parameters": [
                     {
-                        "$ref": "#/components/parameters/ProductId"
+                        "$ref": "#/components/parameters/ProductUid"
                     }
                 ],
                 "requestBody": {
@@ -1827,7 +1827,7 @@
                 "summary": "Partially update product",
                 "parameters": [
                     {
-                        "$ref": "#/components/parameters/ProductId"
+                        "$ref": "#/components/parameters/ProductUid"
                     }
                 ],
                 "requestBody": {
@@ -1874,7 +1874,7 @@
                 "summary": "Delete product",
                 "parameters": [
                     {
-                        "$ref": "#/components/parameters/ProductId"
+                        "$ref": "#/components/parameters/ProductUid"
                     }
                 ],
                 "responses": {
@@ -1936,7 +1936,7 @@
                 }
             }
         },
-        "/api/v1/products/{product}/status": {
+        "/api/v1/products/{product_uid}/status": {
             "patch": {
                 "tags": [
                     "Products"
@@ -1950,11 +1950,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "product",
+                        "name": "product_uid",
                         "in": "path",
+                        "description": "Product UID.",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "00000000-0000-0000-0000-000000000001"
                         }
                     }
                 ],
@@ -9420,17 +9423,6 @@
             }
         },
         "parameters": {
-            "ProductId": {
-                "name": "product",
-                "in": "path",
-                "description": "Product UID.",
-                "required": true,
-                "schema": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "00000000-0000-0000-0000-000000000001"
-                }
-            },
             "SaleUid": {
                 "name": "sale_uid",
                 "in": "path",
@@ -9471,6 +9463,17 @@
                 "schema": {
                     "type": "string",
                     "example": "cash"
+                }
+            },
+            "ProductUid": {
+                "name": "product_uid",
+                "in": "path",
+                "description": "Product UID.",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
                 }
             }
         },
