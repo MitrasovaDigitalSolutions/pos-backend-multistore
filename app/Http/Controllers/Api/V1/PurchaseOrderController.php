@@ -92,15 +92,15 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po, 'Draft Purchase Order berhasil disimpan.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::with(['items.product', 'user', 'supplier'])->find($id);
+        $po = PurchaseOrder::with(['items.product', 'user', 'supplier'])->find($purchase_order_uid);
 
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
-        $po->receivings_count = \App\Models\StockReceiving::where('purchase_order_uid', $id)->count();
+        $po->receivings_count = \App\Models\StockReceiving::where('purchase_order_uid', $purchase_order_uid)->count();
 
         foreach ($po->items as $item) {
             $item->sisa_belum_diterima = max(0, $item->kuantitas - $item->kuantitas_diterima);
@@ -109,9 +109,9 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po, 'Detail Purchase Order.');
     }
 
-    public function update(PurchaseOrderRequest $request, string $id): JsonResponse
+    public function update(PurchaseOrderRequest $request, string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::find($id);
+        $po = PurchaseOrder::find($purchase_order_uid);
 
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
@@ -144,9 +144,9 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($updatedPo, 'Purchase Order berhasil diperbarui.');
     }
 
-    public function updateItems(Request $request, string $id): JsonResponse
+    public function updateItems(Request $request, string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::find($id);
+        $po = PurchaseOrder::find($purchase_order_uid);
 
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
@@ -195,9 +195,9 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($updatedPo, 'Item Purchase Order berhasil diperbarui.');
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::find($id);
+        $po = PurchaseOrder::find($purchase_order_uid);
 
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
@@ -225,9 +225,9 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess(null, 'Draft Purchase Order berhasil dihapus.');
     }
 
-    public function finalize(string $id): JsonResponse
+    public function finalize(string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::find($id);
+        $po = PurchaseOrder::find($purchase_order_uid);
 
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
@@ -253,9 +253,9 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po->load(['items.product', 'user', 'supplier']), 'Purchase Order berhasil difinalisasi.');
     }
 
-    public function cancel(string $id): JsonResponse
+    public function cancel(string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::find($id);
+        $po = PurchaseOrder::find($purchase_order_uid);
 
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
@@ -269,7 +269,7 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order sudah dibatalkan.'], 422);
         }
 
-        $hasReceiving = \App\Models\StockReceiving::where('purchase_order_uid', $id)->exists();
+        $hasReceiving = \App\Models\StockReceiving::where('purchase_order_uid', $purchase_order_uid)->exists();
         if ($hasReceiving) {
             return response()->json(['message' => 'Tidak dapat membatalkan Purchase Order yang memiliki penerimaan terkait.'], 422);
         }
@@ -301,15 +301,15 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($pos, 'Outstanding Purchase Orders.');
     }
 
-    public function receivings(string $id): JsonResponse
+    public function receivings(string $purchase_order_uid): JsonResponse
     {
-        $po = PurchaseOrder::find($id);
+        $po = PurchaseOrder::find($purchase_order_uid);
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
         $receivings = \App\Models\StockReceiving::with(['user', 'supplier_relationship'])
-            ->where('purchase_order_uid', $id)
+            ->where('purchase_order_uid', $purchase_order_uid)
             ->latest()
             ->get();
 

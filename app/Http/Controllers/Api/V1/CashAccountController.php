@@ -19,9 +19,9 @@ class CashAccountController extends Controller
         return $this->responseSuccess($accounts, 'Daftar akun kas berhasil dimuat.');
     }
 
-    public function debit(Request $request, string $id): JsonResponse
+    public function debit(Request $request, string $cash_account_uid): JsonResponse
     {
-        $account = CashAccount::findOrFail($id);
+        $account = CashAccount::findOrFail($cash_account_uid);
 
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -56,9 +56,9 @@ class CashAccountController extends Controller
         return $this->responseSuccess($account->fresh(), 'Debit akun kas berhasil dicatat.');
     }
 
-    public function credit(Request $request, string $id): JsonResponse
+    public function credit(Request $request, string $cash_account_uid): JsonResponse
     {
-        $account = CashAccount::findOrFail($id);
+        $account = CashAccount::findOrFail($cash_account_uid);
 
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -163,9 +163,9 @@ class CashAccountController extends Controller
         return $this->responsePaginated($movements);
     }
 
-    public function accountCashFlow(Request $request, string $id): JsonResponse
+    public function accountCashFlow(Request $request, string $cash_account_uid): JsonResponse
     {
-        $account = CashAccount::findOrFail($id);
+        $account = CashAccount::findOrFail($cash_account_uid);
         $query = $this->getLedgerQuery($request, $account->uid);
         $movements = $query->paginate($request->integer('per_page', 15));
         return $this->responsePaginated($movements);

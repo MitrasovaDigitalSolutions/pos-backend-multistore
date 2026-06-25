@@ -89,9 +89,9 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Member berhasil ditambahkan.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $member_uid): JsonResponse
     {
-        $member = Member::find($id);
+        $member = Member::find($member_uid);
 
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
@@ -100,9 +100,9 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Detail member fetched.');
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(Request $request, string $member_uid): JsonResponse
     {
-        $member = Member::find($id);
+        $member = Member::find($member_uid);
 
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
@@ -141,9 +141,9 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Member berhasil diperbarui.');
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $member_uid): JsonResponse
     {
-        $member = Member::find($id);
+        $member = Member::find($member_uid);
 
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
@@ -164,9 +164,9 @@ class MemberController extends Controller
         return $this->responseSuccess(null, 'Member berhasil dihapus.');
     }
 
-    public function changeStatus(Request $request, string $id): JsonResponse
+    public function changeStatus(Request $request, string $member_uid): JsonResponse
     {
-        $member = Member::find($id);
+        $member = Member::find($member_uid);
 
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
@@ -189,9 +189,9 @@ class MemberController extends Controller
         return $this->responseSuccess($member, 'Status member berhasil diperbarui.');
     }
 
-    public function updatePoints(Request $request, string $id): JsonResponse
+    public function updatePoints(Request $request, string $member_uid): JsonResponse
     {
-        $member = Member::find($id);
+        $member = Member::find($member_uid);
 
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
@@ -294,7 +294,7 @@ class MemberController extends Controller
     /**
      * Pay member debt
      */
-    public function payDebt(Request $request, string $memberId): JsonResponse
+    public function payDebt(Request $request, string $member_uid): JsonResponse
     {
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -311,8 +311,8 @@ class MemberController extends Controller
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        return DB::transaction(function () use ($validated, $request, $memberId) {
-            $member = Member::lockForUpdate()->find($memberId);
+        return DB::transaction(function () use ($validated, $request, $member_uid) {
+            $member = Member::lockForUpdate()->find($member_uid);
             
             if (!$member) {
                 return $this->responseError('Member tidak ditemukan.', 404);
@@ -400,16 +400,16 @@ class MemberController extends Controller
     /**
      * Get member debt history
      */
-    public function debtHistory(Request $request, string $memberId): JsonResponse
+    public function debtHistory(Request $request, string $member_uid): JsonResponse
     {
-        $member = Member::find($memberId);
+        $member = Member::find($member_uid);
         
         if (!$member) {
             return $this->responseError('Member tidak ditemukan.', 404);
         }
         
         // Get debt transactions (purchases on credit)
-        $debtTransactions = Sale::where('member_id', $memberId)
+        $debtTransactions = Sale::where('member_id', $member_uid)
             ->where('metode_pembayaran', 'debt')
             ->with(['items.product', 'user'])
             ->orderByDesc('created_at')
@@ -418,7 +418,7 @@ class MemberController extends Controller
         // Get payment history from activity logs
         $payments = \App\Models\ActivityLog::where('action', 'member_debt_payment')
             ->where('model_type', Member::class)
-            ->where('model_uid', $memberId)
+            ->where('model_uid', $member_uid)
             ->orderByDesc('created_at')
             ->paginate(15);
         

@@ -81,9 +81,9 @@ Route::prefix('v1')->group(function () {
             Route::get('products', [ProductController::class, 'index']);
             Route::get('products/barcode/{barcode}', [ProductController::class, 'showByBarcode']);
             Route::get('products/price-logs', [ProductController::class, 'allPriceLogs']);
-            Route::get('products/{id}/price-logs', [ProductController::class, 'itemPriceLogs']);
+            Route::get('products/{product_uid}/price-logs', [ProductController::class, 'itemPriceLogs']);
             Route::get('products/{product}', [ProductController::class, 'show']);
-            Route::get('products/{id}/print-barcode', [ProductController::class, 'printBarcode']);
+            Route::get('products/{product_uid}/print-barcode', [ProductController::class, 'printBarcode']);
             Route::match(['get', 'post'], 'products/print-barcodes', [ProductController::class, 'printBarcodesBulk']);
 
             Route::get('categories', [CategoryController::class, 'index']);
@@ -122,22 +122,22 @@ Route::prefix('v1')->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
             Route::get('members/debts', [MemberController::class, 'debtList']);
             Route::get('members', [MemberController::class, 'index']);
-            Route::get('members/{id}', [MemberController::class, 'show']);
+            Route::get('members/{member_uid}', [MemberController::class, 'show']);
         });
 
         // Members Write/Modify
         Route::middleware(['permission:manage_members'])->group(function () {
             Route::post('members', [MemberController::class, 'store']);
-            Route::put('members/{id}', [MemberController::class, 'update']);
-            Route::patch('members/{id}/status', [MemberController::class, 'changeStatus']);
-            Route::patch('members/{id}/points', [MemberController::class, 'updatePoints']);
-            Route::delete('members/{id}', [MemberController::class, 'destroy']);
+            Route::put('members/{member_uid}', [MemberController::class, 'update']);
+            Route::patch('members/{member_uid}/status', [MemberController::class, 'changeStatus']);
+            Route::patch('members/{member_uid}/points', [MemberController::class, 'updatePoints']);
+            Route::delete('members/{member_uid}', [MemberController::class, 'destroy']);
         });
 
         // Member Debt Management
         Route::middleware(['permission:create_sales|manage_members'])->group(function () {
-            Route::patch('members/pay-debt/{id}', [MemberController::class, 'payDebt']);
-            Route::get('members/debt-history/{id}', [MemberController::class, 'debtHistory']);
+            Route::patch('members/pay-debt/{member_uid}', [MemberController::class, 'payDebt']);
+            Route::get('members/debt-history/{member_uid}', [MemberController::class, 'debtHistory']);
         });
     });
 
@@ -147,10 +147,10 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware(['permission:manage_cash_accounts'])->group(function () {
             Route::get('cash-flow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'cashFlow']);
-            Route::get('cash-accounts/{id}/cashflow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'accountCashFlow']);
+            Route::get('cash-accounts/{cash_account_uid}/cashflow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'accountCashFlow']);
             Route::post('cash-accounts/transfer', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'transfer']);
-            Route::post('cash-accounts/{id}/debit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'debit']);
-            Route::post('cash-accounts/{id}/credit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'credit']);
+            Route::post('cash-accounts/{cash_account_uid}/debit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'debit']);
+            Route::post('cash-accounts/{cash_account_uid}/credit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'credit']);
         });
 
         // Cash Drawer Operations
@@ -211,11 +211,11 @@ Route::prefix('v1')->group(function () {
         // Inventory Read-Only (Supervisor+)
         Route::middleware(['permission:view_inventory|manage_inventory'])->group(function () {
             Route::get('movements', [StockMovementController::class, 'index']);
-            Route::get('movements/{productId}', [StockMovementController::class, 'showByProduct']);
+            Route::get('movements/{product_uid}', [StockMovementController::class, 'showByProduct']);
             Route::get('opname', [StockOpnameController::class, 'index']);
-            Route::get('opname/{id}', [StockOpnameController::class, 'show']);
-            Route::get('opname/{id}/items', [StockOpnameController::class, 'showItems']);
-            Route::get('opname/{id}/progress', [StockOpnameController::class, 'progress']);
+            Route::get('opname/{opname_uid}', [StockOpnameController::class, 'show']);
+            Route::get('opname/{opname_uid}/items', [StockOpnameController::class, 'showItems']);
+            Route::get('opname/{opname_uid}/progress', [StockOpnameController::class, 'progress']);
         });
 
         // Operations (Manager+)
@@ -223,24 +223,24 @@ Route::prefix('v1')->group(function () {
             Route::post('adjustment', [StockAdjustmentController::class, 'store']);
 
             Route::post('opname', [StockOpnameController::class, 'store']);
-            Route::put('opname/{id}', [StockOpnameController::class, 'update']);
-            Route::put('opname/{id}/items', [StockOpnameController::class, 'updateItems']);
-            Route::post('opname/{id}/finalize', [StockOpnameController::class, 'finalize']);
-            Route::delete('opname/{id}', [StockOpnameController::class, 'destroy']);
+            Route::put('opname/{opname_uid}', [StockOpnameController::class, 'update']);
+            Route::put('opname/{opname_uid}/items', [StockOpnameController::class, 'updateItems']);
+            Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);
+            Route::delete('opname/{opname_uid}', [StockOpnameController::class, 'destroy']);
         });
 
         // Suppliers Read-Only
         Route::middleware(['permission:view_suppliers|manage_suppliers'])->group(function () {
             Route::get('suppliers/all', [SupplierController::class, 'all']);
             Route::get('suppliers', [SupplierController::class, 'index']);
-            Route::get('suppliers/{id}', [SupplierController::class, 'show']);
+            Route::get('suppliers/{supplier_uid}', [SupplierController::class, 'show']);
         });
 
         // Suppliers Write/Modify
         Route::middleware(['permission:manage_suppliers'])->group(function () {
             Route::post('suppliers', [SupplierController::class, 'store']);
-            Route::put('suppliers/{id}', [SupplierController::class, 'update']);
-            Route::delete('suppliers/{id}', [SupplierController::class, 'destroy']);
+            Route::put('suppliers/{supplier_uid}', [SupplierController::class, 'update']);
+            Route::delete('suppliers/{supplier_uid}', [SupplierController::class, 'destroy']);
         });
     });
 
@@ -250,25 +250,25 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
             Route::get('order/outstanding', [PurchaseOrderController::class, 'outstanding']);
             // Route::get('orders/outstanding', [PurchaseOrderController::class, 'outstanding']);
-            Route::get('order/{id}/receivings', [PurchaseOrderController::class, 'receivings']);
+            Route::get('order/{purchase_order_uid}/receivings', [PurchaseOrderController::class, 'receivings']);
             // Route::get('orders/{id}/receivings', [PurchaseOrderController::class, 'receivings']);
             Route::get('order', [PurchaseOrderController::class, 'index']);
             // Route::get('orders', [PurchaseOrderController::class, 'index']);
-            Route::get('order/{id}', [PurchaseOrderController::class, 'show']);
+            Route::get('order/{purchase_order_uid}', [PurchaseOrderController::class, 'show']);
             // Route::get('orders/{id}', [PurchaseOrderController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('order', [PurchaseOrderController::class, 'store']);
             // Route::post('orders', [PurchaseOrderController::class, 'store']);
-            Route::put('order/{id}', [PurchaseOrderController::class, 'update']);
+            Route::put('order/{purchase_order_uid}', [PurchaseOrderController::class, 'update']);
             // Route::put('orders/{id}', [PurchaseOrderController::class, 'update']);
-            Route::delete('order/{id}', [PurchaseOrderController::class, 'destroy']);
+            Route::delete('order/{purchase_order_uid}', [PurchaseOrderController::class, 'destroy']);
             // Route::delete('orders/{id}', [PurchaseOrderController::class, 'destroy']);
-            Route::post('order/{id}/finalize', [PurchaseOrderController::class, 'finalize']);
+            Route::post('order/{purchase_order_uid}/finalize', [PurchaseOrderController::class, 'finalize']);
             // Route::post('orders/{id}/finalize', [PurchaseOrderController::class, 'finalize']);
-            Route::post('order/{id}/cancel', [PurchaseOrderController::class, 'cancel']);
+            Route::post('order/{purchase_order_uid}/cancel', [PurchaseOrderController::class, 'cancel']);
             // Route::post('orders/{id}/cancel', [PurchaseOrderController::class, 'cancel']);
-            Route::put('order/{id}/items', [PurchaseOrderController::class, 'updateItems']);
+            Route::put('order/{purchase_order_uid}/items', [PurchaseOrderController::class, 'updateItems']);
             // Route::put('orders/{id}/items', [PurchaseOrderController::class, 'updateItems']);
         });
 
@@ -277,25 +277,25 @@ Route::prefix('v1')->group(function () {
             Route::get('receiving', [StockReceivingController::class, 'index']);
             // Route::get('receivings', [StockReceivingController::class, 'index']);
             Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
-            Route::get('receiving/{id}', [StockReceivingController::class, 'show']);
+            Route::get('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'show']);
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('receiving', [StockReceivingController::class, 'store']);
             // Route::post('receivings', [StockReceivingController::class, 'store']);
-            Route::put('receiving/{id}', [StockReceivingController::class, 'update']);
+            Route::put('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'update']);
             // Route::put('receivings/{id}', [StockReceivingController::class, 'update']);
-            Route::delete('receiving/{id}', [StockReceivingController::class, 'destroy']);
+            Route::delete('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'destroy']);
             // Route::delete('receivings/{id}', [StockReceivingController::class, 'destroy']);
-            Route::patch('receiving/{id}/payment-status', [StockReceivingController::class, 'updatePaymentStatus']);
+            Route::patch('receiving/{stock_receiving_uid}/payment-status', [StockReceivingController::class, 'updatePaymentStatus']);
             // Route::patch('receivings/{id}/payment-status', [StockReceivingController::class, 'updatePaymentStatus']);
-            Route::post('receiving/{id}/complete', [StockReceivingController::class, 'complete']);
+            Route::post('receiving/{stock_receiving_uid}/complete', [StockReceivingController::class, 'complete']);
             // Route::post('receivings/{id}/complete', [StockReceivingController::class, 'complete']);
             Route::post('receiving/compare-prices', [StockReceivingController::class, 'comparePrices']);
             // Route::post('receivings/compare-prices', [StockReceivingController::class, 'comparePrices']);
             Route::post('receiving/scan', [StockReceivingController::class, 'scan']);
             // Route::post('receivings/scan', [StockReceivingController::class, 'scan']);
-            Route::put('receiving/{id}/items', [StockReceivingController::class, 'updateItems']);
+            Route::put('receiving/{stock_receiving_uid}/items', [StockReceivingController::class, 'updateItems']);
             // Route::put('receivings/{id}/items', [StockReceivingController::class, 'updateItems']);
         });
 
@@ -307,37 +307,37 @@ Route::prefix('v1')->group(function () {
             // Route::get('payments/summary', [ReceivingPaymentController::class, 'paymentSummary']);
             Route::get('payment', [ReceivingPaymentController::class, 'index']);
             // Route::get('payments', [ReceivingPaymentController::class, 'index']);
-            Route::get('payment/{id}', [ReceivingPaymentController::class, 'show']);
+            Route::get('payment/{supplier_payment_uid}', [ReceivingPaymentController::class, 'show']);
             // Route::get('payments/{id}', [ReceivingPaymentController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('payment', [ReceivingPaymentController::class, 'store']);
             // Route::post('payments', [ReceivingPaymentController::class, 'store']);
-            Route::put('payment/{id}', [ReceivingPaymentController::class, 'update']);
+            Route::put('payment/{supplier_payment_uid}', [ReceivingPaymentController::class, 'update']);
             // Route::put('payments/{id}', [ReceivingPaymentController::class, 'update']);
-            Route::delete('payment/{id}', [ReceivingPaymentController::class, 'destroy']);
+            Route::delete('payment/{supplier_payment_uid}', [ReceivingPaymentController::class, 'destroy']);
             // Route::delete('payments/{id}', [ReceivingPaymentController::class, 'destroy']);
         });
 
         // 4. Returns (Return)
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
-            Route::get('receiving/{id}/returnable-items', [PurchaseReturnController::class, 'returnableItems']);
+            Route::get('receiving/{stock_receiving_uid}/returnable-items', [PurchaseReturnController::class, 'returnableItems']);
             // Route::get('receivings/{id}/returnable-items', [PurchaseReturnController::class, 'returnableItems']);
             Route::get('return', [PurchaseReturnController::class, 'index']);
             // Route::get('returns', [PurchaseReturnController::class, 'index']);
-            Route::get('return/{id}', [PurchaseReturnController::class, 'show']);
+            Route::get('return/{purchase_return_uid}', [PurchaseReturnController::class, 'show']);
             // Route::get('returns/{id}', [PurchaseReturnController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('return', [PurchaseReturnController::class, 'store']);
             // Route::post('returns', [PurchaseReturnController::class, 'store']);
-            Route::put('return/{id}', [PurchaseReturnController::class, 'update']);
+            Route::put('return/{purchase_return_uid}', [PurchaseReturnController::class, 'update']);
             // Route::put('returns/{id}', [PurchaseReturnController::class, 'update']);
-            Route::put('return/{id}/items', [PurchaseReturnController::class, 'updateItems']);
+            Route::put('return/{purchase_return_uid}/items', [PurchaseReturnController::class, 'updateItems']);
             // Route::put('returns/{id}/items', [PurchaseReturnController::class, 'updateItems']);
-            Route::delete('return/{id}', [PurchaseReturnController::class, 'destroy']);
+            Route::delete('return/{purchase_return_uid}', [PurchaseReturnController::class, 'destroy']);
             // Route::delete('returns/{id}', [PurchaseReturnController::class, 'destroy']);
-            Route::post('return/{id}/finalize', [PurchaseReturnController::class, 'finalize']);
+            Route::post('return/{purchase_return_uid}/finalize', [PurchaseReturnController::class, 'finalize']);
             // Route::post('returns/{id}/finalize', [PurchaseReturnController::class, 'finalize']);
             Route::post('return/scan', [PurchaseReturnController::class, 'scan']);
             // Route::post('returns/scan', [PurchaseReturnController::class, 'scan']);
@@ -348,20 +348,20 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum'])->group(function () {
         Route::middleware(['permission:view_expenses'])->group(function () {
             Route::get('expense-categories', [ExpenseCategoryController::class, 'index']);
-            Route::get('expense-categories/{id}', [ExpenseCategoryController::class, 'show']);
+            Route::get('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'show']);
             Route::get('expenses', [ExpenseController::class, 'index']);
             Route::get('expenses/upcoming-dues', [ExpenseController::class, 'upcomingDues']);
-            Route::get('expenses/{id}', [ExpenseController::class, 'show']);
+            Route::get('expenses/{expense_uid}', [ExpenseController::class, 'show']);
         });
 
         Route::middleware(['permission:manage_expenses'])->group(function () {
             Route::post('expense-categories', [ExpenseCategoryController::class, 'store']);
-            Route::put('expense-categories/{id}', [ExpenseCategoryController::class, 'update']);
-            Route::delete('expense-categories/{id}', [ExpenseCategoryController::class, 'destroy']);
+            Route::put('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'update']);
+            Route::delete('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'destroy']);
             
             Route::post('expenses', [ExpenseController::class, 'store']);
-            Route::put('expenses/{id}', [ExpenseController::class, 'update']);
-            Route::delete('expenses/{id}', [ExpenseController::class, 'destroy']);
+            Route::put('expenses/{expense_uid}', [ExpenseController::class, 'update']);
+            Route::delete('expenses/{expense_uid}', [ExpenseController::class, 'destroy']);
         });
     });
 });

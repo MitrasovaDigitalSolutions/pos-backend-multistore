@@ -958,7 +958,7 @@
                 }
             }
         },
-        "/api/v1/inventory/movements/{productId}": {
+        "/api/v1/inventory/movements/{product_uid}": {
             "get": {
                 "tags": [
                     "Inventory"
@@ -972,11 +972,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "productId",
+                        "name": "product_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     },
                     {
@@ -1190,7 +1191,7 @@
                 }
             }
         },
-        "/api/v1/inventory/opname/{id}": {
+        "/api/v1/inventory/opname/{opname_uid}": {
             "get": {
                 "tags": [
                     "Opname"
@@ -1203,11 +1204,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -1240,11 +1242,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -1287,11 +1290,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -1305,7 +1309,7 @@
                 }
             }
         },
-        "/api/v1/inventory/opname/{id}/items": {
+        "/api/v1/inventory/opname/{opname_uid}/items": {
             "get": {
                 "tags": [
                     "Opname"
@@ -1319,11 +1323,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     },
                     {
@@ -1405,11 +1410,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -1472,7 +1478,7 @@
                 }
             }
         },
-        "/api/v1/inventory/opname/{id}/finalize": {
+        "/api/v1/inventory/opname/{opname_uid}/finalize": {
             "post": {
                 "tags": [
                     "Opname"
@@ -1486,11 +1492,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -1524,7 +1531,7 @@
                 }
             }
         },
-        "/api/v1/inventory/opname/{id}/progress": {
+        "/api/v1/inventory/opname/{opname_uid}/progress": {
             "get": {
                 "tags": [
                     "Opname"
@@ -1538,11 +1545,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "opname_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -2411,7 +2419,7 @@
                 }
             }
         },
-        "/api/v1/cash-accounts/{id}/cashflow": {
+        "/api/v1/cash-accounts/{cash_account_uid}/cashflow": {
             "get": {
                 "tags": [
                     "Cash Accounts"
@@ -2425,14 +2433,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "cash_account_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
                             "type": "string",
                             "format": "uuid"
                         },
-                        "description": "The Cash Account UID"
+                        "description": "The Cash Account UUUID"
                     },
                     {
                         "name": "tipe",
@@ -2564,7 +2572,7 @@
                 }
             }
         },
-        "/api/v1/cash-accounts/{id}/debit": {
+        "/api/v1/cash-accounts/{cash_account_uid}/debit": {
             "post": {
                 "tags": [
                     "Cash Accounts"
@@ -2578,11 +2586,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "cash_account_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -2646,7 +2655,7 @@
                 }
             }
         },
-        "/api/v1/cash-accounts/{id}/credit": {
+        "/api/v1/cash-accounts/{cash_account_uid}/credit": {
             "post": {
                 "tags": [
                     "Cash Accounts"
@@ -2660,11 +2669,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "cash_account_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -3651,7 +3661,7 @@
                 }
             }
         },
-        "/api/v1/inventory/suppliers/{id}": {
+        "/api/v1/inventory/suppliers/{supplier_uid}": {
             "get": {
                 "tags": [
                     "Suppliers"
@@ -3664,11 +3674,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "supplier_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -3691,11 +3702,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "supplier_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -3749,11 +3761,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "supplier_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4248,7 +4261,7 @@
                 }
             }
         },
-        "/api/v1/products/{id}/print-barcode": {
+        "/api/v1/products/{product_uid}/print-barcode": {
             "get": {
                 "tags": [
                     "Products"
@@ -4261,7 +4274,7 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "product_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -4392,7 +4405,7 @@
                 }
             }
         },
-        "/api/v1/products/{id}/price-logs": {
+        "/api/v1/products/{product_uid}/price-logs": {
             "get": {
                 "tags": [
                     "Products"
@@ -4406,12 +4419,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "product_uid",
                         "in": "path",
-                        "description": "Product ID.",
+                        "description": "Product UUID.",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4749,7 +4763,7 @@
                 }
             }
         },
-        "/api/v1/purchase/order/{id}": {
+        "/api/v1/purchase/order/{purchase_order_uid}": {
             "get": {
                 "tags": [
                     "Purchase Orders"
@@ -4762,11 +4776,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4791,11 +4806,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4833,11 +4849,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4854,7 +4871,7 @@
                 }
             }
         },
-        "/api/v1/purchase/order/{id}/finalize": {
+        "/api/v1/purchase/order/{purchase_order_uid}/finalize": {
             "post": {
                 "tags": [
                     "Purchase Orders"
@@ -4867,11 +4884,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4885,7 +4903,7 @@
                 }
             }
         },
-        "/api/v1/purchase/order/{id}/cancel": {
+        "/api/v1/purchase/order/{purchase_order_uid}/cancel": {
             "post": {
                 "tags": [
                     "Purchase Orders"
@@ -4898,11 +4916,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -4919,7 +4938,7 @@
                 }
             }
         },
-        "/api/v1/purchase/order/{id}/items": {
+        "/api/v1/purchase/order/{purchase_order_uid}/items": {
             "put": {
                 "tags": [
                     "Purchase Orders"
@@ -4932,11 +4951,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5146,7 +5166,11 @@
                                                     },
                                                     "status_pembayaran": {
                                                         "type": "string",
-                                                        "enum": ["pending", "partial", "paid"],
+                                                        "enum": [
+                                                            "pending",
+                                                            "partial",
+                                                            "paid"
+                                                        ],
                                                         "example": "pending"
                                                     },
                                                     "total_dibayar": {
@@ -5188,7 +5212,7 @@
                 }
             }
         },
-        "/api/v1/purchase/receiving/{id}": {
+        "/api/v1/purchase/receiving/{stock_receiving_uid}": {
             "get": {
                 "tags": [
                     "Purchase Receiving"
@@ -5201,11 +5225,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5230,11 +5255,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5269,11 +5295,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5287,7 +5314,7 @@
                 }
             }
         },
-        "/api/v1/purchase/receiving/{id}/items": {
+        "/api/v1/purchase/receiving/{stock_receiving_uid}/items": {
             "put": {
                 "tags": [
                     "Purchase Receiving"
@@ -5300,11 +5327,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5376,7 +5404,7 @@
                 }
             }
         },
-        "/api/v1/purchase/receiving/{id}/payment-status": {
+        "/api/v1/purchase/receiving/{stock_receiving_uid}/payment-status": {
             "patch": {
                 "tags": [
                     "Purchase Receiving"
@@ -5389,11 +5417,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5552,7 +5581,7 @@
                 }
             }
         },
-        "/api/v1/purchase/payment/{id}": {
+        "/api/v1/purchase/payment/{supplier_payment_uid}": {
             "get": {
                 "tags": [
                     "Purchase Payments"
@@ -5565,11 +5594,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "supplier_payment_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5591,11 +5621,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "supplier_payment_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5660,11 +5691,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "supplier_payment_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5790,7 +5822,7 @@
                 }
             }
         },
-        "/api/v1/purchase/return/{id}": {
+        "/api/v1/purchase/return/{purchase_return_uid}": {
             "get": {
                 "tags": [
                     "Purchase Returns"
@@ -5803,11 +5835,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_return_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5829,11 +5862,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_return_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5871,11 +5905,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_return_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5889,7 +5924,7 @@
                 }
             }
         },
-        "/api/v1/purchase/return/{id}/items": {
+        "/api/v1/purchase/return/{purchase_return_uid}/items": {
             "put": {
                 "tags": [
                     "Purchase Returns"
@@ -5902,11 +5937,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_return_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -5933,7 +5969,7 @@
                 }
             }
         },
-        "/api/v1/purchase/return/{id}/finalize": {
+        "/api/v1/purchase/return/{purchase_return_uid}/finalize": {
             "post": {
                 "tags": [
                     "Purchase Returns"
@@ -5946,11 +5982,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_return_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6043,7 +6080,7 @@
                 }
             }
         },
-        "/api/v1/purchase/order/{id}/receivings": {
+        "/api/v1/purchase/order/{purchase_order_uid}/receivings": {
             "get": {
                 "tags": [
                     "Purchase Orders"
@@ -6056,11 +6093,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "purchase_order_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6074,7 +6112,7 @@
                 }
             }
         },
-        "/api/v1/purchase/receiving/{id}/complete": {
+        "/api/v1/purchase/receiving/{stock_receiving_uid}/complete": {
             "post": {
                 "tags": [
                     "Purchase Receiving"
@@ -6087,11 +6125,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6211,7 +6250,7 @@
                 }
             }
         },
-        "/api/v1/purchase/receiving/{id}/returnable-items": {
+        "/api/v1/purchase/receiving/{stock_receiving_uid}/returnable-items": {
             "get": {
                 "tags": [
                     "Purchase Returns"
@@ -6224,11 +6263,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "stock_receiving_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6403,7 +6443,7 @@
                 }
             }
         },
-        "/api/v1/expense-categories/{id}": {
+        "/api/v1/expense-categories/{expense_category_uid}": {
             "get": {
                 "tags": [
                     "Expense Categories"
@@ -6416,11 +6456,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "expense_category_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6457,11 +6498,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "expense_category_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6508,11 +6550,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "expense_category_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6737,7 +6780,7 @@
                 }
             }
         },
-        "/api/v1/expenses/{id}": {
+        "/api/v1/expenses/{expense_uid}": {
             "get": {
                 "tags": [
                     "Expenses"
@@ -6750,11 +6793,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "expense_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6792,11 +6836,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "expense_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6875,11 +6920,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "expense_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7306,7 +7352,7 @@
                 }
             }
         },
-        "/api/v1/members/{id}": {
+        "/api/v1/members/{member_uid}": {
             "get": {
                 "tags": [
                     "Members"
@@ -7320,11 +7366,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7365,11 +7412,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7423,11 +7471,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7441,7 +7490,7 @@
                 }
             }
         },
-        "/api/v1/members/{id}/status": {
+        "/api/v1/members/{member_uid}/status": {
             "patch": {
                 "tags": [
                     "Members"
@@ -7455,11 +7504,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7501,7 +7551,7 @@
                 }
             }
         },
-        "/api/v1/members/{id}/points": {
+        "/api/v1/members/{member_uid}/points": {
             "patch": {
                 "tags": [
                     "Members"
@@ -7515,11 +7565,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7597,42 +7648,73 @@
                         "name": "search",
                         "in": "query",
                         "required": false,
-                        "schema": { "type": "string" },
+                        "schema": {
+                            "type": "string"
+                        },
                         "description": "Search by kode, nama, email, or nomor_telepon"
                     },
                     {
                         "name": "status",
                         "in": "query",
                         "required": false,
-                        "schema": { "type": "string", "enum": ["active", "inactive"] },
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "active",
+                                "inactive"
+                            ]
+                        },
                         "description": "Filter by member status"
                     },
                     {
                         "name": "sort_by",
                         "in": "query",
                         "required": false,
-                        "schema": { "type": "string", "enum": ["kode", "nama", "hutang", "status", "created_at"], "default": "hutang" },
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kode",
+                                "nama",
+                                "hutang",
+                                "status",
+                                "created_at"
+                            ],
+                            "default": "hutang"
+                        },
                         "description": "Field to sort by"
                     },
                     {
                         "name": "sort_order",
                         "in": "query",
                         "required": false,
-                        "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" },
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ],
+                            "default": "desc"
+                        },
                         "description": "Sort direction"
                     },
                     {
                         "name": "per_page",
                         "in": "query",
                         "required": false,
-                        "schema": { "type": "integer", "default": 10 },
+                        "schema": {
+                            "type": "integer",
+                            "default": 10
+                        },
                         "description": "Number of results per page"
                     },
                     {
                         "name": "page",
                         "in": "query",
                         "required": false,
-                        "schema": { "type": "integer", "default": 1 },
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        },
                         "description": "Page number"
                     }
                 ],
@@ -7644,26 +7726,52 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "success": { "type": "boolean", "example": true },
-                                        "message": { "type": "string", "example": "Daftar hutang member berhasil diambil." },
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar hutang member berhasil diambil."
+                                        },
                                         "data": {
                                             "type": "array",
-                                            "items": { "$ref": "#/components/schemas/Member" }
+                                            "items": {
+                                                "$ref": "#/components/schemas/Member"
+                                            }
                                         },
                                         "meta": {
                                             "type": "object",
                                             "properties": {
-                                                "current_page": { "type": "integer", "example": 1 },
-                                                "last_page": { "type": "integer", "example": 1 },
-                                                "per_page": { "type": "integer", "example": 15 },
-                                                "total": { "type": "integer", "example": 5 }
+                                                "current_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "last_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "example": 15
+                                                },
+                                                "total": {
+                                                    "type": "integer",
+                                                    "example": 5
+                                                }
                                             }
                                         },
                                         "summary": {
                                             "type": "object",
                                             "properties": {
-                                                "total_members_with_debt": { "type": "integer", "example": 5 },
-                                                "total_hutang": { "type": "integer", "example": 750000 }
+                                                "total_members_with_debt": {
+                                                    "type": "integer",
+                                                    "example": 5
+                                                },
+                                                "total_hutang": {
+                                                    "type": "integer",
+                                                    "example": 750000
+                                                }
                                             }
                                         }
                                     }
@@ -7680,8 +7788,7 @@
                 }
             }
         },
-        
-        "/api/v1/members/pay-debt/{id}": {
+        "/api/v1/members/pay-debt/{member_uid}": {
             "patch": {
                 "tags": [
                     "Members"
@@ -7695,11 +7802,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -7758,7 +7866,7 @@
                 }
             }
         },
-        "/api/v1/members/debt-history/{id}": {
+        "/api/v1/members/debt-history/{member_uid}": {
             "get": {
                 "tags": [
                     "Members"
@@ -7772,11 +7880,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "member_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     },
                     {
@@ -9554,15 +9663,15 @@
                         "type": "number",
                         "example": 37.5
                     },
-                    "category_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "category_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "brand_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "brand_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "is_jasa": {
                         "type": "boolean",
@@ -9604,7 +9713,7 @@
             "Sale": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "invoice_number",
                     "payment_method",
                     "subtotal",
@@ -9618,9 +9727,10 @@
                     "updated_at"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "invoice_number": {
                         "type": "string",
@@ -9687,9 +9797,9 @@
             "SaleItem": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "sale_id",
-                    "product_id",
+                    "uid",
+                    "sale_uid",
+                    "product_uid",
                     "product_name",
                     "price",
                     "quantity",
@@ -9697,18 +9807,20 @@
                     "harga_beli"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "sale_id": {
-                        "type": "integer",
-                        "example": 1
+                    "sale_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "product_name": {
                         "type": "string",
@@ -9945,9 +10057,10 @@
                     "quantity"
                 ],
                 "properties": {
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "barcode": {
                         "type": "string",
@@ -10296,7 +10409,7 @@
             "User": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "name",
                     "username",
                     "status",
@@ -10304,9 +10417,10 @@
                     "permissions"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "name": {
                         "type": "string",
@@ -10321,10 +10435,9 @@
                         "nullable": true,
                         "example": "admin@pos.com"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "status": {
                         "type": "string",
@@ -10407,10 +10520,9 @@
                         "default": "active",
                         "example": "active"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     }
                 }
             },
@@ -10469,36 +10581,36 @@
                         ],
                         "example": "active"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     }
                 }
             },
             "StockMovement": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "product_id",
+                    "uid",
+                    "product_uid",
                     "tipe",
                     "kuantitas",
                     "stok_sebelum",
                     "stok_sesudah"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "tipe": {
                         "type": "string",
@@ -10524,10 +10636,10 @@
                         "type": "integer",
                         "example": 15
                     },
-                    "referensi_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "referensi_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "referensi_tipe": {
                         "type": "string",
@@ -10539,10 +10651,10 @@
                         "nullable": true,
                         "example": "Penerimaan barang dari supplier"
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "created_at": {
                         "type": "string",
@@ -10557,19 +10669,19 @@
             "StockReceiving": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nomor_penerimaan",
                     "items"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "nomor_penerimaan": {
                         "type": "string",
@@ -10590,9 +10702,10 @@
                         "nullable": true,
                         "example": "Barang masuk rutin"
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "created_at": {
                         "type": "string",
@@ -10613,24 +10726,27 @@
             "StockReceivingItem": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "stock_receiving_id",
-                    "product_id",
+                    "uid",
+                    "stock_receiving_uid",
+                    "product_uid",
                     "kuantitas",
                     "harga_beli"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "stock_receiving_id": {
-                        "type": "integer",
-                        "example": 1
+                    "stock_receiving_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "kuantitas": {
                         "type": "integer",
@@ -10665,13 +10781,15 @@
             "StockReceivingCreate": {
                 "type": "object",
                 "properties": {
-                    "purchase_order_id": {
-                        "type": "integer",
-                        "example": 3
+                    "purchase_order_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "supplier_id": {
-                        "type": "integer",
-                        "example": 1
+                    "supplier_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "supplier": {
                         "type": "string",
@@ -10718,14 +10836,15 @@
             "StockAdjustmentCreate": {
                 "type": "object",
                 "required": [
-                    "product_id",
+                    "product_uid",
                     "kuantitas",
                     "alasan"
                 ],
                 "properties": {
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "kuantitas": {
                         "type": "integer",
@@ -10741,20 +10860,20 @@
             "StockOpname": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nomor_opname",
                     "status",
                     "items"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "nomor_opname": {
                         "type": "string",
@@ -10775,9 +10894,10 @@
                         ],
                         "example": "draft"
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "completed_at": {
                         "type": "string",
@@ -10823,25 +10943,28 @@
             "StockOpnameItem": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "stock_opname_id",
-                    "product_id",
+                    "uid",
+                    "stock_opname_uid",
+                    "product_uid",
                     "stok_sistem",
                     "stok_fisik",
                     "selisih"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "stock_opname_id": {
-                        "type": "integer",
-                        "example": 1
+                    "stock_opname_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "stok_sistem": {
                         "type": "integer",
@@ -10918,22 +11041,22 @@
             "Category": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nama"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "nama": {
                         "type": "string",
                         "example": "Makanan Ringan"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "created_at": {
                         "type": "string",
@@ -10950,22 +11073,22 @@
             "Brand": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nama"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "nama": {
                         "type": "string",
                         "example": "Indofood"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "created_at": {
                         "type": "string",
@@ -10982,32 +11105,32 @@
             "PurchaseOrder": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nomor_po",
                     "tanggal_po",
                     "status",
                     "nilai_estimasi",
-                    "user_id",
+                    "user_uid",
                     "items"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "nomor_po": {
                         "type": "string",
                         "example": "PO-20260610-ABCD"
                     },
-                    "supplier_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "supplier_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "supplier_name": {
                         "type": "string",
@@ -11037,9 +11160,10 @@
                         "type": "string",
                         "nullable": true
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "created_at": {
                         "type": "string",
@@ -11060,25 +11184,28 @@
             "PurchaseOrderItem": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "purchase_order_id",
-                    "product_id",
+                    "uid",
+                    "purchase_order_uid",
+                    "product_uid",
                     "kuantitas",
                     "kuantitas_diterima",
                     "harga_estimasi"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "purchase_order_id": {
-                        "type": "integer",
-                        "example": 1
+                    "purchase_order_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "kuantitas": {
                         "type": "integer",
@@ -11108,10 +11235,10 @@
                     "tanggal_po"
                 ],
                 "properties": {
-                    "supplier_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "supplier_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "supplier_name": {
                         "type": "string",
@@ -11132,37 +11259,38 @@
             "PurchaseReturn": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nomor_retur",
-                    "supplier_id",
+                    "supplier_uid",
                     "tanggal_retur",
                     "total_nominal",
                     "status",
-                    "user_id",
+                    "user_uid",
                     "items"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "store_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "store_uid": {
+                        "type": "string",
+                        "example": "1"
                     },
                     "nomor_retur": {
                         "type": "string",
                         "example": "PRT-20260610-EFGH"
                     },
-                    "stock_receiving_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "stock_receiving_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "supplier_id": {
-                        "type": "integer",
-                        "example": 1
+                    "supplier_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "tanggal_retur": {
                         "type": "string",
@@ -11185,9 +11313,10 @@
                         ],
                         "example": "draft"
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "created_at": {
                         "type": "string",
@@ -11208,24 +11337,27 @@
             "PurchaseReturnItem": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "purchase_return_id",
-                    "product_id",
+                    "uid",
+                    "purchase_return_uid",
+                    "product_uid",
                     "kuantitas",
                     "harga_beli"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "purchase_return_id": {
-                        "type": "integer",
-                        "example": 1
+                    "purchase_return_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "product_id": {
-                        "type": "integer",
-                        "example": 1
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "kuantitas": {
                         "type": "integer",
@@ -11248,18 +11380,19 @@
             "PurchaseReturnCreate": {
                 "type": "object",
                 "required": [
-                    "supplier_id",
+                    "supplier_uid",
                     "tanggal_retur"
                 ],
                 "properties": {
-                    "stock_receiving_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "stock_receiving_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "supplier_id": {
-                        "type": "integer",
-                        "example": 1
+                    "supplier_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "tanggal_retur": {
                         "type": "string",
@@ -11314,16 +11447,17 @@
             "ReceivingPaymentCreate": {
                 "type": "object",
                 "required": [
-                    "stock_receiving_id",
+                    "stock_receiving_uid",
                     "nominal",
                     "tanggal_bayar",
-                    "cash_account_id",
+                    "cash_account_uid",
                     "metode_pembayaran"
                 ],
                 "properties": {
-                    "stock_receiving_id": {
-                        "type": "integer",
-                        "example": 1
+                    "stock_receiving_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "nominal": {
                         "type": "integer",
@@ -11334,9 +11468,10 @@
                         "format": "date",
                         "example": "2026-06-10"
                     },
-                    "cash_account_id": {
-                        "type": "integer",
-                        "example": 2
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "metode_pembayaran": {
                         "type": "string",
@@ -11727,14 +11862,15 @@
             "ExpenseCategory": {
                 "type": "object",
                 "required": [
-                    "id",
+                    "uid",
                     "nama",
                     "is_recurring"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "nama": {
                         "type": "string",
@@ -11965,8 +12101,8 @@
             "MemberDebtHistory": {
                 "type": "object",
                 "required": [
-                    "id",
-                    "member_id",
+                    "uid",
+                    "member_uid",
                     "amount",
                     "type",
                     "saldo_sebelum",
@@ -11974,13 +12110,15 @@
                     "created_at"
                 ],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "example": 1
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
-                    "member_id": {
-                        "type": "integer",
-                        "example": 1
+                    "member_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "amount": {
                         "type": "integer",
@@ -12002,20 +12140,20 @@
                         "type": "integer",
                         "example": 50000
                     },
-                    "sale_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "sale_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "note": {
                         "type": "string",
                         "nullable": true,
                         "example": "Cicilan pertama"
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "nullable": true,
-                        "example": 1
+                    "user_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "created_at": {
                         "type": "string",

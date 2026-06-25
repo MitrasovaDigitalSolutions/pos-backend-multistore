@@ -41,9 +41,9 @@ class ExpenseController extends Controller
         return response()->json($expenses);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $expense_uid): JsonResponse
     {
-        $expense = Expense::with(['category', 'cashAccount', 'user'])->find($id);
+        $expense = Expense::with(['category', 'cashAccount', 'user'])->find($expense_uid);
         if (!$expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
@@ -82,9 +82,9 @@ class ExpenseController extends Controller
         return response()->json(['data' => $expense->load('category')], 201);
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(Request $request, string $expense_uid): JsonResponse
     {
-        $expense = Expense::find($id);
+        $expense = Expense::find($expense_uid);
         if (!$expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
@@ -129,9 +129,9 @@ class ExpenseController extends Controller
         return response()->json(['data' => $expense->load('category')]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $expense_uid): JsonResponse
     {
-        $expense = Expense::find($id);
+        $expense = Expense::find($expense_uid);
         if (!$expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
