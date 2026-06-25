@@ -59,7 +59,7 @@
             justify-content: space-between;
         }
 
-        .headerTrxMember{
+        .HeaderTrxMember{
             display: flex;
             justify-content: space-between;
         }
