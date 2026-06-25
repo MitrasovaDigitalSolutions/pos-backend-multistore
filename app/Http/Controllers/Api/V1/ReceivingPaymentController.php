@@ -90,9 +90,9 @@ class ReceivingPaymentController extends Controller
         return $this->responseSuccess($payment, 'Pembayaran berhasil dicatat.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $supplier_payment_uid): JsonResponse
     {
-        $payment = SupplierPayment::find($id);
+        $payment = SupplierPayment::find($supplier_payment_uid);
 
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
@@ -101,9 +101,9 @@ class ReceivingPaymentController extends Controller
         return $this->responseSuccess($payment, 'Detail pembayaran.');
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(Request $request, string $supplier_payment_uid): JsonResponse
     {
-        $payment = SupplierPayment::find($id);
+        $payment = SupplierPayment::find($supplier_payment_uid);
 
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
@@ -249,9 +249,9 @@ class ReceivingPaymentController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, string $id): JsonResponse
+    public function destroy(Request $request, string $supplier_payment_uid): JsonResponse
     {
-        $payment = SupplierPayment::find($id);
+        $payment = SupplierPayment::find($supplier_payment_uid);
 
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);

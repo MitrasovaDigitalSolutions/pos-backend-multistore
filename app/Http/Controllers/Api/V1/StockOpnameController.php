@@ -94,9 +94,9 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($opname, 'Draft stock opname berhasil disimpan.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::with(['user'])->withCount('items')->find($id);
+        $opname = StockOpname::with(['user'])->withCount('items')->find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
@@ -105,9 +105,9 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($opname, 'Detail stock opname.');
     }
 
-    public function showItems(Request $request, string $id): JsonResponse
+    public function showItems(Request $request, string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::find($id);
+        $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
@@ -120,9 +120,9 @@ class StockOpnameController extends Controller
         return $this->responsePaginated($items);
     }
 
-    public function update(StockOpnameUpdateRequest $request, string $id): JsonResponse
+    public function update(StockOpnameUpdateRequest $request, string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::find($id);
+        $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
@@ -148,9 +148,9 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($opname->load(['items.product', 'user']), 'Draft stock opname berhasil diperbarui.');
     }
 
-    public function updateItems(Request $request, string $id): JsonResponse
+    public function updateItems(Request $request, string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::find($id);
+        $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
@@ -205,9 +205,9 @@ class StockOpnameController extends Controller
         return $this->responseSuccess($updatedOpname, 'Item stock opname berhasil diperbarui.');
     }
 
-    public function finalize(Request $request, string $id): JsonResponse
+    public function finalize(Request $request, string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::find($id);
+        $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
@@ -248,9 +248,9 @@ class StockOpnameController extends Controller
         ], 202);
     }
 
-    public function progress(Request $request, string $id): JsonResponse
+    public function progress(Request $request, string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::find($id);
+        $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
@@ -266,9 +266,9 @@ class StockOpnameController extends Controller
         ], 'Progress finalisasi stock opname.');
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $opname_uid): JsonResponse
     {
-        $opname = StockOpname::find($id);
+        $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);

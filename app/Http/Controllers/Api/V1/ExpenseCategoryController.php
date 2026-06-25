@@ -15,9 +15,9 @@ class ExpenseCategoryController extends Controller
         return response()->json(['data' => $categories]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $expense_category_uid): JsonResponse
     {
-        $category = ExpenseCategory::find($id);
+        $category = ExpenseCategory::find($expense_category_uid);
         if (!$category) {
             return response()->json(['message' => 'Kategori pengeluaran tidak ditemukan.'], 404);
         }
@@ -37,15 +37,15 @@ class ExpenseCategoryController extends Controller
         return response()->json(['data' => $category], 201);
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(Request $request, string $expense_category_uid): JsonResponse
     {
-        $category = ExpenseCategory::find($id);
+        $category = ExpenseCategory::find($expense_category_uid);
         if (!$category) {
             return response()->json(['message' => 'Kategori pengeluaran tidak ditemukan.'], 404);
         }
 
         $validated = $request->validate([
-            'nama' => ['sometimes', 'required', 'string', 'max:255', "unique:expense_categories,nama,{$id}"],
+            'nama' => ['sometimes', 'required', 'string', 'max:255', "unique:expense_categories,nama,{$expense_category_uid},uid"],
             'keterangan' => ['nullable', 'string'],
             'is_recurring' => ['nullable', 'boolean'],
             'hari_jatuh_tempo' => ['nullable', 'integer', 'min:1', 'max:31'],
@@ -55,9 +55,9 @@ class ExpenseCategoryController extends Controller
         return response()->json(['data' => $category]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $expense_category_uid): JsonResponse
     {
-        $category = ExpenseCategory::find($id);
+        $category = ExpenseCategory::find($expense_category_uid);
         if (!$category) {
             return response()->json(['message' => 'Kategori pengeluaran tidak ditemukan.'], 404);
         }

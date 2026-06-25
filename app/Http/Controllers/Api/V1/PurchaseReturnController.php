@@ -109,9 +109,9 @@ class PurchaseReturnController extends Controller
         return $this->responseSuccess($return, 'Draft retur pembelian berhasil disimpan.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $purchase_return_uid): JsonResponse
     {
-        $return = PurchaseReturn::with(['items.product', 'user', 'supplier', 'stockReceiving'])->find($id);
+        $return = PurchaseReturn::with(['items.product', 'user', 'supplier', 'stockReceiving'])->find($purchase_return_uid);
 
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
@@ -120,9 +120,9 @@ class PurchaseReturnController extends Controller
         return $this->responseSuccess($return, 'Detail retur pembelian.');
     }
 
-    public function update(PurchaseReturnRequest $request, string $id): JsonResponse
+    public function update(PurchaseReturnRequest $request, string $purchase_return_uid): JsonResponse
     {
-        $return = PurchaseReturn::find($id);
+        $return = PurchaseReturn::find($purchase_return_uid);
 
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
@@ -166,9 +166,9 @@ class PurchaseReturnController extends Controller
         return $this->responseSuccess($updatedReturn, 'Retur pembelian berhasil diperbarui.');
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $purchase_return_uid): JsonResponse
     {
-        $return = PurchaseReturn::find($id);
+        $return = PurchaseReturn::find($purchase_return_uid);
 
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
@@ -196,9 +196,9 @@ class PurchaseReturnController extends Controller
         return $this->responseSuccess(null, 'Draft retur pembelian berhasil dihapus.');
     }
 
-    public function finalize(Request $request, string $id): JsonResponse
+    public function finalize(Request $request, string $purchase_return_uid): JsonResponse
     {
-        $return = PurchaseReturn::with('items')->find($id);
+        $return = PurchaseReturn::with('items')->find($purchase_return_uid);
 
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
@@ -339,16 +339,16 @@ class PurchaseReturnController extends Controller
         return $this->responseSuccess($finalizedReturn->load(['items.product', 'user', 'supplier']), 'Retur pembelian berhasil difinalisasi.');
     }
 
-    public function returnableItems(string $id): JsonResponse
+    public function returnableItems(string $stock_receiving_uid): JsonResponse
     {
-        $receiving = \App\Models\StockReceiving::with(['items.product'])->find($id);
+        $receiving = \App\Models\StockReceiving::with(['items.product'])->find($stock_receiving_uid);
         if (!$receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
         // Sum returned quantities for this stock_receiving
-        $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($id) {
-            $query->where('stock_receiving_uid', $id)
+        $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stock_receiving_uid) {
+            $query->where('stock_receiving_uid', $stock_receiving_uid)
                   ->where('status', 'completed');
         })
         ->groupBy('product_uid')
@@ -422,9 +422,9 @@ class PurchaseReturnController extends Controller
         ]);
     }
 
-    public function updateItems(Request $request, string $id): JsonResponse
+    public function updateItems(Request $request, string $purchase_return_uid): JsonResponse
     {
-        $return = PurchaseReturn::find($id);
+        $return = PurchaseReturn::find($purchase_return_uid);
 
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
@@ -454,10 +454,10 @@ class PurchaseReturnController extends Controller
             }
 
             // Sum already returned quantities for this stock_receiving, excluding this return
-            $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId, $id) {
+            $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId, $purchase_return_uid) {
                 $query->where('stock_receiving_uid', $stockReceivingId)
                       ->where('status', 'completed')
-                      ->where('uid', '!=', $id);
+                      ->where('uid', '!=', $purchase_return_uid);
             })
             ->groupBy('product_uid')
             ->select('product_uid', DB::raw('SUM(kuantitas) as total_returned'))

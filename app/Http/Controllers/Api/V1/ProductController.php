@@ -275,9 +275,9 @@ class ProductController extends Controller
     /**
      * Print standard grid of barcodes for a single product.
      */
-    public function printBarcode(Request $request, string $id)
+    public function printBarcode(Request $request, string $product_uid)
     {
-        $product = Product::with('brand')->find($id);
+        $product = Product::with('brand')->find($product_uid);
         if (!$product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
@@ -397,14 +397,14 @@ class ProductController extends Controller
         return $this->responsePaginated($logs);
     }
 
-    public function itemPriceLogs(string $id, Request $request): JsonResponse
+    public function itemPriceLogs(string $product_uid, Request $request): JsonResponse
     {
-        $product = Product::find($id);
+        $product = Product::find($product_uid);
         if (!$product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
-        $logs = \App\Models\ProductPriceLog::where('product_uid', $id)
+        $logs = \App\Models\ProductPriceLog::where('product_uid', $product_uid)
             ->with(['user'])
             ->orderBy('created_at', 'desc')
             ->paginate($request->integer('per_page', 15));

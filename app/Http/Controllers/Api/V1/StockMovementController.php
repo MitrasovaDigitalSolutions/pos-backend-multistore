@@ -44,10 +44,10 @@ class StockMovementController extends Controller
         return $this->responsePaginated($movements);
     }
 
-    public function showByProduct(int $productId, Request $request): JsonResponse
+    public function showByProduct(string $product_uid, Request $request): JsonResponse
     {
         $query = StockMovement::query()
-            ->where('product_uid', $productId)
+            ->where('product_uid', $product_uid)
             ->with(['product', 'user']);
 
         if ($request->filled('tipe')) {

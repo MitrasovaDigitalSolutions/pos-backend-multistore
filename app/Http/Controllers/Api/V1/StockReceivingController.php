@@ -164,9 +164,9 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($receiving, 'Penerimaan barang berhasil disimpan.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $stock_receiving_uid): JsonResponse
     {
-        $receiving = StockReceiving::find($id);
+        $receiving = StockReceiving::find($stock_receiving_uid);
 
         if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
@@ -177,9 +177,9 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($receiving, 'Detail penerimaan barang.');
     }
 
-    public function update(StockReceivingRequest $request, string $id): JsonResponse
+    public function update(StockReceivingRequest $request, string $stock_receiving_uid): JsonResponse
     {
-        $receiving = StockReceiving::find($id);
+        $receiving = StockReceiving::find($stock_receiving_uid);
 
         if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
@@ -247,9 +247,9 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($updatedReceiving, 'Penerimaan barang berhasil diperbarui.');
     }
 
-    public function updateItems(Request $request, string $id): JsonResponse
+    public function updateItems(Request $request, string $stock_receiving_uid): JsonResponse
     {
-        $receiving = StockReceiving::find($id);
+        $receiving = StockReceiving::find($stock_receiving_uid);
 
         if (!$receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
@@ -316,9 +316,9 @@ class StockReceivingController extends Controller
         return $this->responseSuccess($updatedReceiving, 'Item penerimaan barang berhasil diperbarui.');
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $stock_receiving_uid): JsonResponse
     {
-        $receiving = StockReceiving::find($id);
+        $receiving = StockReceiving::find($stock_receiving_uid);
 
         if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
@@ -346,9 +346,9 @@ class StockReceivingController extends Controller
         return $this->responseSuccess(null, 'Draft penerimaan berhasil dihapus.');
     }
 
-    public function updatePaymentStatus(Request $request, string $id): JsonResponse
+    public function updatePaymentStatus(Request $request, string $stock_receiving_uid): JsonResponse
     {
-        $receiving = StockReceiving::find($id);
+        $receiving = StockReceiving::find($stock_receiving_uid);
 
         if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
@@ -421,9 +421,9 @@ class StockReceivingController extends Controller
         ]);
     }
 
-    public function complete(string $id, Request $request): JsonResponse
+    public function complete(string $stock_receiving_uid, Request $request): JsonResponse
     {
-        $receiving = StockReceiving::find($id);
+        $receiving = StockReceiving::find($stock_receiving_uid);
 
         if (!$receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);

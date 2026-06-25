@@ -66,9 +66,9 @@ class SupplierController extends Controller
         return $this->responseSuccess($supplier, 'Supplier berhasil ditambahkan.', 201);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(string $supplier_uid): JsonResponse
     {
-        $supplier = Supplier::find($id);
+        $supplier = Supplier::find($supplier_uid);
 
         if (! $supplier) {
             return response()->json(['message' => 'Supplier tidak ditemukan.'], 404);
@@ -77,9 +77,9 @@ class SupplierController extends Controller
         return $this->responseSuccess($supplier, 'Detail supplier fetched.');
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(Request $request, string $supplier_uid): JsonResponse
     {
-        $supplier = Supplier::find($id);
+        $supplier = Supplier::find($supplier_uid);
 
         if (! $supplier) {
             return response()->json(['message' => 'Supplier tidak ditemukan.'], 404);
@@ -115,9 +115,9 @@ class SupplierController extends Controller
         return $this->responseSuccess($supplier, 'Supplier berhasil diperbarui.');
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(string $supplier_uid): JsonResponse
     {
-        $supplier = Supplier::find($id);
+        $supplier = Supplier::find($supplier_uid);
 
         if (! $supplier) {
             return response()->json(['message' => 'Supplier tidak ditemukan.'], 404);
