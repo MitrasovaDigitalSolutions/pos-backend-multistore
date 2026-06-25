@@ -158,7 +158,7 @@
 
             .receipt {
                 margin: 0;
-                padding: 10px 15px;
+                padding: 30px 50px;
             }
 
             table {
@@ -176,7 +176,7 @@
 @php
     $formatCurrency = static fn ($amount) => number_format((int) $amount, 0, ',', '.');
     $storeName = config('app.store_name', env('STORE_NAME', 'Mitra Buana Motor'));
-    $storeAddress = config('app.store_address', env('STORE_ADDRESS'));
+    $storeAddress = config('app.store_address', env('STORE_ADDRESS', 'Jl. Karanganyar, Plosorejo, Kuto, Kec. Kerjo, Karanganyar, Jawa Tengah'));
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
 
     $paymentMethodLabels = [
@@ -234,7 +234,7 @@
     <table style="width: 100%; border-collapse: collapse; font-family: 'Courier New', Courier, monospace; font-size: 13px;">
         <thead>
             <tr>
-                <th style="text-align: left; width: 5%;padding-left:10px;">QTY</th>
+                <th style="text-align: left; width: 5%;padding-left:5px;">QTY</th>
                 <th style="text-align: left; width: 5%;padding-left:10px;">Sat</th>
                 <th style="text-align: left; width: 60%;padding-left:10px;">Kode/Nama Barang</th>
                 <th style="text-align: right; width: 15%;">Harga</th>
@@ -247,7 +247,7 @@
             @foreach($sale->items as $item)
                 <tr>
                     <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;">{{ $item->kuantitas }}</td>
-                    <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;">PCS</td>
+                    <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;padding-right:10px">PCS</td>
                     <td style="word-break: break-word; padding-left:10px;">{{ $item->nama_produk }}</td>
                     <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($item->harga_satuan) }}</td>
                     <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($item->subtotal) }}</td>
