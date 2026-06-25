@@ -891,11 +891,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "product_id",
+                        "name": "product_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -2075,11 +2077,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "cash_account_id",
+                        "name": "cash_account_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         },
                         "description": "Filter by cash account ID"
                     },
@@ -2854,10 +2858,12 @@
                         }
                     },
                     {
-                        "name": "user_id",
+                        "name": "user_uid",
                         "in": "query",
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -3502,11 +3508,13 @@
                         }
                     },
                     {
-                        "name": "user_id",
+                        "name": "user_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -4406,12 +4414,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "product_id",
+                        "name": "product_uid",
                         "in": "query",
                         "description": "Filter by product ID.",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -4703,11 +4713,13 @@
                         }
                     },
                     {
-                        "name": "supplier_id",
+                        "name": "supplier_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -5060,11 +5072,13 @@
                         }
                     },
                     {
-                        "name": "supplier_id",
+                        "name": "supplier_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -5545,11 +5559,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "stock_receiving_id",
+                        "name": "stock_receiving_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -5770,19 +5786,23 @@
                         }
                     },
                     {
-                        "name": "supplier_id",
+                        "name": "supplier_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
-                        "name": "stock_receiving_id",
+                        "name": "stock_receiving_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
@@ -6091,11 +6111,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "supplier_id",
+                        "name": "supplier_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -6229,11 +6251,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "supplier_id",
+                        "name": "supplier_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -6257,12 +6281,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "receiving_id",
+                        "name": "receiving_uid",
                         "in": "query",
                         "required": true,
                         "description": "The ID of the Stock Receiving note.",
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -6640,19 +6666,23 @@
                         }
                     },
                     {
-                        "name": "expense_category_id",
+                        "name": "expense_category_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
-                        "name": "cash_account_id",
+                        "name": "cash_account_uid",
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     },
                     {
