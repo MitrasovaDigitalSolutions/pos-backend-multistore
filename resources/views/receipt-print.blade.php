@@ -246,17 +246,17 @@
                 <tr>
                     <td colspan="3"></td>
                     <td style="text-align: right; white-space: nowrap;">Jumlah</td>
-                    <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($sale->subtotal) }}</td>
+                    <td style="text-align: right; white-space: nowrap;">Rp. {{ $formatCurrency($sale->subtotal) }}</td>
                 </tr>
                 <tr>
                     <td colspan="3">Terima kasih !!! Telah Percaya pada kami</td>
                     <td style="text-align: right; white-space: nowrap;">Tunai</td>
-                    <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($sale->nominal_bayar) }}</td>
+                    <td style="text-align: right; white-space: nowrap;">Rp. {{ $formatCurrency($sale->nominal_bayar) }}</td>
                 </tr>
                 <tr>
                     <td colspan="3">Silahkan Datang Kembali</td>
                     <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">Kembali</td>
-                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">{{ $formatCurrency($sale->kembalian) }}</td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">Rp. {{ $formatCurrency($sale->kembalian) }}</td>
                 </tr>
                 <tr>
                     <td colspan="3"></td>
