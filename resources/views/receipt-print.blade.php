@@ -261,7 +261,7 @@
     <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
     <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
 
-    <table style="width: 100%; border-collapse: collapse; font-family: Lucida Console, monospace;; font-size: 13px;">
+    <table style="width: 100%; border-collapse: collapse; font-family: Lucida Console, monospace; font-size: 12pt;">
         <thead>
             <tr>
                 <th style="text-align: center; width: 3%;padding-left:5px;">QTY</th>
