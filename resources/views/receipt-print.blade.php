@@ -15,8 +15,8 @@
             padding: 0;
             background: #ffffff;
             color: #000000;
-            font-family: "Courier New", Courier, monospace;
-            font-size: 14px;
+            font-family: "Lucida Console", monospace;
+            font-size: 12pt;
             line-height: 1.35;
         }
 
@@ -42,7 +42,7 @@
         }
 
         .store-name {
-            font-size: 14px;
+            font-size: 12pt;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 2px;
@@ -138,7 +138,7 @@
             padding: 8px 10px;
             border-radius: 6px;
             cursor: pointer;
-            font-size: 12px;
+            font-size: 12pt;
         }
 
         .no-print button.secondary {
@@ -256,7 +256,7 @@
     <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
     <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
 
-    <table style="width: 100%; border-collapse: collapse; font-family: 'Courier New', Courier, monospace; font-size: 13px;">
+    <table style="width: 100%; border-collapse: collapse; font-family: Lucida Console, monospace;; font-size: 13px;">
         <thead>
             <tr>
                 <th style="text-align: center; width: 3%;padding-left:5px;">QTY</th>
