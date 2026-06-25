@@ -6,11 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <style>
-        @page {
-        size: 9.5in 11in;
-        margin: 0.5in;
-        }
-
         * {
             box-sizing: border-box;
         }
@@ -147,16 +142,32 @@
         }
 
         @media print {
+            @page {
+                size: 9.5in 11in;
+                margin: 0.5in;
+            }
+
             .no-print {
                 display: none;
             }
 
             body {
-                width: 80mm;
+                width: auto;
+                margin: 0;
             }
 
             .receipt {
                 margin: 0;
+                padding: 10px 15px;
+            }
+
+            table {
+                width: 100%;
+                page-break-inside: auto;
+            }
+
+            tr {
+                page-break-inside: avoid;
             }
         }
     </style>
