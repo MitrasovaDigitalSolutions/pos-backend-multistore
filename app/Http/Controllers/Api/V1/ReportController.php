@@ -1134,7 +1134,7 @@ class ReportController extends Controller
     }
 
     public function printStrukKasir(Sale $sale_uid){
-        $sale_uid->load(['items.product', 'user']);
+        $sale_uid->load(['items.product', 'user','member']);
         return view('receipt-print', [
             'sale' => $sale_uid
         ]);

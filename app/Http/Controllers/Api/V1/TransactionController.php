@@ -86,7 +86,7 @@ class TransactionController extends Controller
             'metode_pembayaran' => ['required', 'string', 'in:cash,card,split,debt'],
             
             // Debt payment validation
-            'member_id' => ['nullable', 'string', 'exists:members,uid'],
+            'member_uid' => ['nullable', 'string', 'exists:members,uid'],
             'debt_details' => ['nullable', 'array'],
             'debt_details.cash_received' => ['nullable', 'numeric', 'min:0'],
             'debt_details.debt_amount' => ['nullable', 'numeric', 'min:0'],
@@ -190,6 +190,7 @@ class TransactionController extends Controller
             $paymentDetails = [];
 
             if ($metode === 'cash') {
+                $memberId = $validated['member_uid'] ?? null;
                 $cashReceived = $validated['cash_received'] 
                     ?? $validated['nominal_bayar'] 
                     ?? data_get($validated, 'cash_details.cash_received')
@@ -217,11 +218,14 @@ class TransactionController extends Controller
                     'nominal_bayar' => $cashReceived,
                     'kembalian' => $cashReceived - $total,
                     'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'member_uid' => $memberId,
                 ];
                 
                 $logAction = 'checkout_cash';
                 $logMessage = "Transaction #{$transaction->uid} was paid using Cash.";
             } elseif ($metode === 'card') {
+                $memberId = $validated['member_uid'] ?? null;
+
                 $jenisKartu = $validated['jenis_kartu'] 
                     ?? $validated['card_type'] 
                     ?? data_get($validated, 'card_details.jenis_kartu')
@@ -252,11 +256,13 @@ class TransactionController extends Controller
                     'jenis_kartu' => $jenisKartu,
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
+                    'member_uid' => $memberId,
                 ];
 
                 $logAction = 'checkout_card';
                 $logMessage = "Transaction #{$transaction->uid} was paid using Card.";
             } elseif ($metode === 'split') {
+                $memberId = $validated['member_uid'] ?? null;
                 $cashAmount = $validated['cash_amount'] 
                     ?? data_get($validated, 'split_details.cash_amount') 
                     ?? null;
@@ -337,29 +343,30 @@ class TransactionController extends Controller
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
                     'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'member_uid' => $memberId,
                 ];
 
                 $logAction = 'checkout_split';
                 $logMessage = "Transaction #{$transaction->uid} was paid using Split payment.";
             } elseif ($metode === 'debt') {
-                $memberId = $validated['member_id'] ?? null;
+                $memberId = $validated['member_uid'] ?? null;
 
                 if (! $memberId) {
                     throw ValidationException::withMessages([
-                        'member_id' => ['Member ID wajib diisi untuk pembayaran hutang.'],
+                        'member_uid' => ['Member ID wajib diisi untuk pembayaran hutang.'],
                     ]);
                 }
 
                 $member = Member::find($memberId);
                 if (! $member) {
                     throw ValidationException::withMessages([
-                        'member_id' => ['Member tidak ditemukan.'],
+                        'member_uid' => ['Member tidak ditemukan.'],
                     ]);
                 }
 
                 if ($member->status !== 'active') {
                     throw ValidationException::withMessages([
-                        'member_id' => ['Member tidak aktif.'],
+                        'member_uid' => ['Member tidak aktif.'],
                     ]);
                 }
 
@@ -374,8 +381,6 @@ class TransactionController extends Controller
                         'cash_received' => ['Nominal bayar tunai tidak valid.'],
                     ]);
                 }
-
-                $debtAmount = $total - $cashReceived;
 
                 $this->validateAndDeductStock($transaction, $request->user());
                 $cashDrawerSessionId = null;
@@ -395,7 +400,7 @@ class TransactionController extends Controller
                 $paymentDetails = [
                     'status' => 'completed',
                     'metode_pembayaran' => 'debt',
-                    'member_id' => $memberId,
+                    'member_uid' => $memberId,
                     'nominal_bayar' => $total,
                     'kembalian' => 0,
                     'cash_received' => $cashReceived,
@@ -409,7 +414,7 @@ class TransactionController extends Controller
 
             $transaction->update($paymentDetails);
 
-            $finalTrx = $transaction->fresh(['items.product', 'user']);
+            $finalTrx = $transaction->fresh(['items.product', 'user','member']);
             \App\Models\ActivityLog::log($logAction, $logMessage, $finalTrx, ['total' => $finalTrx->total]);
 
             return $finalTrx;

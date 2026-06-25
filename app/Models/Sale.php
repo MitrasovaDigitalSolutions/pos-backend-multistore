@@ -18,7 +18,7 @@ class Sale extends Model
     protected $fillable = [
         'store_uid',
         'user_uid',
-        'member_id',
+        'member_uid',
         'cash_drawer_session_uid',
         'nomor_transaksi',
         'subtotal',
@@ -40,6 +40,7 @@ class Sale extends Model
         'is_offline',
         'offline_id',
         'synced_at',
+        'debt_amount'
     ];
 
     protected function casts(): array
@@ -53,7 +54,8 @@ class Sale extends Model
             'kembalian' => 'integer',
             'cash_amount' => 'integer',
             'card_amount' => 'integer',
-            'member_id' => 'string',
+            'debt_amount' => 'integer',
+            'member_uid' => 'string',
             'cash_drawer_session_uid' => 'string',
             'user_uid' => 'string',
             'is_offline' => 'boolean',
@@ -112,7 +114,7 @@ class Sale extends Model
 
     public function member(): BelongsTo
     {
-        return $this->belongsTo(Member::class, 'member_id', 'uid');
+        return $this->belongsTo(Member::class, 'member_uid', 'uid');
     }
 
     public function voidBy(): BelongsTo

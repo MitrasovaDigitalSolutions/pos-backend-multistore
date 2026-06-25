@@ -48,7 +48,7 @@
             margin-bottom: 2px;
         }
         .store-address {
-            width: 380px;
+            width: 450px;
             text-wrap: wrap;
             margin-bottom : 40px
         }
@@ -187,7 +187,7 @@
             }
 
             .store-address {
-                width: 430px;
+                width: 450px;
                 margin-bottom : 40px
             }
 
@@ -203,6 +203,10 @@
     $storeName = config('app.store_name', env('STORE_NAME', 'Mitra Buana Motor'));
     $storeAddress = config('app.store_address', env('STORE_ADDRESS', 'Jl. Karanganyar, Plosorejo, Kuto, Kec. Kerjo, Karanganyar, Jawa Tengah'));
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
+
+    $totalBayar = $sale->subtotal;
+    $hutang = $sale->debt_amount;
+    $display = $totalBayar - $hutang;
 
     $paymentMethodLabels = [
         'cash' => 'Tunai',
@@ -248,6 +252,7 @@
         </div>
         <div>
             <div>Kepada Yth.</div>
+            <div>{{ $sale->member->nama ?? '-' }}</div>
         </div>
     </div>
     
@@ -285,13 +290,37 @@
                 </tr>
                 <tr>
                     <td colspan="3">Terima kasih !!! Telah Percaya pada kami</td>
-                    <td style="text-align: right; white-space: nowrap;">Tunai</td>
-                    <td style="text-align: right; white-space: nowrap;">Rp. {{ $formatCurrency($sale->nominal_bayar) }}</td>
+                    <td style="text-align: right; white-space: nowrap;">
+                        @if($sale->metode_pembayaran === "debt")
+                            Bayar
+                        @else
+                            Tunai
+                        @endif
+                    </td>
+                    <td style="text-align: right; white-space: nowrap;">Rp. 
+                        @if($sale->metode_pembayaran === "debt")
+                            {{ $formatCurrency($display) }}
+                        @else
+                            {{ $formatCurrency($sale->nominal_bayar) }}
+                        @endif
+                    </td>
                 </tr>
                 <tr>
                     <td colspan="3">Silahkan Datang Kembali</td>
-                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">Kembali</td>
-                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">Rp. {{ $formatCurrency($sale->kembalian) }}</td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">
+                        @if($sale->metode_pembayaran === "debt")
+                            Kurang
+                        @else
+                            Kembali
+                        @endif
+                    </td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">Rp. 
+                        @if($sale->metode_pembayaran === "debt")
+                            {{ $formatCurrency($sale->debt_amount) }}
+                        @else
+                            {{ $formatCurrency($sale->kembalian) }}
+                        @endif
+                    </td>
                 </tr>
                 <tr>
                     <td colspan="3"></td>
