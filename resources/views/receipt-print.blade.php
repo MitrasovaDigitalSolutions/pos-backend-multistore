@@ -48,15 +48,15 @@
             margin-bottom: 2px;
         }
         .store-address {
-            border: border;
-            border: 1 px;
             width: 380px;
             text-wrap: wrap;
+            margin-bottom : 40px
         }
 
         .header{
             display: flex;
             justify-content: space-between;
+            flex-wrap: wrap;
         }
 
         .HeaderTrxMember{
@@ -82,6 +82,11 @@
         .value {
             text-align: right;
             white-space: nowrap;
+        }
+
+        .price {
+            white-space: nowrap;
+            word-break: break-all;
         }
 
         .meta-row {
@@ -154,6 +159,8 @@
             body {
                 width: auto;
                 margin: 0;
+                font-size: 12pt;
+                line-height: 1.5;
             }
 
             .receipt {
@@ -164,10 +171,28 @@
             table {
                 width: 100%;
                 page-break-inside: auto;
+                font-size: 12pt !important;
+            }
+
+            table td, table th {
+                white-space: normal !important;
+            }
+
+            th, td {
+                padding: 2px 4px !important;
             }
 
             tr {
                 page-break-inside: avoid;
+            }
+
+            .store-address {
+                width: 430px;
+                margin-bottom : 40px
+            }
+
+            .divider, hr {
+                margin: 4px 0 !important;
             }
         }
     </style>
@@ -234,20 +259,19 @@
     <table style="width: 100%; border-collapse: collapse; font-family: 'Courier New', Courier, monospace; font-size: 13px;">
         <thead>
             <tr>
-                <th style="text-align: left; width: 5%;padding-left:5px;">QTY</th>
-                <th style="text-align: left; width: 5%;padding-left:10px;">Sat</th>
-                <th style="text-align: left; width: 60%;padding-left:10px;">Kode/Nama Barang</th>
+                <th style="text-align: center; width: 3%;padding-left:5px;">QTY</th>
+                <th style="text-align: center; width: 5%;padding-left:10px;">Sat</th>
+                <th style="text-align: left; width: 52%;padding-left:10px;">Kode/Nama Barang</th>
                 <th style="text-align: right; width: 15%;">Harga</th>
-                <th style="text-align: right; width: 15%;">Subtotal</th>
+                <th style="text-align: right; width: 25%;">Subtotal</th>
             </tr>
-            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0 3px 0;"></td></tr>
-            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 5px 0 3px 0;"></td></tr>
+            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;"></td></tr>
         </thead>
         <tbody>
             @foreach($sale->items as $item)
                 <tr>
-                    <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;">{{ $item->kuantitas }}</td>
-                    <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;padding-right:10px">PCS</td>
+                    <td style="text-align: center;border:none; border-right: 1px dashed #000;padding-left:10px;">{{ $item->kuantitas }}</td>
+                    <td style="text-align: center;border:none; border-right: 1px dashed #000;padding-left:10px;padding-right:10px">PCS</td>
                     <td style="word-break: break-word; padding-left:10px;">{{ $item->nama_produk }}</td>
                     <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($item->harga_satuan) }}</td>
                     <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($item->subtotal) }}</td>
@@ -276,11 +300,6 @@
                 </tr>
         </tbody>
     </table>
-</div>
-
-<div class="no-print">
-    <button type="button" onclick="window.print()">Cetak Struk</button>
-    <button type="button" class="secondary" onclick="window.close()">Tutup</button>
 </div>
 
 <script>
