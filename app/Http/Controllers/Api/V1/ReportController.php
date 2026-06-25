@@ -439,6 +439,58 @@ class ReportController extends Controller
         ], 'Data penjualan jasa vs produk berhasil diambil.');
     }
 
+    public function salesByCategory(Request $request): JsonResponse
+    {
+        $from = $request->date('from') ? $request->date('from')->startOfDay() : now()->subDays(29)->startOfDay();
+        $to   = $request->date('to')   ? $request->date('to')->endOfDay()     : now()->endOfDay();
+
+        // Optional filter: comma-separated category UIDs
+        $categoryUids = null;
+        if ($request->filled('category_ids')) {
+            $categoryUids = array_filter(array_map('trim', explode(',', $request->input('category_ids'))));
+        }
+
+        $query = SaleItem::join('sales', 'sale_items.sale_uid', '=', 'sales.uid')
+            ->join('products', 'sale_items.product_uid', '=', 'products.uid')
+            ->leftJoin('categories', 'products.category_uid', '=', 'categories.uid')
+            ->where('sales.status', 'completed')
+            ->whereBetween('sales.created_at', [$from, $to])
+            ->select(
+                'categories.uid as category_uid',
+                DB::raw("COALESCE(categories.nama, 'Uncategorized') as category_name"),
+                DB::raw('SUM(sale_items.subtotal) as total_sales'),
+                DB::raw('SUM(sale_items.kuantitas) as total_quantity')
+            )
+            ->groupBy('categories.uid', 'categories.nama');
+
+        if (!empty($categoryUids)) {
+            $query->whereIn('categories.uid', $categoryUids);
+        }
+
+        $rows = $query->orderByDesc('total_sales')->get();
+
+        $grandTotal = $rows->sum('total_sales');
+
+        $data = $rows->map(function ($row) use ($grandTotal) {
+            $totalSales = (int) $row->total_sales;
+            return [
+                'category_uid'   => $row->category_uid,
+                'category'       => $row->category_name,
+                'total_sales'    => $totalSales,
+                'total_quantity' => (int) $row->total_quantity,
+                'percentage_sales' => $grandTotal > 0
+                    ? round(($totalSales / $grandTotal) * 100, 2)
+                    : 0.00,
+            ];
+        });
+
+        return $this->responseSuccess([
+            'from' => $from->toDateString(),
+            'to'   => $to->toDateString(),
+            'data' => $data,
+        ], 'Data penjualan per kategori berhasil diambil.');
+    }
+
     private function applyFilters(Builder $query, Request $request): Builder
     {
         return $query

@@ -189,6 +189,7 @@ Route::prefix('v1')->group(function () {
             Route::get('summary', [ReportController::class, 'summary']);
             Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
             Route::get('sales/daily', [ReportController::class, 'daily']);
+            Route::get('sales/by-category', [ReportController::class, 'salesByCategory']);
             Route::get('chart-histories', [ReportController::class, 'chartHistories']);
             Route::get('sales/jasa-vs-product', [ReportController::class, 'salesJasaVsProduct']);
             
