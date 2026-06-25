@@ -7,8 +7,8 @@
 
     <style>
         @page {
-            size: 80mm auto;
-            margin: 0;
+        size: 9.5in 11in;
+        margin: 0.5in;
         }
 
         * {
@@ -21,15 +21,17 @@
             background: #ffffff;
             color: #000000;
             font-family: "Courier New", Courier, monospace;
-            font-size: 11px;
+            font-size: 14px;
             line-height: 1.35;
         }
 
         .receipt {
-            width: 80mm;
-            max-width: 80mm;
-            padding: 10px 8px;
+            padding: 20px 60px;
             margin: 0 auto;
+        }
+
+        .left {
+            text-align: left;
         }
 
         .center {
@@ -49,6 +51,22 @@
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 2px;
+        }
+        .store-address {
+            border: border;
+            border: 1 px;
+            width: 380px;
+            text-wrap: wrap;
+        }
+
+        .header{
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .headerTrxMember{
+            display: flex;
+            justify-content: space-between;
         }
 
         .divider {
@@ -91,28 +109,13 @@
             word-break: break-word;
         }
 
-        .item {
-            margin-bottom: 5px;
-        }
-
-        .item-name {
-            font-weight: 700;
-            word-break: break-word;
-        }
-
-        .item-detail {
-            display: flex;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
         .payment-note {
             margin-top: 4px;
         }
 
         .footer {
             margin-top: 10px;
-            text-align: center;
+            text-align: left;
         }
 
         .no-print {
@@ -122,6 +125,10 @@
             gap: 8px;
             justify-content: center;
             font-family: Arial, sans-serif;
+        }
+
+        .mb {
+            margin-bottom : 20px
         }
 
         .no-print button {
@@ -156,7 +163,7 @@
 </head>
 <body>
 @php
-    $formatCurrency = static fn ($amount) => 'Rp ' . number_format((int) $amount, 0, ',', '.');
+    $formatCurrency = static fn ($amount) => number_format((int) $amount, 0, ',', '.');
     $storeName = config('app.store_name', env('STORE_NAME', 'Mitra Buana Motor'));
     $storeAddress = config('app.store_address', env('STORE_ADDRESS'));
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
@@ -171,135 +178,93 @@
 @endphp
 
 <div class="receipt">
-    <div class="center">
-        <div class="store-name">{{ $storeName }}</div>
-        @if($storeAddress)
-            <div>{{ $storeAddress }}</div>
-        @endif
-        @if($storePhone)
-            <div>Telp: {{ $storePhone }}</div>
-        @endif
-    </div>
-
-    <div class="divider"></div>
-
-    <div class="meta-row">
-        <div class="meta-label">No. Struk</div>
-        <div class="meta-separator">:</div>
-        <div class="meta-value">{{ $sale->nomor_transaksi }}</div>
-    </div>
-    <div class="meta-row">
-        <div class="meta-label">Tanggal</div>
-        <div class="meta-separator">:</div>
-        <div class="meta-value">{{ optional($sale->created_at)->format('d/m/Y H:i') }}</div>
-    </div>
-    <div class="meta-row">
-        <div class="meta-label">Kasir</div>
-        <div class="meta-separator">:</div>
-        <div class="meta-value">{{ $sale->user->name ?? '-' }}</div>
-    </div>
-    <div class="meta-row">
-        <div class="meta-label">Status</div>
-        <div class="meta-separator">:</div>
-        <div class="meta-value">{{ strtoupper((string) $sale->status) }}</div>
-    </div>
-
-    <div class="divider"></div>
-
-    @foreach($sale->items as $item)
-        <div class="item">
-            <div class="item-name">{{ $item->nama_produk }}</div>
-            @if($item->barcode)
-                <div>Barcode: {{ $item->barcode }}</div>
-            @endif
-            <div class="item-detail">
-                <div>{{ $item->kuantitas }} x {{ $formatCurrency($item->harga_satuan) }}</div>
-                <div>{{ $formatCurrency($item->subtotal) }}</div>
+    <div class="left w-100% mb">
+        <div class="header">
+            <div class="store-name">{{ $storeName }}</div>
+            <div style="margin-left: auto;">
+                <span>FAKTUR PENJUALAN KREDIT</span>
             </div>
-            @if((int) $item->diskon_item > 0)
-                <div class="item-detail">
-                    <div>Diskon Item</div>
-                    <div>-{{ $formatCurrency($item->diskon_item) }}</div>
-                </div>
-            @endif
         </div>
-    @endforeach
-
-    <div class="divider"></div>
-
-    <div class="row">
-        <div class="label">Subtotal</div>
-        <div class="value">{{ $formatCurrency($sale->subtotal) }}</div>
-    </div>
-    <div class="row">
-        <div class="label">Diskon</div>
-        <div class="value">-{{ $formatCurrency($sale->diskon) }}</div>
-    </div>
-    <div class="row">
-        <div class="label">Pajak</div>
-        <div class="value">{{ $formatCurrency($sale->pajak) }}</div>
+        <div class="store-address">
+                @if($storeAddress)
+                    <div>{{ $storeAddress }}</div>
+                @endif
+            </div>
     </div>
 
-    <div class="divider"></div>
-
-    <div class="row bold">
-        <div class="label">TOTAL</div>
-        <div class="value">{{ $formatCurrency($sale->total) }}</div>
-    </div>
-    <div class="row">
-        <div class="label">Metode</div>
-        <div class="value">{{ $paymentMethod }}</div>
-    </div>
-
-    @if($sale->metode_pembayaran === 'split')
-        <div class="row">
-            <div class="label">Tunai</div>
-            <div class="value">{{ $formatCurrency($sale->cash_amount) }}</div>
+    <div class="HeaderTrxMember">
+        <div>
+            <div class="meta-row">
+                <div class="meta-label">Tanggal</div>
+                <div class="meta-separator">:</div>
+                <div class="meta-value">{{ optional($sale->created_at)->format('d/m/Y H:i') }}</div>
+            </div>
+            <div class="meta-row">
+                <div class="meta-label">Kasir</div>
+                <div class="meta-separator">:</div>
+                <div class="meta-value">{{ $sale->user->name ?? '-' }}</div>
+            </div>
+            <div class="meta-row">
+                <div class="meta-label">No. Trx</div>
+                <div class="meta-separator">:</div>
+                <div class="meta-value">{{ $sale->nomor_transaksi }}</div>
+            </div>
         </div>
-        <div class="row">
-            <div class="label">Kartu</div>
-            <div class="value">{{ $formatCurrency($sale->card_amount) }}</div>
+        <div>
+            <div>Kepada Yth.</div>
         </div>
-    @endif
-
-    <div class="row">
-        <div class="label">Bayar</div>
-        <div class="value">{{ $formatCurrency($sale->nominal_bayar) }}</div>
     </div>
-    <div class="row">
-        <div class="label">Kembali</div>
-        <div class="value">{{ $formatCurrency($sale->kembalian) }}</div>
-    </div>
+    
+    
 
-    @if(in_array($sale->metode_pembayaran, ['card', 'split'], true))
-        <div class="payment-note">
-            @if($sale->jenis_kartu)
-                <div>Jenis Kartu: {{ strtoupper($sale->jenis_kartu) }}</div>
-            @endif
-            @if($sale->nomor_kartu_akhir)
-                <div>No. Kartu: **** **** **** {{ $sale->nomor_kartu_akhir }}</div>
-            @endif
-            @if($sale->referensi_edc)
-                <div>Ref EDC: {{ $sale->referensi_edc }}</div>
-            @endif
-        </div>
-    @endif
+    <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
+    <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
 
-    @if($sale->status === 'void')
-        <div class="divider"></div>
-        <div class="center bold">TRANSAKSI VOID</div>
-        @if($sale->catatan_void)
-            <div class="center">{{ $sale->catatan_void }}</div>
-        @endif
-    @endif
-
-    <div class="divider"></div>
-
-    <div class="footer">
-        <div>Terima kasih atas kunjungan Anda</div>
-        <div>Barang yang sudah dibeli</div>
-        <div>tidak dapat dikembalikan</div>
-    </div>
+    <table style="width: 100%; border-collapse: collapse; font-family: 'Courier New', Courier, monospace; font-size: 13px;">
+        <thead>
+            <tr>
+                <th style="text-align: left; width: 5%;padding-left:10px;">QTY</th>
+                <th style="text-align: left; width: 5%;padding-left:10px;">Sat</th>
+                <th style="text-align: left; width: 60%;padding-left:10px;">Kode/Nama Barang</th>
+                <th style="text-align: right; width: 15%;">Harga</th>
+                <th style="text-align: right; width: 15%;">Subtotal</th>
+            </tr>
+            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0 3px 0;"></td></tr>
+            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 5px 0 3px 0;"></td></tr>
+        </thead>
+        <tbody>
+            @foreach($sale->items as $item)
+                <tr>
+                    <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;">{{ $item->kuantitas }}</td>
+                    <td style="text-align: left;border:none; border-right: 1px dashed #000;padding-left:10px;">PCS</td>
+                    <td style="word-break: break-word; padding-left:10px;">{{ $item->nama_produk }}</td>
+                    <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($item->harga_satuan) }}</td>
+                    <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($item->subtotal) }}</td>
+                </tr>
+            @endforeach
+                <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0 3px 0;"></td></tr>
+                <tr>
+                    <td colspan="3"></td>
+                    <td style="text-align: right; white-space: nowrap;">Jumlah</td>
+                    <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($sale->subtotal) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3">Terima kasih !!! Telah Percaya pada kami</td>
+                    <td style="text-align: right; white-space: nowrap;">Tunai</td>
+                    <td style="text-align: right; white-space: nowrap;">{{ $formatCurrency($sale->nominal_bayar) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3">Silahkan Datang Kembali</td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">Kembali</td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">{{ $formatCurrency($sale->kembalian) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="3"></td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;"></td>
+                    <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;"></td>
+                </tr>
+        </tbody>
+    </table>
 </div>
 
 <div class="no-print">
