@@ -64,36 +64,36 @@ class BrandController extends Controller
         return $this->responseSuccess($brand, 'Merek berhasil ditambahkan.', 201);
     }
 
-    public function show(Brand $brand): JsonResponse
+    public function show(Brand $brand_uid): JsonResponse
     {
-        return $this->responseSuccess($brand, 'Detail merek berhasil dimuat.');
+        return $this->responseSuccess($brand_uid, 'Detail merek berhasil dimuat.');
     }
 
-    public function update(Request $request, Brand $brand): JsonResponse
+    public function update(Request $request, Brand $brand_uid): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand->uid)],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand_uid->uid)],
         ]);
 
-        $oldData = $brand->toArray();
-        $brand->update(['nama' => $validated['nama']]);
+        $oldData = $brand_uid->toArray();
+        $brand_uid->update(['nama' => $validated['nama']]);
 
         ActivityLog::log(
             'update_brand',
-            "Brand '{$brand->nama}' was updated.",
-            $brand,
-            ['old' => $oldData, 'new' => $brand->toArray()]
+            "Brand '{$brand_uid->nama}' was updated.",
+            $brand_uid,
+            ['old' => $oldData, 'new' => $brand_uid->toArray()]
         );
 
-        return $this->responseSuccess($brand, 'Merek berhasil diperbarui.');
+        return $this->responseSuccess($brand_uid, 'Merek berhasil diperbarui.');
     }
 
-    public function destroy(Brand $brand): JsonResponse
+    public function destroy(Brand $brand_uid): JsonResponse
     {
-        $brandName = $brand->nama;
-        $oldData = $brand->toArray();
+        $brandName = $brand_uid->nama;
+        $oldData = $brand_uid->toArray();
 
-        $brand->delete();
+        $brand_uid->delete();
 
         ActivityLog::log(
             'delete_brand',

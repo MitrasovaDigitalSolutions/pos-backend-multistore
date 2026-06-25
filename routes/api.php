@@ -46,15 +46,15 @@ Route::prefix('v1')->group(function () {
         // Read Users
         Route::middleware(['permission:view_users|manage_users'])->group(function () {
             Route::get('users', [UserController::class, 'index']);
-            Route::get('users/{user}', [UserController::class, 'show']);
+            Route::get('users/{user_uid}', [UserController::class, 'show']);
         });
 
         // Write/Modify Users
         Route::middleware(['permission:manage_users'])->group(function () {
             Route::post('users', [UserController::class, 'store']);
-            Route::put('users/{user}', [UserController::class, 'update']);
-            Route::patch('users/{user}', [UserController::class, 'update']);
-            Route::delete('users/{user}', [UserController::class, 'destroy']);
+            Route::put('users/{user_uid}', [UserController::class, 'update']);
+            Route::patch('users/{user_uid}', [UserController::class, 'update']);
+            Route::delete('users/{user_uid}', [UserController::class, 'destroy']);
         });
 
         // Activity Logs
@@ -82,15 +82,15 @@ Route::prefix('v1')->group(function () {
             Route::get('products/barcode/{barcode}', [ProductController::class, 'showByBarcode']);
             Route::get('products/price-logs', [ProductController::class, 'allPriceLogs']);
             Route::get('products/{product_uid}/price-logs', [ProductController::class, 'itemPriceLogs']);
-            Route::get('products/{product}', [ProductController::class, 'show']);
+            Route::get('products/{product_uid}', [ProductController::class, 'show']);
             Route::get('products/{product_uid}/print-barcode', [ProductController::class, 'printBarcode']);
             Route::match(['get', 'post'], 'products/print-barcodes', [ProductController::class, 'printBarcodesBulk']);
 
             Route::get('categories', [CategoryController::class, 'index']);
-            Route::get('categories/{category}', [CategoryController::class, 'show']);
+            Route::get('categories/{category_uid}', [CategoryController::class, 'show']);
 
             Route::get('brands', [BrandController::class, 'index']);
-            Route::get('brands/{brand}', [BrandController::class, 'show']); 
+            Route::get('brands/{brand_uid}', [BrandController::class, 'show']); 
         });
 
         // Manage Products
@@ -101,17 +101,17 @@ Route::prefix('v1')->group(function () {
             Route::post('template-product/import', [ProductController::class, 'importTemplate']);
             Route::get('template-product/import/progress/{import}', [ProductController::class, 'progress'])->name('products.import.progress');
 
-            Route::put('products/{product}', [ProductController::class, 'update']);
-            Route::delete('products/{product}', [ProductController::class, 'destroy']);
-            Route::patch('products/{product}/status', [ProductController::class, 'changeStatus']);
+            Route::put('products/{product_uid}', [ProductController::class, 'update']);
+            Route::delete('products/{product_uid}', [ProductController::class, 'destroy']);
+            Route::patch('products/{product_uid}/status', [ProductController::class, 'changeStatus']);
 
             Route::post('categories', [CategoryController::class, 'store']);
-            Route::put('categories/{category}', [CategoryController::class, 'update']);
-            Route::delete('categories/{category}', [CategoryController::class, 'destroy']);
+            Route::put('categories/{category_uid}', [CategoryController::class, 'update']);
+            Route::delete('categories/{category_uid}', [CategoryController::class, 'destroy']);
 
             Route::post('brands', [BrandController::class, 'store']);
-            Route::put('brands/{brand}', [BrandController::class, 'update']);
-            Route::delete('brands/{brand}', [BrandController::class, 'destroy']);
+            Route::put('brands/{brand_uid}', [BrandController::class, 'update']);
+            Route::delete('brands/{brand_uid}', [BrandController::class, 'destroy']);
         });
     });
 
@@ -162,21 +162,21 @@ Route::prefix('v1')->group(function () {
             Route::middleware(['permission:operate_cash_drawer|manage_cash_drawer'])->group(function () {
                 Route::get('current', [CashDrawerController::class, 'current']);
                 Route::post('open', [CashDrawerController::class, 'open']);
-                Route::post('sessions/{session}/cash-in', [CashDrawerController::class, 'cashIn']);
-                Route::post('sessions/{session}/cash-out', [CashDrawerController::class, 'cashOut']);
-                Route::post('sessions/{session}/close', [CashDrawerController::class, 'close']);
+                Route::post('sessions/{session_uid}/cash-in', [CashDrawerController::class, 'cashIn']);
+                Route::post('sessions/{session_uid}/cash-out', [CashDrawerController::class, 'cashOut']);
+                Route::post('sessions/{session_uid}/close', [CashDrawerController::class, 'close']);
             });
 
             Route::middleware(['permission:operate_cash_drawer|view_cash_drawer'])->group(function () {
-                Route::get('sessions/{session}', [CashDrawerController::class, 'show']);
+                Route::get('sessions/{session_uid}', [CashDrawerController::class, 'show']);
             });
         });
 
         // Read Transactions (Supervisor+ & Cashier)
         Route::middleware(['permission:view_sales|create_sales'])->group(function () {
             Route::get('transactions', [TransactionController::class, 'index']); // Paginated history
-            Route::get('transactions/{sale_id}', [TransactionController::class, 'show']);
-            Route::get('transactions-print/{sale}', [ReportController::class, 'printStrukKasir']);
+            Route::get('transactions/{sale_uid}', [TransactionController::class, 'show']);
+            Route::get('transactions-print/{sale_uid}', [ReportController::class, 'printStrukKasir']);
         });
 
         // Cashier Operations (create_sales)

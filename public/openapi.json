@@ -349,7 +349,7 @@
                 }
             }
         },
-        "/api/v1/users/{user}": {
+        "/api/v1/users/{user_uid}": {
             "get": {
                 "tags": [
                     "Auth"
@@ -363,13 +363,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "user",
+                        "name": "user_uid",
                         "in": "path",
-                        "description": "User ID.",
+                        "description": "User Uid.",
                         "required": true,
                         "schema": {
-                            "type": "integer",
-                            "example": 1
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -416,13 +417,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "user",
+                        "name": "user_uid",
                         "in": "path",
-                        "description": "User ID.",
+                        "description": "User Uid.",
                         "required": true,
                         "schema": {
-                            "type": "integer",
-                            "example": 1
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -487,13 +489,14 @@
                 ],
                 "parameters": [
                     {
-                        "name": "user",
+                        "name": "user_uid",
                         "in": "path",
-                        "description": "User ID.",
+                        "description": "User Uid.",
                         "required": true,
                         "schema": {
-                            "type": "integer",
-                            "example": 1
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -2886,7 +2889,7 @@
                 }
             }
         },
-        "/api/v1/cash-drawer/sessions/{session}": {
+        "/api/v1/cash-drawer/sessions/{session_uid}": {
             "get": {
                 "tags": [
                     "Cash Drawer"
@@ -2900,11 +2903,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "session",
+                        "name": "session_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -2921,7 +2926,7 @@
                 }
             }
         },
-        "/api/v1/cash-drawer/sessions/{session}/cash-in": {
+        "/api/v1/cash-drawer/sessions/{session_uid}/cash-in": {
             "post": {
                 "tags": [
                     "Cash Drawer"
@@ -2935,11 +2940,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "session",
+                        "name": "session_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -2977,7 +2984,7 @@
                 }
             }
         },
-        "/api/v1/cash-drawer/sessions/{session}/cash-out": {
+        "/api/v1/cash-drawer/sessions/{session_uid}/cash-out": {
             "post": {
                 "tags": [
                     "Cash Drawer"
@@ -2991,11 +2998,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "session",
+                        "name": "session_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -3034,7 +3043,7 @@
                 }
             }
         },
-        "/api/v1/cash-drawer/sessions/{session}/close": {
+        "/api/v1/cash-drawer/sessions/{session_uid}/close": {
             "post": {
                 "tags": [
                     "Cash Drawer"
@@ -3048,11 +3057,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "session",
+                        "name": "session_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -3265,7 +3276,7 @@
                 ]
             }
         },
-        "/api/v1/transactions/{sale_id}": {
+        "/api/v1/transactions/{sale_uid}": {
             "get": {
                 "tags": [
                     "Transactions"
@@ -3273,7 +3284,7 @@
                 "summary": "Get sale detail",
                 "parameters": [
                     {
-                        "$ref": "#/components/parameters/SaleId"
+                        "$ref": "#/components/parameters/SaleUid"
                     }
                 ],
                 "responses": {
@@ -3298,7 +3309,7 @@
                 ]
             }
         },
-        "/api/v1/transactions-print/{sale_id}": {
+        "/api/v1/transactions-print/{sale_uid}": {
             "get": {
                 "tags": [
                     "Transactions"
@@ -3306,7 +3317,7 @@
                 "summary": "Print receipt",
                 "parameters": [
                     {
-                        "$ref": "#/components/parameters/SaleId"
+                        "$ref": "#/components/parameters/SaleUid"
                     }
                 ],
                 "responses": {
@@ -3315,7 +3326,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/SaleId"
+                                    "$ref": "#/components/schemas/Sale"
                                 }
                             }
                         }
@@ -3893,7 +3904,7 @@
                 }
             }
         },
-        "/api/v1/categories/{category}": {
+        "/api/v1/categories/{category_uid}": {
             "get": {
                 "tags": [
                     "Categories"
@@ -3906,11 +3917,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "category",
+                        "name": "category_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -3948,11 +3961,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "category",
+                        "name": "category_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -4009,11 +4024,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "category",
+                        "name": "category_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -4130,7 +4147,7 @@
                 }
             }
         },
-        "/api/v1/brands/{brand}": {
+        "/api/v1/brands/{brand_uid}": {
             "get": {
                 "tags": [
                     "Brands"
@@ -4143,11 +4160,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "brand",
+                        "name": "brand_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -4185,11 +4204,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "brand",
+                        "name": "brand_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -4246,11 +4267,13 @@
                 ],
                 "parameters": [
                     {
-                        "name": "brand",
+                        "name": "brand_uid",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "123e4567-e89b-12d3-a456-426614174000"
                         }
                     }
                 ],
@@ -9408,10 +9431,10 @@
                     "example": "00000000-0000-0000-0000-000000000001"
                 }
             },
-            "SaleId": {
-                "name": "sale_id",
+            "SaleUid": {
+                "name": "sale_uid",
                 "in": "path",
-                "description": "Sale ID (integer ID, transaction number, or offline UUID).",
+                "description": "Sale UUID, transaction number, or offline UUID.",
                 "required": true,
                 "schema": {
                     "type": "string",

@@ -58,12 +58,12 @@ class CashDrawerController extends Controller
         return $this->responseSuccess($session, 'Status cash drawer berhasil dimuat.');
     }
 
-    public function show(Request $request, CashDrawerSession $session): JsonResponse
+    public function show(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
-        $this->authorizeView($session, $request->user());
+        $this->authorizeView($session_uid, $request->user());
 
         return $this->responseSuccess(
-            $session->load(['user', 'closedBy', 'movements.user', 'transactions.items']),
+            $session_uid->load(['user', 'closedBy', 'movements.user', 'transactions.items']),
             'Detail cash drawer berhasil dimuat.'
         );
     }
@@ -138,8 +138,9 @@ class CashDrawerController extends Controller
         return $this->responseSuccess($session, 'Cash drawer berhasil dibuka.', 201);
     }
 
-    public function cashIn(Request $request, CashDrawerSession $session): JsonResponse
+    public function cashIn(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        $session = $session_uid;
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -195,8 +196,9 @@ class CashDrawerController extends Controller
         return $this->responseSuccess($session, 'Cash in berhasil dicatat.');
     }
 
-    public function cashOut(Request $request, CashDrawerSession $session): JsonResponse
+    public function cashOut(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        $session = $session_uid;
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'note' => ['required', 'string', 'max:500'],
@@ -251,8 +253,9 @@ class CashDrawerController extends Controller
         return $this->responseSuccess($session, 'Cash out berhasil dicatat.');
     }
 
-    public function close(Request $request, CashDrawerSession $session): JsonResponse
+    public function close(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        $session = $session_uid;
         $validated = $request->validate([
             'actual_closing_balance' => ['required', 'integer', 'min:0'],
             'closing_note' => ['nullable', 'string', 'max:500'],

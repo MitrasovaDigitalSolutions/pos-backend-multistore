@@ -1081,8 +1081,10 @@ class ReportController extends Controller
         return $pdf->stream('laporan-penjualan.pdf');
     }
 
-    public function printStrukKasir(Sale $sale){
-        $sale->load(['items.product', 'user']);
-        return view('receipt-print', compact('sale'));
+    public function printStrukKasir(Sale $sale_uid){
+        $sale_uid->load(['items.product', 'user']);
+        return view('receipt-print', [
+            'sale' => $sale_uid
+        ]);
     }
 }

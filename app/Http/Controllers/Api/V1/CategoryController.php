@@ -64,36 +64,36 @@ class CategoryController extends Controller
         return $this->responseSuccess($category, 'Kategori berhasil ditambahkan.', 201);
     }
 
-    public function show(Category $category): JsonResponse
+    public function show(Category $category_uid): JsonResponse
     {
-        return $this->responseSuccess($category, 'Detail kategori berhasil dimuat.');
+        return $this->responseSuccess($category_uid, 'Detail kategori berhasil dimuat.');
     }
 
-    public function update(Request $request, Category $category): JsonResponse
+    public function update(Request $request, Category $category_uid): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category->uid)],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category_uid->uid)],
         ]);
 
-        $oldData = $category->toArray();
-        $category->update(['nama' => $validated['nama']]);
+        $oldData = $category_uid->toArray();
+        $category_uid->update(['nama' => $validated['nama']]);
 
         ActivityLog::log(
             'update_category',
-            "Category '{$category->nama}' was updated.",
-            $category,
-            ['old' => $oldData, 'new' => $category->toArray()]
+            "Category '{$category_uid->nama}' was updated.",
+            $category_uid,
+            ['old' => $oldData, 'new' => $category_uid->toArray()]
         );
 
-        return $this->responseSuccess($category, 'Kategori berhasil diperbarui.');
+        return $this->responseSuccess($category_uid, 'Kategori berhasil diperbarui.');
     }
 
-    public function destroy(Category $category): JsonResponse
+    public function destroy(Category $category_uid): JsonResponse
     {
-        $categoryName = $category->nama;
-        $oldData = $category->toArray();
+        $categoryName = $category_uid->nama;
+        $oldData = $category_uid->toArray();
 
-        $category->delete();
+        $category_uid->delete();
 
         ActivityLog::log(
             'delete_category',

@@ -90,16 +90,16 @@ class UserController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(User $user): JsonResponse
+    public function show(User $user_uid): JsonResponse
     {
-        $user->load(['roles', 'permissions']);
-        return $this->responseSuccess(new UserResource($user), 'Detail user berhasil dimuat.');
+        $user_uid->load(['roles', 'permissions']);
+        return $this->responseSuccess(new UserResource($user_uid), 'Detail user berhasil dimuat.');
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(UserUpdateRequest $request, User $user): JsonResponse
+    public function update(UserUpdateRequest $request, User $user_uid): JsonResponse
     {
         $userData = [
             'name' => $request->name,
@@ -113,24 +113,24 @@ class UserController extends Controller
             $userData['password'] = Hash::make($request->password);
         }
 
-        $oldData = array_intersect_key($user->getOriginal(), $userData);
+        $oldData = array_intersect_key($user_uid->getOriginal(), $userData);
 
-        $user->update($userData);
-        $user->syncRoles($request->roles);
+        $user_uid->update($userData);
+        $user_uid->syncRoles($request->roles);
 
-        $changes = $user->getChanges();
+        $changes = $user_uid->getChanges();
         if (!empty($changes)) {
             // Exclude security sensitive fields from JSON properties logs
             unset($changes['password']);
             unset($oldData['password']);
-            \App\Models\ActivityLog::log('update_user', "User '{$user->name}' was updated.", $user, [
+            \App\Models\ActivityLog::log('update_user', "User '{$user_uid->name}' was updated.", $user_uid, [
                 'old' => array_intersect_key($oldData, $changes),
                 'new' => $changes
             ]);
         }
 
         return $this->responseSuccess(
-            new UserResource($user->fresh(['roles', 'permissions'])),
+            new UserResource($user_uid->fresh(['roles', 'permissions'])),
             'User berhasil diperbarui.'
         );
     }
@@ -138,13 +138,13 @@ class UserController extends Controller
     /**
      * Remove the specified resource from storage (Deactivate).
      */
-    public function destroy(User $user): JsonResponse
+    public function destroy(User $user_uid): JsonResponse
     {
         // For POS audits, we deactivate rather than hard delete users
-        $user->update(['status' => 'inactive']);
+        $user_uid->update(['status' => 'inactive']);
 
-        \App\Models\ActivityLog::log('deactivate_user', "User '{$user->name}' was deactivated.", $user);
+        \App\Models\ActivityLog::log('deactivate_user', "User '{$user_uid->name}' was deactivated.", $user_uid);
 
-        return $this->responseSuccess(new UserResource($user), 'User berhasil dinonaktifkan.');
+        return $this->responseSuccess(new UserResource($user_uid), 'User berhasil dinonaktifkan.');
     }
 }

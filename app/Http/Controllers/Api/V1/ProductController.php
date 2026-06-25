@@ -103,8 +103,8 @@ class ProductController extends Controller
             '*.harga_beli' => ['nullable', 'integer', 'min:0'],
             '*.margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             '*.status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
-            '*.category_uid' => ['nullable', 'integer', 'exists:categories,uid'],
-            '*.brand_uid' => ['nullable', 'integer', 'exists:brands,uid'],
+            '*.category_uid' => ['nullable', 'string', 'exists:categories,uid'],
+            '*.brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
             '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
             'nama' => ['required', 'string', 'max:255'],
@@ -154,17 +154,17 @@ class ProductController extends Controller
         );
     }
 
-    public function show(Product $product): JsonResponse
+    public function show(Product $product_uid): JsonResponse
     {
-        return $this->responseSuccess($product->load(['category', 'brand']), 'Detail produk berhasil dimuat.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Detail produk berhasil dimuat.');
     }
 
-    public function update(Request $request, Product $product): JsonResponse
+    public function update(Request $request, Product $product_uid): JsonResponse
     {
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
-            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product->uid)],
+            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid)],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['sometimes', 'nullable', 'integer', 'min:0'],
@@ -178,61 +178,61 @@ class ProductController extends Controller
 
         if ($request->hasFile('image')) {
             // Delete old image file
-            if ($product->image_path) {
-                Storage::disk('public')->delete($product->image_path);
+            if ($product_uid->image_path) {
+                Storage::disk('public')->delete($product_uid->image_path);
             }
             $path = $request->file('image')->store('products', 'public');
             $validated['image_path'] = $path;
         }
 
-        $oldData = array_intersect_key($product->getOriginal(), $validated);
+        $oldData = array_intersect_key($product_uid->getOriginal(), $validated);
 
-        $product->update($validated);
+        $product_uid->update($validated);
 
-        $changes = $product->getChanges();
+        $changes = $product_uid->getChanges();
         if (!empty($changes)) {
-            ActivityLog::log('update_product', "Product '{$product->nama}' was updated.", $product, [
+            ActivityLog::log('update_product', "Product '{$product_uid->nama}' was updated.", $product_uid, [
                 'old' => array_intersect_key($oldData, $changes),
                 'new' => $changes
             ]);
         }
 
-        return $this->responseSuccess($product->load(['category', 'brand']), 'Produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diperbarui.');
     }
 
-    public function destroy(Product $product): JsonResponse
+    public function destroy(Product $product_uid): JsonResponse
     {
-        $productName = $product->nama;
-        $oldData = $product->toArray();
+        $productName = $product_uid->nama;
+        $oldData = $product_uid->toArray();
 
         // Delete associated image file
-        if ($product->image_path) {
-            Storage::disk('public')->delete($product->image_path);
+        if ($product_uid->image_path) {
+            Storage::disk('public')->delete($product_uid->image_path);
         }
 
-        $product->delete();
+        $product_uid->delete();
 
         ActivityLog::log('delete_product', "Product '{$productName}' was deleted.", null, ['old' => $oldData]);
 
         return $this->responseSuccess(null, 'Produk berhasil dihapus.');
     }
 
-    public function changeStatus(Request $request, Product $product): JsonResponse
+    public function changeStatus(Request $request, Product $product_uid): JsonResponse
     {
         $validated = $request->validate([
             'status' => ['required', 'string', Rule::in(['active', 'inactive'])],
         ]);
 
-        $oldStatus = $product->status;
+        $oldStatus = $product_uid->status;
 
-        $product->update(['status' => $validated['status']]);
+        $product_uid->update(['status' => $validated['status']]);
 
-        ActivityLog::log('change_product_status', "Product '{$product->nama}' status changed to '{$validated['status']}'.", $product, [
+        ActivityLog::log('change_product_status', "Product '{$product_uid->nama}' status changed to '{$validated['status']}'.", $product_uid, [
             'old' => ['status' => $oldStatus],
             'new' => ['status' => $validated['status']]
         ]);
 
-        return $this->responseSuccess($product->load(['category', 'brand']), 'Status produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Status produk berhasil diperbarui.');
     }
 
     public function showByBarcode(string $barcode, Request $request): JsonResponse
