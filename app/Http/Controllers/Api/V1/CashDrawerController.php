@@ -112,6 +112,13 @@ class CashDrawerController extends Controller
             );
 
             if ($openingBalance > 0) {
+                $mainAccount = \App\Models\CashAccount::where('uid', $this->getMainCashAccountUid())->lockForUpdate()->first();
+                if ($mainAccount && $mainAccount->saldo < $openingBalance) {
+                    throw ValidationException::withMessages([
+                        'opening_balance' => ['Saldo Kas Utama tidak mencukupi untuk membuka drawer dengan nominal ini.']
+                    ]);
+                }
+
                 \App\Models\CashLedger::create([
                     'cash_account_uid' => $this->getMainCashAccountUid(),
                     'amount' => -$openingBalance,
@@ -169,8 +176,15 @@ class CashDrawerController extends Controller
             );
 
             // Double-entry transfer: Kas Utama -> Kas Kasir
+            $mainAccount = \App\Models\CashAccount::where('uid', $this->getMainCashAccountUid())->lockForUpdate()->first();
+            if ($mainAccount && $mainAccount->saldo < $amount) {
+                throw ValidationException::withMessages([
+                    'amount' => ['Saldo Kas Utama tidak mencukupi untuk cash in.']
+                ]);
+            }
+
             \App\Models\CashLedger::create([
-                'cash_account_uid' => $this->getMainCashAccountUid(),
+                'cash_account_uid' => $mainAccount->uid ?? $this->getMainCashAccountUid(),
                 'amount' => -$amount,
                 'tipe' => 'transfer',
                 'kategori' => 'cash_in',

@@ -66,26 +66,30 @@ class Sale extends Model
 
     protected static function booted()
     {
-        static::created(function (Sale $sale) {
-            if ($sale->status !== 'void' && in_array($sale->metode_pembayaran, ['cash', 'split'])) {
-                $cashAmount = $sale->metode_pembayaran === 'split' ? (int)$sale->cash_amount : (int)$sale->total;
-                if ($cashAmount > 0) {
-                    CashLedger::create([
-                        'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID),
-                        'amount' => $cashAmount,
-                        'tipe' => 'inflow',
-                        'kategori' => 'sales',
-                        'sale_uid' => $sale->uid,
-                        'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
-                    ]);
-                }
-            }
-        });
+        // Remove created observer completely since sale is created as draft
 
-        static::updating(function (Sale $sale) {
+        static::updated(function (Sale $sale) {
             $oldStatus = $sale->getOriginal('status');
             $newStatus = $sale->status;
 
+            // When a sale transitions from draft to completed
+            if ($oldStatus === 'draft' && $newStatus === 'completed') {
+                if (in_array($sale->metode_pembayaran, ['cash', 'split'])) {
+                    $cashAmount = $sale->metode_pembayaran === 'split' ? (int)$sale->cash_amount : (int)$sale->total;
+                    if ($cashAmount > 0) {
+                        CashLedger::create([
+                            'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID),
+                            'amount' => $cashAmount,
+                            'tipe' => 'inflow',
+                            'kategori' => 'sales',
+                            'sale_uid' => $sale->uid,
+                            'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
+                        ]);
+                    }
+                }
+            }
+
+            // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
                 // Remove the cash ledger entry to reverse account balance effect
                 CashLedger::where('sale_uid', $sale->uid)->delete();

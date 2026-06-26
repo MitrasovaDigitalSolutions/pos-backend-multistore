@@ -24,21 +24,21 @@ class DatabaseSeeder extends Seeder
             MemberSeeder::class,
         ]);
 
-        $register = \App\Models\CashAccount::updateOrCreate([
+        $register = \App\Models\CashAccount::firstOrCreate([
             'tipe' => 'register',
         ], [
             'nama' => 'Kas Kasir',
             'saldo' => 0,
         ]);
 
-        $main = \App\Models\CashAccount::updateOrCreate([
+        $main = \App\Models\CashAccount::firstOrCreate([
             'tipe' => 'cash',
         ], [
             'nama' => 'Kas Utama',
             'saldo' => 0,
         ]);
 
-        $bank = \App\Models\CashAccount::updateOrCreate([
+        $bank = \App\Models\CashAccount::firstOrCreate([
             'tipe' => 'bank',
         ], [
             'nama' => 'Saldo Bank',

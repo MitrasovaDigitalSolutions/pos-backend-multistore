@@ -62,6 +62,14 @@ class ReceivingPaymentController extends Controller
         }
 
         $payment = DB::transaction(function () use ($stockReceivingId, $nominal, $validated, $request) {
+            $account = \App\Models\CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->firstOrFail();
+            
+            if ($account->saldo < $nominal) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk pembayaran ini.']
+                ]);
+            }
+
             $nomorTransaksi = $this->generateNomorTransaksi();
 
             $payment = SupplierPayment::create([
@@ -154,6 +162,23 @@ class ReceivingPaymentController extends Controller
         $oldData = $payment->toArray();
 
         DB::transaction(function () use ($validated, $payment, $nominal) {
+            $newAccountId = $validated['cash_account_uid'];
+            
+            if ($newAccountId !== $payment->cash_account_uid || $nominal !== $payment->jumlah_bayar) {
+                $account = \App\Models\CashAccount::where('uid', $newAccountId)->lockForUpdate()->firstOrFail();
+                $availableBalance = $account->saldo;
+                
+                if ($newAccountId === $payment->cash_account_uid) {
+                    $availableBalance += $payment->jumlah_bayar; // Add back old amount for recalculation
+                }
+
+                if ($availableBalance < $nominal) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk memperbarui pembayaran ini.']
+                    ]);
+                }
+            }
+
             $payment->update([
                 'jumlah_bayar' => $nominal,
                 'cash_account_uid' => $validated['cash_account_uid'],

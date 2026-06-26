@@ -61,16 +61,15 @@ class ExpenseController extends Controller
             'tanggal' => ['required', 'date'],
         ]);
 
-        // Check balance sufficiency
-        $account = CashAccount::find($validated['cash_account_uid']);
-        if ($account->saldo < $validated['amount']) {
-            return response()->json([
-                'message' => 'Saldo akun kas tidak mencukupi untuk mencatat pengeluaran ini.',
-                'errors' => ['cash_account_uid' => ['Saldo tidak mencukupi.']]
-            ], 422);
-        }
-
         $expense = DB::transaction(function () use ($validated) {
+            // Check balance sufficiency inside transaction with lock
+            $account = CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->first();
+            if ($account->saldo < $validated['amount']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk mencatat pengeluaran ini.']
+                ]);
+            }
+
             return Expense::create($validated);
         });
 
@@ -98,27 +97,28 @@ class ExpenseController extends Controller
             'tanggal' => ['sometimes', 'required', 'date'],
         ]);
 
-        // Check balance sufficiency if cash_account_uid or amount is changed
-        $newAccountId = $validated['cash_account_uid'] ?? $expense->cash_account_uid;
-        $newAmount = $validated['amount'] ?? $expense->amount;
+        $expense = DB::transaction(function () use ($expense, $validated) {
+            // Check balance sufficiency if cash_account_uid or amount is changed
+            $newAccountId = $validated['cash_account_uid'] ?? $expense->cash_account_uid;
+            $newAmount = $validated['amount'] ?? $expense->amount;
 
-        if ($newAccountId !== $expense->cash_account_uid || $newAmount !== $expense->amount) {
-            $account = CashAccount::find($newAccountId);
-            $availableBalance = $account->saldo;
-            if ($newAccountId === $expense->cash_account_uid) {
-                $availableBalance += $expense->amount; // Add back old amount for recalculation
+            if ($newAccountId !== $expense->cash_account_uid || $newAmount !== $expense->amount) {
+                $account = CashAccount::where('uid', $newAccountId)->lockForUpdate()->first();
+                $availableBalance = $account->saldo;
+                
+                if ($newAccountId === $expense->cash_account_uid) {
+                    $availableBalance += $expense->amount; // Add back old amount for recalculation
+                }
+
+                if ($availableBalance < $newAmount) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk memperbarui pengeluaran ini.']
+                    ]);
+                }
             }
 
-            if ($availableBalance < $newAmount) {
-                return response()->json([
-                    'message' => 'Saldo akun kas tidak mencukupi untuk memperbarui pengeluaran ini.',
-                    'errors' => ['cash_account_uid' => ['Saldo tidak mencukupi.']]
-                  ], 422);
-            }
-        }
-
-        DB::transaction(function () use ($expense, $validated) {
             $expense->update($validated);
+            return $expense;
         });
 
         ActivityLog::log(

@@ -70,13 +70,15 @@ class CashAccountController extends Controller
         $kategori = $validated['kategori'] ?? 'credit_manual';
         $catatan = $validated['catatan'] ?? null;
 
-        if ($amount > $account->saldo) {
-            throw ValidationException::withMessages([
-                'amount' => ['Nominal credit melebihi saldo kas yang tersedia.'],
-            ]);
-        }
+        DB::transaction(function () use ($cash_account_uid, $amount, $kategori, $catatan) {
+            $account = CashAccount::where('uid', $cash_account_uid)->lockForUpdate()->firstOrFail();
 
-        DB::transaction(function () use ($account, $amount, $kategori, $catatan) {
+            if ($amount > $account->saldo) {
+                throw ValidationException::withMessages([
+                    'amount' => ['Nominal credit melebihi saldo kas yang tersedia.'],
+                ]);
+            }
+
             CashLedger::create([
                 'cash_account_uid' => $account->uid,
                 'amount' => -$amount,
@@ -111,16 +113,25 @@ class CashAccountController extends Controller
         $amount = (int) $validated['amount'];
         $catatan = $validated['catatan'] ?? null;
 
-        $fromAccount = CashAccount::where('uid', $validated['from_account_uid'])->firstOrFail();
-        $toAccount = CashAccount::where('uid', $validated['to_account_uid'])->firstOrFail();
+        $uids = [$validated['from_account_uid'], $validated['to_account_uid']];
+        sort($uids); // Sort to prevent deadlocks
 
-        if ($amount > $fromAccount->saldo) {
-            throw ValidationException::withMessages([
-                'amount' => ['Nominal transfer melebihi saldo kas pengirim yang tersedia.'],
-            ]);
-        }
+        $accounts = DB::transaction(function () use ($validated, $amount, $catatan, $uids) {
+            $accounts = CashAccount::whereIn('uid', $uids)->lockForUpdate()->get()->keyBy('uid');
+            
+            $fromAccount = $accounts->get($validated['from_account_uid']);
+            $toAccount = $accounts->get($validated['to_account_uid']);
 
-        DB::transaction(function () use ($fromAccount, $toAccount, $amount, $catatan) {
+            if (!$fromAccount || !$toAccount) {
+                abort(404, 'Akun kas tidak ditemukan.');
+            }
+
+            if ($amount > $fromAccount->saldo) {
+                throw ValidationException::withMessages([
+                    'amount' => ['Nominal transfer melebihi saldo kas pengirim yang tersedia.'],
+                ]);
+            }
+
             // Outflow from source account
             CashLedger::create([
                 'cash_account_uid' => $fromAccount->uid,
@@ -148,12 +159,14 @@ class CashAccountController extends Controller
                     'catatan' => $catatan,
                 ]
             );
+
+            return [
+                'from_account' => $fromAccount->fresh(),
+                'to_account' => $toAccount->fresh(),
+            ];
         });
 
-        return $this->responseSuccess([
-            'from_account' => $fromAccount->fresh(),
-            'to_account' => $toAccount->fresh(),
-        ], 'Transfer saldo akun kas berhasil dicatat.');
+        return $this->responseSuccess($accounts, 'Transfer saldo akun kas berhasil dicatat.');
     }
 
     public function cashFlow(Request $request): JsonResponse

@@ -27,7 +27,7 @@ class CashDrawerTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
 
         \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
-        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 10000000]);
 
         $this->cashierUser = User::create([
             'name' => 'Cashier User',
