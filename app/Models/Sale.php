@@ -74,6 +74,7 @@ class Sale extends Model
 
             // When a sale transitions from draft to completed
             if ($oldStatus === 'draft' && $newStatus === 'completed') {
+                // Handle Cash Portion (Kas Kasir)
                 if (in_array($sale->metode_pembayaran, ['cash', 'split'])) {
                     $cashAmount = $sale->metode_pembayaran === 'split' ? (int)$sale->cash_amount : (int)$sale->total;
                     if ($cashAmount > 0) {
@@ -84,6 +85,21 @@ class Sale extends Model
                             'kategori' => 'sales',
                             'sale_uid' => $sale->uid,
                             'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
+                        ]);
+                    }
+                }
+
+                // Handle Card Portion (Saldo Bank)
+                if (in_array($sale->metode_pembayaran, ['card', 'split'])) {
+                    $cardAmount = $sale->metode_pembayaran === 'split' ? (int)$sale->card_amount : (int)$sale->total;
+                    if ($cardAmount > 0) {
+                        CashLedger::create([
+                            'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_BANK_UID),
+                            'amount' => $cardAmount,
+                            'tipe' => 'inflow',
+                            'kategori' => 'sales',
+                            'sale_uid' => $sale->uid,
+                            // Card payments do NOT go into the physical cash drawer session
                         ]);
                     }
                 }
