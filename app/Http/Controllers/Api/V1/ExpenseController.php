@@ -61,6 +61,13 @@ class ExpenseController extends Controller
             'tanggal' => ['required', 'date'],
         ]);
 
+        $account = CashAccount::find($validated['cash_account_uid']);
+        if ($account && $account->tipe === 'register') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran global. Gunakan Kas Utama atau fitur Cash Out di Laci Kasir.']
+            ]);
+        }
+
         $expense = DB::transaction(function () use ($validated) {
             // Check balance sufficiency inside transaction with lock
             $account = CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->first();
@@ -96,6 +103,15 @@ class ExpenseController extends Controller
             'catatan' => ['nullable', 'string'],
             'tanggal' => ['sometimes', 'required', 'date'],
         ]);
+
+        if (isset($validated['cash_account_uid'])) {
+            $account = CashAccount::find($validated['cash_account_uid']);
+            if ($account && $account->tipe === 'register') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran global. Gunakan Kas Utama atau fitur Cash Out di Laci Kasir.']
+                ]);
+            }
+        }
 
         $expense = DB::transaction(function () use ($expense, $validated) {
             // Check balance sufficiency if cash_account_uid or amount is changed

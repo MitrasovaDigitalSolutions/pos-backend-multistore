@@ -44,6 +44,13 @@ class ReceivingPaymentController extends Controller
         $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'];
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
+        $account = \App\Models\CashAccount::find($validated['cash_account_uid']);
+        if ($account && $account->tipe === 'register') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
+            ]);
+        }
+
         $receiving = StockReceiving::find($stockReceivingId);
         if (!$receiving) {
             return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
@@ -129,6 +136,13 @@ class ReceivingPaymentController extends Controller
             'metode_pembayaran' => 'required|string|max:50',
             'catatan' => 'nullable|string',
         ]);
+
+        $account = \App\Models\CashAccount::find($validated['cash_account_uid']);
+        if ($account && $account->tipe === 'register') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
+            ]);
+        }
 
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
