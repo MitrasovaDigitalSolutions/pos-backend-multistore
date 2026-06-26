@@ -22,13 +22,13 @@ class UserUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        $user = $this->route('user');
+        $user = $this->route('user_uid');
         $userId = $user instanceof \App\Models\User ? $user->uid : $user;
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($userId)],
-            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
+            'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($userId, 'uid')],
+            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId, 'uid')],
             'password' => ['nullable', 'string', 'min:6'],
             'roles' => ['required', 'array'],
             'roles.*' => ['string', Rule::in(['admin', 'manajer_toko', 'supervisor', 'kasir'])],

@@ -10,9 +10,84 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class UserController extends Controller
 {
+    /**
+     * Role ranking (higher number = more privileged). Used to enforce that an
+     * actor may only assign or manage roles at or below their own level.
+     */
+    private const ROLE_LEVELS = [
+        'admin' => 4,
+        'manajer_toko' => 3,
+        'supervisor' => 2,
+        'kasir' => 1,
+    ];
+
+    /**
+     * The highest role level held by the given user (0 if none recognized).
+     */
+    private function userLevel(User $user): int
+    {
+        $level = 0;
+        foreach ($user->getRoleNames() as $role) {
+            $level = max($level, self::ROLE_LEVELS[$role] ?? 0);
+        }
+
+        return $level;
+    }
+
+    /**
+     * The highest level among a set of role names.
+     */
+    private function rolesLevel(array $roles): int
+    {
+        $level = 0;
+        foreach ($roles as $role) {
+            $level = max($level, self::ROLE_LEVELS[$role] ?? 0);
+        }
+
+        return $level;
+    }
+
+    /**
+     * Ensure the actor may assign the requested roles (none above their level).
+     */
+    private function assertCanAssignRoles(User $actor, array $roles): void
+    {
+        if ($this->rolesLevel($roles) > $this->userLevel($actor)) {
+            abort(403, 'Anda tidak dapat memberikan role yang lebih tinggi dari role Anda.');
+        }
+    }
+
+    /**
+     * Ensure the actor may manage (modify/deactivate) the target user.
+     */
+    private function assertCanManage(User $actor, User $target): void
+    {
+        if ($this->userLevel($target) > $this->userLevel($actor)) {
+            abort(403, 'Anda tidak dapat mengelola pengguna dengan role yang lebih tinggi.');
+        }
+    }
+
+    /**
+     * Block deactivating the last remaining active admin.
+     */
+    private function assertNotLastActiveAdmin(User $target): void
+    {
+        if (!$target->hasRole('admin')) {
+            return;
+        }
+
+        $activeAdmins = User::role('admin')->where('status', 'active')->count();
+        if ($activeAdmins <= 1) {
+            throw ValidationException::withMessages([
+                'status' => ['Tidak dapat menonaktifkan admin aktif terakhir.'],
+            ]);
+        }
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -67,6 +142,8 @@ class UserController extends Controller
      */
     public function store(UserStoreRequest $request): JsonResponse
     {
+        $this->assertCanAssignRoles($request->user(), $request->roles);
+
         $user = User::create([
             'name' => $request->name,
             'username' => $request->username,
@@ -101,6 +178,15 @@ class UserController extends Controller
      */
     public function update(UserUpdateRequest $request, User $user_uid): JsonResponse
     {
+        $actor = $request->user();
+        $this->assertCanManage($actor, $user_uid);
+        $this->assertCanAssignRoles($actor, $request->roles);
+
+        // Prevent deactivating the last active admin.
+        if ($request->status === 'inactive' && $user_uid->status === 'active') {
+            $this->assertNotLastActiveAdmin($user_uid);
+        }
+
         $userData = [
             'name' => $request->name,
             'username' => $request->username,
@@ -138,8 +224,18 @@ class UserController extends Controller
     /**
      * Remove the specified resource from storage (Deactivate).
      */
-    public function destroy(User $user_uid): JsonResponse
+    public function destroy(Request $request, User $user_uid): JsonResponse
     {
+        $actor = $request->user();
+
+        // Cannot deactivate your own account.
+        if ($actor->uid === $user_uid->uid) {
+            abort(403, 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        }
+
+        $this->assertCanManage($actor, $user_uid);
+        $this->assertNotLastActiveAdmin($user_uid);
+
         // For POS audits, we deactivate rather than hard delete users
         $user_uid->update(['status' => 'inactive']);
 

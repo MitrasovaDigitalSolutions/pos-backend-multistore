@@ -234,4 +234,132 @@ class UserManagementTest extends TestCase
             ->deleteJson("/api/v1/users/{$this->adminUser->uid}")
             ->assertStatus(403);
     }
+
+    public function test_manager_cannot_create_user_with_admin_role(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/users', [
+                'name' => 'Escalation Attempt',
+                'username' => 'escalate',
+                'password' => 'password123',
+                'roles' => ['admin'],
+                'status' => 'active',
+            ])
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('users', ['username' => 'escalate']);
+    }
+
+    public function test_manager_cannot_promote_user_to_admin(): void
+    {
+        $target = User::create([
+            'name' => 'Target Cashier',
+            'username' => 'target_cashier',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+        $target->assignRole('kasir');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/users/{$target->uid}", [
+                'name' => 'Target Cashier',
+                'username' => 'target_cashier',
+                'roles' => ['admin'],
+                'status' => 'active',
+            ])
+            ->assertStatus(403);
+
+        $this->assertFalse($target->fresh()->hasRole('admin'));
+    }
+
+    public function test_manager_cannot_modify_admin_user(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/users/{$this->adminUser->uid}", [
+                'name' => 'Hacked Admin',
+                'username' => 'admin_pos',
+                'roles' => ['admin'],
+                'status' => 'active',
+            ])
+            ->assertStatus(403);
+    }
+
+    public function test_manager_cannot_deactivate_admin_user(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/users/{$this->adminUser->uid}")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('users', [
+            'uid' => $this->adminUser->uid,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_cannot_deactivate_last_active_admin(): void
+    {
+        // Only one admin exists (from setUp). The admin attempts to set their
+        // own status to inactive via update -> blocked by the last-admin guard.
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->putJson("/api/v1/users/{$this->adminUser->uid}", [
+                'name' => 'Admin POS',
+                'username' => 'admin_pos',
+                'roles' => ['admin'],
+                'status' => 'inactive',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['status']);
+
+        $this->assertDatabaseHas('users', [
+            'uid' => $this->adminUser->uid,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_admin_can_deactivate_admin_when_another_active_admin_exists(): void
+    {
+        $secondAdmin = User::create([
+            'name' => 'Second Admin',
+            'username' => 'admin_two',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+        $secondAdmin->assignRole('admin');
+
+        // Two active admins exist, so deactivating one is allowed.
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->deleteJson("/api/v1/users/{$secondAdmin->uid}")
+            ->assertStatus(200);
+
+        $this->assertDatabaseHas('users', [
+            'uid' => $secondAdmin->uid,
+            'status' => 'inactive',
+        ]);
+    }
+
+    public function test_user_cannot_deactivate_self(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/users/{$this->managerUser->uid}")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('users', [
+            'uid' => $this->managerUser->uid,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_manager_can_still_assign_equal_or_lower_roles(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/users', [
+                'name' => 'New Supervisor',
+                'username' => 'new_spv',
+                'password' => 'password123',
+                'roles' => ['supervisor'],
+                'status' => 'active',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.roles.0', 'supervisor');
+    }
 }
