@@ -212,17 +212,18 @@ class TransactionController extends Controller
                 $this->validateAndDeductStock($transaction, $request->user());
                 $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $total);
 
+                $kembalian = $cashReceived - $total;
                 $paymentDetails = [
                     'status' => 'completed',
                     'metode_pembayaran' => 'cash',
                     'nominal_bayar' => $cashReceived,
-                    'kembalian' => $cashReceived - $total,
+                    'kembalian' => $kembalian,
                     'cash_drawer_session_uid' => $cashDrawerSessionId,
                     'member_uid' => $memberId,
                 ];
                 
                 $logAction = 'checkout_cash';
-                $logMessage = "Transaction #{$transaction->uid} was paid using Cash.";
+                $logMessage = "Transaction #{$transaction->uid} was paid using Cash. Received: Rp " . number_format($cashReceived, 0, ',', '.') . ", Change: Rp " . number_format($kembalian, 0, ',', '.');
             } elseif ($metode === 'card') {
                 $memberId = $validated['member_uid'] ?? null;
 
@@ -415,7 +416,11 @@ class TransactionController extends Controller
             $transaction->update($paymentDetails);
 
             $finalTrx = $transaction->fresh(['items.product', 'user','member']);
-            \App\Models\ActivityLog::log($logAction, $logMessage, $finalTrx, ['total' => $finalTrx->total]);
+            \App\Models\ActivityLog::log($logAction, $logMessage, $finalTrx, [
+                'total' => $finalTrx->total,
+                'nominal_bayar' => $finalTrx->nominal_bayar,
+                'kembalian' => $finalTrx->kembalian,
+            ]);
 
             return $finalTrx;
         });
