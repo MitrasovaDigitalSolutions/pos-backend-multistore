@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class StockAdjustmentController extends Controller
 {
@@ -18,8 +19,20 @@ class StockAdjustmentController extends Controller
         $movement = DB::transaction(function () use ($validated, $request) {
             $product = Product::where('uid', $validated['product_uid'])->lockForUpdate()->first();
 
+            if (!$product) {
+                throw ValidationException::withMessages([
+                    'product_uid' => ['Produk tidak ditemukan.'],
+                ]);
+            }
+
             $stokSebelum = $product->stok;
             $stokSesudah = $stokSebelum + $validated['kuantitas'];
+
+            if ($stokSesudah < 0) {
+                throw ValidationException::withMessages([
+                    'kuantitas' => ["Penyesuaian membuat stok menjadi negatif. Sisa stok: {$stokSebelum}."],
+                ]);
+            }
 
             // Update product stock
             $product->stok = $stokSesudah;

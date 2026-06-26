@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class StockReceivingController extends Controller
 {
@@ -445,6 +446,16 @@ class StockReceivingController extends Controller
         }
 
         $completedReceiving = DB::transaction(function () use ($receiving, $request) {
+            // Re-fetch and lock the receiving inside the transaction, then re-check
+            // status to prevent a concurrent double-submit from receiving stock twice.
+            $receiving = StockReceiving::whereKey($receiving->uid)->lockForUpdate()->first();
+
+            if ($receiving->status === 'completed') {
+                throw ValidationException::withMessages([
+                    'status' => ['Penerimaan barang sudah selesai.'],
+                ]);
+            }
+
             $receiving->update([
                 'status' => 'completed',
             ]);
