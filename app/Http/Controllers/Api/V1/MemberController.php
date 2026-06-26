@@ -366,6 +366,14 @@ class MemberController extends Controller
                 // Record in cash drawer
                 $cashDrawerSessionId = $this->recordCashDrawerDebtPayment($member, $request->user(), $amount);
                 $paymentData['cash_drawer_session_uid'] = $cashDrawerSessionId;
+
+                \App\Models\CashLedger::create([
+                    'cash_account_uid' => \App\Models\AppSetting::resolveCashAccountUid(\App\Models\AppSetting::CASH_ACCOUNT_REGISTER_UID),
+                    'amount' => $amount,
+                    'tipe' => 'inflow',
+                    'kategori' => 'debt_payment',
+                    'cash_drawer_session_uid' => $cashDrawerSessionId,
+                ]);
             }
             
             // Handle card payment
@@ -376,6 +384,13 @@ class MemberController extends Controller
                 $paymentData['jenis_kartu'] = $jenisKartu;
                 $paymentData['nomor_kartu_akhir'] = $validated['nomor_kartu_akhir'] ?? '0000';
                 $paymentData['referensi_edc'] = $validated['referensi_edc'] ?? ('EDC-' . now()->timestamp);
+
+                \App\Models\CashLedger::create([
+                    'cash_account_uid' => \App\Models\AppSetting::resolveCashAccountUid(\App\Models\AppSetting::CASH_ACCOUNT_BANK_UID),
+                    'amount' => $amount,
+                    'tipe' => 'inflow',
+                    'kategori' => 'debt_payment',
+                ]);
             }
             
             // Update member hutang
