@@ -199,6 +199,95 @@ class CashDrawerTest extends TestCase
         ]);
     }
 
+    // H7: cash that enters the physical drawer must also enter the register
+    // account ledger, so each session reconciles -- even with overlapping cashiers.
+    public function test_overlapping_sessions_register_ledger_matches_expected_cash(): void
+    {
+        $member = \App\Models\Member::create([
+            'kode' => 'M-H7',
+            'nama' => 'Member Hutang',
+            'status' => 'active',
+            'hutang' => 0,
+        ]);
+
+        $register = \App\Models\CashAccount::where('tipe', 'register')->first();
+
+        // --- Cashier A opens ---
+        $sessA = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/cash-drawer/open', ['opening_balance' => 100000])
+            ->json('data.uid');
+
+        // --- Cashier B opens (overlapping) ---
+        $sessB = $this->actingAs($this->otherCashierUser, 'sanctum')
+            ->postJson('/api/v1/cash-drawer/open', ['opening_balance' => 50000])
+            ->json('data.uid');
+
+        // A: cash sale (2 x 10000 = 20000)
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 20000,
+                'items' => [['product_uid' => $this->product->uid, 'quantity' => 2]],
+            ])->assertCreated();
+
+        // A: debt sale with cash DP. total = 3 x 10000 = 30000, DP = 10000, debt = 20000
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'debt',
+                'member_uid' => $member->uid,
+                'cash_received' => 10000,
+                'debt_details' => ['cash_received' => 10000, 'debt_amount' => 20000],
+                'items' => [['product_uid' => $this->product->uid, 'quantity' => 3]],
+            ])->assertCreated();
+
+        // B: cash sale (1 x 10000) + cash-in 5000 + cash-out 3000
+        $this->actingAs($this->otherCashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 10000,
+                'items' => [['product_uid' => $this->product->uid, 'quantity' => 1]],
+            ])->assertCreated();
+        $this->actingAs($this->otherCashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessB}/cash-in", ['amount' => 5000, 'note' => 'tambah'])
+            ->assertOk();
+        $this->actingAs($this->otherCashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessB}/cash-out", ['amount' => 3000, 'note' => 'beli'])
+            ->assertOk();
+
+        // For each session, the register-account ledger rows tagged to that session
+        // (excluding the close sweep/shortage/overage) must equal expected_cash.
+        foreach ([$sessA, $sessB] as $sessUid) {
+            $session = \App\Models\CashDrawerSession::find($sessUid);
+            $ledgerSum = \App\Models\CashLedger::where('cash_drawer_session_uid', $sessUid)
+                ->where('cash_account_uid', $register->uid)
+                ->whereNotIn('kategori', ['cash_drawer_close', 'shortage', 'overage'])
+                ->sum('amount');
+
+            $this->assertEquals(
+                $session->expected_cash,
+                $ledgerSum,
+                "Register ledger for session {$sessUid} should equal expected_cash"
+            );
+        }
+
+        // Close both sessions exactly (no shortage/overage).
+        $sessionA = \App\Models\CashDrawerSession::find($sessA);
+        $sessionB = \App\Models\CashDrawerSession::find($sessB);
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessA}/close", [
+                'actual_closing_balance' => $sessionA->expected_cash,
+            ])->assertOk();
+        $this->actingAs($this->otherCashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessB}/close", [
+                'actual_closing_balance' => $sessionB->expected_cash,
+            ])->assertOk();
+
+        // After both close with no discrepancy, every session nets to 0 in the
+        // register account, so the register balance returns to 0.
+        $this->assertEquals(0, $register->fresh()->saldo);
+    }
+
     public function test_cashier_cannot_operate_other_cashiers_drawer(): void
     {
         $session = CashDrawerSession::create([
