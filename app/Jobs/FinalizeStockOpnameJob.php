@@ -21,19 +21,39 @@ class FinalizeStockOpnameJob implements ShouldQueue
     protected string $userId;
     protected ?string $storeId;
 
+    // Write progress to DB every N items to reduce I/O overhead.
+    private const PROGRESS_BATCH_SIZE = 10;
+
     /**
      * Create a new job instance.
      */
     public function __construct(string $stockOpnameId, string $userId, ?string $storeId = null)
     {
         $this->stockOpnameId = $stockOpnameId;
-        $this->userId = $userId;
-        $this->storeId = $storeId;
-        $this->queue = 'stockOpname';
+        $this->userId        = $userId;
+        $this->storeId       = $storeId;
+        $this->queue         = 'stockOpname';
     }
 
     /**
      * Execute the job.
+     *
+     * Two-phase strategy
+     * ──────────────────
+     * Phase 1  (outside any transaction)
+     *   Read each item's current system stock, calculate the difference, and write
+     *   that metadata back to the opname item row.  Progress updates are committed
+     *   after every PROGRESS_BATCH_SIZE items so the polling endpoint sees live
+     *   progress without waiting for a long-running transaction to commit.
+     *
+     * Phase 2  (single atomic transaction)
+     *   Re-lock every product that needs adjustment, apply the stock changes, and
+     *   create the corresponding stock-movement records.  Because this is one
+     *   transaction, any failure rolls back ALL stock changes — preserving the
+     *   all-or-nothing guarantee the application relies on.
+     *
+     * On failure the catch block resets processed_items and progress to 0 so the
+     * polling endpoint reflects the failed state correctly.
      */
     public function handle(): void
     {
@@ -43,7 +63,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
             return;
         }
 
-        // Lock for update to ensure status doesn't change
+        // Lock to prevent concurrent finalize attempts
         $opname = StockOpname::where('uid', $opname->uid)->lockForUpdate()->first();
 
         if ($opname->status !== 'processing') {
@@ -51,64 +71,102 @@ class FinalizeStockOpnameJob implements ShouldQueue
         }
 
         try {
-            DB::transaction(function () use ($opname) {
-                $items = $opname->items;
-                $total = count($items);
+            $items = $opname->items;
+            $total = count($items);
 
-                // Update total items count in db
-                $opname->update([
-                    'total_items' => $total,
-                    'processed_items' => 0,
-                    'progress' => 0,
-                ]);
+            // Initialise counters — committed immediately, visible to the polling endpoint
+            $opname->update([
+                'total_items'     => $total,
+                'processed_items' => 0,
+                'progress'        => 0,
+            ]);
 
-                foreach ($items as $index => $item) {
-                    $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+            // ── Phase 1: pre-compute (no stock writes) ────────────────────────────
+            // Collect items that require a stock adjustment so Phase 2 only touches
+            // products with an actual difference.
+            $pendingChanges = [];
 
-                    if ($product && !$product->is_jasa) {
-                        $stokSistem = $product->stok;
-                        $stokFisik = $item->stok_fisik;
-                        $selisih = $stokFisik - $stokSistem;
+            foreach ($items as $index => $item) {
+                $product = Product::where('uid', $item->product_uid)->first();
 
-                        // Update item values based on locked system stock
-                        $item->update([
-                            'stok_sistem' => $stokSistem,
-                            'selisih' => $selisih,
-                        ]);
+                if ($product && !$product->is_jasa) {
+                    $stokSistem = $product->stok;
+                    $stokFisik  = $item->stok_fisik;
+                    $selisih    = $stokFisik - $stokSistem;
 
-                        // Update product stock and log movement if there is difference
-                        if ($selisih !== 0) {
-                            $product->stok = $stokFisik;
-                            $product->save();
+                    // Persist metadata on the opname item (not a stock change)
+                    $item->update([
+                        'stok_sistem' => $stokSistem,
+                        'selisih'     => $selisih,
+                    ]);
 
-                            StockMovement::create([
-                                'store_uid' => $this->storeId,
-                                'product_uid' => $product->uid,
-                                'tipe' => 'opname',
-                                'kuantitas' => $selisih,
-                                'stok_sebelum' => $stokSistem,
-                                'stok_sesudah' => $stokFisik,
-                                'referensi_uid' => $opname->uid,
-                                'referensi_tipe' => 'opname',
-                                'alasan' => $item->alasan ?? 'Penyesuaian hasil stock opname',
-                                'user_uid' => $this->userId,
-                            ]);
-                        }
+                    // Queue for Phase 2 only when stock actually differs
+                    if ($selisih !== 0) {
+                        $pendingChanges[] = [
+                            'item'         => $item,
+                            'product_uid'  => $product->uid,
+                            'stok_fisik'   => $stokFisik,
+                            'stok_sistem'  => $stokSistem, // snapshot — used to detect races
+                        ];
                     }
+                }
 
-                    $processed = $index + 1;
-                    $progress = (int) (($processed / $total) * 100);
-
+                // Throttled progress write — visible to other connections immediately
+                $processed = $index + 1;
+                if ($processed % self::PROGRESS_BATCH_SIZE === 0 || $processed === $total) {
                     $opname->update([
                         'processed_items' => $processed,
-                        'progress' => $progress,
+                        'progress'        => (int) (($processed / $total) * 100),
                     ]);
+                }
+            }
+
+            // ── Phase 2: apply stock changes atomically ───────────────────────────
+            DB::transaction(function () use ($opname, $pendingChanges) {
+                foreach ($pendingChanges as $change) {
+                    // Re-lock the product at application time to guard against races
+                    // between Phase 1 and Phase 2.
+                    $product = Product::where('uid', $change['product_uid'])->lockForUpdate()->first();
+
+                    if (!$product) {
+                        continue;
+                    }
+
+                    $stokSistem = $product->stok; // authoritative value under lock
+                    $stokFisik  = $change['stok_fisik'];
+                    $selisih    = $stokFisik - $stokSistem;
+
+                    // If stock changed between phases, update the metadata we stored earlier
+                    if ($stokSistem !== $change['stok_sistem']) {
+                        $change['item']->update([
+                            'stok_sistem' => $stokSistem,
+                            'selisih'     => $selisih,
+                        ]);
+                    }
+
+                    if ($selisih !== 0) {
+                        $product->stok = $stokFisik;
+                        $product->save();
+
+                        StockMovement::create([
+                            'store_uid'      => $this->storeId,
+                            'product_uid'    => $product->uid,
+                            'tipe'           => 'opname',
+                            'kuantitas'      => $selisih,
+                            'stok_sebelum'   => $stokSistem,
+                            'stok_sesudah'   => $stokFisik,
+                            'referensi_uid'  => $opname->uid,
+                            'referensi_tipe' => 'opname',
+                            'alasan'         => $change['item']->alasan ?? 'Penyesuaian hasil stock opname',
+                            'user_uid'       => $this->userId,
+                        ]);
+                    }
                 }
 
                 $opname->update([
-                    'status' => 'completed',
+                    'status'       => 'completed',
                     'completed_at' => now(),
-                    'progress' => 100,
+                    'progress'     => 100,
                 ]);
             });
 
@@ -120,10 +178,13 @@ class FinalizeStockOpnameJob implements ShouldQueue
             );
 
         } catch (\Throwable $e) {
-            // Rollback happened, update status to failed
+            // Phase 2 rolled back — reset progress counters so the polling endpoint
+            // reflects the failed state (not a partial progress value from Phase 1).
             $opname->update([
-                'status' => 'failed',
-                'error_message' => $e->getMessage() . PHP_EOL . $e->getTraceAsString(),
+                'status'          => 'failed',
+                'processed_items' => 0,
+                'progress'        => 0,
+                'error_message'   => $e->getMessage() . PHP_EOL . $e->getTraceAsString(),
             ]);
         }
     }
