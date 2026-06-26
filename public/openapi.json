@@ -3248,6 +3248,9 @@
                                 "$ref": "#/components/schemas/SaleCreate"
                             },
                             "example": {
+                                "uid": "123e4567-e89b-12d3-a456-426614174000",
+                                "created_at": "2026-06-26T14:00:00Z",
+                                "updated_at": "2026-06-26T14:00:00Z",
                                 "cashier_name": "Kasir 1",
                                 "payment_method": "cash",
                                 "discount": 1000,
