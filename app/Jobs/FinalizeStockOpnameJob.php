@@ -86,8 +86,11 @@ class FinalizeStockOpnameJob implements ShouldQueue
             // products with an actual difference.
             $pendingChanges = [];
 
+            $productUids = $items->pluck('product_uid')->unique()->toArray();
+            $products = Product::whereIn('uid', $productUids)->get()->keyBy('uid');
+
             foreach ($items as $index => $item) {
-                $product = Product::where('uid', $item->product_uid)->first();
+                $product = $products->get($item->product_uid);
 
                 if ($product && !$product->is_jasa) {
                     $stokSistem = $product->stok;

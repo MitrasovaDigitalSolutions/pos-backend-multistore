@@ -229,8 +229,15 @@ class PurchaseReturnController extends Controller
 
         $finalizedReturn = DB::transaction(function () use ($validated, $resolutionType, $return, $request) {
             // 1. Deduct stock and log stock movement
+            $productUids = $return->items->pluck('product_uid')->unique()->toArray();
+            $products = Product::whereIn('uid', $productUids)
+                ->orderBy('uid')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
             foreach ($return->items as $item) {
-                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                $product = $products->get($item->product_uid);
                 if ($product) {
                     $stokSebelum = $product->stok;
                     $stokSesudah = $stokSebelum - $item->kuantitas;

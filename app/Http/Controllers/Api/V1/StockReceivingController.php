@@ -383,8 +383,11 @@ class StockReceivingController extends Controller
 
         $results = [];
 
+        $productUids = array_column($validated['items'], 'product_uid');
+        $products = Product::whereIn('uid', $productUids)->get()->keyBy('uid');
+
         foreach ($validated['items'] as $itemData) {
-            $product = Product::where('uid', $itemData['product_uid'])->first();
+            $product = $products->get($itemData['product_uid']);
             if (!$product) {
                 continue;
             }
@@ -446,9 +449,27 @@ class StockReceivingController extends Controller
                 'status' => 'completed',
             ]);
 
+            $productUids = $receiving->items->pluck('product_uid')->unique()->toArray();
+            
+            // 1. Lock all required products upfront, ordered by UID to avoid deadlocks
+            $products = Product::whereIn('uid', $productUids)
+                ->orderBy('uid')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
+            // 2. Load PO items upfront if there's a PO
+            $poItems = collect();
+            if ($receiving->purchase_order_uid) {
+                $poItems = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                    ->whereIn('product_uid', $productUids)
+                    ->get()
+                    ->keyBy('product_uid');
+            }
+
             foreach ($receiving->items as $item) {
                 // Adjust stock and log movement
-                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                $product = $products->get($item->product_uid);
                 if ($product) {
                     $isPhysical = !$product->is_jasa;
 
@@ -503,9 +524,8 @@ class StockReceivingController extends Controller
                     if ($receiving->purchase_order_uid && $item->kuantitas > 0) {
                         \Log::info("SR COMPLETE: PO UID = " . $receiving->purchase_order_uid);
                         \Log::info("SR COMPLETE: Product UID = " . $product->uid);
-                        $poItem = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
-                            ->where('product_uid', $product->uid)
-                            ->first();
+                        
+                        $poItem = $poItems->get($product->uid);
                         if ($poItem) {
                             \Log::info("SR COMPLETE: Found PO item. Old Qty received = " . $poItem->kuantitas_diterima . ", Incrementing by: " . $item->kuantitas);
                             $poItem->increment('kuantitas_diterima', $item->kuantitas);
