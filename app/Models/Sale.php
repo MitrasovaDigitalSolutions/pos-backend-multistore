@@ -16,6 +16,7 @@ class Sale extends Model
     protected $primaryKey = 'uid';
 
     protected $fillable = [
+        'uid',
         'store_uid',
         'user_uid',
         'member_uid',

@@ -70,7 +70,17 @@ class TransactionController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        // Idempotency check for offline sync retries
+        if ($request->filled('uid')) {
+            $existingSale = Sale::with(['items.product', 'user'])->find($request->input('uid'));
+            if ($existingSale) {
+                return $this->responseSuccess($existingSale, 'Transaksi sudah disinkronisasi sebelumnya.', 200);
+            }
+        }
+
         $validated = $request->validate([
+            'uid' => ['nullable', 'uuid'],
+            'updated_at' => ['nullable', 'date'],
             'nomor_transaksi' => ['nullable', 'string', 'max:30', 'unique:sales,nomor_transaksi'],
             'is_offline' => ['nullable', 'boolean'],
             'offline_id' => ['nullable', 'uuid'],
@@ -132,7 +142,8 @@ class TransactionController extends Controller
         $updatedTransaction = DB::transaction(function () use ($validated, $request) {
             $nomorTransaksi = $validated['nomor_transaksi'] ?? $this->generateTransactionNumber();
             
-            $transaction = Sale::create([
+            $transaction = new Sale([
+                'uid' => $validated['uid'] ?? (string) Str::uuid(),
                 'store_uid' => $request->user()->store_uid,
                 'user_uid' => $request->user()->uid,
                 'nomor_transaksi' => $nomorTransaksi,
@@ -141,8 +152,16 @@ class TransactionController extends Controller
                 'pajak' => $validated['pajak'] ?? 0,
                 'is_offline' => $validated['is_offline'] ?? false,
                 'offline_id' => $validated['offline_id'] ?? null,
-                'created_at' => $validated['created_at'] ?? now(),
             ]);
+
+            if (!empty($validated['created_at'])) {
+                $transaction->created_at = $validated['created_at'];
+            }
+            if (!empty($validated['updated_at'])) {
+                $transaction->updated_at = $validated['updated_at'];
+            }
+
+            $transaction->save();
 
             // Add items
             foreach ($validated['items'] as $itemData) {
