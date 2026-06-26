@@ -203,6 +203,13 @@ class TransactionController extends Controller
             $this->recalculateTotals($transaction, $validated['pajak'] ?? null, $validated['diskon'] ?? null);
             $transaction->refresh(); // reload calculated fields
 
+            // Discount may not exceed the server-computed subtotal (prevents zeroing the total)
+            if ($transaction->diskon > $transaction->subtotal) {
+                throw ValidationException::withMessages([
+                    'diskon' => ['Diskon tidak boleh melebihi subtotal transaksi.'],
+                ]);
+            }
+
             $total = $transaction->total;
             $metode = $validated['metode_pembayaran'];
 
@@ -408,11 +415,7 @@ class TransactionController extends Controller
                     $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $cashReceived);
                 }
 
-                $debtAmount = (int) (
-                    $validated['debt_amount']
-                    ?? data_get($validated, 'debt_details.debt_amount')
-                    ?? ($total - $cashReceived)
-                );
+                $debtAmount = $total - $cashReceived;
                 if ($debtAmount > 0) {
                     $member->increment('hutang', $debtAmount);
                 }

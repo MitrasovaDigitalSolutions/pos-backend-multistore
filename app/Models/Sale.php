@@ -108,13 +108,40 @@ class Sale extends Model
 
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
-                // Remove the cash ledger entry to reverse account balance effect
-                CashLedger::where('sale_uid', $sale->uid)->delete();
+                // Reverse the cash ledger effect by deleting each row individually so the
+                // CashLedger 'deleted' model event fires and decrements CashAccount.saldo.
+                // (A query-builder mass delete would bypass that event and leave saldo wrong.)
+                CashLedger::where('sale_uid', $sale->uid)->get()->each->delete();
+
+                // Restore stock for each non-service item with a compensating movement.
+                $sale->loadMissing('items.product');
+                foreach ($sale->items as $item) {
+                    $product = $item->product;
+                    if (!$product || $product->is_jasa) {
+                        continue;
+                    }
+                    $stokSebelum = $product->stok;
+                    $product->increment('stok', $item->kuantitas);
+
+                    StockMovement::create([
+                        'store_uid' => $sale->store_uid,
+                        'product_uid' => $product->uid,
+                        'tipe' => 'sale_void',
+                        'kuantitas' => $item->kuantitas,
+                        'stok_sebelum' => $stokSebelum,
+                        'stok_sesudah' => $stokSebelum + $item->kuantitas,
+                        'referensi_uid' => $sale->uid,
+                        'referensi_tipe' => 'sale',
+                        'alasan' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
+                        'user_uid' => $sale->void_by ?? $sale->user_uid,
+                    ]);
+                }
             }
         });
 
         static::deleted(function (Sale $sale) {
-            CashLedger::where('sale_uid', $sale->uid)->delete();
+            // Delete per-row so CashAccount.saldo is reversed via the CashLedger event.
+            CashLedger::where('sale_uid', $sale->uid)->get()->each->delete();
         });
     }
 

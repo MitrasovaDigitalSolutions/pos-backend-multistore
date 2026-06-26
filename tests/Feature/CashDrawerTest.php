@@ -137,6 +137,31 @@ class CashDrawerTest extends TestCase
         ]);
     }
 
+    /**
+     * C2: Closing a drawer must record which user closed it in closed_by_uid.
+     */
+    public function test_closing_drawer_records_closing_user(): void
+    {
+        $openResponse = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/cash-drawer/open', [
+                'opening_balance' => 100000,
+            ]);
+
+        $sessionId = $openResponse->json('data.uid');
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/close", [
+                'actual_closing_balance' => 100000,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'closed');
+
+        $this->assertDatabaseHas('cash_drawer_sessions', [
+            'uid' => $sessionId,
+            'closed_by_uid' => $this->cashierUser->uid,
+        ]);
+    }
+
     public function test_cashier_cannot_open_second_active_cash_drawer(): void
     {
         $this->actingAs($this->cashierUser, 'sanctum')

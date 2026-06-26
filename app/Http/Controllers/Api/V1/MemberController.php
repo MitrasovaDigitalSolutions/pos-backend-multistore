@@ -424,7 +424,7 @@ class MemberController extends Controller
         }
         
         // Get debt transactions (purchases on credit)
-        $debtTransactions = Sale::where('member_id', $member_uid)
+        $debtTransactions = Sale::where('member_uid', $member_uid)
             ->where('metode_pembayaran', 'debt')
             ->with(['items.product', 'user'])
             ->orderByDesc('created_at')
