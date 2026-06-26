@@ -133,6 +133,64 @@ class AuthTest extends TestCase
             ]);
     }
 
+    public function test_login_is_throttled_after_too_many_attempts(): void
+    {
+        User::create([
+            'name' => 'Budi Kasir',
+            'username' => 'cashier_budi',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+
+        // 10 attempts per minute are allowed; the 11th must be throttled.
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/v1/auth/login', [
+                'username' => 'cashier_budi',
+                'password' => 'wrongpassword',
+            ])->assertStatus(401);
+        }
+
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'cashier_budi',
+            'password' => 'wrongpassword',
+        ])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Terlalu banyak percobaan login. Coba lagi dalam beberapa saat.');
+    }
+
+    public function test_failed_login_is_logged(): void
+    {
+        $user = User::create([
+            'name' => 'Budi Kasir',
+            'username' => 'cashier_budi',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'cashier_budi',
+            'password' => 'wrongpassword',
+        ])->assertStatus(401);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'login_failed',
+            'user_uid' => $user->uid,
+        ]);
+    }
+
+    public function test_failed_login_unknown_username_is_logged_without_user(): void
+    {
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'ghost_user',
+            'password' => 'whatever',
+        ])->assertStatus(401);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'login_failed',
+            'user_uid' => null,
+        ]);
+    }
+
     public function test_authenticated_user_can_logout(): void
     {
         $user = User::create([

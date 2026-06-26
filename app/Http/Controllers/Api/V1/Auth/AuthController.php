@@ -24,6 +24,16 @@ class AuthController extends Controller
         $user = User::where('username', $credentials['username'])->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
+            \App\Models\ActivityLog::create([
+                'user_uid' => $user->uid ?? null,
+                'action' => 'login_failed',
+                'model_type' => User::class,
+                'model_uid' => $user->uid ?? null,
+                'description' => "Failed login attempt for username '{$credentials['username']}'.",
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
             return response()->json([
                 'message' => 'Username atau password salah.'
             ], 401);
