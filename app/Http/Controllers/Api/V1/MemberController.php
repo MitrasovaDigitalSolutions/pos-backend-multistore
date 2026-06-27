@@ -364,7 +364,8 @@ class MemberController extends Controller
                 $paymentData['kembalian'] = $cashReceived - $amount;
                 
                 // Record in cash drawer
-                $cashDrawerSessionId = $this->recordCashDrawerDebtPayment($member, $request->user(), $amount);
+                $movement = $this->recordCashDrawerDebtPayment($member, $request->user(), $amount);
+                $cashDrawerSessionId = $movement?->cash_drawer_session_uid;
                 $paymentData['cash_drawer_session_uid'] = $cashDrawerSessionId;
 
                 \App\Models\CashLedger::create([
@@ -373,6 +374,7 @@ class MemberController extends Controller
                     'tipe' => 'inflow',
                     'kategori' => 'debt_payment',
                     'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'cash_drawer_movement_uid' => $movement?->uid,
                 ]);
             }
             
@@ -444,7 +446,7 @@ class MemberController extends Controller
         ]);
     }
 
-    private function recordCashDrawerDebtPayment(Member $member, $user, int $amount): ?string
+    private function recordCashDrawerDebtPayment(Member $member, $user, int $amount): ?CashDrawerMovement
     {
         $session = CashDrawerSession::query()
             ->open()
@@ -477,11 +479,11 @@ class MemberController extends Controller
 
         \App\Models\ActivityLog::log(
             'cash_drawer_debt_payment',
-            "Cash drawer #{$session->id} recorded debt payment from member {$member->nama}.",
+            "Cash drawer #{$session->uid} recorded debt payment from member {$member->nama}.",
             $session,
             [
-                'movement_id' => $movement->id,
-                'member_id' => $member->uid,
+                'movement_uid' => $movement->uid,
+                'member_uid' => $member->uid,
                 'member_name' => $member->nama,
                 'amount' => $amount,
                 'balance_before' => $balanceBefore,
@@ -489,6 +491,6 @@ class MemberController extends Controller
             ]
         );
 
-        return $session->uid;
+        return $movement;
     }
 }

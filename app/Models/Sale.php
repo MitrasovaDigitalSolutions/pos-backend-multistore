@@ -104,6 +104,23 @@ class Sale extends Model
                         ]);
                     }
                 }
+
+                // Handle Cash Down-Payment on a Debt sale (Kas Kasir).
+                // The cash DP increases the drawer's expected_cash via recordCashDrawerSale,
+                // so it must also enter the register account ledger to keep them in sync.
+                if ($sale->metode_pembayaran === 'debt') {
+                    $dpAmount = (int) $sale->total - (int) $sale->debt_amount;
+                    if ($dpAmount > 0) {
+                        CashLedger::create([
+                            'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID),
+                            'amount' => $dpAmount,
+                            'tipe' => 'inflow',
+                            'kategori' => 'sales',
+                            'sale_uid' => $sale->uid,
+                            'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
+                        ]);
+                    }
+                }
             }
 
             // When a sale is voided
