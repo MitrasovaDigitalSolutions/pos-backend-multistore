@@ -19,6 +19,13 @@ class AuthTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
     }
 
+    public function test_health_endpoint_is_public_and_returns_ok(): void
+    {
+        $this->getJson('/api/v1/health')
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'ok');
+    }
+
     public function test_user_can_login_with_valid_credentials(): void
     {
         $user = User::create([
