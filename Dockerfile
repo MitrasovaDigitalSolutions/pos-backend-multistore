@@ -21,7 +21,11 @@ WORKDIR /var/www/html
 
 COPY . .
 
-RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+RUN for i in 1 2 3; do \
+        composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader && break \
+        || echo "Attempt $i failed, retrying..."; \
+        sleep 5; \
+    done
 
 RUN php artisan config:clear || true
 RUN php artisan route:clear || true
