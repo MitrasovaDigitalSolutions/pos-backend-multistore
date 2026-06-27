@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashAccount;
+use App\Models\CashLedger;
+use App\Models\Member;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\Sale;
@@ -368,5 +371,155 @@ class TransactionManagementTest extends TestCase
             ->assertJsonPath('data.total', 25000)
             ->assertJsonPath('data.nominal_bayar', 35000)
             ->assertJsonPath('data.kembalian', 10000);
+    }
+
+    /**
+     * C4: A discount greater than the server-computed subtotal must be rejected (422),
+     * preventing a tampered client from driving the total to zero.
+     */
+    public function test_checkout_rejects_discount_greater_than_subtotal(): void
+    {
+        $response = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 0,
+                'diskon' => 999999, // subtotal is only 3000
+                'items' => [
+                    ['product_uid' => $this->product1->uid, 'quantity' => 1], // 3000
+                ],
+            ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['diskon']);
+
+        // Stock must NOT have been deducted on a rejected sale.
+        $this->assertEquals(50, $this->product1->fresh()->stok);
+        $this->assertDatabaseMissing('sales', ['status' => 'completed']);
+    }
+
+    public function test_checkout_allows_discount_equal_to_subtotal(): void
+    {
+        $response = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 0,
+                'diskon' => 3000, // exactly the subtotal
+                'items' => [
+                    ['product_uid' => $this->product1->uid, 'quantity' => 1], // 3000
+                ],
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonPath('data.diskon', 3000);
+    }
+
+    /**
+     * C5: The debt amount must be computed by the server as (total - cash_received),
+     * ignoring any client-supplied debt_amount, so member.hutang cannot be tampered.
+     */
+    public function test_debt_sale_uses_server_computed_debt_amount(): void
+    {
+        $member = Member::create([
+            'kode' => 'M-001',
+            'nama' => 'Budi',
+            'status' => 'active',
+            'hutang' => 0,
+        ]);
+
+        $response = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'debt',
+                'member_uid' => $member->uid,
+                'cash_received' => 10000,
+                'debt_details' => [
+                    'cash_received' => 10000,
+                    'debt_amount' => 1, // bogus client value, must be ignored
+                ],
+                'items' => [
+                    ['product_uid' => $this->product2->uid, 'quantity' => 2], // 44000
+                ],
+            ]);
+
+        // total = 44000, cash = 10000 -> debt must be 34000 (not the bogus 1)
+        $response->assertCreated()
+            ->assertJsonPath('data.total', 44000)
+            ->assertJsonPath('data.debt_amount', 34000);
+
+        $this->assertEquals(34000, $member->fresh()->hutang);
+    }
+
+    /**
+     * C3: The debt-history endpoint must query the correct member_uid column.
+     */
+    public function test_debt_history_returns_member_debt_sales(): void
+    {
+        $member = Member::create([
+            'kode' => 'M-002',
+            'nama' => 'Siti',
+            'status' => 'active',
+            'hutang' => 0,
+        ]);
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'debt',
+                'member_uid' => $member->uid,
+                'cash_received' => 0,
+                'items' => [
+                    ['product_uid' => $this->product1->uid, 'quantity' => 1], // 3000
+                ],
+            ])->assertCreated();
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->getJson("/api/v1/members/debt-history/{$member->uid}")
+            ->assertOk()
+            ->assertJsonPath('data.debt_transactions.total', 1);
+    }
+
+    /**
+     * C1: Voiding a completed cash sale must reverse the register balance and
+     * restore product stock.
+     */
+    public function test_voiding_sale_reverses_balance_and_restores_stock(): void
+    {
+        // Complete a cash sale (2 x Pringles = 44000)
+        $response = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 44000,
+                'items' => [
+                    ['product_uid' => $this->product2->uid, 'quantity' => 2],
+                ],
+            ])->assertCreated();
+
+        $saleUid = $response->json('data.uid');
+        $registerAccount = CashAccount::where('tipe', 'register')->first();
+
+        $this->assertEquals(8, $this->product2->fresh()->stok);
+        $this->assertEquals(44000, $registerAccount->fresh()->saldo);
+
+        // Void the sale (no API endpoint exists; simulate the transition directly).
+        $sale = Sale::find($saleUid);
+        $sale->update([
+            'status' => 'void',
+            'void_by' => $this->supervisorUser->uid,
+            'voided_at' => now(),
+        ]);
+
+        // Stock restored and register balance reversed.
+        $this->assertEquals(10, $this->product2->fresh()->stok);
+        $this->assertEquals(0, $registerAccount->fresh()->saldo);
+
+        // Ledger rows for the sale are gone.
+        $this->assertEquals(0, CashLedger::where('sale_uid', $saleUid)->count());
+
+        // A compensating stock movement was recorded.
+        $this->assertDatabaseHas('stock_movements', [
+            'product_uid' => $this->product2->uid,
+            'tipe' => 'sale_void',
+            'kuantitas' => 2,
+            'referensi_uid' => $saleUid,
+        ]);
     }
 }

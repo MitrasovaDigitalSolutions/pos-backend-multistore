@@ -289,7 +289,7 @@ class CashDrawerController extends Controller
                 'status' => 'closed',
                 'closing_note' => $validated['closing_note'] ?? null,
                 'closed_at' => now(),
-                'closed_by' => $request->user()->uid,
+                'closed_by_uid' => $request->user()->uid,
             ]);
 
             $movement = $lockedSession->recordMovement(
