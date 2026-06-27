@@ -17,7 +17,6 @@
             color: #000000;
             font-family: "Lucida Console", monospace;
             font-size: 12pt;
-            line-height: 1.35;
         }
 
         .receipt {
@@ -50,7 +49,7 @@
         .store-address {
             width: 450px;
             text-wrap: wrap;
-            margin-bottom : 40px
+            margin-bottom : 25px
         }
 
         .header{
@@ -160,7 +159,6 @@
                 width: auto;
                 margin: 0;
                 font-size: 12pt;
-                line-height: 1.5;
             }
 
             .receipt {
@@ -218,7 +216,7 @@
 @endphp
 
 <div class="receipt">
-    <div class="left w-100% mb">
+    <div class="left w-100%">
         <div class="header">
             <div class="store-name">{{ $storeName }}</div>
             <div style="margin-left: auto;">
