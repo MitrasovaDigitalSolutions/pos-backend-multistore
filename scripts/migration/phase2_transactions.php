@@ -100,7 +100,7 @@ echo "sales inserted: " . count($saleRows) . "\n";
 // ===== SALE ITEMS =====
 $itemRows = [];
 $skipNoSale = 0;
-foreach ($my->query("SELECT kode, kode_barang, nama_barang, qty, harga, subtotal FROM itempenjualan") as $r) {
+foreach ($my->query("SELECT kode, kode_barang, nama_barang, qty, harga, subtotal, hpp FROM itempenjualan") as $r) {
     $saleUid = $saleUidByKode[trim((string)$r['kode'])] ?? null;
     if (!$saleUid) { $skipNoSale++; continue; }
     $prodUid = $maps['barang'][$r['kode_barang']] ?? $placeholderProduct;
@@ -109,7 +109,8 @@ foreach ($my->query("SELECT kode, kode_barang, nama_barang, qty, harga, subtotal
         'nama_produk' => ($r['nama_barang'] ?: '(tanpa nama)'),
         'harga_satuan' => money($r['harga']), 'kuantitas' => (int) round((float)$r['qty']),
         'subtotal' => money($r['subtotal']), 'is_taxable' => 't', 'diskon_item' => 0,
-        'harga_beli' => 0, 'created_at' => $now, 'updated_at' => $now,
+        // harga_beli = COGS snapshot from legacy hpp (needed for gross-profit reports).
+        'harga_beli' => money($r['hpp']), 'created_at' => $now, 'updated_at' => $now,
     ];
 }
 $pg->beginTransaction();
