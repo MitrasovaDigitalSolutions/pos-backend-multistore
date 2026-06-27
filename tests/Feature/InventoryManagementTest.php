@@ -518,4 +518,72 @@ class InventoryManagementTest extends TestCase
             ->assertJsonPath('meta.current_page', 2)
             ->assertJsonCount(1, 'data'); // Page 2 has 1 item
     }
+
+    // H3: stock adjustment must not drive stock negative.
+    public function test_stock_adjustment_cannot_make_stock_negative(): void
+    {
+        // product starts with stok = 10
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/adjustment', [
+                'product_uid' => $this->product->uid,
+                'kuantitas' => -50,
+                'alasan' => 'Penyesuaian berlebih',
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['kuantitas']);
+
+        // Stock unchanged, no movement logged.
+        $this->assertEquals(10, $this->product->fresh()->stok);
+        $this->assertDatabaseMissing('stock_movements', [
+            'product_uid' => $this->product->uid,
+            'kuantitas' => -50,
+        ]);
+    }
+
+    public function test_stock_adjustment_to_exactly_zero_is_allowed(): void
+    {
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/adjustment', [
+                'product_uid' => $this->product->uid,
+                'kuantitas' => -10, // 10 -> 0
+                'alasan' => 'Habis terpakai',
+            ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.stok_sesudah', 0);
+
+        $this->assertEquals(0, $this->product->fresh()->stok);
+    }
+
+    // H4: completing a receiving twice must not add stock twice.
+    public function test_completing_receiving_twice_does_not_double_stock(): void
+    {
+        $rcv = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/purchase/receiving', [
+                'supplier' => 'PT Distribusi Sembako',
+                'nomor_faktur' => 'FAK-DUP-1',
+            ])->json('data.uid');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/purchase/receiving/{$rcv}/items", [
+                'items' => [
+                    ['product_uid' => $this->product->uid, 'kuantitas' => 20, 'harga_beli' => 50000],
+                ],
+            ])->assertStatus(200);
+
+        // First completion succeeds: 10 + 20 = 30
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/purchase/receiving/{$rcv}/complete")
+            ->assertStatus(200);
+
+        $this->assertEquals(30, $this->product->fresh()->stok);
+
+        // Second completion must be rejected, stock stays at 30.
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/purchase/receiving/{$rcv}/complete")
+            ->assertStatus(422);
+
+        $this->assertEquals(30, $this->product->fresh()->stok);
+    }
 }

@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PurchaseReturnController extends Controller
 {
@@ -236,11 +237,48 @@ class PurchaseReturnController extends Controller
                 ->get()
                 ->keyBy('uid');
 
+            // Re-check returnable quantity at finalize time (under lock) to prevent
+            // two concurrently-finalized returns from jointly exceeding what was received.
+            if ($return->stock_receiving_uid) {
+                $receiving = \App\Models\StockReceiving::with('items')
+                    ->find($return->stock_receiving_uid);
+
+                if ($receiving) {
+                    $alreadyReturned = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($return) {
+                        $query->where('stock_receiving_uid', $return->stock_receiving_uid)
+                              ->where('status', 'completed')
+                              ->where('uid', '!=', $return->uid);
+                    })
+                        ->groupBy('product_uid')
+                        ->select('product_uid', DB::raw('SUM(kuantitas) as total_returned'))
+                        ->pluck('total_returned', 'product_uid')
+                        ->toArray();
+
+                    foreach ($return->items as $item) {
+                        $rcvItem = $receiving->items->where('product_uid', $item->product_uid)->first();
+                        $received = $rcvItem ? $rcvItem->kuantitas : 0;
+                        $maxReturnable = max(0, $received - ($alreadyReturned[$item->product_uid] ?? 0));
+
+                        if ($item->kuantitas > $maxReturnable) {
+                            throw ValidationException::withMessages([
+                                'items' => ["Kuantitas retur untuk salah satu produk melebihi yang dapat diretur ({$maxReturnable})."],
+                            ]);
+                        }
+                    }
+                }
+            }
+
             foreach ($return->items as $item) {
                 $product = $products->get($item->product_uid);
                 if ($product) {
                     $stokSebelum = $product->stok;
                     $stokSesudah = $stokSebelum - $item->kuantitas;
+
+                    if ($stokSesudah < 0) {
+                        throw ValidationException::withMessages([
+                            'items' => ["Stok {$product->nama} tidak cukup untuk diretur. Sisa stok: {$stokSebelum}."],
+                        ]);
+                    }
 
                     $product->stok = $stokSesudah;
                     $product->save();
@@ -264,15 +302,41 @@ class PurchaseReturnController extends Controller
             $nomorTransaksi = 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
             
             if ($resolutionType === 'refund') {
-                PurchaseReturnSettlement::create([
-                    'store_uid' => $request->user()->store_uid,
-                    'purchase_return_uid' => $return->uid,
-                    'resolution_type' => 'refund',
-                    'amount' => $return->total_nominal,
-                    'cash_account_uid' => $validated['cash_account_uid'],
-                    'nomor_transaksi' => $nomorTransaksi,
-                    'status' => 'completed',
-                ]);
+                // Cash refund cannot exceed what was actually paid on the linked invoice.
+                // Any remainder is recorded as a credit against the invoice so the books reconcile.
+                $totalPaid = 0;
+                if ($return->stock_receiving_uid) {
+                    $totalPaid = (int) \App\Models\SupplierPayment::where('stock_receiving_uid', $return->stock_receiving_uid)
+                        ->where('status', '!=', 'void')
+                        ->sum('jumlah_bayar');
+                }
+
+                $cashRefund = min((int) $return->total_nominal, $totalPaid);
+                $creditRemainder = (int) $return->total_nominal - $cashRefund;
+
+                if ($cashRefund > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => $request->user()->store_uid,
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'refund',
+                        'amount' => $cashRefund,
+                        'cash_account_uid' => $validated['cash_account_uid'],
+                        'nomor_transaksi' => $nomorTransaksi,
+                        'status' => 'completed',
+                    ]);
+                }
+
+                if ($creditRemainder > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => $request->user()->store_uid,
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'credit',
+                        'amount' => $creditRemainder,
+                        'target_receiving_uid' => $return->stock_receiving_uid,
+                        'nomor_transaksi' => 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+                        'status' => 'completed',
+                    ]);
+                }
             } elseif ($resolutionType === 'credit') {
                 // credit reduces outstanding invoice debt directly
                 $receivingId = $validated['stock_receiving_uid'] ?? $return->stock_receiving_uid;

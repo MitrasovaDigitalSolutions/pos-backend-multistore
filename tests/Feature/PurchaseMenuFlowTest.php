@@ -372,6 +372,12 @@ class PurchaseMenuFlowTest extends TestCase
             'user_uid' => $this->managerUser->uid,
         ]);
 
+        $receiving->items()->create([
+            'product_uid' => $this->product->uid,
+            'kuantitas' => 5,
+            'harga_beli' => 20000,
+        ]);
+
         // 1. Create Return Draft
         $return = PurchaseReturn::create([
             'nomor_retur' => 'PRT-CREDIT-TEST',
@@ -445,6 +451,84 @@ class PurchaseMenuFlowTest extends TestCase
         // Should return 422 Unprocessable Entity
         $responseFinalize->assertStatus(422)
             ->assertJsonPath('message', 'Tidak dapat melakukan refund tunai pada penerimaan barang yang belum dibayar.');
+    }
+
+    // H5: on a partially-paid invoice, the cash refund is capped at the amount paid,
+    // and the remainder is recorded as a credit settlement.
+    public function test_refund_on_partial_invoice_is_capped_at_amount_paid(): void
+    {
+        $receiving = StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-PARTIAL-REFUND',
+            'supplier_uid' => $this->supplier->uid,
+            'nomor_faktur' => 'INV-PARTIAL-1',
+            'nilai_faktur' => 100000,
+            'status' => 'completed',
+            'status_pembayaran' => 'partial',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $receiving->items()->create([
+            'product_uid' => $this->product->uid,
+            'kuantitas' => 5,
+            'harga_beli' => 20000,
+        ]);
+
+        // Only 30.000 of the 100.000 invoice was actually paid.
+        \App\Models\SupplierPayment::create([
+            'store_uid' => 1,
+            'stock_receiving_uid' => $receiving->uid,
+            'user_uid' => $this->managerUser->uid,
+            'nomor_pembayaran' => 'PAY-PARTIAL-1',
+            'jumlah_bayar' => 30000,
+            'metode_pembayaran' => 'cash',
+            'cash_account_uid' => $this->cashAccount->uid,
+            'tanggal_bayar' => '2026-06-10',
+            'status' => 'completed',
+        ]);
+
+        $saldoBefore = $this->cashAccount->fresh()->saldo;
+
+        // Return goods worth 100.000 (5 x 20.000) and request a cash refund.
+        $return = PurchaseReturn::create([
+            'nomor_retur' => 'PRT-PARTIAL-1',
+            'stock_receiving_uid' => $receiving->uid,
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_retur' => '2026-06-10',
+            'total_nominal' => 100000,
+            'status' => 'draft',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $return->items()->create([
+            'product_uid' => $this->product->uid,
+            'kuantitas' => 5,
+            'harga_beli' => 20000,
+        ]);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/purchase/return/{$return->uid}/finalize", [
+                'impact_type' => 'refund',
+                'cash_account_uid' => $this->cashAccount->uid,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'completed');
+
+        // Cash refund is capped at 30.000 (the amount paid), not the full 100.000.
+        $this->assertDatabaseHas('purchase_return_settlements', [
+            'purchase_return_uid' => $return->uid,
+            'resolution_type' => 'refund',
+            'amount' => 30000,
+        ]);
+
+        // The remaining 70.000 becomes a credit settlement.
+        $this->assertDatabaseHas('purchase_return_settlements', [
+            'purchase_return_uid' => $return->uid,
+            'resolution_type' => 'credit',
+            'amount' => 70000,
+        ]);
+
+        // Only the capped cash amount (30.000) actually moved into the cash account.
+        $this->assertEquals($saldoBefore + 30000, $this->cashAccount->fresh()->saldo);
     }
 
     public function test_can_create_and_update_purchase_order_without_items(): void
