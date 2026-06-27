@@ -30,6 +30,9 @@ use App\Models\Sale;
 // API Routes V1
 Route::prefix('v1')->group(function () {
 
+    // Public health check for client connectivity heartbeat (no auth, no DB query).
+    Route::get('health', fn () => response()->json(['status' => 'ok']));
+
     
     // Auth Routes
     Route::prefix('auth')->group(function () {
