@@ -91,6 +91,7 @@ class TransactionController extends Controller
             'items.*.product_uid' => ['required_without:items.*.barcode', 'nullable', 'string', 'exists:products,uid'],
             'items.*.barcode' => ['nullable', 'string'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.harga_satuan' => ['nullable', 'numeric', 'min:0'],
             
             // Payment fields
             'metode_pembayaran' => ['required', 'string', 'in:cash,card,split,debt'],
@@ -184,13 +185,24 @@ class TransactionController extends Controller
                     ]);
                 }
 
-                $subtotal = $product->harga * $itemData['quantity'];
+                // If the frontend tries to send a price for a NON-JASA item, block it immediately!
+                if (!$product->is_jasa && isset($itemData['harga_satuan'])) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Produk {$product->nama} bukan jasa. Harga tidak dapat diubah secara manual."],
+                    ]);
+                }
+
+                $hargaSatuan = ($product->is_jasa && isset($itemData['harga_satuan'])) 
+                    ? (int) $itemData['harga_satuan'] 
+                    : $product->harga;
+
+                $subtotal = $hargaSatuan * $itemData['quantity'];
 
                 $transaction->items()->create([
                     'product_uid' => $product->uid,
                     'nama_produk' => $product->nama,
                     'barcode' => $product->barcode,
-                    'harga_satuan' => $product->harga,
+                    'harga_satuan' => $hargaSatuan,
                     'harga_beli' => $product->harga_beli ?? 0,
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
