@@ -282,12 +282,22 @@
             @endforeach
                 <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0 3px 0;"></td></tr>
                 <tr>
-                    <td colspan="3"></td>
+                    <td colspan="3" rowspan="4">Terima kasih !!! Telah Percaya pada kami <br> Silahkan Datang Kembali</td>
                     <td style="text-align: right; white-space: nowrap;">Jumlah</td>
                     <td style="text-align: right; white-space: nowrap;">Rp. {{ $formatCurrency($sale->subtotal) }}</td>
                 </tr>
+            
                 <tr>
-                    <td colspan="3">Terima kasih !!! Telah Percaya pada kami</td>
+                    <td style="text-align: right; white-space: nowrap;">Diskon</td>
+                    <td style="text-align: right; white-space: nowrap;">Rp. 
+                        @if($sale->diskon != 0)
+                            {{ $formatCurrency($sale->diskon) }}
+                        @else 
+                            0
+                        @endif
+                    </td>
+                </tr>
+                <tr>
                     <td style="text-align: right; white-space: nowrap;">
                         @if($sale->metode_pembayaran === "debt")
                             Bayar
@@ -304,7 +314,6 @@
                     </td>
                 </tr>
                 <tr>
-                    <td colspan="3">Silahkan Datang Kembali</td>
                     <td style="text-align: right; white-space: nowrap;border-bottom: 1px dashed #000; margin: 7px 0 3px 0;">
                         @if($sale->metode_pembayaran === "debt")
                             Kurang
