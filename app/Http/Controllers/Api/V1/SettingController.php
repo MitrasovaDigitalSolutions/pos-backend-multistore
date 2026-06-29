@@ -48,17 +48,23 @@ class SettingController extends Controller
 
     private function findEditableSettingOrFail(string $key): AppSetting
     {
+        $cashAccountSettings = AppSetting::cashAccountSettings();
+        $generalSettings = AppSetting::generalSettings();
+        
         $allowed = array_merge(
-            array_keys(AppSetting::cashAccountSettings())
+            array_keys($cashAccountSettings),
+            array_keys($generalSettings)
         );
 
         abort_unless(in_array($key, $allowed, true), 404, 'System setting tidak ditemukan.');
 
+        $definition = $cashAccountSettings[$key] ?? $generalSettings[$key];
+
         return AppSetting::query()->firstOrCreate(
             ['key' => $key],
-            array_merge(AppSetting::cashAccountSettings()[$key], [
+            array_merge($definition, [
                 'value_type' => 'string',
-                'value' => null,
+                'value' => $definition['default'] ?? null,
             ])
         );
     }
