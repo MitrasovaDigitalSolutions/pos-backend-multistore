@@ -13,9 +13,17 @@ class AppSetting extends Model
 
     protected $primaryKey = 'uid';
 
+    // Cash Accounts Constants
     public const CASH_ACCOUNT_REGISTER_UID = 'cash_account_register_uid';
     public const CASH_ACCOUNT_MAIN_UID = 'cash_account_main_uid';
     public const CASH_ACCOUNT_BANK_UID = 'cash_account_bank_uid';
+
+    // General App Settings Constants
+    public const APP_NAME = 'app_name';
+    public const APP_ADDRESS = 'app_address';
+    public const APP_PHONE = 'app_phone';
+    public const APP_LOGO_URL = 'app_logo_url';
+    public const TAX_RATE_PPN = 'tax_rate_ppn';
 
     protected $fillable = [
         'key',
@@ -50,6 +58,42 @@ class AppSetting extends Model
                 'label' => 'Saldo Bank',
                 'description' => 'Akun bank untuk dana yang sudah dipindahkan dari kas fisik.',
                 'group_name' => 'cash_accounts',
+            ],
+        ];
+    }
+
+    public static function generalSettings(): array
+    {
+        return [
+            self::APP_NAME => [
+                'label' => 'Nama Toko',
+                'description' => 'Nama aplikasi atau toko yang akan ditampilkan di struk dan aplikasi.',
+                'group_name' => 'general',
+                'default' => 'Mitra Buana Motor',
+            ],
+            self::APP_ADDRESS => [
+                'label' => 'Alamat Toko',
+                'description' => 'Alamat lengkap toko untuk dicetak di struk.',
+                'group_name' => 'general',
+                'default' => 'Jl. Raya Indah No. 45, Jakarta Selatan',
+            ],
+            self::APP_PHONE => [
+                'label' => 'Nomor Telepon Toko',
+                'description' => 'Nomor kontak toko untuk dicetak di struk.',
+                'group_name' => 'general',
+                'default' => '0812-3456-7890',
+            ],
+            self::APP_LOGO_URL => [
+                'label' => 'Logo Toko (URL)',
+                'description' => 'Tautan gambar logo toko.',
+                'group_name' => 'general',
+                'default' => '',
+            ],
+            self::TAX_RATE_PPN => [
+                'label' => 'Pajak (PPN %)',
+                'description' => 'Persentase pajak default yang dikenakan pada penjualan.',
+                'group_name' => 'general',
+                'default' => '11',
             ],
         ];
     }

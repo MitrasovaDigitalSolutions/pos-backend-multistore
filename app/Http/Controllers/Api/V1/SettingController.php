@@ -11,6 +11,19 @@ class SettingController extends Controller
 {
     public function index(): JsonResponse
     {
+        $cashAccountSettings = AppSetting::cashAccountSettings();
+        $generalSettings = AppSetting::generalSettings();
+        
+        $allowed = array_merge(
+            array_keys($cashAccountSettings),
+            array_keys($generalSettings)
+        );
+
+        // Auto-seed if not exists
+        foreach ($allowed as $key) {
+            $this->findEditableSettingOrFail($key);
+        }
+
         $settings = AppSetting::query()
             ->orderBy('group_name')
             ->orderBy('label')
@@ -30,17 +43,25 @@ class SettingController extends Controller
     {
         $setting = $this->findEditableSettingOrFail($key);
 
-        $valueRules = ['required', 'string', 'max:255'];
-        if (array_key_exists($key, AppSetting::cashAccountSettings())) {
-            $valueRules[] = 'exists:cash_accounts,uid';
+        if ($request->hasFile('value')) {
+            $request->validate([
+                'value' => ['image', 'max:2048']
+            ]);
+            $path = $request->file('value')->store('settings', 'public');
+            $value = \Illuminate\Support\Facades\Storage::url($path);
+        } else {
+            $valueRules = ['required', 'string', 'max:255'];
+            if (array_key_exists($key, AppSetting::cashAccountSettings())) {
+                $valueRules[] = 'exists:cash_accounts,uid';
+            }
+            $validated = $request->validate([
+                'value' => $valueRules,
+            ]);
+            $value = $validated['value'];
         }
 
-        $validated = $request->validate([
-            'value' => $valueRules,
-        ]);
-
         $setting->update([
-            'value' => $validated['value'],
+            'value' => $value,
         ]);
 
         return $this->responseSuccess($setting->fresh(), 'System setting berhasil diperbarui.');
@@ -48,17 +69,23 @@ class SettingController extends Controller
 
     private function findEditableSettingOrFail(string $key): AppSetting
     {
+        $cashAccountSettings = AppSetting::cashAccountSettings();
+        $generalSettings = AppSetting::generalSettings();
+        
         $allowed = array_merge(
-            array_keys(AppSetting::cashAccountSettings())
+            array_keys($cashAccountSettings),
+            array_keys($generalSettings)
         );
 
         abort_unless(in_array($key, $allowed, true), 404, 'System setting tidak ditemukan.');
 
+        $definition = $cashAccountSettings[$key] ?? $generalSettings[$key];
+
         return AppSetting::query()->firstOrCreate(
             ['key' => $key],
-            array_merge(AppSetting::cashAccountSettings()[$key], [
+            array_merge($definition, [
                 'value_type' => 'string',
-                'value' => null,
+                'value' => $definition['default'] ?? null,
             ])
         );
     }
