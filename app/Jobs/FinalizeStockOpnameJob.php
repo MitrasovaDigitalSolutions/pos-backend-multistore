@@ -12,6 +12,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 class FinalizeStockOpnameJob implements ShouldQueue
 {
@@ -57,6 +58,9 @@ class FinalizeStockOpnameJob implements ShouldQueue
      */
     public function handle(): void
     {
+        // Authenticate the user so observers (like ProductObserver) capture the correct user_uid
+        Auth::loginUsingId($this->userId);
+
         $opname = StockOpname::find($this->stockOpnameId);
 
         if (!$opname) {
