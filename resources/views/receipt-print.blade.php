@@ -16,11 +16,10 @@
             background: #ffffff;
             color: #000000;
             font-family: "Lucida Console", monospace;
-            font-size: 12pt;
+            font-size: 11pt;
         }
 
         .receipt {
-            padding: 20px 60px;
             margin: 0 auto;
         }
 
@@ -41,7 +40,7 @@
         }
 
         .store-name {
-            font-size: 12pt;
+            font-size: 11pt;
             font-weight: 700;
             text-transform: uppercase;
             margin-bottom: 2px;
@@ -137,7 +136,7 @@
             padding: 8px 10px;
             border-radius: 6px;
             cursor: pointer;
-            font-size: 12pt;
+            font-size: 11pt;
         }
 
         .no-print button.secondary {
@@ -147,8 +146,7 @@
 
         @media print {
             @page {
-                size: 9.5in 11in;
-                margin: 0.5in;
+                size: 220mm 135mm;
             }
 
             .no-print {
@@ -158,18 +156,18 @@
             body {
                 width: auto;
                 margin: 0;
-                font-size: 12pt;
+                font-size: 11pt;
             }
 
             .receipt {
                 margin: 0;
-                padding: 30px 50px;
+                padding: 20px;
             }
 
             table {
                 width: 100%;
                 page-break-inside: auto;
-                font-size: 12pt !important;
+                font-size: 11pt !important;
             }
 
             table td, table th {
@@ -186,7 +184,7 @@
 
             .store-address {
                 width: 450px;
-                margin-bottom : 40px
+                margin-bottom : 30px
             }
 
             .divider, hr {
@@ -259,7 +257,7 @@
     <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
     <hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;">
 
-    <table style="width: 100%; border-collapse: collapse; font-family: Lucida Console, monospace; font-size: 12pt;">
+    <table style="width: 100%; border-collapse: collapse; font-family: Lucida Console, monospace; font-size: 11pt;">
         <thead>
             <tr>
                 <th style="text-align: center; width: 3%;padding-left:5px;">QTY</th>
@@ -269,6 +267,7 @@
                 <th style="text-align: right; width: 25%;">Subtotal</th>
             </tr>
             <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;"></td></tr>
+            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000;"></td></tr>
         </thead>
         <tbody>
             @foreach($sale->items as $item)
