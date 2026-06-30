@@ -240,7 +240,7 @@ class TransactionController extends Controller
                         'cash_received' => ['Nominal bayar wajib diisi.'],
                     ]);
                 }
-                $cashReceived = (int) $cashReceived;
+                $cashReceived = (int) preg_replace('/[^0-9]/', '', (string) $cashReceived);
                 if ($cashReceived < $total) {
                     throw ValidationException::withMessages([
                         'cash_received' => ['Nominal bayar kurang dari total transaksi.'],
@@ -409,11 +409,11 @@ class TransactionController extends Controller
                     ]);
                 }
 
-                $cashReceived = (int) (
+                $cashReceived = (int) preg_replace('/[^0-9]/', '', (string) (
                     $validated['cash_received']
                     ?? data_get($validated, 'debt_details.cash_received')
                     ?? 0
-                );
+                ));
 
                 if ($cashReceived < 0 || $cashReceived > $total) {
                     throw ValidationException::withMessages([

@@ -24,6 +24,7 @@ class AppSetting extends Model
     public const APP_PHONE = 'app_phone';
     public const APP_LOGO_URL = 'app_logo_url';
     public const TAX_RATE_PPN = 'tax_rate_ppn';
+    public const POINT_RATE = 'point_rate';
 
     protected $fillable = [
         'key',
@@ -94,6 +95,12 @@ class AppSetting extends Model
                 'description' => 'Persentase pajak default yang dikenakan pada penjualan.',
                 'group_name' => 'general',
                 'default' => '11',
+            ],
+            self::POINT_RATE => [
+                'label' => 'Point Rate (Rp per Poin)',
+                'description' => 'Berapa Rupiah transaksi yang dibutuhkan untuk mendapatkan 1 poin.',
+                'group_name' => 'general',
+                'default' => '10000',
             ],
         ];
     }
