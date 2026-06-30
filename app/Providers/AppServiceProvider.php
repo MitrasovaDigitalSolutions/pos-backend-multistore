@@ -6,6 +6,9 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Filesystem;
+use Masbug\Flysystem\GoogleDriveAdapter;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -32,6 +35,26 @@ class AppServiceProvider extends ServiceProvider
                     'message' => 'Terlalu banyak percobaan login. Coba lagi dalam beberapa saat.',
                 ], 429);
             });
+        });
+
+        Storage::extend('google', function($app, $config) {
+            $client = new \Google_Client();
+            $client->setClientId($config['clientId']);
+            $client->setClientSecret($config['clientSecret']);
+            $client->refreshToken($config['refreshToken']);
+            
+            $service = new \Google_Service_Drive($client);
+            $options = [];
+            if(isset($config['teamDriveId'])) {
+                $options['teamDriveId'] = $config['teamDriveId'];
+            }
+            
+            $adapter = new GoogleDriveAdapter($service, $config['folder'] ?? '/', $options);
+            return new \Illuminate\Filesystem\FilesystemAdapter(
+                new Filesystem($adapter, $config),
+                $adapter,
+                $config
+            );
         });
     }
 }
