@@ -54,17 +54,28 @@ class ProductController extends Controller
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
             $keyword = (string) $search;
+            $words = array_filter(explode(' ', $keyword));
 
-            $query->where(function ($query) use ($keyword) {
-                $query->where('nama', 'ilike', "%{$keyword}%")
-                    ->orWhere('merek', 'ilike', "%{$keyword}%")
-                    ->orWhere('barcode', 'ilike', "%{$keyword}%")
-                    ->orWhereHas('category', function ($q) use ($keyword) {
-                        $q->where('nama', 'ilike', "%{$keyword}%");
-                    })
-                    ->orWhereHas('brand', function ($q) use ($keyword) {
-                        $q->where('nama', 'ilike', "%{$keyword}%");
-                    });
+            $query->where(function ($query) use ($words, $keyword) {
+                // Group 1: Every individual word must exist somewhere in the product's fields
+                $query->where(function ($q) use ($words) {
+                    foreach ($words as $word) {
+                        // For EACH word, it must be found in at least one of these fields:
+                        $q->where(function ($subQ) use ($word) {
+                            $subQ->where('nama', 'ilike', "%{$word}%")
+                                 ->orWhere('merek', 'ilike', "%{$word}%")
+                                 ->orWhereHas('category', function ($catQ) use ($word) {
+                                     $catQ->where('nama', 'ilike', "%{$word}%");
+                                 })
+                                 ->orWhereHas('brand', function ($brandQ) use ($word) {
+                                     $brandQ->where('nama', 'ilike', "%{$word}%");
+                                 });
+                        });
+                    }
+                });
+                
+                // Group 2: Or it can be an exact barcode match
+                $query->orWhere('barcode', 'ilike', "%{$keyword}%");
             });
         }
 
