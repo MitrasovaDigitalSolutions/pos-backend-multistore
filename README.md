@@ -1,4 +1,4 @@
-# Mitrasova POS Backend
+# POS Backend
 
 This is the comprehensive backend service for the Point of Sale (POS) application, built with **Laravel 11**. It provides a robust set of RESTful APIs to manage the entire lifecycle of a retail business, from inventory and purchasing to sales, cash flow, and reporting.
 
@@ -94,6 +94,33 @@ php artisan test
 ## 💾 Automated Backup & Restore
 
 This application is configured with automated Google Drive backups using `spatie/laravel-backup` to ensure your data is always safe.
+
+### Environment Configuration (`.env`)
+To run this application in production (and enable Google Drive backups), you must properly configure your `.env` file. 
+
+Here are the most critical variables you need to configure:
+
+```env
+# Application Settings
+APP_NAME="Your App Name"
+APP_ENV=production
+APP_KEY=base64:...
+APP_URL=https://api.yourdomain.com
+
+# Database Connection
+DB_CONNECTION=pgsql
+DB_HOST=pos-backend-db-prod
+DB_PORT=5432
+DB_DATABASE=pos
+DB_USERNAME=your_db_user
+DB_PASSWORD=your_db_password
+
+# Google Drive Backup Configuration
+GOOGLE_DRIVE_CLIENT_ID=your_client_id
+GOOGLE_DRIVE_CLIENT_SECRET=your_client_secret
+GOOGLE_DRIVE_REFRESH_TOKEN=your_refresh_token
+GOOGLE_DRIVE_FOLDER_ID=your_folder_name
+```
 
 ### Automated Schedule
 - **Cleanup**: Runs daily at `01:00 AM` and `01:00 PM` to delete old backups and save space using a smart Grandfather-Father-Son retention strategy.
