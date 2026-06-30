@@ -31,6 +31,7 @@ RUN for i in 1 2 3; do \
 RUN php artisan config:clear || true
 RUN php artisan route:clear || true
 RUN php artisan view:clear || true
+RUN php artisan storage:link || true
 
 # CHANGED: Copy directly to the primary, default configuration path
 COPY ./supervisord.conf /etc/supervisor/supervisord.conf
