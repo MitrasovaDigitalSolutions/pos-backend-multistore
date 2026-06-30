@@ -51,6 +51,8 @@ class SettingController extends Controller
         $setting = $this->findEditableSettingOrFail($key);
 
         if ($request->hasFile('value')) {
+            abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');
+
             $request->validate([
                 'value' => ['image', 'max:2048']
             ]);
