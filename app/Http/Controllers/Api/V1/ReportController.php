@@ -426,6 +426,8 @@ class ReportController extends Controller
             ->whereBetween('sales.created_at', [$from, $to])
             ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_jasa_sales")
             ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_product_sales")
+            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN (sale_items.subtotal - (sale_items.harga_beli * sale_items.kuantitas)) ELSE 0 END), 0) as total_jasa_profit")
+            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN (sale_items.subtotal - (sale_items.harga_beli * sale_items.kuantitas)) ELSE 0 END), 0) as total_product_profit")
             ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.kuantitas ELSE 0 END), 0) as total_jasa_quantity")
             ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN sale_items.kuantitas ELSE 0 END), 0) as total_product_quantity")
             ->first();
@@ -435,6 +437,8 @@ class ReportController extends Controller
             'to' => $to->toDateString(),
             'total_jasa_sales' => (int) $data->total_jasa_sales,
             'total_product_sales' => (int) $data->total_product_sales,
+            'total_jasa_profit' => (int) $data->total_jasa_profit,
+            'total_product_profit' => (int) $data->total_product_profit,
             'total_jasa_quantity' => (int) $data->total_jasa_quantity,
             'total_product_quantity' => (int) $data->total_product_quantity,
         ], 'Data penjualan jasa vs produk berhasil diambil.');
