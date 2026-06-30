@@ -12,6 +12,7 @@ use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Models\Expense;
 use App\Models\PurchaseReturn;
+use App\Models\AppSetting;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -1134,9 +1135,13 @@ class ReportController extends Controller
     }
 
     public function printStrukKasir(Sale $sale_uid){
+        $settings = AppSetting::query()
+                ->whereIn('key', ['app_name', 'app_address','app_phone'])
+                ->pluck('value', 'key');
         $sale_uid->load(['items.product', 'user','member']);
         return view('receipt-print', [
-            'sale' => $sale_uid
+            'sale' => $sale_uid,
+            'app_setting' => $settings
         ]);
     }
 }

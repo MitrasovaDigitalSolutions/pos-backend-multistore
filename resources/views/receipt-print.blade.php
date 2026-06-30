@@ -40,9 +40,8 @@
         }
 
         .store-name {
-            font-size: 11pt;
+            font-size: 12pt;
             font-weight: 700;
-            text-transform: uppercase;
             margin-bottom: 2px;
         }
         .store-address {
@@ -196,9 +195,9 @@
 <body>
 @php
     $formatCurrency = static fn ($amount) => number_format((int) $amount, 0, ',', '.');
-    $storeName = config('app.store_name', env('STORE_NAME', 'Mitra Buana Motor'));
-    $storeAddress = config('app.store_address', env('STORE_ADDRESS', 'Jl. Karanganyar, Plosorejo, Kuto, Kec. Kerjo, Karanganyar, Jawa Tengah'));
-    $storePhone = config('app.store_phone', env('STORE_PHONE'));
+    $storeName = $app_setting['app_name'] ?? '' ;
+    $storeAddress = $app_setting['app_address'] ?? '';
+    $storePhone = $app_setting['app_phone'] ?? '';
 
     $totalBayar = $sale->subtotal;
     $hutang = $sale->debt_amount;
@@ -267,7 +266,6 @@
                 <th style="text-align: right; width: 25%;">Subtotal</th>
             </tr>
             <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000; margin: 7px 0;"></td></tr>
-            <tr><td colspan="5" style="padding: 0;"><hr style="border: none; border-top: 1px dashed #000;"></td></tr>
         </thead>
         <tbody>
             @foreach($sale->items as $item)
