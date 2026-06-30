@@ -34,6 +34,13 @@ class SettingController extends Controller
 
     public function show(string $key): JsonResponse
     {
+        $publicKeys = [AppSetting::APP_NAME, AppSetting::APP_LOGO_URL];
+
+        if (!in_array($key, $publicKeys, true)) {
+            $user = auth('sanctum')->user();
+            abort_unless($user && $user->hasRole('admin'), 403, 'Unauthorized access to system setting.');
+        }
+
         $setting = $this->findEditableSettingOrFail($key);
 
         return $this->responseSuccess($setting, 'System setting berhasil dimuat.');

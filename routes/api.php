@@ -66,6 +66,9 @@ Route::prefix('v1')->group(function () {
         });
     });
 
+    // Public Settings
+    Route::get('settings/{key}', [SettingController::class, 'show']);
+
     // Role & Permission Management (Only Admin)
     Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
         Route::get('roles', [RolePermissionController::class, 'indexRoles']);
@@ -73,8 +76,7 @@ Route::prefix('v1')->group(function () {
         Route::post('roles/{role}/permissions', [RolePermissionController::class, 'assignPermission']);
         Route::delete('roles/{role}/permissions/{permission}', [RolePermissionController::class, 'revokePermission']);
         Route::get('settings', [SettingController::class, 'index']);
-        Route::get('settings/{key}', [SettingController::class, 'show']);
-        Route::patch('settings/{key}', [SettingController::class, 'update']);
+        Route::match(['patch', 'post'], 'settings/{key}', [SettingController::class, 'update']);
     });
 
     // Product, Category, and Brand V1 Routes
