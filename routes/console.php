@@ -9,5 +9,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('backup:clean')->dailyAt('01:30');
-Schedule::command('backup:run')->dailyAt('02:00');
+Schedule::command('backup:clean')->twiceDaily(1, 13);
+Schedule::command('backup:run')->twiceDaily(2, 14);
