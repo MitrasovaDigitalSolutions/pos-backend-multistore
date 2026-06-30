@@ -40,7 +40,7 @@ function cols($colStmt, $s, $t){ $colStmt->execute([':s' => $s, ':t' => $t]); re
 // Tables copied wholesale from SRC (uids preserved).
 $replace = ['categories','suppliers','products','members','sales','sale_items','stock_receivings','stock_receiving_items'];
 // Operational/test tables emptied in DST (cash reset).
-$wipe = ['cash_drawer_movements','cash_drawer_sessions','cash_ledger','stock_movements','expenses',
+$wipe = ['cash_drawer_movements','cash_drawer_sessions','cash_ledger','stock_movements','expenses','expense_categories',
     'product_price_logs','purchase_order_items','purchase_orders','purchase_return_items',
     'purchase_return_settlements','purchase_returns','supplier_payments','supplier_credits',
     'stock_opname_items','stock_opnames','activity_logs'];

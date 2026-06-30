@@ -97,8 +97,9 @@ foreach ($my->query("SELECT kode, nama, kategori, kode_barcode, harga_toko, hpp,
     $hargaJual = money($r['harga_toko']);
     $hargaBeli = money($r['hpp']);
     // Markup-on-cost % mirroring Product::saving(); jasa or missing cost/price -> 0.
+    // Clamp to the numeric(5,2) column ceiling (999.99) for extreme low-cost outliers.
     $margin = (!$isJasa && $hargaBeli > 0 && $hargaJual > 0)
-        ? round((($hargaJual - $hargaBeli) / $hargaBeli) * 100, 2)
+        ? min(round((($hargaJual - $hargaBeli) / $hargaBeli) * 100, 2), 999.99)
         : 0.00;
     $ins->execute([$uid, $nama, null, $bc, money($r['toko']), $hargaJual, $hargaBeli,
         $margin, 'active', $isJasa ? 't' : 'f', $catUid, $now, $now]);

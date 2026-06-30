@@ -80,7 +80,9 @@ foreach ($my->query("SELECT kode, tanggal, pelanggan, subtotal, diskon_rupiah, t
     $uid = uuid();
     $kode = trim((string)$r['kode']);
     $nomor = $kode !== '' ? $kode : ('MIG-S-' . str_pad((string)(++$genSeq), 6, '0', STR_PAD_LEFT));
-    $saleUidByKode[$kode !== '' ? $kode : $nomor] = $uid;
+    // Key by the raw (possibly empty) kode so items — which reference the raw kode —
+    // still match. Legacy data has at most one empty-kode sale, so no key collision.
+    $saleUidByKode[$kode] = $uid;
     $ts = cleanTs($r['tanggal']) ?? $now;
     $saleRows[] = [
         'uid' => $uid, 'user_uid' => $adminUid,
