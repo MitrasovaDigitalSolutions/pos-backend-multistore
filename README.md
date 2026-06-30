@@ -1,85 +1,118 @@
-# POS Backend
+# Mitrasova POS Backend
 
-Backend Laravel untuk fitur point of sale minimal: kelola produk, checkout transaksi,
-pengurangan stok otomatis, riwayat transaksi, dan ringkasan penjualan.
+This is the comprehensive backend service for the Point of Sale (POS) application, built with **Laravel 11**. It provides a robust set of RESTful APIs to manage the entire lifecycle of a retail business, from inventory and purchasing to sales, cash flow, and reporting.
 
-## Setup
+## 🚀 Key Features & Modules
 
-```bash
-composer install
-cp .env.example .env
-php artisan key:generate
-php artisan migrate --seed
-php artisan serve
-```
+### 1. Authentication & Security
+- **Sanctum Authentication**: Secure API token-based authentication.
+- **Role-Based Access Control (RBAC)**: Fine-grained permissions (e.g., `view_products`, `create_sales`, `manage_users`, `manage_purchase`).
+- **Activity Logging**: Comprehensive audit trails of user actions and system changes.
 
-API default Laravel berjalan di `http://127.0.0.1:8000/api`.
+### 2. Product Management
+- **Catalog**: Manage Products, Categories, and Brands.
+- **Barcodes**: Support for barcode scanning and bulk barcode printing.
+- **Import/Export**: Bulk upload/download products using Excel/CSV templates.
+- **Price Logs**: Track historical price changes for products.
 
-## Swagger
+### 3. Sales & Transactions (POS)
+- **Checkout Engine**: Handles real-time stock deduction, tax calculation, and discounts.
+- **Transaction History**: View detailed past transactions and reprint receipts (struk).
+- **Payment Methods**: Supports multiple payment methods including cash, transfer, and debt (piutang).
 
-Jalankan server lalu buka dokumentasi interaktif:
+### 4. Inventory Management
+- **Stock Movements**: Track every single addition or deduction of stock.
+- **Stock Opname (Audits)**: Conduct physical stock counts and finalize discrepancies.
+- **Stock Adjustments**: Manually adjust stock levels for lost or damaged goods.
 
-```bash
-php artisan serve
-```
+### 5. Purchasing & Supply Chain
+- **Purchase Orders (PO)**: Create and track orders sent to suppliers.
+- **Receivings**: Receive stock from suppliers, compare prices, and auto-update inventory.
+- **Payments**: Manage outstanding debts to suppliers and track payments.
+- **Returns (Retur)**: Process returns of defective items to suppliers and handle settlements.
 
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI JSON: `http://127.0.0.1:8000/docs/openapi.json`
+### 6. Cash Flow & Drawer Management
+- **Cash Accounts**: Manage multiple accounts (e.g., Cash Register, Main Safe, Bank).
+- **Cashflow Tracking**: Track debits, credits, and transfers between accounts.
+- **Cash Drawer Sessions**: Open/close cash registers, track cash-in/cash-out, and calculate expected balances per shift.
 
-## Endpoint
+### 7. Member & Debt Management
+- **Members/Customers**: Manage customer profiles and loyalty points.
+- **Debt Tracking (Piutang)**: Track outstanding customer debts, view history, and process debt payments.
 
-### Produk
+### 8. Expense Management
+- **Expenses**: Record operational expenses (e.g., electricity, salaries).
+- **Categories**: Organize expenses by category.
+- **Upcoming Dues**: Track expenses that need to be paid soon.
 
-- `GET /api/products` - daftar produk.
-- `GET /api/products?q=kopi` - cari produk berdasarkan nama atau merek.
-- `GET /api/products?low_stock=1` - daftar produk dengan stok 5 atau kurang.
-- `POST /api/products` - tambah produk.
-- `GET /api/products/{id}` - detail produk.
-- `PUT /api/products/{id}` - update produk.
-- `DELETE /api/products/{id}` - hapus produk.
+### 9. Comprehensive Reporting
+- **Dashboards**: Summary metrics, profit/loss (Laba/Rugi), and chart histories.
+- **Sales Reports**: Daily sales, sales by category, and product vs. service analytics.
+- **Financials**: Balance sheets, purchase summaries, and expense reports (available in JSON and Print layouts).
 
-Contoh tambah produk:
+---
 
-```json
-{
-  "nama": "Teh Botol",
-  "merek": "Sosro",
-  "stok": 12,
-  "harga": 5000
-}
-```
+## 🛠️ Setup & Installation
 
-### Transaksi
+### Local Development
 
-- `POST /api/sales` - checkout transaksi.
-- `GET /api/sales` - daftar transaksi.
-- `GET /api/sales/{id}` - detail transaksi beserta item.
+1. **Install Dependencies**
+   ```bash
+   composer install
+   ```
 
-Contoh checkout:
+2. **Environment Configuration**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
+   *Configure your database credentials in the `.env` file.*
 
-```json
-{
-  "cashier_name": "Kasir 1",
-  "payment_method": "cash",
-  "discount": 1000,
-  "tax": 500,
-  "paid": 20000,
-  "items": [
-    { "product_id": 1, "quantity": 2 }
-  ]
-}
-```
+3. **Database Migration & Seeding**
+   ```bash
+   php artisan migrate --seed
+   ```
 
-Saat checkout berhasil, backend menghitung subtotal, total, kembalian,
-menyimpan item transaksi, dan mengurangi stok produk.
+4. **Run the Server**
+   ```bash
+   php artisan serve
+   ```
+   The API will be accessible at `http://127.0.0.1:8000/api/v1/`.
 
-### Laporan
+### API Documentation (Swagger)
+Interactive API documentation is available via Swagger UI:
+- **UI**: `http://127.0.0.1:8000/docs`
+- **JSON**: `http://127.0.0.1:8000/docs/openapi.json`
 
-- `GET /api/reports/summary` - ringkasan semua penjualan.
-- `GET /api/reports/summary?from=2026-06-01&to=2026-06-04` - ringkasan per tanggal.
-
-## Test
-
+### Testing
 ```bash
 php artisan test
 ```
+
+---
+
+## 💾 Automated Backup & Restore
+
+This application is configured with automated Google Drive backups using `spatie/laravel-backup` to ensure your data is always safe.
+
+### Automated Schedule
+- **Cleanup**: Runs daily at `01:00 AM` and `01:00 PM` to delete old backups and save space using a smart Grandfather-Father-Son retention strategy.
+- **Backup**: Runs daily at `02:00 AM` and `02:00 PM` to dump the PostgreSQL database, compress it into a `.zip` file, and upload it to Google Drive.
+- The backups are neatly organized in Google Drive under a folder named exactly after your shop's name (configurable via the `app_name` setting in the database).
+
+### How to Restore Data (Disaster Recovery)
+In the event of data loss, you can easily restore the database from a backup file:
+
+1. **Download the Backup**: Go to Google Drive, find the backup `.zip` file for the desired date, and download it.
+2. **Extract**: Unzip the file and locate the `.sql` dump inside the `db-dumps/` folder.
+3. **Upload to Server**: Upload this `.sql` file to your server (e.g., as `database.sql` inside the `/home/workspace/pos-backend-docker/` directory).
+4. **Wipe Existing Data**: Before restoring, you **must completely empty the database** to avoid duplicate key errors:
+   ```bash
+   docker exec pos-backend-app-prod php artisan db:wipe --force
+   ```
+5. **Inject the Data**: Run this command to recreate all tables, relationships, and insert the data:
+   ```bash
+   cat database.sql | docker exec -i pos-backend-db-prod sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+   ```
+
+Because the SQL file is generated by PostgreSQL's `pg_dump`, it contains all structural definitions and creates Foreign Keys *after* inserting the data. This 2-step process completely rebuilds the database perfectly from scratch.
