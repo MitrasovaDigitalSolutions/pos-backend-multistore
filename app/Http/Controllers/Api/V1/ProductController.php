@@ -57,20 +57,10 @@ class ProductController extends Controller
             $words = array_filter(explode(' ', $keyword));
 
             $query->where(function ($query) use ($words, $keyword) {
-                // Group 1: Every individual word must exist somewhere in the product's fields
+                // Group 1: Every individual word must exist in the product's nama
                 $query->where(function ($q) use ($words) {
                     foreach ($words as $word) {
-                        // For EACH word, it must be found in at least one of these fields:
-                        $q->where(function ($subQ) use ($word) {
-                            $subQ->where('nama', 'ilike', "%{$word}%")
-                                 ->orWhere('merek', 'ilike', "%{$word}%")
-                                 ->orWhereHas('category', function ($catQ) use ($word) {
-                                     $catQ->where('nama', 'ilike', "%{$word}%");
-                                 })
-                                 ->orWhereHas('brand', function ($brandQ) use ($word) {
-                                     $brandQ->where('nama', 'ilike', "%{$word}%");
-                                 });
-                        });
+                        $q->where('nama', 'ilike', "%{$word}%");
                     }
                 });
                 
