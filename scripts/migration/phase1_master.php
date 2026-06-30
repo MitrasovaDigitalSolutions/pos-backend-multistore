@@ -94,8 +94,14 @@ foreach ($my->query("SELECT kode, nama, kategori, kode_barcode, harga_toko, hpp,
     $catUid = $maps['kategori'][$r['kategori']] ?? null;
     $isJasa = (strtoupper(trim((string)$r['jenis'])) === 'JASA');
     $uid = uuid();
-    $ins->execute([$uid, $nama, null, $bc, money($r['toko']), money($r['harga_toko']), money($r['hpp']),
-        0, 'active', $isJasa ? 't' : 'f', $catUid, $now, $now]);
+    $hargaJual = money($r['harga_toko']);
+    $hargaBeli = money($r['hpp']);
+    // Markup-on-cost % mirroring Product::saving(); jasa or missing cost/price -> 0.
+    $margin = (!$isJasa && $hargaBeli > 0 && $hargaJual > 0)
+        ? round((($hargaJual - $hargaBeli) / $hargaBeli) * 100, 2)
+        : 0.00;
+    $ins->execute([$uid, $nama, null, $bc, money($r['toko']), $hargaJual, $hargaBeli,
+        $margin, 'active', $isJasa ? 't' : 'f', $catUid, $now, $now]);
     $maps['barang'][$r['kode']] = $uid;
     $n++;
 }
