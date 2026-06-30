@@ -464,6 +464,7 @@ class ReportController extends Controller
                 'categories.uid as category_uid',
                 DB::raw("COALESCE(categories.nama, 'Uncategorized') as category_name"),
                 DB::raw('SUM(sale_items.subtotal) as total_sales'),
+                DB::raw('SUM(sale_items.subtotal - (sale_items.harga_beli * sale_items.kuantitas)) as total_profit'),
                 DB::raw('SUM(sale_items.kuantitas) as total_quantity')
             )
             ->groupBy('categories.uid', 'categories.nama');
@@ -482,6 +483,7 @@ class ReportController extends Controller
                 'category_uid'   => $row->category_uid,
                 'category'       => $row->category_name,
                 'total_sales'    => $totalSales,
+                'total_profit'   => (int) $row->total_profit,
                 'total_quantity' => (int) $row->total_quantity,
                 'percentage_sales' => $grandTotal > 0
                     ? round(($totalSales / $grandTotal) * 100, 2)
