@@ -49,7 +49,7 @@ class AppServiceProvider extends ServiceProvider
                 $options['teamDriveId'] = $config['teamDriveId'];
             }
             
-            $adapter = new GoogleDriveAdapter($service, $config['folder'] ?? '/', $options);
+            $adapter = new GoogleDriveAdapter($service, $config['folderId'] ?? '/', $options);
             return new \Illuminate\Filesystem\FilesystemAdapter(
                 new Filesystem($adapter, $config),
                 $adapter,
