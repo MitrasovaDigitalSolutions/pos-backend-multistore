@@ -37,6 +37,30 @@ class AppServiceProvider extends ServiceProvider
             });
         });
 
+        if ($this->app->runningInConsole()) {
+            \Illuminate\Support\Facades\Event::listen(\Illuminate\Console\Events\CommandStarting::class, function ($event) {
+                if ($event->command === 'backup:run') {
+                    try {
+                        $appName = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Laravel');
+                    } catch (\Exception $e) {
+                        $appName = 'Laravel';
+                    }
+                    
+                    // Ensure the folder name is safe for filesystems
+                    $safeAppName = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $appName);
+                    config(['backup.backup.name' => $safeAppName]);
+
+                    // Pre-emptively create the directory on Google Drive to prevent the 
+                    // Flysystem V3 adapter from crashing when it tries to list a non-existent folder
+                    try {
+                        \Illuminate\Support\Facades\Storage::disk('google')->makeDirectory($safeAppName);
+                    } catch (\Exception $e) {
+                        // Ignore exceptions here, the backup command will handle failures if it really can't reach the disk
+                    }
+                }
+            });
+        }
+
         Storage::extend('google', function($app, $config) {
             $client = new \Google_Client();
             $client->setClientId($config['clientId']);
