@@ -42,6 +42,7 @@ class RolePermissionSeeder extends Seeder
             'manage_cash_accounts',
             'manage_expenses',
             'view_expenses',
+            'manage_settings',
         ];
 
         // Create permissions
