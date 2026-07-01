@@ -1140,14 +1140,17 @@ class ReportController extends Controller
         return $pdf->stream('laporan-penjualan.pdf');
     }
 
-    public function printStrukKasir(Sale $sale_uid){
+    public function printStrukKasir(Sale $sale_uid)
+    {
         $settings = AppSetting::query()
-                ->whereIn('key', ['app_name', 'app_address','app_phone'])
-                ->pluck('value', 'key');
-        $sale_uid->load(['items.product', 'user','member']);
-        return view('receipt-print', [
+        ->whereIn('key', ['app_name', 'app_address', 'app_phone'])
+        ->pluck('value', 'key');
+
+        $sale_uid->load(['items.product', 'user', 'member']);
+
+        return response()->json([
             'sale' => $sale_uid,
-            'app_setting' => $settings
+            'setting' => $settings
         ]);
     }
 }
