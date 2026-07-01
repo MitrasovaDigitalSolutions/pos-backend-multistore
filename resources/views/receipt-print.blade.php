@@ -145,7 +145,7 @@
 
         @media print {
             @page {
-                size: 8in 5.5in;
+                size: 9.5in 11in;
             }
 
             .no-print {
@@ -217,7 +217,7 @@
         <div class="header">
             <div class="store-name">{{ $storeName }}</div>
             <div style="margin-left: auto;">
-                <span>FAKTUR PENJUALAN</span>
+                <span>FAKTUR PENJUALAN KREDIT</span>
             </div>
         </div>
         <div class="store-address">
