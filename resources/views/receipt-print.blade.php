@@ -217,7 +217,7 @@
         <div class="header">
             <div class="store-name">{{ $storeName }}</div>
             <div style="margin-left: auto;">
-                <span>FAKTUR PENJUALAN KREDIT</span>
+                <span>FAKTUR PENJUALAN</span>
             </div>
         </div>
         <div class="store-address">
