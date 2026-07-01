@@ -3330,6 +3330,7 @@
               },
               "example": {
                 "uid": "123e4567-e89b-12d3-a456-426614174000",
+                "nama_transaksi": "PANTHER",
                 "created_at": "2026-06-26T14:00:00Z",
                 "updated_at": "2026-06-26T14:00:00Z",
                 "cashier_name": "Kasir 1",
@@ -9990,6 +9991,13 @@
             "type": "string",
             "example": "TRX-20260604103000-ABCD"
           },
+          "nama_transaksi": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Free-form transaction label/identifier (e.g. 'PANTHER'). Printed on the receipt to the right of the transaction number.",
+            "example": "PANTHER"
+          },
           "customer_name": {
             "type": "string",
             "nullable": true,
@@ -10111,6 +10119,13 @@
           "nomor_transaksi": {
             "type": "string",
             "example": "TRX-20260610-ABCDE"
+          },
+          "nama_transaksi": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "Free-form transaction label/identifier for front-end use (e.g. a vehicle plate or client tag like 'PANTHER'). Stored per-transaction; no master data required.",
+            "example": "PANTHER"
           },
           "uid": {
             "type": "string",

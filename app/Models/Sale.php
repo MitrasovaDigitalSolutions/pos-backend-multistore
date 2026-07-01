@@ -22,6 +22,7 @@ class Sale extends Model
         'member_uid',
         'cash_drawer_session_uid',
         'nomor_transaksi',
+        'nama_transaksi',
         'subtotal',
         'pajak',
         'diskon',

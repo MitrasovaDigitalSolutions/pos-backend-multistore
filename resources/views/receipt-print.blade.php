@@ -240,10 +240,15 @@
                 <div class="meta-separator">:</div>
                 <div class="meta-value">{{ $sale->user->name ?? '-' }}</div>
             </div>
-            <div class="meta-row">
-                <div class="meta-label">No. Trx</div>
-                <div class="meta-separator">:</div>
-                <div class="meta-value">{{ $sale->nomor_transaksi }}</div>
+            <div class="meta-row" style="justify-content: space-between;">
+                <div style="display: flex; gap: 4px; flex: 1;">
+                    <div class="meta-label">No. Trx</div>
+                    <div class="meta-separator">:</div>
+                    <div class="meta-value">{{ $sale->nomor_transaksi }}</div>
+                </div>
+                @if($sale->nama_transaksi)
+                    <div style="text-align: right; white-space: nowrap; font-weight: 700;">{{ $sale->nama_transaksi }}</div>
+                @endif
             </div>
         </div>
         <div>
