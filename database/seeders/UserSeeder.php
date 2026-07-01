@@ -14,7 +14,7 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         // Create Admin User
-        $admin = User::updateOrCreate([
+        $admin = User::firstOrCreate([
             'username' => 'admin_pos',
         ], [
             'name' => 'Admin POS',
@@ -25,7 +25,7 @@ class UserSeeder extends Seeder
         $admin->syncRoles(['admin']);
 
         // Create Cashier User
-        $cashier = User::updateOrCreate([
+        $cashier = User::firstOrCreate([
             'username' => 'cashier_budi',
         ], [
             'name' => 'Cashier Budi',
@@ -37,7 +37,7 @@ class UserSeeder extends Seeder
         $cashier->syncRoles(['kasir']);
 
         // Create Manager User
-        $manager = User::updateOrCreate([
+        $manager = User::firstOrCreate([
             'username' => 'manager_store',
         ], [
             'name' => 'Manager Store',
@@ -49,7 +49,7 @@ class UserSeeder extends Seeder
         $manager->syncRoles(['manajer_toko']);
 
         // Create Supervisor User
-        $supervisor = User::updateOrCreate([
+        $supervisor = User::firstOrCreate([
             'username' => 'spv_pos',
         ], [
             'name' => 'Supervisor POS',
