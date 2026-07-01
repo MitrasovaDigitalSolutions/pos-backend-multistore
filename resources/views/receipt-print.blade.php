@@ -145,7 +145,7 @@
 
         @media print {
             @page {
-                size: 220mm 135mm;
+                size: 9.5in 5.5in;
             }
 
             .no-print {
