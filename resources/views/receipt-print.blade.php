@@ -144,8 +144,14 @@
         }
 
         @media print {
-            @page {
-                size: 9.5in 5.5in;
+            body {
+                margin: 0;
+                padding: 0;
+            }
+
+            .receipt {
+                width: 100%;
+                padding: 5mm;
             }
 
             .no-print {
@@ -156,11 +162,6 @@
                 width: auto;
                 margin: 0;
                 font-size: 11pt;
-            }
-
-            .receipt {
-                margin: 0;
-                padding: 20px;
             }
 
             table {
