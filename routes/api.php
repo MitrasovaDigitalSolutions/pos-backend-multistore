@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\ExpenseCategoryController;
 use App\Http\Controllers\Api\V1\ExpenseController;
+use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Models\Sale;
 
 // API Routes V1
@@ -376,5 +377,11 @@ Route::prefix('v1')->group(function () {
             Route::put('expenses/{expense_uid}', [ExpenseController::class, 'update']);
             Route::delete('expenses/{expense_uid}', [ExpenseController::class, 'destroy']);
         });
+    });
+
+    // QZ
+    Route::prefix('qz')->group(function () {
+        Route::get('/certificate', [QzTrayController::class, 'certificate']);
+        Route::post('/sign', [QzTrayController::class, 'sign']);
     });
 });
