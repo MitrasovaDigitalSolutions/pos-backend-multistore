@@ -18,9 +18,14 @@ class QzTrayController extends Controller
             ], 404);
         }
 
-        return response()->file($path, [
-            'Content-Type' => 'text/plain',
-        ]);
+        if (!is_readable($path)) {
+            return response()->json([
+                'message' => 'QZ certificate not readable'
+            ], 500);
+        }
+
+        return response(file_get_contents($path), 200)
+            ->header('Content-Type', 'text/plain; charset=utf-8');
     }
 
     public function sign(Request $request)
