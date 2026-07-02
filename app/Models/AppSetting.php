@@ -25,6 +25,7 @@ class AppSetting extends Model
     public const APP_LOGO_URL = 'app_logo_url';
     public const TAX_RATE_PPN = 'tax_rate_ppn';
     public const POINT_RATE = 'point_rate';
+    public const POINT_SYSTEM_ENABLED = 'point_system_enabled';
     public const PRINTER_ID = 'printer_id';
 
     protected $fillable = [
@@ -102,6 +103,12 @@ class AppSetting extends Model
                 'description' => 'Berapa Rupiah transaksi yang dibutuhkan untuk mendapatkan 1 poin.',
                 'group_name' => 'general',
                 'default' => '10000',
+            ],
+            self::POINT_SYSTEM_ENABLED => [
+                'label' => 'Sistem Poin Aktif',
+                'description' => 'Apakah sistem poin untuk member diaktifkan (true/false).',
+                'group_name' => 'general',
+                'default' => 'false',
             ],
             self::PRINTER_ID => [
                 'label' => 'ID Printer Struk',
