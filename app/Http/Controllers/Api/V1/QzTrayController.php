@@ -40,7 +40,7 @@ class QzTrayController extends Controller
             $request->toSign,
             $signature,
             $privateKey,
-            OPENSSL_ALGO_SHA512
+            OPENSSL_ALGO_SHA256
         );
 
         if (!$success) {
