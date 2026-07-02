@@ -66,6 +66,8 @@ class SettingController extends Controller
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
+            } elseif ($key === AppSetting::POINT_SYSTEM_ENABLED) {
+                $valueRules[] = \Illuminate\Validation\Rule::in(['true', 'false']);
             }
             $validated = $request->validate([
                 'value' => $valueRules,
