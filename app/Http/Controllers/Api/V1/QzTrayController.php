@@ -10,7 +10,6 @@ class QzTrayController extends Controller
 {
     public function certificate()
     {
-        return response()->file(
         $path = storage_path('qz/qz-tray.crt');
 
         if (!file_exists($path)) {
