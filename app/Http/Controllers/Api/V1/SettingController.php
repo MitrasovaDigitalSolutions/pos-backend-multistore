@@ -48,6 +48,10 @@ class SettingController extends Controller
 
     public function update(Request $request, string $key): JsonResponse
     {
+        if ($key !== AppSetting::PRINTER_ID && !$request->user()->can('manage_settings')) {
+            abort(403, 'You do not have permission to manage this setting.');
+        }
+
         $setting = $this->findEditableSettingOrFail($key);
 
         if ($request->hasFile('value')) {

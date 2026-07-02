@@ -72,10 +72,6 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('settings', [SettingController::class, 'index']);
-    });
-
-    // Manage Settings (Require Permission)
-    Route::middleware(['auth:sanctum', 'permission:manage_settings'])->group(function () {
         Route::match(['patch', 'post'], 'settings/{key}', [SettingController::class, 'update']);
     });
 
