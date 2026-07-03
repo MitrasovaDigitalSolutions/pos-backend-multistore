@@ -110,15 +110,34 @@ class StockReceivingController extends Controller
         $validated = $request->validated();
         $status = 'draft';
 
-        $receiving = DB::transaction(function () use ($validated, $status, $request) {
+        $supplierUid = $validated['supplier_uid'] ?? null;
+        $supplier = $validated['supplier'] ?? null;
+        $poId = $validated['purchase_order_uid'] ?? null;
+
+        if ($poId && !$supplierUid) {
+            $po = \App\Models\PurchaseOrder::find($poId);
+            if ($po) {
+                $supplierUid = $po->supplier_uid;
+                $supplier = $po->supplier_name;
+            }
+        }
+
+        if (!$supplierUid) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => ['supplier_uid' => ['Supplier wajib diisi.']]
+            ], 422);
+        }
+
+        $receiving = DB::transaction(function () use ($validated, $status, $request, $poId, $supplierUid, $supplier) {
             $nomorPenerimaan = $this->generateNomorPenerimaan();
 
             $receiving = StockReceiving::create([
                 'store_uid' => $request->user()->store_uid,
-                'purchase_order_uid' => $validated['purchase_order_uid'] ?? null,
+                'purchase_order_uid' => $poId,
                 'nomor_penerimaan' => $nomorPenerimaan,
-                'supplier_uid' => $validated['supplier_uid'] ?? null,
-                'supplier' => $validated['supplier'] ?? null,
+                'supplier_uid' => $supplierUid,
+                'supplier' => $supplier,
                 'nomor_faktur' => $validated['nomor_faktur'] ?? null,
                 'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
                 'catatan' => $validated['catatan'] ?? null,
@@ -132,12 +151,6 @@ class StockReceivingController extends Controller
             if ($receiving->purchase_order_uid) {
                 $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
-                    if (!$receiving->supplier_uid) {
-                        $receiving->update([
-                            'supplier_uid' => $po->supplier_uid,
-                            'supplier' => $po->supplier_name,
-                        ]);
-                    }
 
                     foreach ($po->items as $poItem) {
                         $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
@@ -195,11 +208,29 @@ class StockReceivingController extends Controller
         $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
             $oldPoId = $receiving->purchase_order_uid;
             $newPoId = array_key_exists('purchase_order_uid', $validated) ? $validated['purchase_order_uid'] : $receiving->purchase_order_uid;
+            
+            $newSupplierUid = array_key_exists('supplier_uid', $validated) ? $validated['supplier_uid'] : $receiving->supplier_uid;
+            $newSupplier = array_key_exists('supplier', $validated) ? $validated['supplier'] : $receiving->supplier;
+
+            if ($newPoId && !$newSupplierUid) {
+                $po = \App\Models\PurchaseOrder::find($newPoId);
+                if ($po) {
+                    $newSupplierUid = $po->supplier_uid;
+                    $newSupplier = $po->supplier_name;
+                }
+            }
+
+            if (!$newSupplierUid) {
+                abort(response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => ['supplier_uid' => ['Supplier wajib diisi.']]
+                ], 422));
+            }
 
             $receiving->update([
                 'purchase_order_uid' => $newPoId,
-                'supplier_uid' => array_key_exists('supplier_uid', $validated) ? $validated['supplier_uid'] : $receiving->supplier_uid,
-                'supplier' => array_key_exists('supplier', $validated) ? $validated['supplier'] : $receiving->supplier,
+                'supplier_uid' => $newSupplierUid,
+                'supplier' => $newSupplier,
                 'nomor_faktur' => array_key_exists('nomor_faktur', $validated) ? $validated['nomor_faktur'] : $receiving->nomor_faktur,
                 'tanggal_terima' => array_key_exists('tanggal_terima', $validated) ? $validated['tanggal_terima'] : $receiving->tanggal_terima,
                 'catatan' => array_key_exists('catatan', $validated) ? $validated['catatan'] : $receiving->catatan,
@@ -216,12 +247,6 @@ class StockReceivingController extends Controller
             if ($newPoId && ($newPoId != $oldPoId || $receiving->items()->count() === 0)) {
                 $po = \App\Models\PurchaseOrder::with('items')->find($newPoId);
                 if ($po) {
-                    if (!$receiving->supplier_uid) {
-                        $receiving->update([
-                            'supplier_uid' => $po->supplier_uid,
-                            'supplier' => $po->supplier_name,
-                        ]);
-                    }
 
                     foreach ($po->items as $poItem) {
                         $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
