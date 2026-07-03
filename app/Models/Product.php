@@ -25,6 +25,8 @@ class Product extends Model
         'nama',
         'merek',
         'barcode',
+        'archived_barcode',
+        'archived_at',
         'stok',
         'harga',
         'harga_beli',
@@ -48,6 +50,7 @@ class Product extends Model
             'harga_jual' => 'integer',
             'margin' => 'float',
             'is_jasa' => 'boolean',
+            'archived_at' => 'datetime',
         ];
     }
 

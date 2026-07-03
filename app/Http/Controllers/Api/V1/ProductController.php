@@ -6,6 +6,12 @@ use Throwable;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ActivityLog;
+use App\Models\PurchaseOrderItem;
+use App\Models\PurchaseReturnItem;
+use App\Models\SaleItem;
+use App\Models\StockMovement;
+use App\Models\StockOpnameItem;
+use App\Models\StockReceivingItem;
 use App\Services\BarcodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,6 +41,11 @@ class ProductController extends Controller
     {
         // Eager load category and brand relations
         $query = Product::query()->with(['category', 'brand']);
+
+        // Archived products are hidden from normal lists unless explicitly requested.
+        if (!$request->boolean('include_archived')) {
+            $query->where('status', '!=', 'archived');
+        }
 
         // Kasir can only see active products
         if ($request->user() && $request->user()->hasRole('kasir')) {
@@ -203,19 +214,55 @@ class ProductController extends Controller
 
     public function destroy(Product $product_uid): JsonResponse
     {
+        // Determine whether the product has any historical usage across the
+        // inventory/sales subsystems. Products with no history are hard
+        // deleted; products with history are archived instead so historical
+        // records keep a valid product_uid reference.
+        $usageChecks = [
+            'item penjualan' => SaleItem::where('product_uid', $product_uid->uid)->exists(),
+            'item purchase order' => PurchaseOrderItem::where('product_uid', $product_uid->uid)->exists(),
+            'item penerimaan stok' => StockReceivingItem::where('product_uid', $product_uid->uid)->exists(),
+            'item retur pembelian' => PurchaseReturnItem::where('product_uid', $product_uid->uid)->exists(),
+            'mutasi stok' => StockMovement::where('product_uid', $product_uid->uid)->exists(),
+            'item stok opname' => StockOpnameItem::where('product_uid', $product_uid->uid)->exists(),
+        ];
+
+        $usedIn = array_keys(array_filter($usageChecks));
         $productName = $product_uid->nama;
         $oldData = $product_uid->toArray();
 
-        // Delete associated image file
-        if ($product_uid->image_path) {
-            Storage::disk('public')->delete($product_uid->image_path);
+        if (empty($usedIn)) {
+            // No history: hard delete as before.
+            if ($product_uid->image_path) {
+                Storage::disk('public')->delete($product_uid->image_path);
+            }
+
+            $product_uid->delete();
+
+            ActivityLog::log('delete_product', "Product '{$productName}' was deleted.", null, ['old' => $oldData]);
+
+            return $this->responseSuccess(null, 'Produk berhasil dihapus.');
         }
 
-        $product_uid->delete();
+        // Has history: archive instead of deleting. Null the barcode to free
+        // the unique value for reuse, but preserve it in archived_barcode.
+        $oldBarcode = $product_uid->getOriginal('barcode');
 
-        ActivityLog::log('delete_product', "Product '{$productName}' was deleted.", null, ['old' => $oldData]);
+        $product_uid->fill([
+            'status' => 'archived',
+            'archived_barcode' => $oldBarcode,
+            'barcode' => null,
+            'archived_at' => now(),
+        ])->save();
 
-        return $this->responseSuccess(null, 'Produk berhasil dihapus.');
+        $product_uid->refresh();
+
+        ActivityLog::log('archive_product', "Product '{$productName}' was archived because it has history in " . implode(', ', $usedIn) . '.', $product_uid, [
+            'old' => $oldData,
+            'new' => $product_uid->toArray(),
+        ]);
+
+        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diarsipkan.');
     }
 
     public function changeStatus(Request $request, Product $product_uid): JsonResponse
@@ -240,8 +287,12 @@ class ProductController extends Controller
     {
         $keyword = strtolower($barcode);
 
-        // Try exact barcode match first (without active filter, to preserve 403 check)
-        $exactProduct = Product::with(['category', 'brand'])->where('barcode', $barcode)->first();
+        // Try exact barcode match first. Archived products have barcode nulled,
+        // but keep the explicit archived filter for safety/backfilled data.
+        $exactProduct = Product::with(['category', 'brand'])
+            ->where('status', '!=', 'archived')
+            ->where('barcode', $barcode)
+            ->first();
         
         if ($exactProduct) {
             // Rejection if cashier views inactive product
@@ -251,7 +302,9 @@ class ProductController extends Controller
             $products = collect([$exactProduct]);
         } else {
             // Otherwise search partial barcode or name
-            $query = Product::query()->with(['category', 'brand']);
+            $query = Product::query()
+                ->with(['category', 'brand'])
+                ->where('status', '!=', 'archived');
 
             // Kasir can only see active products in search
             if ($request->user() && $request->user()->hasRole('kasir')) {
