@@ -12,6 +12,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return;
+        }
+
         // Ensure the pg_trgm extension is available
         DB::statement('CREATE EXTENSION IF NOT EXISTS pg_trgm;');
 
@@ -31,6 +35,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return;
+        }
+
         DB::statement('DROP INDEX IF EXISTS brands_nama_trgm_idx;');
         DB::statement('DROP INDEX IF EXISTS categories_nama_trgm_idx;');
         DB::statement('DROP INDEX IF EXISTS products_merek_trgm_idx;');

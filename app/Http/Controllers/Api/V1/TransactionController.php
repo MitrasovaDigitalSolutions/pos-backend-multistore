@@ -172,7 +172,9 @@ class TransactionController extends Controller
                 if (!empty($itemData['product_uid'])) {
                     $product = Product::find($itemData['product_uid']);
                 } elseif (!empty($itemData['barcode'])) {
-                    $product = Product::where('barcode', $itemData['barcode'])->first();
+                    $product = Product::where('barcode', $itemData['barcode'])
+                        ->where('status', '!=', 'archived')
+                        ->first();
                 }
 
                 if (!$product) {

@@ -453,7 +453,9 @@ class PurchaseReturnController extends Controller
             'receiving_uid' => 'required_without:stock_receiving_uid|string|exists:stock_receivings,uid',
         ]);
 
-        $product = Product::where('barcode', $validated['barcode'])->first();
+        $product = Product::where('barcode', $validated['barcode'])
+            ->where('status', '!=', 'archived')
+            ->first();
         if (!$product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }

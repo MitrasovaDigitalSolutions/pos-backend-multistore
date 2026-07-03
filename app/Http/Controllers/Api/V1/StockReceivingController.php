@@ -637,7 +637,9 @@ class StockReceivingController extends Controller
             'purchase_order_uid' => 'nullable|string|exists:purchase_orders,uid',
         ]);
 
-        $product = Product::where('barcode', $validated['barcode'])->first();
+        $product = Product::where('barcode', $validated['barcode'])
+            ->where('status', '!=', 'archived')
+            ->first();
         if (!$product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
