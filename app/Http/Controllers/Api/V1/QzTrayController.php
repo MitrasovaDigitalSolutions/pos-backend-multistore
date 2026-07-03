@@ -10,12 +10,22 @@ class QzTrayController extends Controller
 {
     public function certificate()
     {
-        return response()->file(
-            storage_path('qz/digital-certificate.txt'),
-            [
-                'Content-Type' => 'text/plain',
-            ]
-        );
+        $path = storage_path('qz/qz-tray.crt');
+
+        if (!file_exists($path)) {
+            return response()->json([
+                'message' => 'QZ certificate not found'
+            ], 404);
+        }
+
+        if (!is_readable($path)) {
+            return response()->json([
+                'message' => 'QZ certificate not readable'
+            ], 500);
+        }
+
+        return response(file_get_contents($path), 200)
+            ->header('Content-Type', 'text/plain; charset=utf-8');
     }
 
     public function sign(Request $request)
@@ -24,28 +34,35 @@ class QzTrayController extends Controller
             'toSign' => ['required', 'string'],
         ]);
 
-        $privateKey = file_get_contents(
-            storage_path('qz/private-key.pem')
+        $privateKey = openssl_pkey_get_private(
+            file_get_contents(storage_path('qz/private-key.pem'))
         );
 
         if (!$privateKey) {
             return response()->json([
-                'message' => 'Private key tidak ditemukan.',
+                'message' => 'Private key tidak valid'
             ], 500);
         }
-
-        $signature = null;
 
         $success = openssl_sign(
             $request->toSign,
             $signature,
             $privateKey,
-            OPENSSL_ALGO_SHA256
+            OPENSSL_ALGO_SHA1
         );
 
+        \Log::info([
+            'toSign' => $request->toSign,
+            'signature' => base64_encode($signature),
+        ]);
+
         if (!$success) {
+            while ($msg = openssl_error_string()) {
+                \Log::error($msg);
+            }
+
             return response()->json([
-                'message' => 'Gagal membuat signature.',
+                'message' => 'Signing gagal'
             ], 500);
         }
 
