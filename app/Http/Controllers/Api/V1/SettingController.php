@@ -9,8 +9,10 @@ use Illuminate\Http\Request;
 
 class SettingController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        abort_unless($request->user() && $request->user()->hasRole('admin'), 403, 'Unauthorized access to system settings.');
+
         $cashAccountSettings = AppSetting::cashAccountSettings();
         $generalSettings = AppSetting::generalSettings();
         

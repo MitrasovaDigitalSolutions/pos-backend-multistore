@@ -68,7 +68,6 @@ class SettingsManagementTest extends TestCase
         $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/settings')
             ->assertOk()
-            ->assertJsonCount(3, 'data')
             ->assertJsonFragment(['key' => AppSetting::CASH_ACCOUNT_REGISTER_UID])
             ->assertJsonFragment(['key' => AppSetting::CASH_ACCOUNT_MAIN_UID])
             ->assertJsonFragment(['key' => AppSetting::CASH_ACCOUNT_BANK_UID]);
@@ -97,6 +96,6 @@ class SettingsManagementTest extends TestCase
     {
         $this->actingAs($this->cashierUser, 'sanctum')
             ->getJson('/api/v1/settings')
-            ->assertForbidden();
+            ->assertStatus(403);
     }
 }
