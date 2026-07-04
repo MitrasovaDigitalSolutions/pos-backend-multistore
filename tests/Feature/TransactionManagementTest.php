@@ -32,6 +32,11 @@ class TransactionManagementTest extends TestCase
 
         \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
         \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        $bankAcc = \App\Models\CashAccount::create(['uid' => 3, 'nama' => 'Kas Bank', 'tipe' => 'bank', 'saldo' => 0]);
+        
+        \App\Models\AppSetting::create(['key' => \App\Models\AppSetting::CASH_ACCOUNT_REGISTER_UID, 'value' => 1]);
+        \App\Models\AppSetting::create(['key' => \App\Models\AppSetting::CASH_ACCOUNT_MAIN_UID, 'value' => 2]);
+        \App\Models\AppSetting::create(['key' => \App\Models\AppSetting::CASH_ACCOUNT_BANK_UID, 'value' => 3]);
 
         $this->adminUser = User::create([
             'name' => 'Admin User',
@@ -520,6 +525,65 @@ class TransactionManagementTest extends TestCase
             'tipe' => 'sale_void',
             'kuantitas' => 2,
             'referensi_uid' => $saleUid,
+        ]);
+    }
+
+    public function test_debt_sale_with_hybrid_downpayment(): void
+    {
+        $member = Member::create([
+            'nama' => 'Test Member Debt DP',
+            'kode' => 'MBR-DEBT-DP',
+            'status' => 'active',
+            'hutang' => 0,
+        ]);
+
+        // Total transaksi: 1x product2 (22000)
+        // DP: cash_amount 5000, card_amount 7000. Sisa hutang = 22000 - 12000 = 10000.
+        $response = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'debt',
+                'member_uid' => $member->uid,
+                'cash_amount' => 5000,
+                'card_amount' => 7000,
+                'jenis_kartu' => 'debit',
+                'nomor_kartu_akhir' => '1234',
+                'referensi_edc' => 'EDC-HYBRID',
+                'items' => [
+                    ['product_uid' => $this->product2->uid, 'quantity' => 1],
+                ],
+            ])->assertCreated();
+
+        $this->assertEquals(10000, $member->fresh()->hutang);
+
+        $saleUid = $response->json('data.uid');
+        $sale = Sale::find($saleUid);
+
+        $this->assertEquals(5000, $sale->cash_amount);
+        $this->assertEquals(7000, $sale->card_amount);
+        $this->assertEquals(10000, $sale->debt_amount);
+
+        // Kas Kasir (Register) bertambah 5000
+        $registerAccount = CashAccount::where('tipe', 'register')->first();
+        $this->assertEquals(5000, $registerAccount->fresh()->saldo);
+
+        // Kas Bank (Bank) bertambah 7000
+        $bankAccount = CashAccount::where('tipe', 'bank')->first();
+        $this->assertEquals(7000, $bankAccount->fresh()->saldo);
+
+        // Ledger cash inflow (register)
+        $this->assertDatabaseHas('cash_ledger', [
+            'sale_uid' => $saleUid,
+            'cash_account_uid' => $registerAccount->uid,
+            'amount' => 5000,
+            'tipe' => 'inflow',
+        ]);
+
+        // Ledger bank inflow (bank)
+        $this->assertDatabaseHas('cash_ledger', [
+            'sale_uid' => $saleUid,
+            'cash_account_uid' => $bankAccount->uid,
+            'amount' => 7000,
+            'tipe' => 'inflow',
         ]);
     }
 }

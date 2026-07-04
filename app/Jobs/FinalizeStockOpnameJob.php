@@ -59,7 +59,10 @@ class FinalizeStockOpnameJob implements ShouldQueue
     public function handle(): void
     {
         // Authenticate the user so observers (like ProductObserver) capture the correct user_uid
-        Auth::loginUsingId($this->userId);
+        $user = \App\Models\User::find($this->userId);
+        if ($user) {
+            Auth::setUser($user);
+        }
 
         $opname = StockOpname::find($this->stockOpnameId);
 
