@@ -28,7 +28,7 @@ class ExpenseManagementTest extends TestCase
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
 
-        $this->cashAccount = CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 1000000]);
+        $this->cashAccount = CashAccount::create(['uid' => 1, 'nama' => 'Kas Register Utama', 'tipe' => 'cash', 'saldo' => 1000000]);
         CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 5000000]);
 
         $this->category = ExpenseCategory::create([

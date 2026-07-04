@@ -102,6 +102,14 @@ class TransactionController extends Controller
             'debt_details' => ['nullable', 'array'],
             'debt_details.cash_received' => ['nullable', 'numeric', 'min:0'],
             'debt_details.debt_amount' => ['nullable', 'numeric', 'min:0'],
+            'debt_details.cash_amount' => ['nullable', 'numeric', 'min:0'],
+            'debt_details.card_amount' => ['nullable', 'numeric', 'min:0'],
+            'debt_details.jenis_kartu' => ['nullable', 'string', 'in:debit,kredit,credit'],
+            'debt_details.card_type' => ['nullable', 'string', 'in:debit,kredit,credit'],
+            'debt_details.nomor_kartu_akhir' => ['nullable', 'string', 'size:4'],
+            'debt_details.last_four' => ['nullable', 'string', 'size:4'],
+            'debt_details.referensi_edc' => ['nullable', 'string', 'max:50'],
+            'debt_details.reference_number' => ['nullable', 'string', 'max:50'],
             
             // Cash payment validation
             'cash_received' => ['nullable', 'numeric', 'min:0'],
@@ -260,6 +268,8 @@ class TransactionController extends Controller
                     'metode_pembayaran' => 'cash',
                     'nominal_bayar' => $cashReceived,
                     'kembalian' => $kembalian,
+                    'cash_amount' => $total,
+                    'card_amount' => 0,
                     'cash_drawer_session_uid' => $cashDrawerSessionId,
                     'member_uid' => $memberId,
                 ];
@@ -296,6 +306,8 @@ class TransactionController extends Controller
                     'metode_pembayaran' => 'card',
                     'nominal_bayar' => $total,
                     'kembalian' => 0,
+                    'cash_amount' => 0,
+                    'card_amount' => $total,
                     'jenis_kartu' => $jenisKartu,
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
@@ -413,42 +425,104 @@ class TransactionController extends Controller
                     ]);
                 }
 
-                $cashReceived = (int) preg_replace('/[^0-9]/', '', (string) (
-                    $validated['cash_received']
+                // 1. Ambil porsi cash DP (cash_amount) dengan fallback ke cash_received (backward-compat)
+                $cashAmount = (int) preg_replace('/[^0-9]/', '', (string) (
+                    $validated['cash_amount']
+                    ?? data_get($validated, 'debt_details.cash_amount')
+                    ?? $validated['cash_received']
                     ?? data_get($validated, 'debt_details.cash_received')
                     ?? 0
                 ));
 
-                if ($cashReceived < 0 || $cashReceived > $total) {
+                // 2. Ambil porsi transfer DP (card_amount)
+                $cardAmount = (int) preg_replace('/[^0-9]/', '', (string) (
+                    $validated['card_amount']
+                    ?? data_get($validated, 'debt_details.card_amount')
+                    ?? 0
+                ));
+
+                $totalDp = $cashAmount + $cardAmount;
+
+                if ($totalDp < 0 || $totalDp > $total) {
                     throw ValidationException::withMessages([
-                        'cash_received' => ['Nominal bayar tunai tidak valid.'],
+                        'cash_received' => ['Nominal Down Payment (DP) tidak valid.'],
                     ]);
                 }
 
-                $this->validateAndDeductStock($transaction, $request->user());
-                $cashDrawerSessionId = null;
-                if ($cashReceived > 0) {
-                    $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $cashReceived);
+                // Hitung kembalian DP Tunai jika user menginput nominal_bayar / cash_received fisik yang lebih besar
+                $physicalCashReceived = (int) preg_replace('/[^0-9]/', '', (string) (
+                    $validated['cash_received']
+                    ?? data_get($validated, 'debt_details.cash_received')
+                    ?? $cashAmount
+                ));
+                $kembalian = 0;
+                if ($physicalCashReceived > $cashAmount) {
+                    $kembalian = $physicalCashReceived - $cashAmount;
                 }
 
-                $debtAmount = $total - $cashReceived;
+                $this->validateAndDeductStock($transaction, $request->user());
+                
+                // Catat di cash drawer hanya untuk DP cash
+                $cashDrawerSessionId = null;
+                if ($cashAmount > 0) {
+                    $cashDrawerSessionId = $this->recordCashDrawerSale($transaction, $request->user(), $cashAmount);
+                }
+
+                $debtAmount = $total - $totalDp;
                 if ($debtAmount > 0) {
                     $member->increment('hutang', $debtAmount);
+                }
+
+                // Ambil detail kartu jika ada DP transfer
+                $jenisKartu = null;
+                $nomorKartuAkhir = null;
+                $referensiEdc = null;
+
+                if ($cardAmount > 0) {
+                    $jenisKartu = $validated['jenis_kartu'] 
+                        ?? $validated['card_type'] 
+                        ?? data_get($validated, 'card_details.jenis_kartu')
+                        ?? data_get($validated, 'card_details.card_type')
+                        ?? data_get($validated, 'debt_details.jenis_kartu')
+                        ?? data_get($validated, 'debt_details.card_type')
+                        ?? 'debit';
+
+                    $nomorKartuAkhir = $validated['nomor_kartu_akhir'] 
+                        ?? $validated['last_four'] 
+                        ?? data_get($validated, 'card_details.nomor_kartu_akhir')
+                        ?? data_get($validated, 'card_details.last_four')
+                        ?? data_get($validated, 'debt_details.nomor_kartu_akhir')
+                        ?? data_get($validated, 'debt_details.last_four')
+                        ?? '0000';
+
+                    $referensiEdc = $validated['referensi_edc'] 
+                        ?? $validated['reference_number'] 
+                        ?? data_get($validated, 'card_details.referensi_edc')
+                        ?? data_get($validated, 'card_details.reference_number')
+                        ?? data_get($validated, 'debt_details.referensi_edc')
+                        ?? data_get($validated, 'debt_details.reference_number')
+                        ?? ('EDC-' . now()->timestamp);
+
+                    $jenisKartu = $jenisKartu === 'credit' ? 'kredit' : $jenisKartu;
                 }
 
                 $paymentDetails = [
                     'status' => 'completed',
                     'metode_pembayaran' => 'debt',
                     'member_uid' => $memberId,
-                    'nominal_bayar' => $total,
-                    'kembalian' => 0,
-                    'cash_received' => $cashReceived,
+                    'nominal_bayar' => $total, // Nominal total transaksi
+                    'kembalian' => $kembalian,
+                    'cash_amount' => $cashAmount,
+                    'card_amount' => $cardAmount,
                     'debt_amount' => $debtAmount,
                     'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'jenis_kartu' => $jenisKartu,
+                    'nomor_kartu_akhir' => $nomorKartuAkhir,
+                    'referensi_edc' => $referensiEdc,
                 ];
 
                 $logAction = 'checkout_debt';
-                $logMessage = "Transaction #{$transaction->uid} paid by member {$member->nama}: cash Rp {$cashReceived}, debt Rp {$debtAmount}.";
+                $logMessage = "Transaction #{$transaction->uid} paid by member {$member->nama}: cash DP Rp {$cashAmount}, card DP Rp {$cardAmount}, debt Rp {$debtAmount}.";
             }
 
             $transaction->update($paymentDetails);
