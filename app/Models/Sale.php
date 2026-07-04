@@ -15,6 +15,8 @@ class Sale extends Model
 
     protected $primaryKey = 'uid';
 
+    protected $appends = ['cash_received'];
+
     protected $fillable = [
         'uid',
         'store_uid',
@@ -165,5 +167,10 @@ class Sale extends Model
     public function voidBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'void_by_uid', 'uid');
+    }
+
+    public function getCashReceivedAttribute(): int
+    {
+        return (int) ($this->cash_amount ?? 0);
     }
 }
