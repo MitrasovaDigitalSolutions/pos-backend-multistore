@@ -94,8 +94,21 @@ class SettingsManagementTest extends TestCase
 
     public function test_non_admin_cannot_access_settings(): void
     {
+        // Kasir boleh fetch settings general
         $this->actingAs($this->cashierUser, 'sanctum')
             ->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonFragment(['key' => AppSetting::APP_NAME])
+            ->assertJsonMissing(['key' => AppSetting::CASH_ACCOUNT_REGISTER_UID]);
+
+        // Kasir ditolak saat get key sensitif (cash_accounts)
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->getJson('/api/v1/settings/' . AppSetting::CASH_ACCOUNT_REGISTER_UID)
             ->assertStatus(403);
+
+        // Kasir diperbolehkan melihat general key individu
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->getJson('/api/v1/settings/' . AppSetting::APP_NAME)
+            ->assertOk();
     }
 }

@@ -11,8 +11,6 @@ class SettingController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        abort_unless($request->user() && $request->user()->hasRole('admin'), 403, 'Unauthorized access to system settings.');
-
         $cashAccountSettings = AppSetting::cashAccountSettings();
         $generalSettings = AppSetting::generalSettings();
         
@@ -26,7 +24,13 @@ class SettingController extends Controller
             $this->findEditableSettingOrFail($key);
         }
 
-        $settings = AppSetting::query()
+        // Jika bukan admin, hanya kembalikan pengaturan grup 'general'
+        $query = AppSetting::query();
+        if (!$request->user() || !$request->user()->hasRole('admin')) {
+            $query->where('group_name', 'general');
+        }
+
+        $settings = $query
             ->orderBy('group_name')
             ->orderBy('label')
             ->get();
@@ -36,14 +40,13 @@ class SettingController extends Controller
 
     public function show(string $key): JsonResponse
     {
-        $publicKeys = [AppSetting::APP_NAME, AppSetting::APP_LOGO_URL];
+        $setting = $this->findEditableSettingOrFail($key);
 
-        if (!in_array($key, $publicKeys, true)) {
+        // Hanya ijinkan kasir/non-admin membaca group 'general'
+        if ($setting->group_name !== 'general') {
             $user = auth('sanctum')->user();
             abort_unless($user && $user->hasRole('admin'), 403, 'Unauthorized access to system setting.');
         }
-
-        $setting = $this->findEditableSettingOrFail($key);
 
         return $this->responseSuccess($setting, 'System setting berhasil dimuat.');
     }
