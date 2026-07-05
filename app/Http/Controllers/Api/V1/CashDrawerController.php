@@ -52,7 +52,11 @@ class CashDrawerController extends Controller
     public function current(Request $request): JsonResponse
     {
         $session = CashDrawerSession::query()
-            ->with(['movements' => fn ($query) => $query->latest()->limit(25), 'user'])
+            ->with([
+                'movements' => fn ($query) => $query->latest()->limit(25), 
+                'user',
+                'transactions' => fn ($query) => $query->whereIn('metode_pembayaran', ['card', 'debt', 'split'])->latest()
+            ])
             ->open()
             ->where('user_uid', $request->user()->uid)
             ->first();
