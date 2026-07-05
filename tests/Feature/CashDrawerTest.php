@@ -339,4 +339,68 @@ class CashDrawerTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.expected_cash', 40000);
     }
+
+    public function test_cash_out_creates_expense_and_ledgers(): void
+    {
+        $openResponse = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/cash-drawer/open', [
+                'opening_balance' => 100000,
+            ]);
+        $sessionId = $openResponse->json('data.uid');
+        $registerAccountUid = \App\Models\CashAccount::where('tipe', 'register')->first()->uid;
+
+        // Case 1: Cash out without category (falls back to default)
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/cash-out", [
+                'amount' => 15000,
+                'note' => 'Beli lakban',
+            ])
+            ->assertOk();
+
+        // Assert Expense was created
+        $this->assertDatabaseHas('expense_categories', [
+            'nama' => 'Pengeluaran Kasir',
+        ]);
+        $defaultCategory = \App\Models\ExpenseCategory::where('nama', 'Pengeluaran Kasir')->first();
+        $this->assertNotNull($defaultCategory);
+
+        $this->assertDatabaseHas('expenses', [
+            'expense_category_uid' => $defaultCategory->uid,
+            'cash_account_uid' => $registerAccountUid,
+            'amount' => 15000,
+            'catatan' => 'Beli lakban',
+        ]);
+
+        $expense = \App\Models\Expense::where('expense_category_uid', $defaultCategory->uid)->first();
+        $this->assertNotNull($expense);
+
+        // Assert CashLedger was created, associated with Expense and Cash Drawer
+        $this->assertDatabaseHas('cash_ledger', [
+            'expense_uid' => $expense->uid,
+            'cash_account_uid' => $registerAccountUid,
+            'amount' => -15000,
+            'kategori' => 'cash_out',
+            'cash_drawer_session_uid' => $sessionId,
+        ]);
+
+        // Case 2: Cash out with explicit category
+        $customCategory = \App\Models\ExpenseCategory::create([
+            'nama' => 'Kategori Lain',
+            'keterangan' => 'Pengujian',
+        ]);
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/cash-out", [
+                'amount' => 10000,
+                'note' => 'Beli pulpen',
+                'expense_category_uid' => $customCategory->uid,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('expenses', [
+            'expense_category_uid' => $customCategory->uid,
+            'amount' => 10000,
+            'catatan' => 'Beli pulpen',
+        ]);
+    }
 }

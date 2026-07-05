@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
 use App\Models\CashDrawerSession;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -216,6 +218,7 @@ class CashDrawerController extends Controller
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'note' => ['required', 'string', 'max:500'],
+            'expense_category_uid' => ['nullable', 'string', 'exists:expense_categories,uid'],
         ]);
 
         $session = DB::transaction(function () use ($validated, $request, $session) {
@@ -247,15 +250,40 @@ class CashDrawerController extends Controller
                 $validated['note']
             );
 
-            // Cash Out is an outflow from Kas Kasir
-            \App\Models\CashLedger::create([
+            // Get or create expense category
+            $expenseCategoryUid = $validated['expense_category_uid'] ?? null;
+            if (empty($expenseCategoryUid)) {
+                $defaultCategory = ExpenseCategory::firstOrCreate(
+                    ['nama' => 'Pengeluaran Kasir'],
+                    ['keterangan' => 'Pengeluaran default dari Kasir (Cash Out)']
+                );
+                $expenseCategoryUid = $defaultCategory->uid;
+            }
+
+            // Always create the Expense (this automatically generates the related CashLedger in model booted event)
+            $expense = Expense::create([
+                'expense_category_uid' => $expenseCategoryUid,
                 'cash_account_uid' => $this->getRegisterCashAccountUid(),
-                'amount' => -$amount,
-                'tipe' => 'outflow',
-                'kategori' => 'cash_out',
-                'cash_drawer_session_uid' => $lockedSession->uid,
-                'cash_drawer_movement_uid' => $movement->uid,
+                'amount' => $amount,
+                'catatan' => $validated['note'],
+                'tanggal' => now()->toDateString(),
+                'user_uid' => $request->user()->uid,
             ]);
+
+            // Link movement to the new expense reference
+            $movement->update([
+                'reference_type' => Expense::class,
+                'reference_uid' => $expense->uid,
+            ]);
+
+            // Map the auto-generated CashLedger row to the cash drawer shift/movement
+            if ($expense->ledger) {
+                $expense->ledger->update([
+                    'kategori' => 'cash_out',
+                    'cash_drawer_session_uid' => $lockedSession->uid,
+                    'cash_drawer_movement_uid' => $movement->uid,
+                ]);
+            }
 
             return $lockedSession->fresh(['user', 'movements']);
         });
