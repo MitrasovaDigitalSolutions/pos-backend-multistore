@@ -23,6 +23,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use App\Jobs\FinishProductImport;
 use App\Models\ProductImportJob;
+use App\Models\ProductPriceLog;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Illuminate\Support\Str;
 
@@ -416,7 +417,7 @@ class ProductController extends Controller
 
     public function allPriceLogs(Request $request): JsonResponse
     {
-        $query = \App\Models\ProductPriceLog::query()->with(['product', 'user']);
+        $query = ProductPriceLog::query()->with(['product', 'user']);
 
         if ($request->filled('product_uid')) {
             $query->where('product_uid', $request->input('product_uid'));
@@ -458,7 +459,7 @@ class ProductController extends Controller
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
-        $logs = \App\Models\ProductPriceLog::where('product_uid', $product_uid)
+        $logs = ProductPriceLog::where('product_uid', $product_uid)
             ->with(['user'])
             ->orderBy('created_at', 'desc')
             ->paginate($request->integer('per_page', 15));

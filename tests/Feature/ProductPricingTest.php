@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\StockReceiving;
 use App\Models\User;
+use App\Models\Supplier;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -102,9 +103,12 @@ class ProductPricingTest extends TestCase
 
     public function test_receiving_completion_updates_product_prices(): void
     {
+        $supplier = Supplier::create(['nama' => 'PT Test Supplier']);
+
         // Case 1: Update selling price is FALSE (margin compresses)
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Test Supplier',
             ]);
 
@@ -138,6 +142,7 @@ class ProductPricingTest extends TestCase
 
         $response2 = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Test Supplier',
             ]);
 
@@ -167,6 +172,7 @@ class ProductPricingTest extends TestCase
         // Case 3: Update selling price is TRUE with a custom new selling price
         $response3 = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Test Supplier',
             ]);
 

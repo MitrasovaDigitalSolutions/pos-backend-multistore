@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\StockOpname;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -59,7 +60,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
     public function handle(): void
     {
         // Authenticate the user so observers (like ProductObserver) capture the correct user_uid
-        $user = \App\Models\User::find($this->userId);
+        $user = User::find($this->userId);
         if ($user) {
             Auth::setUser($user);
         }

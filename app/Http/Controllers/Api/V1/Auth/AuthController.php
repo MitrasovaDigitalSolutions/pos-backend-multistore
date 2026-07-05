@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +25,7 @@ class AuthController extends Controller
         $user = User::where('username', $credentials['username'])->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
-            \App\Models\ActivityLog::create([
+            ActivityLog::create([
                 'user_uid' => $user->uid ?? null,
                 'action' => 'login_failed',
                 'model_type' => User::class,
@@ -49,7 +50,7 @@ class AuthController extends Controller
         // Generate Sanctum token
         $token = $user->createToken('auth_token')->plainTextToken;
 
-        \App\Models\ActivityLog::create([
+        ActivityLog::create([
             'user_uid' => $user->uid,
             'action' => 'login',
             'model_type' => User::class,
@@ -80,7 +81,7 @@ class AuthController extends Controller
     {
         $user = $request->user();
         
-        \App\Models\ActivityLog::log('logout', "User '{$user->name}' logged out.", $user);
+        ActivityLog::log('logout', "User '{$user->name}' logged out.", $user);
 
         $user->currentAccessToken()->delete();
 

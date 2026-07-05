@@ -9,6 +9,11 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\ActivityLog;
+use App\Models\StockReceiving;
+use App\Models\PurchaseReturnItem;
+use App\Models\SupplierPayment;
+use App\Models\SupplierCredit;
+use App\Models\StockReceivingItem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -137,7 +142,7 @@ class PurchaseReturnController extends Controller
         $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'] ?? $return->stock_receiving_uid;
 
         if ($stockReceivingId) {
-            $receiving = \App\Models\StockReceiving::find($stockReceivingId);
+            $receiving = StockReceiving::find($stockReceivingId);
             if (!$receiving) {
                 return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
             }
@@ -240,11 +245,11 @@ class PurchaseReturnController extends Controller
             // Re-check returnable quantity at finalize time (under lock) to prevent
             // two concurrently-finalized returns from jointly exceeding what was received.
             if ($return->stock_receiving_uid) {
-                $receiving = \App\Models\StockReceiving::with('items')
+                $receiving = StockReceiving::with('items')
                     ->find($return->stock_receiving_uid);
 
                 if ($receiving) {
-                    $alreadyReturned = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($return) {
+                    $alreadyReturned = PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($return) {
                         $query->where('stock_receiving_uid', $return->stock_receiving_uid)
                               ->where('status', 'completed')
                               ->where('uid', '!=', $return->uid);
@@ -306,7 +311,7 @@ class PurchaseReturnController extends Controller
                 // Any remainder is recorded as a credit against the invoice so the books reconcile.
                 $totalPaid = 0;
                 if ($return->stock_receiving_uid) {
-                    $totalPaid = (int) \App\Models\SupplierPayment::where('stock_receiving_uid', $return->stock_receiving_uid)
+                    $totalPaid = (int) SupplierPayment::where('stock_receiving_uid', $return->stock_receiving_uid)
                         ->where('status', '!=', 'void')
                         ->sum('jumlah_bayar');
                 }
@@ -352,7 +357,7 @@ class PurchaseReturnController extends Controller
                 ]);
             } elseif ($resolutionType === 'credit_note') {
                 // Adds supplier credit balance record
-                \App\Models\SupplierCredit::create([
+                SupplierCredit::create([
                     'store_uid' => $request->user()->store_uid,
                     'supplier_uid' => $return->supplier_uid,
                     'amount' => $return->total_nominal,
@@ -361,11 +366,11 @@ class PurchaseReturnController extends Controller
             } elseif ($resolutionType === 'exchange') {
                 // exchange: automatically creates a new GRN draft
                 $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-                while (\App\Models\StockReceiving::where('nomor_penerimaan', $exchNo)->exists()) {
+                while (StockReceiving::where('nomor_penerimaan', $exchNo)->exists()) {
                     $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
                 }
 
-                $newReceiving = \App\Models\StockReceiving::create([
+                $newReceiving = StockReceiving::create([
                     'store_uid' => $request->user()->store_uid,
                     'purchase_order_uid' => $return->stockReceiving?->purchase_order_uid ?? null,
                     'nomor_penerimaan' => $exchNo,
@@ -412,13 +417,13 @@ class PurchaseReturnController extends Controller
 
     public function returnableItems(string $stock_receiving_uid): JsonResponse
     {
-        $receiving = \App\Models\StockReceiving::with(['items.product'])->find($stock_receiving_uid);
+        $receiving = StockReceiving::with(['items.product'])->find($stock_receiving_uid);
         if (!$receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
         // Sum returned quantities for this stock_receiving
-        $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stock_receiving_uid) {
+        $returnedQuantities = PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stock_receiving_uid) {
             $query->where('stock_receiving_uid', $stock_receiving_uid)
                   ->where('status', 'completed');
         })
@@ -462,7 +467,7 @@ class PurchaseReturnController extends Controller
 
         $receivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'];
         
-        $receivingItem = \App\Models\StockReceivingItem::where('stock_receiving_uid', $receivingId)
+        $receivingItem = StockReceivingItem::where('stock_receiving_uid', $receivingId)
             ->where('product_uid', $product->uid)
             ->first();
 
@@ -473,7 +478,7 @@ class PurchaseReturnController extends Controller
         }
 
         // Calculate returnable quantity
-        $returnedQty = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($receivingId) {
+        $returnedQty = PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($receivingId) {
             $query->where('stock_receiving_uid', $receivingId)
                   ->where('status', 'completed');
         })
@@ -518,7 +523,7 @@ class PurchaseReturnController extends Controller
         $stockReceivingId = $return->stock_receiving_uid;
 
         if ($stockReceivingId) {
-            $receiving = \App\Models\StockReceiving::with('items')->find($stockReceivingId);
+            $receiving = StockReceiving::with('items')->find($stockReceivingId);
             if (!$receiving) {
                 return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
             }
@@ -527,7 +532,7 @@ class PurchaseReturnController extends Controller
             }
 
             // Sum already returned quantities for this stock_receiving, excluding this return
-            $returnedQuantities = \App\Models\PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId, $purchase_return_uid) {
+            $returnedQuantities = PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId, $purchase_return_uid) {
                 $query->where('stock_receiving_uid', $stockReceivingId)
                       ->where('status', 'completed')
                       ->where('uid', '!=', $purchase_return_uid);

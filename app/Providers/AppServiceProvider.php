@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Filesystem;
 use Masbug\Flysystem\GoogleDriveAdapter;
+use App\Models\AppSetting;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -39,7 +40,7 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole() && isset($_SERVER['argv']) && in_array('backup:run', $_SERVER['argv'])) {
             try {
-                $appName = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Laravel');
+                $appName = AppSetting::getValue(AppSetting::APP_NAME, 'Laravel');
             } catch (\Exception $e) {
                 $appName = 'Laravel';
             }
