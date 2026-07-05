@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductPriceLog;
 use App\Models\StockReceiving;
 use App\Models\User;
+use App\Models\Supplier;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -62,8 +63,11 @@ class ProductPriceChangeLogTest extends TestCase
 
     public function test_receiving_finalization_price_change_logs_correctly(): void
     {
+        $supplier = Supplier::create(['nama' => 'PT Test Supplier']);
+
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Test Supplier',
             ]);
 
