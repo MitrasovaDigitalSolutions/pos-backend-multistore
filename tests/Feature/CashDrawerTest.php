@@ -368,6 +368,7 @@ class CashDrawerTest extends TestCase
             'expense_category_uid' => $defaultCategory->uid,
             'cash_account_uid' => $registerAccountUid,
             'amount' => 15000,
+            'nama' => 'Beli lakban',
             'catatan' => 'Beli lakban',
         ]);
 
@@ -400,6 +401,7 @@ class CashDrawerTest extends TestCase
         $this->assertDatabaseHas('expenses', [
             'expense_category_uid' => $customCategory->uid,
             'amount' => 10000,
+            'nama' => 'Beli pulpen',
             'catatan' => 'Beli pulpen',
         ]);
     }

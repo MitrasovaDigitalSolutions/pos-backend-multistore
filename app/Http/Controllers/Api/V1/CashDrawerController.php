@@ -265,6 +265,7 @@ class CashDrawerController extends Controller
                 'expense_category_uid' => $expenseCategoryUid,
                 'cash_account_uid' => $this->getRegisterCashAccountUid(),
                 'amount' => $amount,
+                'nama' => substr($validated['note'], 0, 255),
                 'catatan' => $validated['note'],
                 'tanggal' => now()->toDateString(),
                 'user_uid' => $request->user()->uid,
