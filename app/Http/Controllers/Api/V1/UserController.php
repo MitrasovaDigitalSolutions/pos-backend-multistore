@@ -7,6 +7,7 @@ use App\Http\Requests\UserStoreRequest;
 use App\Http\Requests\UserUpdateRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -155,7 +156,7 @@ class UserController extends Controller
 
         $user->syncRoles($request->roles);
 
-        \App\Models\ActivityLog::log('create_user', "User '{$user->name}' was created.", $user, ['new' => $user->toArray()]);
+        ActivityLog::log('create_user', "User '{$user->name}' was created.", $user, ['new' => $user->toArray()]);
 
         return $this->responseSuccess(
             new UserResource($user),
@@ -209,7 +210,7 @@ class UserController extends Controller
             // Exclude security sensitive fields from JSON properties logs
             unset($changes['password']);
             unset($oldData['password']);
-            \App\Models\ActivityLog::log('update_user', "User '{$user_uid->name}' was updated.", $user_uid, [
+            ActivityLog::log('update_user', "User '{$user_uid->name}' was updated.", $user_uid, [
                 'old' => array_intersect_key($oldData, $changes),
                 'new' => $changes
             ]);
@@ -239,7 +240,7 @@ class UserController extends Controller
         // For POS audits, we deactivate rather than hard delete users
         $user_uid->update(['status' => 'inactive']);
 
-        \App\Models\ActivityLog::log('deactivate_user', "User '{$user_uid->name}' was deactivated.", $user_uid);
+        ActivityLog::log('deactivate_user', "User '{$user_uid->name}' was deactivated.", $user_uid);
 
         return $this->responseSuccess(new UserResource($user_uid), 'User berhasil dinonaktifkan.');
     }

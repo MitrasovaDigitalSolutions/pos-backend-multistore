@@ -8,6 +8,8 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\ActivityLog;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +117,7 @@ class StockReceivingController extends Controller
         $poId = $validated['purchase_order_uid'] ?? null;
 
         if ($poId && !$supplierUid) {
-            $po = \App\Models\PurchaseOrder::find($poId);
+            $po = PurchaseOrder::find($poId);
             if ($po) {
                 $supplierUid = $po->supplier_uid;
                 $supplier = $po->supplier_name;
@@ -149,7 +151,7 @@ class StockReceivingController extends Controller
 
             // Automatically populate items from linked Purchase Order (PO)
             if ($receiving->purchase_order_uid) {
-                $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
+                $po = PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
 
                     foreach ($po->items as $poItem) {
@@ -213,7 +215,7 @@ class StockReceivingController extends Controller
             $newSupplier = array_key_exists('supplier', $validated) ? $validated['supplier'] : $receiving->supplier;
 
             if ($newPoId && !$newSupplierUid) {
-                $po = \App\Models\PurchaseOrder::find($newPoId);
+                $po = PurchaseOrder::find($newPoId);
                 if ($po) {
                     $newSupplierUid = $po->supplier_uid;
                     $newSupplier = $po->supplier_name;
@@ -245,7 +247,7 @@ class StockReceivingController extends Controller
 
             // If purchase_order_uid is set and (changed or items are empty), populate items
             if ($newPoId && ($newPoId != $oldPoId || $receiving->items()->count() === 0)) {
-                $po = \App\Models\PurchaseOrder::with('items')->find($newPoId);
+                $po = PurchaseOrder::with('items')->find($newPoId);
                 if ($po) {
 
                     foreach ($po->items as $poItem) {
@@ -297,7 +299,7 @@ class StockReceivingController extends Controller
 
         $purchaseOrderId = $receiving->purchase_order_uid;
         if ($purchaseOrderId) {
-            $po = \App\Models\PurchaseOrder::with('items')->find($purchaseOrderId);
+            $po = PurchaseOrder::with('items')->find($purchaseOrderId);
             if (!$po) {
                 return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
             }
@@ -497,7 +499,7 @@ class StockReceivingController extends Controller
             // 2. Load PO items upfront if there's a PO
             $poItems = collect();
             if ($receiving->purchase_order_uid) {
-                $poItems = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                $poItems = PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
                     ->whereIn('product_uid', $productUids)
                     ->get()
                     ->keyBy('product_uid');
@@ -569,7 +571,7 @@ class StockReceivingController extends Controller
                         } else {
                             \Log::info("SR COMPLETE: NOT FOUND PO item!");
                             // Dynamically add new item to the PO
-                            \App\Models\PurchaseOrderItem::create([
+                            PurchaseOrderItem::create([
                                 'purchase_order_uid' => $receiving->purchase_order_uid,
                                 'product_uid' => $product->uid,
                                 'kuantitas' => $item->kuantitas,
@@ -578,7 +580,7 @@ class StockReceivingController extends Controller
                             ]);
 
                             // Update PO estimation value
-                            $po = \App\Models\PurchaseOrder::find($receiving->purchase_order_uid);
+                            $po = PurchaseOrder::find($receiving->purchase_order_uid);
                             if ($po) {
                                 $po->increment('nilai_estimasi', $item->kuantitas * $item->harga_beli);
                             }
@@ -589,7 +591,7 @@ class StockReceivingController extends Controller
 
             // Update PO status
             if ($receiving->purchase_order_uid) {
-                $po = \App\Models\PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
+                $po = PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
                     \Log::info("SR COMPLETE: PO Status Update, items count = " . $po->items->count());
                     $allReceived = true;
@@ -646,7 +648,7 @@ class StockReceivingController extends Controller
 
         $poItemInfo = null;
         if (!empty($validated['purchase_order_uid'])) {
-            $poItem = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $validated['purchase_order_uid'])
+            $poItem = PurchaseOrderItem::where('purchase_order_uid', $validated['purchase_order_uid'])
                 ->where('product_uid', $product->uid)
                 ->first();
             
@@ -686,7 +688,7 @@ class StockReceivingController extends Controller
         $receiving->load(['items.product', 'user', 'supplier_relationship']);
 
         if ($receiving->purchase_order_uid) {
-            $poItems = \App\Models\PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+            $poItems = PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
                 ->get()
                 ->keyBy('product_uid');
 

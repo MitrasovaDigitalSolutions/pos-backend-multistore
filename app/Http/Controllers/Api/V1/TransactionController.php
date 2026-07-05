@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -528,7 +529,7 @@ class TransactionController extends Controller
             $transaction->update($paymentDetails);
 
             $finalTrx = $transaction->fresh(['items.product', 'user','member']);
-            \App\Models\ActivityLog::log($logAction, $logMessage, $finalTrx, [
+            ActivityLog::log($logAction, $logMessage, $finalTrx, [
                 'total' => $finalTrx->total,
                 'nominal_bayar' => $finalTrx->nominal_bayar,
                 'kembalian' => $finalTrx->kembalian,
@@ -647,7 +648,7 @@ class TransactionController extends Controller
             'sale'
         );
 
-        \App\Models\ActivityLog::log(
+        ActivityLog::log(
             'cash_drawer_cash_sale',
             "Cash drawer #{$session->uid} recorded cash sale for transaction {$transaction->nomor_transaksi}.",
             $session,

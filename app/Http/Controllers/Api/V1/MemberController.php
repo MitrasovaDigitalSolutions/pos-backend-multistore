@@ -16,6 +16,8 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\AppSetting;
+use App\Models\CashLedger;
 
 class MemberController extends Controller
 {
@@ -368,8 +370,8 @@ class MemberController extends Controller
                 $cashDrawerSessionId = $movement?->cash_drawer_session_uid;
                 $paymentData['cash_drawer_session_uid'] = $cashDrawerSessionId;
 
-                \App\Models\CashLedger::create([
-                    'cash_account_uid' => \App\Models\AppSetting::resolveCashAccountUid(\App\Models\AppSetting::CASH_ACCOUNT_REGISTER_UID),
+                CashLedger::create([
+                    'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID),
                     'amount' => $amount,
                     'tipe' => 'inflow',
                     'kategori' => 'debt_payment',
@@ -387,8 +389,8 @@ class MemberController extends Controller
                 $paymentData['nomor_kartu_akhir'] = $validated['nomor_kartu_akhir'] ?? '0000';
                 $paymentData['referensi_edc'] = $validated['referensi_edc'] ?? ('EDC-' . now()->timestamp);
 
-                \App\Models\CashLedger::create([
-                    'cash_account_uid' => \App\Models\AppSetting::resolveCashAccountUid(\App\Models\AppSetting::CASH_ACCOUNT_BANK_UID),
+                CashLedger::create([
+                    'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_BANK_UID),
                     'amount' => $amount,
                     'tipe' => 'inflow',
                     'kategori' => 'debt_payment',
@@ -433,7 +435,7 @@ class MemberController extends Controller
             ->paginate(15);
         
         // Get payment history from activity logs
-        $payments = \App\Models\ActivityLog::where('action', 'member_debt_payment')
+        $payments = ActivityLog::where('action', 'member_debt_payment')
             ->where('model_type', Member::class)
             ->where('model_uid', $member_uid)
             ->orderByDesc('created_at')
@@ -477,7 +479,7 @@ class MemberController extends Controller
             'member'
         );
 
-        \App\Models\ActivityLog::log(
+        ActivityLog::log(
             'cash_drawer_debt_payment',
             "Cash drawer #{$session->uid} recorded debt payment from member {$member->nama}.",
             $session,
