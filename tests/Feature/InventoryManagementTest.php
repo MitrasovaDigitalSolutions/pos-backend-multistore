@@ -7,6 +7,7 @@ use App\Models\StockMovement;
 use App\Models\StockOpname;
 use App\Models\StockReceiving;
 use App\Models\User;
+use App\Models\Supplier;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -112,8 +113,16 @@ class InventoryManagementTest extends TestCase
 
     public function test_manager_and_above_can_create_stock_receiving(): void
     {
+        $supplier = Supplier::create([
+            'nama' => 'PT Distribusi Sembako',
+            'email' => 'sembako@distribusi.com',
+            'nomor_telepon' => '0812345678',
+            'alamat' => 'Jakarta Barat',
+        ]);
+
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Distribusi Sembako',
                 'nomor_faktur' => 'FAK-12345',
                 'catatan' => 'Penerimaan rutin bulanan',
@@ -157,6 +166,7 @@ class InventoryManagementTest extends TestCase
         // Supervisor CANNOT create receiving (403)
         $this->actingAs($this->supervisorUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Distribusi Sembako',
             ])
             ->assertStatus(403);
@@ -164,9 +174,14 @@ class InventoryManagementTest extends TestCase
 
     public function test_supervisor_can_view_receiving_and_opname_but_cannot_modify(): void
     {
+        $supplier = Supplier::create([
+            'nama' => 'PT Test Supplier',
+        ]);
+
         // 1. Create a receiving draft as manager
         $receiving = StockReceiving::create([
             'nomor_penerimaan' => 'RCV-001',
+            'supplier_uid' => $supplier->uid,
             'supplier' => 'PT Test Supplier',
             'nomor_faktur' => 'INV-001',
             'status' => 'draft',
@@ -205,6 +220,7 @@ class InventoryManagementTest extends TestCase
         // 7. Supervisor CANNOT update receiving
         $this->actingAs($this->supervisorUser, 'sanctum')
             ->putJson("/api/v1/purchase/receiving/{$receiving->uid}", [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Changed'
             ])
             ->assertStatus(403);
@@ -559,8 +575,11 @@ class InventoryManagementTest extends TestCase
     // H4: completing a receiving twice must not add stock twice.
     public function test_completing_receiving_twice_does_not_double_stock(): void
     {
+        $supplier = Supplier::create(['nama' => 'PT Distribusi Sembako']);
+
         $rcv = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
                 'supplier' => 'PT Distribusi Sembako',
                 'nomor_faktur' => 'FAK-DUP-1',
             ])->json('data.uid');
