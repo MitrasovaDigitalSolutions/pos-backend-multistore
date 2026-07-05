@@ -9,6 +9,7 @@ use App\Models\PurchaseReturnSettlement;
 use App\Models\StockReceiving;
 use App\Models\PurchaseReturn;
 use App\Models\ActivityLog;
+use App\Models\CashAccount;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +45,7 @@ class ReceivingPaymentController extends Controller
         $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'];
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
-        $account = \App\Models\CashAccount::find($validated['cash_account_uid']);
+        $account = CashAccount::find($validated['cash_account_uid']);
         if ($account && $account->tipe === 'register') {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
@@ -69,7 +70,7 @@ class ReceivingPaymentController extends Controller
         }
 
         $payment = DB::transaction(function () use ($stockReceivingId, $nominal, $validated, $request) {
-            $account = \App\Models\CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->firstOrFail();
+            $account = CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->firstOrFail();
             
             if ($account->saldo < $nominal) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
@@ -137,7 +138,7 @@ class ReceivingPaymentController extends Controller
             'catatan' => 'nullable|string',
         ]);
 
-        $account = \App\Models\CashAccount::find($validated['cash_account_uid']);
+        $account = CashAccount::find($validated['cash_account_uid']);
         if ($account && $account->tipe === 'register') {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
@@ -179,7 +180,7 @@ class ReceivingPaymentController extends Controller
             $newAccountId = $validated['cash_account_uid'];
             
             if ($newAccountId !== $payment->cash_account_uid || $nominal !== $payment->jumlah_bayar) {
-                $account = \App\Models\CashAccount::where('uid', $newAccountId)->lockForUpdate()->firstOrFail();
+                $account = CashAccount::where('uid', $newAccountId)->lockForUpdate()->firstOrFail();
                 $availableBalance = $account->saldo;
                 
                 if ($newAccountId === $payment->cash_account_uid) {

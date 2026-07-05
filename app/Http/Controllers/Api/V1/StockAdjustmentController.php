@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StockAdjustmentRequest;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -55,7 +56,7 @@ class StockAdjustmentController extends Controller
             return $movement->load('product');
         });
 
-        \App\Models\ActivityLog::log('create_adjustment', "Manual stock adjustment for Product '{$movement->product->nama}' (Qty: {$movement->kuantitas}) was saved.", $movement, ['new' => $movement->toArray()]);
+        ActivityLog::log('create_adjustment', "Manual stock adjustment for Product '{$movement->product->nama}' (Qty: {$movement->kuantitas}) was saved.", $movement, ['new' => $movement->toArray()]);
 
         return $this->responseSuccess($movement, 'Penyesuaian stok berhasil disimpan.', 201);
     }

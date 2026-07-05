@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PurchaseOrderRequest;
 use App\Models\PurchaseOrder;
 use App\Models\ActivityLog;
+use App\Models\StockReceiving;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,7 +101,7 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
-        $po->receivings_count = \App\Models\StockReceiving::where('purchase_order_uid', $purchase_order_uid)->count();
+        $po->receivings_count = StockReceiving::where('purchase_order_uid', $purchase_order_uid)->count();
 
         foreach ($po->items as $item) {
             $item->sisa_belum_diterima = max(0, $item->kuantitas - $item->kuantitas_diterima);
@@ -269,7 +270,7 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order sudah dibatalkan.'], 422);
         }
 
-        $hasReceiving = \App\Models\StockReceiving::where('purchase_order_uid', $purchase_order_uid)->exists();
+        $hasReceiving = StockReceiving::where('purchase_order_uid', $purchase_order_uid)->exists();
         if ($hasReceiving) {
             return response()->json(['message' => 'Tidak dapat membatalkan Purchase Order yang memiliki penerimaan terkait.'], 422);
         }
@@ -308,7 +309,7 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
-        $receivings = \App\Models\StockReceiving::with(['user', 'supplier_relationship'])
+        $receivings = StockReceiving::with(['user', 'supplier_relationship'])
             ->where('purchase_order_uid', $purchase_order_uid)
             ->latest()
             ->get();

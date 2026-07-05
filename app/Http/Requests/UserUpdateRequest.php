@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Models\User;
 
 class UserUpdateRequest extends FormRequest
 {
@@ -23,7 +24,7 @@ class UserUpdateRequest extends FormRequest
     public function rules(): array
     {
         $user = $this->route('user_uid');
-        $userId = $user instanceof \App\Models\User ? $user->uid : $user;
+        $userId = $user instanceof User ? $user->uid : $user;
 
         return [
             'name' => ['required', 'string', 'max:255'],
