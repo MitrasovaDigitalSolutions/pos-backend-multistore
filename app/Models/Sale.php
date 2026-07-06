@@ -109,9 +109,18 @@ class Sale extends Model
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
                 // Create reversal entries instead of deleting
-                CashLedger::where('sale_uid', $sale->uid)->get()->each(function ($ledger) use ($sale) {
+                $originalSession = CashDrawerSession::find($sale->cash_drawer_session_uid);
+                
+                CashLedger::where('sale_uid', $sale->uid)->get()->each(function ($ledger) use ($sale, $originalSession) {
+                    $isPhysicalCash = $ledger->cash_account_uid === AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID);
+                    $targetAccountUid = $ledger->cash_account_uid;
+                    
+                    if ($isPhysicalCash && $originalSession && $originalSession->status === 'closed') {
+                        $targetAccountUid = AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_MAIN_UID);
+                    }
+                    
                     CashLedger::create([
-                        'cash_account_uid' => $ledger->cash_account_uid,
+                        'cash_account_uid' => $targetAccountUid,
                         'amount' => -$ledger->amount,
                         'tipe' => $ledger->tipe === 'inflow' ? 'outflow' : 'inflow',
                         'kategori' => $ledger->kategori,
@@ -156,7 +165,7 @@ class Sale extends Model
                 
                 // Handle CashDrawer
                 $cashPayment = (int) $sale->cash_amount;
-                if ($cashPayment > 0) {
+                if ($cashPayment > 0 && $originalSession && $originalSession->status === 'open') {
                     $activeShift = CashDrawerSession::where('user_uid', $sale->user_uid)->where('status', 'open')->first();
                     if ($activeShift) {
                         CashDrawerMovement::create([
