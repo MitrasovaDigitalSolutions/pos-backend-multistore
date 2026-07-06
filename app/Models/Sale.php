@@ -150,7 +150,7 @@ class Sale extends Model
                         'referensi_uid' => $sale->uid,
                         'referensi_tipe' => 'sale',
                         'alasan' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
-                        'user_uid' => $sale->voided_by ?? $sale->user_uid,
+                        'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
                     ]);
                 }
                 
@@ -173,9 +173,10 @@ class Sale extends Model
                             'category' => 'void_transaction',
                             'amount' => $cashPayment,
                             'description' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
-                            'user_uid' => $sale->voided_by ?? $sale->user_uid,
+                            'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
                         ]);
                         $activeShift->decrement('expected_cash', $cashPayment);
+                        $activeShift->decrement('cash_sales_total', $cashPayment);
                     }
                 }
             }
