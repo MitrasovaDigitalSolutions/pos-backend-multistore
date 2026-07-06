@@ -10088,7 +10088,7 @@
             "type": "string",
             "example": "completed"
           },
-          "void_reason": {
+          "catatan_void": {
             "type": "string",
             "nullable": true
           },
@@ -10097,8 +10097,9 @@
             "format": "date-time",
             "nullable": true
           },
-          "voided_by": {
-            "type": "integer",
+          "void_by_uid": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           },
           "items": {
