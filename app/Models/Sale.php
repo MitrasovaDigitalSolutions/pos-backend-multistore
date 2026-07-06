@@ -42,6 +42,8 @@ class Sale extends Model
         'catatan_void',
         'void_by',
         'voided_at',
+        'void_reason',
+        'voided_by',
         'is_offline',
         'offline_id',
         'synced_at',
@@ -148,8 +150,33 @@ class Sale extends Model
                         'referensi_uid' => $sale->uid,
                         'referensi_tipe' => 'sale',
                         'alasan' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
-                        'user_uid' => $sale->void_by ?? $sale->user_uid,
+                        'user_uid' => $sale->voided_by ?? $sale->user_uid,
                     ]);
+                }
+                
+                // Handle Member debt
+                if ($sale->member_uid && $sale->debt_amount > 0) {
+                    $member = Member::where('uid', $sale->member_uid)->first();
+                    if ($member) {
+                        $member->decrement('hutang', $sale->debt_amount);
+                    }
+                }
+                
+                // Handle CashDrawer
+                $cashPayment = (int) $sale->cash_amount;
+                if ($cashPayment > 0) {
+                    $activeShift = CashDrawerSession::whereNull('closed_at')->first();
+                    if ($activeShift) {
+                        CashDrawerMovement::create([
+                            'session_uid' => $activeShift->uid,
+                            'type' => 'cash_out',
+                            'category' => 'void_transaction',
+                            'amount' => $cashPayment,
+                            'description' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
+                            'user_uid' => $sale->voided_by ?? $sale->user_uid,
+                        ]);
+                        $activeShift->decrement('expected_cash', $cashPayment);
+                    }
                 }
             }
         });

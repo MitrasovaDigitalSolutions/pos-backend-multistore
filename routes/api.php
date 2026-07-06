@@ -191,6 +191,7 @@ Route::prefix('v1')->group(function () {
         // Cashier Operations (create_sales)
         Route::middleware(['permission:create_sales'])->group(function () {
             Route::post('transactions', [TransactionController::class, 'store']); // Bulk Checkout
+            Route::post('transactions/{id}/void', [TransactionController::class, 'void']);
         });
 
         // Reports (view_reports)
