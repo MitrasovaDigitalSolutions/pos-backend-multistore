@@ -540,8 +540,13 @@ class TransactionManagementTest extends TestCase
         $this->assertEquals(10, $this->product2->fresh()->stok);
         $this->assertEquals(0, $registerAccount->fresh()->saldo);
 
-        // Ledger rows for the sale are gone.
-        $this->assertEquals(0, CashLedger::where('sale_uid', $saleUid)->count());
+        // Ledger rows for the sale are now reversal entries instead of missing
+        $this->assertEquals(2, CashLedger::where('sale_uid', $saleUid)->count());
+        $this->assertDatabaseHas('cash_ledger', [
+            'sale_uid' => $saleUid,
+            'amount' => -44000,
+            'tipe' => 'outflow', // Because it was inflow originally
+        ]);
 
         // A compensating stock movement was recorded.
         $this->assertDatabaseHas('stock_movements', [

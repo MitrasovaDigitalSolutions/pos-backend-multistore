@@ -108,10 +108,18 @@ class Sale extends Model
 
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
-                // Reverse the cash ledger effect by deleting each row individually so the
-                // CashLedger 'deleted' model event fires and decrements CashAccount.saldo.
-                // (A query-builder mass delete would bypass that event and leave saldo wrong.)
-                CashLedger::where('sale_uid', $sale->uid)->get()->each->delete();
+                // Create reversal entries instead of deleting
+                CashLedger::where('sale_uid', $sale->uid)->get()->each(function ($ledger) use ($sale) {
+                    CashLedger::create([
+                        'cash_account_uid' => $ledger->cash_account_uid,
+                        'amount' => -$ledger->amount,
+                        'tipe' => $ledger->tipe === 'inflow' ? 'outflow' : 'inflow',
+                        'kategori' => $ledger->kategori,
+                        'sale_uid' => $ledger->sale_uid,
+                        'cash_drawer_session_uid' => $ledger->cash_drawer_session_uid,
+                        'note' => "Void reversal for sale {$sale->nomor_transaksi}",
+                    ]);
+                });
 
                 // Restore stock for each non-service item with a compensating movement.
                 $sale->loadMissing('items.product');
@@ -166,6 +174,8 @@ class Sale extends Model
 
         static::deleted(function (Sale $sale) {
             // Delete per-row so CashAccount.saldo is reversed via the CashLedger event.
+            // When sale deleted, keep deleting ledgers? Or reverse?
+            // Usually we shouldn't delete sales, just void them. But if deleted, we leave the delete logic.
             CashLedger::where('sale_uid', $sale->uid)->get()->each->delete();
         });
     }
