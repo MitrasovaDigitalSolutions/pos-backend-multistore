@@ -117,7 +117,6 @@ class Sale extends Model
                         'kategori' => $ledger->kategori,
                         'sale_uid' => $ledger->sale_uid,
                         'cash_drawer_session_uid' => $ledger->cash_drawer_session_uid,
-                        'note' => "Void reversal for sale {$sale->nomor_transaksi}",
                         'created_at' => $sale->voided_at, // Use the time the transaction was voided
                         'updated_at' => $sale->voided_at,
                     ]);
