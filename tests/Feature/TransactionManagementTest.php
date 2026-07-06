@@ -488,6 +488,20 @@ class TransactionManagementTest extends TestCase
      */
     public function test_voiding_sale_reverses_balance_and_restores_stock(): void
     {
+        // Start a cash drawer session to satisfy cash out logic
+        $session = \App\Models\CashDrawerSession::create([
+            'store_id' => 1,
+            'user_id' => $this->cashierUser->id,
+            'user_uid' => $this->cashierUser->uid,
+            'opening_balance' => 0,
+            'expected_cash' => 0,
+            'cash_sales_total' => 0,
+            'status' => 'open',
+            'opened_at' => now(),
+            'uid' => \Illuminate\Support\Str::uuid(),
+            'store_uid' => \Illuminate\Support\Str::uuid()
+        ]);
+        
         // Complete a cash sale (2 x Pringles = 44000)
         $response = $this->actingAs($this->cashierUser, 'sanctum')
             ->postJson('/api/v1/transactions', [
@@ -504,13 +518,23 @@ class TransactionManagementTest extends TestCase
         $this->assertEquals(8, $this->product2->fresh()->stok);
         $this->assertEquals(44000, $registerAccount->fresh()->saldo);
 
-        // Void the sale (no API endpoint exists; simulate the transition directly).
-        $sale = Sale::find($saleUid);
-        $sale->update([
-            'status' => 'void',
-            'void_by' => $this->supervisorUser->uid,
-            'voided_at' => now(),
-        ]);
+        $sale = Sale::where('uid', $saleUid)->first();
+
+        // Need to set cash_drawer_session_uid since the checkout doesn't mock the drawer session fetching perfectly
+        $sale->update(['cash_drawer_session_uid' => $session->uid]);
+        $session->update(['expected_cash' => 44000, 'cash_sales_total' => 44000]);
+
+        // Void the sale
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson("/api/v1/transactions/{$sale->uid}/void", [
+                'void_reason' => 'Customer changed mind',
+            ])->assertOk();
+
+        $sale->refresh();
+        $this->assertEquals('void', $sale->status);
+        $this->assertEquals('Customer changed mind', $sale->catatan_void);
+        $this->assertEquals($this->adminUser->uid, $sale->void_by_uid);
+        $this->assertNotNull($sale->voided_at);
 
         // Stock restored and register balance reversed.
         $this->assertEquals(10, $this->product2->fresh()->stok);
@@ -526,6 +550,46 @@ class TransactionManagementTest extends TestCase
             'kuantitas' => 2,
             'referensi_uid' => $saleUid,
         ]);
+        
+        $session->refresh();
+        $this->assertEquals(0, $session->expected_cash);
+        $this->assertEquals(0, $session->cash_sales_total);
+    }
+
+    public function test_voiding_debt_sale_reverses_member_debt(): void
+    {
+        $member = Member::create([
+            'nama' => 'Test Member Debt Void',
+            'kode' => 'MBR-DEBT-VOID',
+            'status' => 'active',
+            'hutang' => 0,
+        ]);
+
+        $response = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'debt',
+                'member_uid' => $member->uid,
+                'items' => [
+                    ['product_uid' => $this->product2->uid, 'quantity' => 1],
+                ],
+            ])->assertCreated();
+
+        $this->assertEquals(22000, $member->fresh()->hutang);
+
+        $saleUid = $response->json('data.uid');
+        $sale = Sale::where('uid', $saleUid)->first();
+
+        // Void the sale
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson("/api/v1/transactions/{$sale->uid}/void", [
+                'void_reason' => 'Wrong product entry',
+            ])->assertOk();
+
+        // Debt should be reversed
+        $this->assertEquals(0, $member->fresh()->hutang);
+
+        $sale->refresh();
+        $this->assertEquals('void', $sale->status);
     }
 
     public function test_debt_sale_with_hybrid_downpayment(): void
