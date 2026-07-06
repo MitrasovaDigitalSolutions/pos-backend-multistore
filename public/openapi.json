@@ -3403,6 +3403,54 @@
         ]
       }
     },
+    "/api/v1/transactions/{id}/void": {
+      "post": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Void a transaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The ID of the transaction to void"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "void_reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "void_reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transaction voided successfully."
+          },
+          "400": {
+            "description": "Transaction already voided."
+          },
+          "404": {
+            "description": "Transaction not found."
+          }
+        }
+      }
+    },
     "/api/v1/transactions-print/{sale_uid}": {
       "get": {
         "tags": [
@@ -10039,6 +10087,19 @@
           "status": {
             "type": "string",
             "example": "completed"
+          },
+          "void_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "voided_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "voided_by": {
+            "type": "integer",
+            "nullable": true
           },
           "items": {
             "type": "array",
