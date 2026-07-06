@@ -144,6 +144,32 @@ bulkInsert($pg, 'stock_receivings', ['uid','user_uid','supplier_uid','nomor_pene
 $pg->commit();
 echo "stock_receivings inserted: " . count($rcvRows) . "\n";
 
+// ===== SUPPLIER PAYMENTS =====
+$paymentRows = [];
+$cashAccountUid = $pg->query("SELECT uid FROM cash_accounts ORDER BY created_at ASC LIMIT 1")->fetchColumn();
+
+foreach ($rcvRows as $rcv) {
+    if ($rcv['status_pembayaran'] === 'paid') {
+        $paymentRows[] = [
+            'uid' => uuid(),
+            'stock_receiving_uid' => $rcv['uid'],
+            'user_uid' => $rcv['user_uid'],
+            'cash_account_uid' => $cashAccountUid,
+            'nomor_pembayaran' => 'TX-PAY-' . date('Ymd', strtotime($rcv['tanggal_terima'] ?? date('Y-m-d'))) . '-' . strtoupper(substr(md5(uniqid()), 0, 4)),
+            'jumlah_bayar' => $rcv['nilai_faktur'],
+            'metode_pembayaran' => 'Cash',
+            'status' => 'completed',
+            'tanggal_bayar' => $rcv['tanggal_terima'] ?? date('Y-m-d'),
+            'created_at' => $rcv['created_at'],
+            'updated_at' => $rcv['updated_at'],
+        ];
+    }
+}
+$pg->beginTransaction();
+bulkInsert($pg, 'supplier_payments', ['uid','stock_receiving_uid','user_uid','cash_account_uid','nomor_pembayaran','jumlah_bayar','metode_pembayaran','status','tanggal_bayar','created_at','updated_at'], $paymentRows);
+$pg->commit();
+echo "supplier_payments inserted: " . count($paymentRows) . "\n";
+
 // ===== STOCK RECEIVING ITEMS =====
 $rcvItemRows = [];
 $skipNoRcv = 0;
