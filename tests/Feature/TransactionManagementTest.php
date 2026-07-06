@@ -533,7 +533,7 @@ class TransactionManagementTest extends TestCase
         $sale->refresh();
         $this->assertEquals('void', $sale->status);
         $this->assertEquals('Customer changed mind', $sale->catatan_void);
-        $this->assertEquals($this->adminUser->uid, $sale->void_by);
+        $this->assertEquals($this->adminUser->uid, $sale->void_by_uid);
         $this->assertNotNull($sale->voided_at);
 
         // Stock restored and register balance reversed.
