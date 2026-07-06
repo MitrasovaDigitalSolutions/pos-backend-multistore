@@ -172,6 +172,8 @@ class Sale extends Model
                             'cash_drawer_session_uid' => $activeShift->uid,
                             'type' => 'cash_out',
                             'amount' => $cashPayment,
+                            'balance_before' => $activeShift->expected_cash,
+                            'balance_after' => $activeShift->expected_cash - $cashPayment,
                             'note' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
                             'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
                         ]);
