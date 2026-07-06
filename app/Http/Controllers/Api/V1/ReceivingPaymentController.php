@@ -46,11 +46,6 @@ class ReceivingPaymentController extends Controller
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
         $account = CashAccount::find($validated['cash_account_uid']);
-        if ($account && $account->tipe === 'register') {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
-            ]);
-        }
 
         $receiving = StockReceiving::find($stockReceivingId);
         if (!$receiving) {
@@ -139,11 +134,6 @@ class ReceivingPaymentController extends Controller
         ]);
 
         $account = CashAccount::find($validated['cash_account_uid']);
-        if ($account && $account->tipe === 'register') {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
-            ]);
-        }
 
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
