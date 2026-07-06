@@ -713,7 +713,6 @@ class TransactionController extends Controller
                 'status' => 'void',
                 'catatan_void' => $validated['void_reason'],
                 'voided_at' => now(),
-                'void_by' => auth()->id(),
                 'void_by_uid' => auth()->user()->uid,
             ]);
 
