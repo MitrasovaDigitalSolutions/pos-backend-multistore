@@ -193,6 +193,10 @@ Route::prefix('v1')->group(function () {
             Route::post('transactions', [TransactionController::class, 'store']); // Bulk Checkout
         });
 
+        Route::middleware(['permission:manage_sales'])->group(function () {
+            Route::post('transactions/{id}/void', [TransactionController::class, 'void']);
+        });
+
         // Reports (view_reports)
         Route::middleware(['permission:view_reports'])->prefix('reports')->group(function () {
             Route::get('summary', [ReportController::class, 'summary']);

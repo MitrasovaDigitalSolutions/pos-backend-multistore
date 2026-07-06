@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\CashDrawerMovement;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
@@ -39,8 +40,8 @@ class Sale extends Model
         'referensi_edc',
         'status',
         'catatan_void',
-        'void_by',
         'voided_at',
+        'void_by_uid',
         'is_offline',
         'offline_id',
         'synced_at',
@@ -107,10 +108,28 @@ class Sale extends Model
 
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
-                // Reverse the cash ledger effect by deleting each row individually so the
-                // CashLedger 'deleted' model event fires and decrements CashAccount.saldo.
-                // (A query-builder mass delete would bypass that event and leave saldo wrong.)
-                CashLedger::where('sale_uid', $sale->uid)->get()->each->delete();
+                // Create reversal entries instead of deleting
+                $originalSession = CashDrawerSession::find($sale->cash_drawer_session_uid);
+                
+                CashLedger::where('sale_uid', $sale->uid)->get()->each(function ($ledger) use ($sale, $originalSession) {
+                    $isPhysicalCash = $ledger->cash_account_uid === AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID);
+                    $targetAccountUid = $ledger->cash_account_uid;
+                    
+                    if ($isPhysicalCash && $originalSession && $originalSession->status === 'closed') {
+                        $targetAccountUid = AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_MAIN_UID);
+                    }
+                    
+                    CashLedger::create([
+                        'cash_account_uid' => $targetAccountUid,
+                        'amount' => -$ledger->amount,
+                        'tipe' => $ledger->tipe === 'inflow' ? 'outflow' : 'inflow',
+                        'kategori' => $ledger->kategori,
+                        'sale_uid' => $ledger->sale_uid,
+                        'cash_drawer_session_uid' => $ledger->cash_drawer_session_uid,
+                        'created_at' => $sale->voided_at, // Use the time the transaction was voided
+                        'updated_at' => $sale->voided_at,
+                    ]);
+                });
 
                 // Restore stock for each non-service item with a compensating movement.
                 $sale->loadMissing('items.product');
@@ -132,14 +151,43 @@ class Sale extends Model
                         'referensi_uid' => $sale->uid,
                         'referensi_tipe' => 'sale',
                         'alasan' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
-                        'user_uid' => $sale->void_by ?? $sale->user_uid,
+                        'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
                     ]);
+                }
+                
+                // Handle Member debt
+                if ($sale->member_uid && $sale->debt_amount > 0) {
+                    $member = Member::where('uid', $sale->member_uid)->first();
+                    if ($member) {
+                        $member->decrement('hutang', $sale->debt_amount);
+                    }
+                }
+                
+                // Handle CashDrawer
+                $cashPayment = (int) $sale->cash_amount;
+                if ($cashPayment > 0 && $originalSession && $originalSession->status === 'open') {
+                    $activeShift = CashDrawerSession::where('user_uid', $sale->user_uid)->where('status', 'open')->first();
+                    if ($activeShift) {
+                        CashDrawerMovement::create([
+                            'cash_drawer_session_uid' => $activeShift->uid,
+                            'type' => 'cash_out',
+                            'amount' => $cashPayment,
+                            'balance_before' => $activeShift->expected_cash,
+                            'balance_after' => $activeShift->expected_cash - $cashPayment,
+                            'note' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
+                            'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
+                        ]);
+                        $activeShift->decrement('expected_cash', $cashPayment);
+                        $activeShift->decrement('cash_sales_total', $cashPayment);
+                    }
                 }
             }
         });
 
         static::deleted(function (Sale $sale) {
             // Delete per-row so CashAccount.saldo is reversed via the CashLedger event.
+            // When sale deleted, keep deleting ledgers? Or reverse?
+            // Usually we shouldn't delete sales, just void them. But if deleted, we leave the delete logic.
             CashLedger::where('sale_uid', $sale->uid)->get()->each->delete();
         });
     }
