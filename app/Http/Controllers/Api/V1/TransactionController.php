@@ -693,4 +693,37 @@ class TransactionController extends Controller
 
         return $number;
     }
+
+    public function void(Request $request, $id): JsonResponse
+    {
+        $sale = Sale::where('uid', $id)->first() ?? Sale::findOrFail($id);
+
+        if ($sale->status === 'void') {
+            return response()->json(['message' => 'Transaksi sudah dibatalkan sebelumnya.'], 400);
+        }
+
+        $validated = $request->validate([
+            'void_reason' => 'required|string',
+        ]);
+
+        DB::transaction(function () use ($sale, $validated) {
+            // ponytail: void side-effects (stock restore, debt reversal, ledger cleanup,
+            // cash drawer adjustment) are handled by Sale::booted() updated event.
+            $sale->update([
+                'status' => 'void',
+                'catatan_void' => $validated['void_reason'],
+                'voided_at' => now(),
+                'void_by' => auth()->id(),
+                'void_by_uid' => auth()->user()->uid,
+            ]);
+
+            ActivityLog::log(
+                'void_transaction',
+                "Transaction #{$sale->nomor_transaksi} was voided. Reason: {$validated['void_reason']}",
+                $sale
+            );
+        });
+
+        return response()->json(['message' => 'Transaksi berhasil dibatalkan.']);
+    }
 }
