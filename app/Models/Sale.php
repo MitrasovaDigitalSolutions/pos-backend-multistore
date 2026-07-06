@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\CashDrawerMovement;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
@@ -107,6 +108,21 @@ class Sale extends Model
 
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
+                // Remove from drawer if it was a cash sale
+                if ($sale->cash_amount > 0 && $sale->cash_drawer_session_uid) {
+                    CashDrawerMovement::create([
+                        'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
+                        'user_uid' => $sale->void_by ?? $sale->user_uid,
+                        'type' => 'cash_refund',
+                        'amount' => $sale->cash_amount,
+                        'balance_before' => 0, // Ignored logic per current app structure
+                        'balance_after' => 0,
+                        'reference_uid' => $sale->uid,
+                        'reference_type' => 'sale_void',
+                        'note' => 'Void transaksi ' . $sale->nomor_transaksi,
+                    ]);
+                }
+
                 // Reverse the cash ledger effect by deleting each row individually so the
                 // CashLedger 'deleted' model event fires and decrements CashAccount.saldo.
                 // (A query-builder mass delete would bypass that event and leave saldo wrong.)
