@@ -108,21 +108,6 @@ class Sale extends Model
 
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
-                // Remove from drawer if it was a cash sale
-                if ($sale->cash_amount > 0 && $sale->cash_drawer_session_uid) {
-                    CashDrawerMovement::create([
-                        'cash_drawer_session_uid' => $sale->cash_drawer_session_uid,
-                        'user_uid' => $sale->void_by ?? $sale->user_uid,
-                        'type' => 'cash_refund',
-                        'amount' => $sale->cash_amount,
-                        'balance_before' => 0, // Ignored logic per current app structure
-                        'balance_after' => 0,
-                        'reference_uid' => $sale->uid,
-                        'reference_type' => 'sale_void',
-                        'note' => 'Void transaksi ' . $sale->nomor_transaksi,
-                    ]);
-                }
-
                 // Reverse the cash ledger effect by deleting each row individually so the
                 // CashLedger 'deleted' model event fires and decrements CashAccount.saldo.
                 // (A query-builder mass delete would bypass that event and leave saldo wrong.)
@@ -163,14 +148,13 @@ class Sale extends Model
                 // Handle CashDrawer
                 $cashPayment = (int) $sale->cash_amount;
                 if ($cashPayment > 0) {
-                    $activeShift = CashDrawerSession::whereNull('closed_at')->first();
+                    $activeShift = CashDrawerSession::where('user_uid', $sale->user_uid)->where('status', 'open')->first();
                     if ($activeShift) {
                         CashDrawerMovement::create([
-                            'session_uid' => $activeShift->uid,
+                            'cash_drawer_session_uid' => $activeShift->uid,
                             'type' => 'cash_out',
-                            'category' => 'void_transaction',
                             'amount' => $cashPayment,
-                            'description' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
+                            'note' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
                             'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
                         ]);
                         $activeShift->decrement('expected_cash', $cashPayment);
