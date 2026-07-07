@@ -296,6 +296,7 @@ Route::prefix('v1')->group(function () {
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('receiving/bulk', [StockReceivingController::class, 'bulkStore']);
             Route::post('receiving', [StockReceivingController::class, 'store']);
             // Route::post('receivings', [StockReceivingController::class, 'store']);
             Route::put('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'update']);
