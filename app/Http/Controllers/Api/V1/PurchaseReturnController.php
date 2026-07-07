@@ -14,6 +14,7 @@ use App\Models\PurchaseReturnItem;
 use App\Models\SupplierPayment;
 use App\Models\SupplierCredit;
 use App\Models\StockReceivingItem;
+use App\Http\Requests\PurchaseReturnBulkRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +114,220 @@ class PurchaseReturnController extends Controller
         );
 
         return $this->responseSuccess($return, 'Draft retur pembelian berhasil disimpan.', 201);
+    }
+
+    public function bulkStore(PurchaseReturnBulkRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $stockReceivingId = $validated['stock_receiving_uid'];
+
+        $receiving = StockReceiving::with('items')->find($stockReceivingId);
+        if (!$receiving || !in_array($receiving->status, ['completed', 'partial'])) {
+            return response()->json(['message' => 'Tidak dapat melakukan retur pada penerimaan barang yang belum selesai atau tidak valid.'], 422);
+        }
+
+        $finalizedReturn = DB::transaction(function () use ($validated, $request, $receiving, $stockReceivingId) {
+            $nomorRetur = $this->generateNomorRetur();
+
+            // Calculate total nominal
+            $totalNominal = 0;
+            foreach ($validated['items'] as $itemData) {
+                $totalNominal += $itemData['kuantitas'] * $itemData['harga_beli'];
+            }
+
+            // Create draft return
+            $return = PurchaseReturn::create([
+                'store_uid' => $request->user()->store_uid,
+                'nomor_retur' => $nomorRetur,
+                'stock_receiving_uid' => $stockReceivingId,
+                'supplier_uid' => $validated['supplier_uid'],
+                'tanggal_retur' => $validated['tanggal_retur'],
+                'total_nominal' => $totalNominal,
+                'catatan' => $validated['catatan'] ?? null,
+                'status' => 'draft',
+                'user_uid' => $request->user()->uid,
+            ]);
+
+            // Insert items
+            foreach ($validated['items'] as $itemData) {
+                $return->items()->create([
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'alasan' => $itemData['alasan'] ?? null,
+                ]);
+            }
+
+            // Eager load items for finalize logic
+            $return->load('items');
+
+            // --- FINALIZE LOGIC ---
+            $resolutionType = $validated['resolution_type'];
+
+            if ($resolutionType === 'refund') {
+                if (in_array($receiving->status_pembayaran, ['pending', 'unpaid'])) {
+                     throw ValidationException::withMessages(['message' => 'Tidak dapat melakukan refund tunai pada penerimaan barang yang belum dibayar.']);
+                }
+            }
+
+            // 1. Deduct stock and log stock movement
+            $productUids = collect($validated['items'])->pluck('product_uid')->unique()->toArray();
+            $products = Product::whereIn('uid', $productUids)
+                ->orderBy('uid')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
+            $alreadyReturned = PurchaseReturnItem::whereHas('purchaseReturn', function ($query) use ($stockReceivingId) {
+                $query->where('stock_receiving_uid', $stockReceivingId)
+                      ->where('status', 'completed');
+            })
+                ->groupBy('product_uid')
+                ->select('product_uid', DB::raw('SUM(kuantitas) as total_returned'))
+                ->pluck('total_returned', 'product_uid')
+                ->toArray();
+
+            foreach ($return->items as $item) {
+                $rcvItem = $receiving->items->where('product_uid', $item->product_uid)->first();
+                $received = $rcvItem ? $rcvItem->kuantitas : 0;
+                $maxReturnable = max(0, $received - ($alreadyReturned[$item->product_uid] ?? 0));
+
+                if ($item->kuantitas > $maxReturnable) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Kuantitas retur untuk salah satu produk melebihi yang dapat diretur ({$maxReturnable})."],
+                    ]);
+                }
+            }
+
+            foreach ($return->items as $item) {
+                $product = $products->get($item->product_uid);
+                if ($product) {
+                    $stokSebelum = $product->stok;
+                    $stokSesudah = $stokSebelum - $item->kuantitas;
+
+                    if ($stokSesudah < 0) {
+                        throw ValidationException::withMessages([
+                            'items' => ["Stok {$product->nama} tidak cukup untuk diretur. Sisa stok: {$stokSebelum}."],
+                        ]);
+                    }
+
+                    $product->stok = $stokSesudah;
+                    $product->save();
+
+                    StockMovement::create([
+                        'store_uid' => $request->user()->store_uid,
+                        'product_uid' => $product->uid,
+                        'tipe' => 'retur',
+                        'kuantitas' => -$item->kuantitas,
+                        'stok_sebelum' => $stokSebelum,
+                        'stok_sesudah' => $stokSesudah,
+                        'referensi_uid' => $return->uid,
+                        'referensi_tipe' => 'purchase_return',
+                        'alasan' => 'Retur barang ke supplier: ' . $return->nomor_retur,
+                        'user_uid' => $request->user()->uid,
+                    ]);
+                }
+            }
+
+            // 2. Log purchase return settlement for refund / credit
+            $nomorTransaksi = 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            
+            if ($resolutionType === 'refund') {
+                $totalPaid = (int) SupplierPayment::where('stock_receiving_uid', $stockReceivingId)
+                    ->where('status', '!=', 'void')
+                    ->sum('jumlah_bayar');
+
+                $cashRefund = min((int) $return->total_nominal, $totalPaid);
+                $creditRemainder = (int) $return->total_nominal - $cashRefund;
+
+                if ($cashRefund > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => $request->user()->store_uid,
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'refund',
+                        'amount' => $cashRefund,
+                        'cash_account_uid' => $validated['cash_account_uid'],
+                        'nomor_transaksi' => $nomorTransaksi,
+                        'status' => 'completed',
+                    ]);
+                }
+
+                if ($creditRemainder > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => $request->user()->store_uid,
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'credit',
+                        'amount' => $creditRemainder,
+                        'target_receiving_uid' => $stockReceivingId,
+                        'nomor_transaksi' => 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+                        'status' => 'completed',
+                    ]);
+                }
+            } elseif ($resolutionType === 'credit') {
+                PurchaseReturnSettlement::create([
+                    'store_uid' => $request->user()->store_uid,
+                    'purchase_return_uid' => $return->uid,
+                    'resolution_type' => 'credit',
+                    'amount' => $return->total_nominal,
+                    'target_receiving_uid' => $stockReceivingId,
+                    'nomor_transaksi' => $nomorTransaksi,
+                    'status' => 'completed',
+                ]);
+            } elseif ($resolutionType === 'credit_note') {
+                SupplierCredit::create([
+                    'store_uid' => $request->user()->store_uid,
+                    'supplier_uid' => $return->supplier_uid,
+                    'amount' => $return->total_nominal,
+                    'catatan' => $validated['catatan_penyelesaian'] ?? "Credit note dari retur {$return->nomor_retur}",
+                ]);
+            } elseif ($resolutionType === 'exchange') {
+                $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+                while (StockReceiving::where('nomor_penerimaan', $exchNo)->exists()) {
+                    $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+                }
+
+                $newReceiving = StockReceiving::create([
+                    'store_uid' => $request->user()->store_uid,
+                    'purchase_order_uid' => $receiving->purchase_order_uid ?? null,
+                    'nomor_penerimaan' => $exchNo,
+                    'supplier_uid' => $return->supplier_uid,
+                    'supplier' => $return->supplier?->nama ?? '',
+                    'nomor_faktur' => 'EXCH-' . $return->nomor_retur,
+                    'tanggal_terima' => now()->toDateString(),
+                    'catatan' => $validated['catatan_penyelesaian'] ?? "Penerimaan tukar barang dari retur {$return->nomor_retur}",
+                    'nilai_faktur' => $return->total_nominal,
+                    'status_pembayaran' => 'paid',
+                    'status' => 'draft',
+                    'user_uid' => $request->user()->uid,
+                ]);
+
+                foreach ($return->items as $item) {
+                    $newReceiving->items()->create([
+                        'product_uid' => $item->product_uid,
+                        'kuantitas' => $item->kuantitas,
+                        'harga_beli' => $item->harga_beli,
+                    ]);
+                }
+            }
+
+            // 3. Mark return status as completed
+            $return->update([
+                'status' => 'completed',
+                'resolution_type' => $resolutionType,
+                'catatan_penyelesaian' => $validated['catatan_penyelesaian'] ?? null,
+            ]);
+
+            return $return;
+        });
+
+        ActivityLog::log(
+            'create_purchase_return_bulk',
+            "Bulk Purchase Return '{$finalizedReturn->nomor_retur}' was created and finalized.",
+            $finalizedReturn,
+            ['new' => $finalizedReturn->toArray()]
+        );
+
+        return $this->responseSuccess($finalizedReturn->load(['items.product', 'user', 'supplier']), 'Retur pembelian berhasil dibuat dan diselesaikan.', 201);
     }
 
     public function show(string $purchase_return_uid): JsonResponse
