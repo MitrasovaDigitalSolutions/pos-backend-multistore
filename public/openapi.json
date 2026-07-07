@@ -9688,6 +9688,97 @@
           }
         }
       }
+    },
+    "/api/v1/purchase/receiving/bulk": {
+      "post": {
+        "tags": [
+          "Purchase - Receiving"
+        ],
+        "summary": "Create and complete stock receiving in bulk",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "supplier_uid",
+                  "tanggal_penerimaan",
+                  "status_pembayaran",
+                  "items"
+                ],
+                "properties": {
+                  "supplier_uid": {
+                    "type": "string"
+                  },
+                  "nomor_po": {
+                    "type": "string"
+                  },
+                  "tanggal_penerimaan": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "status_pembayaran": {
+                    "type": "string",
+                    "enum": [
+                      "lunas",
+                      "belum_lunas"
+                    ]
+                  },
+                  "catatan": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "product_uid",
+                        "kuantitas",
+                        "harga_beli"
+                      ],
+                      "properties": {
+                        "product_uid": {
+                          "type": "string"
+                        },
+                        "kuantitas": {
+                          "type": "number"
+                        },
+                        "harga_beli": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation Error"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
     }
   },
   "components": {
