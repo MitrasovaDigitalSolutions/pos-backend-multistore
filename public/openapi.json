@@ -9688,6 +9688,156 @@
           }
         }
       }
+    },
+    "/api/v1/purchase/order/bulk": {
+      "post": {
+        "tags": [
+          "Purchase - Orders"
+        ],
+        "summary": "Create and finalize purchase order in bulk",
+        "operationId": "CreateAndFinalizePurchaseOrderBulk",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "supplier_uid": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "supplier_name": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "tanggal_po": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "catatan": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "product_uid",
+                        "kuantitas",
+                        "harga_estimasi"
+                      ],
+                      "properties": {
+                        "product_uid": {
+                          "type": "string"
+                        },
+                        "kuantitas": {
+                          "type": "number"
+                        },
+                        "harga_estimasi": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase order created and finalized"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase/return/bulk": {
+      "post": {
+        "tags": [
+          "Purchase - Returns"
+        ],
+        "summary": "Create and finalize purchase return in bulk",
+        "operationId": "CreateAndFinalizePurchaseReturnBulk",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "stock_receiving_uid",
+                  "supplier_uid"
+                ],
+                "properties": {
+                  "stock_receiving_uid": {
+                    "type": "string"
+                  },
+                  "supplier_uid": {
+                    "type": "string"
+                  },
+                  "tanggal_retur": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "catatan": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "resolution_type": {
+                    "type": "string",
+                    "enum": [
+                      "REPLACEMENT",
+                      "REFUND",
+                      "CREDIT"
+                    ]
+                  },
+                  "cash_account_uid": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "catatan_penyelesaian": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "product_uid",
+                        "kuantitas",
+                        "harga_beli"
+                      ],
+                      "properties": {
+                        "product_uid": {
+                          "type": "string"
+                        },
+                        "kuantitas": {
+                          "type": "number"
+                        },
+                        "harga_beli": {
+                          "type": "number"
+                        },
+                        "alasan": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase return created and finalized"
+          }
+        }
+      }
     }
   },
   "components": {
