@@ -16,7 +16,7 @@ return new class extends Migration
         });
         
         Schema::table('sale_items', function (Blueprint $table) {
-            $table->decimal('quantity', 10, 3)->default(0)->change();
+            $table->decimal('kuantitas', 10, 3)->default(0)->change();
         });
         
         Schema::table('stock_movements', function (Blueprint $table) {
@@ -55,7 +55,7 @@ return new class extends Migration
         });
         
         Schema::table('sale_items', function (Blueprint $table) {
-            $table->integer('quantity')->change();
+            $table->integer('kuantitas')->change();
         });
         
         Schema::table('stock_movements', function (Blueprint $table) {
