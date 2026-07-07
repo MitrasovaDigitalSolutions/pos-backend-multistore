@@ -544,7 +544,7 @@ class TransactionController extends Controller
     public function show(Request $request, string $sale_uid): JsonResponse
     {
         $user = $request->user() ?? auth()->user();
-        $query = Sale::with(['items.product', 'user', 'voidBy']);
+        $query = Sale::with(['items.product', 'user', 'voidBy', 'member']);
 
         if ($user && $user->hasRole('kasir')) {
             $query->where('user_uid', $user->uid);
