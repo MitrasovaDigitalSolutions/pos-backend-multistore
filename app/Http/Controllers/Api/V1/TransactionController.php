@@ -545,7 +545,7 @@ class TransactionController extends Controller
 
     public function show(Request $request, string $sale_uid): JsonResponse
     {
-        $user = $request->user() ?? auth()->guard('api')->user();
+        $user = $request->user() ?? auth()->user();
         $query = Sale::with(['items.product', 'user', 'voidBy', 'member']);
 
         if ($user && $user->hasRole('kasir')) {
@@ -571,7 +571,7 @@ class TransactionController extends Controller
     {
         /** @var \App\Models\User|null $user */
         /** @var \App\Models\User|null $authUser */
-        $authUser = auth()->guard('api')->user();
+        $authUser = auth()->user();
         $userUid = $user ? $user->uid : ($authUser ? $authUser->uid : null);
         $session = CashDrawerSession::query()
             ->open()
@@ -729,7 +729,7 @@ class TransactionController extends Controller
                 'status' => 'void',
                 'catatan_void' => $validated['void_reason'],
                 'voided_at' => now(),
-                'void_by_uid' => auth()->guard('api')->user()->uid ?? null,
+                'void_by_uid' => auth()->user()->uid ?? null,
             ]);
 
             ActivityLog::log(
