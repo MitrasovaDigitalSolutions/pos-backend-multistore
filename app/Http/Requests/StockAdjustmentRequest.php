@@ -19,7 +19,7 @@ class StockAdjustmentRequest extends FormRequest
                 'string',
                 \Illuminate\Validation\Rule::exists('products', 'uid')->where('is_jasa', 0)
             ],
-            'kuantitas' => ['required', 'integer', 'not_in:0'], // Can be positive (incoming) or negative (outgoing/loss)
+            'kuantitas' => ['required', 'numeric', 'not_in:0'], // Can be positive (incoming) or negative (outgoing/loss)
             'alasan' => ['required', 'string', 'max:1000'],
         ];
     }

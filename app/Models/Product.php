@@ -44,7 +44,7 @@ class Product extends Model
         return [
             'category_uid' => 'string',
             'brand_uid' => 'string',
-            'stok' => 'integer',
+            'stok' => 'float',
             'harga' => 'integer',
             'harga_beli' => 'integer',
             'harga_jual' => 'integer',

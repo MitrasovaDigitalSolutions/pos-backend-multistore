@@ -290,7 +290,7 @@ class StockReceivingController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.product_uid' => 'required|exists:products,uid',
-            'items.*.kuantitas' => 'required|integer|min:0',
+            'items.*.kuantitas' => 'required|numeric|min:0',
             'items.*.harga_beli' => 'required|integer|min:0',
             'items.*.update_harga_jual' => 'nullable|boolean',
             'items.*.harga_jual_baru' => 'nullable|integer|min:0',

@@ -92,7 +92,7 @@ class TransactionController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_uid' => ['required_without:items.*.barcode', 'nullable', 'string', 'exists:products,uid'],
             'items.*.barcode' => ['nullable', 'string'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', 'min:1'],
             'items.*.harga_satuan' => ['nullable', 'numeric', 'min:0'],
             
             // Payment fields
