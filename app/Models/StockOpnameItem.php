@@ -24,6 +24,12 @@ class StockOpnameItem extends Model
         'alasan',
     ];
 
+    protected $casts = [
+        'stok_sistem' => 'float',
+        'stok_fisik' => 'float',
+        'selisih' => 'float',
+    ];
+
     public function opname(): BelongsTo
     {
         return $this->belongsTo(StockOpname::class, 'stock_opname_uid', 'uid');

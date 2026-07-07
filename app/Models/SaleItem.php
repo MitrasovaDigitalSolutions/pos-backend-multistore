@@ -34,7 +34,7 @@ class SaleItem extends Model
             'product_uid' => 'string',
             'harga_satuan' => 'integer',
             'harga_beli' => 'integer',
-            'kuantitas' => 'integer',
+            'kuantitas' => 'float',
             'subtotal' => 'integer',
             'is_taxable' => 'boolean',
             'diskon_item' => 'integer',

@@ -160,7 +160,7 @@ class PurchaseOrderController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.product_uid' => 'required|exists:products,uid',
-            'items.*.kuantitas' => 'required|integer|min:1',
+            'items.*.kuantitas' => 'required|numeric|min:1',
             'items.*.harga_estimasi' => 'required|integer|min:0',
         ]);
 

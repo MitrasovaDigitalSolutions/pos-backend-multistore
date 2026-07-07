@@ -28,6 +28,12 @@ class StockMovement extends Model
         'user_uid',
     ];
 
+    protected $casts = [
+        'kuantitas' => 'float',
+        'stok_sebelum' => 'float',
+        'stok_sesudah' => 'float',
+    ];
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_uid', 'uid');

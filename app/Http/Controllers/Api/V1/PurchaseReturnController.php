@@ -515,7 +515,7 @@ class PurchaseReturnController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.product_uid' => 'required|exists:products,uid',
-            'items.*.kuantitas' => 'required|integer|min:1',
+            'items.*.kuantitas' => 'required|numeric|min:1',
             'items.*.harga_beli' => 'required|integer|min:0',
             'items.*.alasan' => 'nullable|string|max:50',
         ]);

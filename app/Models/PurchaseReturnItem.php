@@ -28,7 +28,7 @@ class PurchaseReturnItem extends Model
         return [
             'purchase_return_uid' => 'string',
             'product_uid' => 'string',
-            'kuantitas' => 'integer',
+            'kuantitas' => 'float',
             'harga_beli' => 'integer',
         ];
     }
