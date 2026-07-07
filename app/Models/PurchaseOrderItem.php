@@ -28,8 +28,8 @@ class PurchaseOrderItem extends Model
         return [
             'purchase_order_uid' => 'string',
             'product_uid' => 'string',
-            'kuantitas' => 'integer',
-            'kuantitas_diterima' => 'integer',
+            'kuantitas' => 'float',
+            'kuantitas_diterima' => 'float',
             'harga_estimasi' => 'integer',
         ];
     }

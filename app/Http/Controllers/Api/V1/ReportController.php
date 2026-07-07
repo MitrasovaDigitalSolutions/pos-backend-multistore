@@ -71,7 +71,7 @@ class ReportController extends Controller
                 $profit = $revenue - (int) $item->cogs;
                 return [
                     'product_name' => $item->nama_produk,
-                    'quantity' => (int) $item->quantity,
+                    'quantity' => (float) $item->quantity,
                     'revenue' => $revenue,
                     'profit' => $profit,
                     'profit_margin' => $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0.00,
@@ -96,7 +96,7 @@ class ReportController extends Controller
                 $profit = $revenue - (int) $item->cogs;
                 return [
                     'product_name' => $item->nama_produk,
-                    'quantity' => (int) $item->quantity,
+                    'quantity' => (float) $item->quantity,
                     'revenue' => $revenue,
                     'profit' => $profit,
                     'profit_margin' => $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0.00,
@@ -120,7 +120,7 @@ class ReportController extends Controller
                 $profit = $revenue - (int) $item->cogs;
                 return [
                     'category_name' => $item->category_name,
-                    'quantity' => (int) $item->quantity,
+                    'quantity' => (float) $item->quantity,
                     'revenue' => $revenue,
                     'profit' => $profit,
                     'profit_margin' => $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0.00,
@@ -129,7 +129,7 @@ class ReportController extends Controller
 
         return $this->responseSuccess([
             'sales_count' => (int) (clone $salesQuery)->count(),
-            'items_sold' => (int) (clone $itemsQuery)->sum('kuantitas'),
+            'items_sold' => (float) (clone $itemsQuery)->sum('kuantitas'),
             'gross_sales' => $grossSales,
             'discount_total' => $discountTotal,
             'tax_total' => (int) (clone $salesQuery)->sum('pajak'),
@@ -280,7 +280,7 @@ class ReportController extends Controller
                 $profit = $revenue - (int) $item->cogs;
                 return [
                     'product_name' => $item->nama_produk,
-                    'quantity' => (int) $item->quantity,
+                    'quantity' => (float) $item->quantity,
                     'revenue' => $revenue,
                     'profit' => $profit,
                     'profit_margin' => $revenue > 0 ? round(($profit / $revenue) * 100, 2) : 0.00,
@@ -439,8 +439,8 @@ class ReportController extends Controller
             'total_product_sales' => (int) $data->total_product_sales,
             'total_jasa_profit' => (int) $data->total_jasa_profit,
             'total_product_profit' => (int) $data->total_product_profit,
-            'total_jasa_quantity' => (int) $data->total_jasa_quantity,
-            'total_product_quantity' => (int) $data->total_product_quantity,
+            'total_jasa_quantity' => (float) $data->total_jasa_quantity,
+            'total_product_quantity' => (float) $data->total_product_quantity,
         ], 'Data penjualan jasa vs produk berhasil diambil.');
     }
 
@@ -484,7 +484,7 @@ class ReportController extends Controller
                 'category'       => $row->category_name,
                 'total_sales'    => $totalSales,
                 'total_profit'   => (int) $row->total_profit,
-                'total_quantity' => (int) $row->total_quantity,
+                'total_quantity' => (float) $row->total_quantity,
                 'percentage_sales' => $grandTotal > 0
                     ? round(($totalSales / $grandTotal) * 100, 2)
                     : 0.00,
@@ -902,9 +902,9 @@ class ReportController extends Controller
                     return [
                         'nama_barang' => $item->product->nama ?? 'Produk Dihapus',
                         'satuan' => 'PCS',
-                        'qty_beli' => (int) $item->kuantitas,
-                        'qty_retur' => (int) $retQty,
-                        'net_qty' => (int) $netQty,
+                        'qty_beli' => (float) $item->kuantitas,
+                        'qty_retur' => (float) $retQty,
+                        'net_qty' => (float) $netQty,
                         'harga_beli' => (int) $item->harga_beli,
                         'subtotal_net' => (int) ($netQty * $item->harga_beli),
                     ];
@@ -1087,7 +1087,7 @@ class ReportController extends Controller
                     return [
                         'nama_barang' => $item->nama_produk ?? ($item->product->nama ?? 'Produk Dihapus'),
                         'satuan' => 'PCS',
-                        'qty' => (int) $item->kuantitas,
+                        'qty' => (float) $item->kuantitas,
                         'harga_jual' => (int) $item->harga_satuan,
                         'subtotal' => (int) $item->subtotal,
                     ];

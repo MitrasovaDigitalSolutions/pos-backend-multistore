@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             RolePermissionSeeder::class,
             UserSeeder::class,
             MemberSeeder::class,
+            ChartOfAccountSeeder::class,
         ]);
 
         $register = \App\Models\CashAccount::firstOrCreate([

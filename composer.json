@@ -9,6 +9,7 @@
         "php": "^8.2",
         "ext-gd": "*",
         "barryvdh/laravel-dompdf": "^3.1",
+        "doctrine/dbal": "*",
         "laravel/framework": "^11.9",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.9",

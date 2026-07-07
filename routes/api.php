@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\ExpenseCategoryController;
 use App\Http\Controllers\Api\V1\ExpenseController;
+use App\Http\Controllers\Api\V1\ChartOfAccountController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Models\Sale;
 
@@ -272,6 +273,7 @@ Route::prefix('v1')->group(function () {
             // Route::get('orders/{id}', [PurchaseOrderController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('order/bulk', [PurchaseOrderController::class, 'bulkStore']);
             Route::post('order', [PurchaseOrderController::class, 'store']);
             // Route::post('orders', [PurchaseOrderController::class, 'store']);
             Route::put('order/{purchase_order_uid}', [PurchaseOrderController::class, 'update']);
@@ -295,6 +297,7 @@ Route::prefix('v1')->group(function () {
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('receiving/bulk', [StockReceivingController::class, 'bulkStore']);
             Route::post('receiving', [StockReceivingController::class, 'store']);
             // Route::post('receivings', [StockReceivingController::class, 'store']);
             Route::put('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'update']);
@@ -344,6 +347,7 @@ Route::prefix('v1')->group(function () {
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('return', [PurchaseReturnController::class, 'store']);
+            Route::post('return/bulk', [PurchaseReturnController::class, 'bulkStore']);
             // Route::post('returns', [PurchaseReturnController::class, 'store']);
             Route::put('return/{purchase_return_uid}', [PurchaseReturnController::class, 'update']);
             // Route::put('returns/{id}', [PurchaseReturnController::class, 'update']);
@@ -376,6 +380,22 @@ Route::prefix('v1')->group(function () {
             Route::post('expenses', [ExpenseController::class, 'store']);
             Route::put('expenses/{expense_uid}', [ExpenseController::class, 'update']);
             Route::delete('expenses/{expense_uid}', [ExpenseController::class, 'destroy']);
+        });
+    });
+
+    // 6. Chart of Accounts
+    Route::middleware(['auth:sanctum'])->group(function () {
+        Route::middleware(['permission:view_chart_of_accounts'])->group(function () {
+            Route::get('chart-of-accounts', [ChartOfAccountController::class, 'index']);
+            Route::get('chart-of-accounts/flat', [ChartOfAccountController::class, 'flat']);
+            Route::get('chart-of-accounts/type/{tipe}', [ChartOfAccountController::class, 'byType']);
+            Route::get('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'show']);
+        });
+
+        Route::middleware(['permission:manage_chart_of_accounts'])->group(function () {
+            Route::post('chart-of-accounts', [ChartOfAccountController::class, 'store']);
+            Route::put('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'update']);
+            Route::delete('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'destroy']);
         });
     });
 
