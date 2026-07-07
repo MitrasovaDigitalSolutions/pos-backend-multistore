@@ -272,6 +272,7 @@ Route::prefix('v1')->group(function () {
             // Route::get('orders/{id}', [PurchaseOrderController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('order/bulk', [PurchaseOrderController::class, 'bulkStore']);
             Route::post('order', [PurchaseOrderController::class, 'store']);
             // Route::post('orders', [PurchaseOrderController::class, 'store']);
             Route::put('order/{purchase_order_uid}', [PurchaseOrderController::class, 'update']);
@@ -344,6 +345,7 @@ Route::prefix('v1')->group(function () {
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('return', [PurchaseReturnController::class, 'store']);
+            Route::post('return/bulk', [PurchaseReturnController::class, 'bulkStore']);
             // Route::post('returns', [PurchaseReturnController::class, 'store']);
             Route::put('return/{purchase_return_uid}', [PurchaseReturnController::class, 'update']);
             // Route::put('returns/{id}', [PurchaseReturnController::class, 'update']);
