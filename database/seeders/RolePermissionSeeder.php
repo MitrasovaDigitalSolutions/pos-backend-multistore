@@ -43,6 +43,8 @@ class RolePermissionSeeder extends Seeder
             'manage_cash_accounts',
             'manage_expenses',
             'view_expenses',
+            'manage_chart_of_accounts',
+            'view_chart_of_accounts',
             'manage_settings',
         ];
 
@@ -84,6 +86,8 @@ class RolePermissionSeeder extends Seeder
             'manage_cash_accounts',
             'manage_expenses',
             'view_expenses',
+            'manage_chart_of_accounts',
+            'view_chart_of_accounts',
         ]);
 
         // Supervisor: can only read (view) products, inventory, sales, suppliers, and cash drawer

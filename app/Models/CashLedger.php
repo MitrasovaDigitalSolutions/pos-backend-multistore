@@ -29,6 +29,7 @@ class CashLedger extends Model
         'cash_drawer_session_uid',
         'cash_drawer_movement_uid',
         'expense_uid',
+        'chart_of_account_uid',
     ];
 
     protected function casts(): array
@@ -114,5 +115,10 @@ class CashLedger extends Model
     public function expense(): BelongsTo
     {
         return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
+    }
+
+    public function chartOfAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
     }
 }
