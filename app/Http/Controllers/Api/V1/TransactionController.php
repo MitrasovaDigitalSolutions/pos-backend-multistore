@@ -237,6 +237,7 @@ class TransactionController extends Controller
 
             $total = $transaction->total;
             $metode = $validated['metode_pembayaran'];
+            $activeSessionId = $this->getActiveSessionId($request->user());
 
             $paymentDetails = [];
 
@@ -271,7 +272,7 @@ class TransactionController extends Controller
                     'kembalian' => $kembalian,
                     'cash_amount' => $total,
                     'card_amount' => 0,
-                    'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId ?? $activeSessionId,
                     'member_uid' => $memberId,
                 ];
                 
@@ -313,6 +314,7 @@ class TransactionController extends Controller
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
                     'member_uid' => $memberId,
+                    'cash_drawer_session_uid' => $activeSessionId,
                 ];
 
                 $logAction = 'checkout_card';
@@ -398,7 +400,7 @@ class TransactionController extends Controller
                     'jenis_kartu' => $jenisKartu,
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
-                    'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId ?? $activeSessionId,
                     'member_uid' => $memberId,
                 ];
 
@@ -516,7 +518,7 @@ class TransactionController extends Controller
                     'cash_amount' => $cashAmount,
                     'card_amount' => $cardAmount,
                     'debt_amount' => $debtAmount,
-                    'cash_drawer_session_uid' => $cashDrawerSessionId,
+                    'cash_drawer_session_uid' => $cashDrawerSessionId ?? $activeSessionId,
                     'jenis_kartu' => $jenisKartu,
                     'nomor_kartu_akhir' => $nomorKartuAkhir,
                     'referensi_edc' => $referensiEdc,
@@ -543,7 +545,7 @@ class TransactionController extends Controller
 
     public function show(Request $request, string $sale_uid): JsonResponse
     {
-        $user = $request->user() ?? auth()->user();
+        $user = $request->user() ?? auth()->guard('api')->user();
         $query = Sale::with(['items.product', 'user', 'voidBy', 'member']);
 
         if ($user && $user->hasRole('kasir')) {
@@ -563,6 +565,20 @@ class TransactionController extends Controller
         }
 
         return $this->responseSuccess($transaction, 'Detail transaksi berhasil dimuat.');
+    }
+
+    private function getActiveSessionId($user): ?string
+    {
+        /** @var \App\Models\User|null $user */
+        /** @var \App\Models\User|null $authUser */
+        $authUser = auth()->guard('api')->user();
+        $userUid = $user ? $user->uid : ($authUser ? $authUser->uid : null);
+        $session = CashDrawerSession::query()
+            ->open()
+            ->where('user_uid', $userUid)
+            ->first();
+
+        return $session ? $session->uid : null;
     }
 
     private function validateAndDeductStock(Sale $transaction, $user): void
@@ -713,7 +729,7 @@ class TransactionController extends Controller
                 'status' => 'void',
                 'catatan_void' => $validated['void_reason'],
                 'voided_at' => now(),
-                'void_by_uid' => auth()->user()->uid,
+                'void_by_uid' => auth()->guard('api')->user()->uid ?? null,
             ]);
 
             ActivityLog::log(
