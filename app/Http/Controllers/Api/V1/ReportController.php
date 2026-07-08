@@ -218,9 +218,10 @@ class ReportController extends Controller
         }
 
         // 2. Build final balances from operational calculations only
+        //    Only include CoAs that have an operational calculation (skip zero/unused accounts).
         $finalBalances = [];
-        foreach ($coas as $kode => $coa) {
-            $amount = $balances[$kode] ?? 0;
+        foreach ($balances as $kode => $amount) {
+            $coa = $coas[$kode];
 
             $finalBalances[$kode] = [
                 'kode' => $coa->kode,
