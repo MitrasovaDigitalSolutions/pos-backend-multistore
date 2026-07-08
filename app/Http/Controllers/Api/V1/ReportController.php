@@ -159,53 +159,94 @@ class ReportController extends Controller
 
         $balances = [];
 
-        // 1. Calculate operational totals and assign to specific CoAs
-        
-        // Kas (1-1000) -> using all CashAccounts
-        $cashAndBank = (int) CashAccount::query()->sum('saldo');
+        // 1. Calculate operational totals per $asOfDateString using historical tables
+
+        // Kas & Bank (1-1000) -> SUM CashLedger.amount WHERE created_at <= asOfDate
+        $cashAndBank = (int) DB::table('cash_ledger')
+            ->whereDate('created_at', '<=', $asOfDateString)
+            ->sum('amount');
         if (isset($coas['1-1000'])) {
             $balances['1-1000'] = $cashAndBank;
         }
 
-        // Piutang Usaha (1-1200) -> using Member hutang
-        $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
+        // Piutang Usaha (1-1200) -> SUM debt from sales minus debt payments, up to asOfDate
+        $totalDebtIssued = (int) Sale::where('status', 'completed')
+            ->whereDate('created_at', '<=', $asOfDateString)
+            ->where('debt_amount', '>', 0)
+            ->sum('debt_amount');
+        $totalDebtPaid = (int) DB::table('member_payments')
+            ->whereDate('created_at', '<=', $asOfDateString)
+            ->sum('amount');
+        // ponytail: if member_payments table doesn't exist, fallback to current Member.hutang
+        if (!\Illuminate\Support\Facades\Schema::hasTable('member_payments')) {
+            $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
+        } else {
+            $piutangUsaha = max(0, $totalDebtIssued - $totalDebtPaid);
+        }
         if (isset($coas['1-1200'])) {
             $balances['1-1200'] = $piutangUsaha;
         }
 
-        // Persediaan (1-1300) -> using Product stok * harga_beli
-        $inventory = (int) \App\Models\Product::query()
-            ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total')
-            ->value('total');
+        // Persediaan (1-1300) -> last StockMovement.stok_sesudah per product before asOfDate * harga_beli
+        $driver = DB::connection()->getDriverName();
+        if ($driver === 'sqlite') {
+            $latestMovementSubquery = DB::table('stock_movements')
+                ->select('product_uid', DB::raw('MAX(rowid) as max_id'))
+                ->whereDate('created_at', '<=', $asOfDateString)
+                ->groupBy('product_uid');
+            $inventory = (int) DB::table('stock_movements as sm')
+                ->joinSub($latestMovementSubquery, 'latest', function ($join) {
+                    $join->on('sm.product_uid', '=', 'latest.product_uid')
+                         ->on('sm.rowid', '=', 'latest.max_id');
+                })
+                ->join('products', 'sm.product_uid', '=', 'products.uid')
+                ->selectRaw('COALESCE(SUM(sm.stok_sesudah * products.harga_beli), 0) as total')
+                ->value('total');
+        } else {
+            // PostgreSQL: use DISTINCT ON
+            $inventory = (int) DB::table(DB::raw('(SELECT DISTINCT ON (product_uid) product_uid, stok_sesudah FROM stock_movements WHERE DATE(created_at) <= ? ORDER BY product_uid, created_at DESC) as latest_stock'))
+                ->setBindings([$asOfDateString])
+                ->join('products', 'latest_stock.product_uid', '=', 'products.uid')
+                ->selectRaw('COALESCE(SUM(latest_stock.stok_sesudah * products.harga_beli), 0) as total')
+                ->value('total');
+        }
         if (isset($coas['1-1300'])) {
             $balances['1-1300'] = $inventory;
         }
 
-        // Hutang Usaha (2-1000) -> using StockReceiving
-        $hutangUsaha = (int) \App\Models\StockReceiving::query()
-            ->where('status_pembayaran', 'belum_lunas')
-            ->get()
-            ->sum('sisa_hutang');
+        // Hutang Usaha (2-1000) -> faktur - pembayaran - retur up to asOfDate
+        $totalFaktur = (int) \App\Models\StockReceiving::query()
+            ->whereDate('tanggal_terima', '<=', $asOfDateString)
+            ->sum('nilai_faktur');
+        $totalSupplierPaid = (int) \App\Models\SupplierPayment::query()
+            ->where('status', '!=', 'void')
+            ->whereDate('created_at', '<=', $asOfDateString)
+            ->sum('jumlah_bayar');
+        $totalReturns = (int) \App\Models\PurchaseReturn::query()
+            ->where('status', 'completed')
+            ->whereDate('created_at', '<=', $asOfDateString)
+            ->sum('total_nominal');
+        $hutangUsaha = max(0, $totalFaktur - $totalSupplierPaid - $totalReturns);
         if (isset($coas['2-1000'])) {
             $balances['2-1000'] = $hutangUsaha;
         }
 
-        // Laba Rugi Berjalan (mapped to Ikhtisar Laba Rugi 3-1300 or Laba Ditahan 3-1200)
-        // Revenue & COGS
-        $grossSales = (int) Sale::where('status', 'completed')->sum('subtotal');
-        $totalCogs = (int) SaleItem::whereHas('sale', function (Builder $query) {
-            $query->where('status', 'completed');
+        // Laba Rugi Berjalan (3-1300) -> Revenue - COGS - Expenses up to asOfDate
+        $grossSales = (int) Sale::where('status', 'completed')
+            ->whereDate('created_at', '<=', $asOfDateString)
+            ->sum('subtotal');
+        $totalCogs = (int) SaleItem::whereHas('sale', function (Builder $query) use ($asOfDateString) {
+            $query->where('status', 'completed')->whereDate('created_at', '<=', $asOfDateString);
         })->sum(DB::raw('harga_beli * kuantitas'));
         
         $grossProfit = $grossSales - $totalCogs;
-        $operationalExpenses = (int) Expense::query()->sum('amount');
+        $operationalExpenses = (int) Expense::query()
+            ->whereDate('tanggal', '<=', $asOfDateString)
+            ->sum('amount');
         
-        // Initial operational Laba Rugi
-        $labaRugiBerjalan = $grossProfit - $operationalExpenses; 
+        $labaRugiBerjalan = $grossProfit - $operationalExpenses;
         
-        // Add manual journal Laba Rugi later
-        
-        if (isset($coas['3-1300'])) { // Ikhtisar Laba Rugi
+        if (isset($coas['3-1300'])) {
              $balances['3-1300'] = $labaRugiBerjalan;
         }
 
