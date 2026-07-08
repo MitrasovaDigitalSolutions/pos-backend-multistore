@@ -211,67 +211,17 @@ class ReportController extends Controller
         $operationalExpenses = (int) Expense::query()->sum('amount');
         
         // Initial operational Laba Rugi
-        $labaRugiBerjalan = $grossProfit - $operationalExpenses; 
-        
-        // Add manual journal Laba Rugi later
-        
+        $labaRugiBerjalan = $grossProfit - $operationalExpenses;
+
         if (isset($coas['3-1300'])) { // Ikhtisar Laba Rugi
              $balances['3-1300'] = $labaRugiBerjalan;
         }
 
-        // 2. Query manual_journal_lines grouped by chart_of_account_uid
-        $manualBalances = [];
-        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
-            $journalLines = DB::table('manual_journal_lines')
-                ->join('manual_journals', 'manual_journal_lines.manual_journal_uid', '=', 'manual_journals.uid')
-                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
-                ->where('manual_journals.transaction_date', '<=', $asOfDateString)
-                ->select(
-                    'chart_of_accounts.kode',
-                    'chart_of_accounts.tipe',
-                    'chart_of_accounts.saldo_normal',
-                    DB::raw('SUM(manual_journal_lines.debit) as total_debit'),
-                    DB::raw('SUM(manual_journal_lines.credit) as total_credit')
-                )
-                ->groupBy('chart_of_accounts.kode', 'chart_of_accounts.tipe', 'chart_of_accounts.saldo_normal')
-                ->get();
-                
-            foreach($journalLines as $line) {
-                 $balance = 0;
-                 if ($line->saldo_normal === 'debit') {
-                     $balance = $line->total_debit - $line->total_credit;
-                 } else {
-                     $balance = $line->total_credit - $line->total_debit;
-                 }
-                 
-                 // Add to other income / expense to Laba Rugi Berjalan
-                 if ($line->tipe === 'revenue') {
-                     if (isset($coas['3-1300'])) {
-                         $balances['3-1300'] += $balance;
-                     }
-                 } else if ($line->tipe === 'expense') {
-                     if (isset($coas['3-1300'])) {
-                         $balances['3-1300'] -= $balance;
-                     }
-                 } else {
-                     // Assets, Liabilities, Equity (excluding Revenue/Expense which flow into Net Income)
-                     $manualBalances[$line->kode] = $balance;
-                 }
-            }
-        }
-
-        // 3. Merge operational balances and manual journal balances
+        // 2. Build final balances from operational calculations only
         $finalBalances = [];
         foreach ($coas as $kode => $coa) {
-            $amount = 0;
-            if (isset($balances[$kode])) {
-                $amount += $balances[$kode];
-            }
-            if (isset($manualBalances[$kode])) {
-                $amount += $manualBalances[$kode];
-            }
-            
-            // Filter out 0 balances, but maybe keep headers if they have children (for simplicity, flat structure then group)
+            $amount = $balances[$kode] ?? 0;
+
             $finalBalances[$kode] = [
                 'kode' => $coa->kode,
                 'nama' => $coa->nama,
@@ -280,7 +230,7 @@ class ReportController extends Controller
             ];
         }
 
-        // 4. Group into Assets, Liabilities, Equity
+        // 3. Group into Assets, Liabilities, Equity
         $assets = [];
         $totalAssets = 0;
         
