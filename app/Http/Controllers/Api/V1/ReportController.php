@@ -173,9 +173,9 @@ class ReportController extends Controller
             $balances['1-1200'] = $piutangUsaha;
         }
 
-        // Persediaan (1-1300) -> using Product stok * harga_beli
+        // Persediaan (1-1300) -> using Product stok * harga_beli_avg
         $inventory = (int) \App\Models\Product::query()
-            ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total')
+            ->selectRaw('COALESCE(SUM(stok * harga_beli_avg), 0) as total')
             ->value('total');
         if (isset($coas['1-1300'])) {
             $balances['1-1300'] = $inventory;
