@@ -402,11 +402,16 @@ Route::prefix('v1')->group(function () {
 
     // Manual Journals
     Route::middleware(['auth:sanctum'])->group(function () {
-        Route::get('manual-journals', [ManualJournalController::class, 'index']);
-        Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);
-        Route::post('manual-journals', [ManualJournalController::class, 'store']);
-        Route::put('manual-journals/{id}', [ManualJournalController::class, 'update']);
-        Route::delete('manual-journals/{id}', [ManualJournalController::class, 'destroy']);
+        Route::middleware(['permission:view_manual_journals|manage_manual_journals'])->group(function () {
+            Route::get('manual-journals', [ManualJournalController::class, 'index']);
+            Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);
+        });
+        
+        Route::middleware(['permission:manage_manual_journals'])->group(function () {
+            Route::post('manual-journals', [ManualJournalController::class, 'store']);
+            Route::put('manual-journals/{id}', [ManualJournalController::class, 'update']);
+            Route::delete('manual-journals/{id}', [ManualJournalController::class, 'destroy']);
+        });
     });
 
     // QZ
