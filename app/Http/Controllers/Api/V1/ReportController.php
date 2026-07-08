@@ -169,20 +169,9 @@ class ReportController extends Controller
             $balances['1-1000'] = $cashAndBank;
         }
 
-        // Piutang Usaha (1-1200) -> SUM debt from sales minus debt payments, up to asOfDate
-        $totalDebtIssued = (int) Sale::where('status', 'completed')
-            ->whereDate('created_at', '<=', $asOfDateString)
-            ->where('debt_amount', '>', 0)
-            ->sum('debt_amount');
-        $totalDebtPaid = (int) DB::table('member_payments')
-            ->whereDate('created_at', '<=', $asOfDateString)
-            ->sum('amount');
-        // ponytail: if member_payments table doesn't exist, fallback to current Member.hutang
-        if (!\Illuminate\Support\Facades\Schema::hasTable('member_payments')) {
-            $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
-        } else {
-            $piutangUsaha = max(0, $totalDebtIssued - $totalDebtPaid);
-        }
+        // Piutang Usaha (1-1200) -> using Member.hutang (no historical member_payments table exists)
+        // ponytail: Member.hutang is always current balance, no date filtering possible without a payments ledger
+        $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
         if (isset($coas['1-1200'])) {
             $balances['1-1200'] = $piutangUsaha;
         }
