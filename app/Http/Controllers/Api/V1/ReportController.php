@@ -161,10 +161,20 @@ class ReportController extends Controller
 
         // 1. Calculate operational totals and assign to specific CoAs
         
-        // Kas (1-1000) -> using all CashAccounts
-        $cashAndBank = (int) CashAccount::query()->sum('saldo');
+        // Kas (1-1000) -> CashAccounts with tipe 'cash' or 'register'
+        $kas = (int) CashAccount::query()
+            ->whereIn('tipe', ['cash', 'register'])
+            ->sum('saldo');
         if (isset($coas['1-1000'])) {
-            $balances['1-1000'] = $cashAndBank;
+            $balances['1-1000'] = $kas;
+        }
+
+        // Bank (1-1100) -> CashAccounts with tipe 'bank'
+        $bank = (int) CashAccount::query()
+            ->where('tipe', 'bank')
+            ->sum('saldo');
+        if (isset($coas['1-1100'])) {
+            $balances['1-1100'] = $bank;
         }
 
         // Piutang Usaha (1-1200) -> using Member hutang
