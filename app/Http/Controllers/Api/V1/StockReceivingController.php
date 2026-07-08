@@ -589,7 +589,23 @@ class StockReceivingController extends Controller
 
                         // Process pricing updates
                         $product->harga_beli = $item->harga_beli;
-                        
+
+                        // Recalculate weighted average cost
+                        $currentStock = (float) $product->stok;
+                        $currentAvg = (int) ($product->harga_beli_avg ?? 0);
+                        $incomingQty = (float) $item->kuantitas;
+                        $incomingPrice = (int) $item->harga_beli;
+
+                        if ($currentStock <= 0) {
+                            // No existing stock, avg = incoming price
+                            $product->harga_beli_avg = $incomingPrice;
+                        } else {
+                            // Weighted average: (current_stock * current_avg + incoming_qty * incoming_price) / (current_stock + incoming_qty)
+                            $totalValue = ($currentStock * $currentAvg) + ($incomingQty * $incomingPrice);
+                            $newStock = $currentStock + $incomingQty;
+                            $product->harga_beli_avg = $newStock > 0 ? (int) round($totalValue / $newStock) : $incomingPrice;
+                        }
+
                         // Pass details to ProductObserver
                         $product->price_log_sumber = 'receiving';
                         $product->price_log_referensi_uid = $receiving->uid;
