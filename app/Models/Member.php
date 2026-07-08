@@ -49,4 +49,17 @@ class Member extends Model
             ->where('metode_pembayaran', 'debt')
             ->orderByDesc('created_at');
     }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(MemberPayment::class, 'member_uid', 'uid')
+            ->where('status', '!=', 'void')
+            ->orderByDesc('tanggal_bayar');
+    }
+
+    public function allPayments(): HasMany
+    {
+        return $this->hasMany(MemberPayment::class, 'member_uid', 'uid')
+            ->orderByDesc('tanggal_bayar');
+    }
 }
