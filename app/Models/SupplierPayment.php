@@ -126,6 +126,7 @@ class SupplierPayment extends Model
                             'user_uid' => $payment->user_uid,
                         ]);
                         $activeSession->decrement('expected_cash', $payment->jumlah_bayar);
+                        $activeSession->increment('cash_out_total', $payment->jumlah_bayar);
                     }
                 }
 
@@ -176,6 +177,7 @@ class SupplierPayment extends Model
                             'user_uid' => $payment->void_by_uid ?? $payment->user_uid,
                         ]);
                         $originalSession->increment('expected_cash', $payment->jumlah_bayar);
+                        $originalSession->decrement('cash_out_total', $payment->jumlah_bayar);
                     }
                 }
 
