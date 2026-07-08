@@ -150,71 +150,125 @@ class ReportController extends Controller
 
     public function balanceSheet(Request $request): JsonResponse
     {
-        $asOfDate = $request->date('as_of_date') ?? now();
-        $asOfDateString = $asOfDate->toDateString();
+        $startDate = $request->filled('start_date') ? $request->date('start_date')->toDateString() : null;
+        $endDate = $request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString();
+        $asOfDateString = $endDate;
 
+        // --- ASSETS (Aktiva) ---
+        // 1. Kas & Bank
         $cashAndBank = (int) CashAccount::query()->sum('saldo');
 
-        $inventory = (int) Product::query()
+        // 2. Piutang Usaha
+        $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
+
+        // 3. Persediaan Barang
+        $inventory = (int) \App\Models\Product::query()
             ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total')
             ->value('total');
 
-        $receivings = StockReceiving::query()
-            ->where('status', 'completed')
-            ->whereDate('tanggal_terima', '<=', $asOfDateString)
-            ->get(['uid', 'nilai_faktur']);
+        // 4. Aset Tetap (Manual Journals - skip if table doesn't exist yet, we'll default to 0 for now)
+        $asetTetap = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
+            $asetTetap = (int) DB::table('manual_journal_lines')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('chart_of_accounts.tipe', 'asset')
+                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "debit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
+                ->value('total');
+        }
 
-        $receivingIds = $receivings->pluck('uid');
-        $totalInvoices = (int) $receivings->sum('nilai_faktur');
+        $totalAssets = $cashAndBank + $piutangUsaha + $inventory + $asetTetap;
 
-        $totalPayments = $receivingIds->isEmpty()
-            ? 0
-            : (int) SupplierPayment::query()
-                ->whereIn('stock_receiving_uid', $receivingIds)
-                ->where('status', '!=', 'void')
-                ->whereDate('tanggal_bayar', '<=', $asOfDateString)
-                ->sum('jumlah_bayar');
+        // --- LIABILITIES (Kewajiban) ---
+        // 1. Hutang Usaha (Supplier Debt)
+        $hutangUsaha = (int) \App\Models\StockReceiving::query()
+            ->where('status_pembayaran', 'belum_lunas')
+            ->sum('sisa_hutang');
 
-        $totalReturnSettlements = $receivingIds->isEmpty()
-            ? 0
-            : (int) PurchaseReturnSettlement::query()
-                ->whereIn('target_receiving_uid', $receivingIds)
-                ->where('status', '!=', 'void')
-                ->where('resolution_type', 'credit')
-                ->whereDate('created_at', '<=', $asOfDateString)
-                ->sum('amount');
+        // 2. Kewajiban Lainnya (Manual Journals)
+        $kewajibanLainnya = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
+            $kewajibanLainnya = (int) DB::table('manual_journal_lines')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('chart_of_accounts.tipe', 'liability')
+                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
+                ->value('total');
+        }
+        
+        $totalLiabilities = $hutangUsaha + $kewajibanLainnya;
 
-        $accountsPayable = max(0, $totalInvoices - $totalPayments - $totalReturnSettlements);
+        // --- EQUITY (Modal) ---
+        // 1. Modal Disetor (Manual Journals)
+        $modalDisetor = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
+            $modalDisetor = (int) DB::table('manual_journal_lines')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('chart_of_accounts.tipe', 'equity')
+                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
+                ->value('total');
+        }
 
-        $totalAssets = $cashAndBank + $inventory;
-        $totalLiabilities = $accountsPayable;
-        $totalEquity = $totalAssets - $totalLiabilities;
+        // 2. Laba/Rugi Berjalan (Net Income)
+        $salesQuery = Sale::where('status', 'completed');
+        $itemsQuery = SaleItem::whereHas('sale', function (Builder $query) {
+            $query->where('status', 'completed');
+        });
+        
+        // Revenue & COGS
+        $grossSales = (int) (clone $salesQuery)->sum('subtotal');
+        $totalCogs = (int) (clone $itemsQuery)->sum(DB::raw('harga_beli * kuantitas'));
+        $grossProfit = $grossSales - $totalCogs;
+        
+        // Operational Expenses
+        $operationalExpenses = (int) Expense::query()->sum('amount');
+        
+        // Other Income / Expense (Manual Journals)
+        $otherIncome = 0;
+        $otherExpense = 0;
+        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
+            $otherIncome = (int) DB::table('manual_journal_lines')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('chart_of_accounts.tipe', 'revenue')
+                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
+                ->value('total');
+
+            $otherExpense = (int) DB::table('manual_journal_lines')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('chart_of_accounts.tipe', 'expense')
+                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "debit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
+                ->value('total');
+        }
+
+        $labaRugiBerjalan = $grossProfit - $operationalExpenses + $otherIncome - $otherExpense;
+
+        $totalEquity = $modalDisetor + $labaRugiBerjalan;
         $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
 
         return $this->responseSuccess([
             'as_of_date' => $asOfDateString,
             'assets' => [
-                'cash_and_bank' => $cashAndBank,
-                'inventory' => $inventory,
+                'items' => [
+                    'kas_dan_bank' => $cashAndBank,
+                    'piutang_usaha' => $piutangUsaha,
+                    'persediaan_barang' => $inventory,
+                    'aset_tetap' => $asetTetap,
+                ],
                 'total_assets' => $totalAssets,
             ],
             'liabilities' => [
-                'accounts_payable' => $accountsPayable,
+                'items' => [
+                    'hutang_usaha' => $hutangUsaha,
+                    'kewajiban_lainnya' => $kewajibanLainnya,
+                ],
                 'total_liabilities' => $totalLiabilities,
             ],
             'equity' => [
-                'computed_equity' => $totalEquity,
+                'items' => [
+                    'modal_disetor' => $modalDisetor,
+                    'laba_rugi_berjalan' => $labaRugiBerjalan,
+                ],
                 'total_equity' => $totalEquity,
             ],
-            'total_liabilities_and_equity' => $totalLiabilitiesAndEquity,
             'is_balanced' => $totalAssets === $totalLiabilitiesAndEquity,
-            'details' => [
-                'cash_accounts_total' => $cashAndBank,
-                'inventory_valuation_method' => 'stok * harga_beli',
-                'supplier_invoice_total' => $totalInvoices,
-                'supplier_payment_total' => $totalPayments,
-                'purchase_return_credit_total' => $totalReturnSettlements,
-            ],
         ], 'Neraca berhasil diambil.');
     }
 
