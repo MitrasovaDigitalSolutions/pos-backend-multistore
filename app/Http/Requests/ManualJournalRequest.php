@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class ManualJournalRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'transaction_date' => ['required', 'date'],
+            'description' => ['nullable', 'string'],
+            'status' => ['required', 'string', 'in:draft,posted,voided'],
+            'lines' => ['required', 'array', 'min:2'],
+            'lines.*.chart_of_account_uid' => ['required', 'uuid', 'exists:chart_of_accounts,uid'],
+            'lines.*.description' => ['nullable', 'string'],
+            'lines.*.debit' => ['required', 'numeric', 'min:0'],
+            'lines.*.credit' => ['required', 'numeric', 'min:0'],
+        ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            $lines = $this->input('lines', []);
+            $totalDebit = 0;
+            $totalCredit = 0;
+
+            foreach ($lines as $line) {
+                $totalDebit += (float) ($line['debit'] ?? 0);
+                $totalCredit += (float) ($line['credit'] ?? 0);
+            }
+
+            if (round($totalDebit, 2) !== round($totalCredit, 2)) {
+                $validator->errors()->add('lines', 'The sum of all debit must match the sum of all credit.');
+            }
+            
+            if (round($totalDebit, 2) <= 0) {
+                 $validator->errors()->add('lines', 'Total amount must be greater than zero.');
+            }
+        });
+    }
+}
