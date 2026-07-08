@@ -9928,7 +9928,7 @@
                 },
                 "security": [
                     {
-                        "bearerAuth": []
+                        "BearerAuth": []
                     }
                 ]
             },
@@ -10000,7 +10000,7 @@
                 },
                 "security": [
                     {
-                        "bearerAuth": []
+                        "BearerAuth": []
                     }
                 ]
             }
@@ -10028,7 +10028,7 @@
                 },
                 "security": [
                     {
-                        "bearerAuth": []
+                        "BearerAuth": []
                     }
                 ]
             },
@@ -10110,7 +10110,7 @@
                 },
                 "security": [
                     {
-                        "bearerAuth": []
+                        "BearerAuth": []
                     }
                 ]
             },
@@ -10136,7 +10136,7 @@
                 },
                 "security": [
                     {
-                        "bearerAuth": []
+                        "BearerAuth": []
                     }
                 ]
             }
