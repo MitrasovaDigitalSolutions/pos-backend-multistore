@@ -154,118 +154,158 @@ class ReportController extends Controller
         $endDate = $request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString();
         $asOfDateString = $endDate;
 
-        // --- ASSETS (Aktiva) ---
-        // 1. Kas & Bank
+        // Fetch all ChartOfAccounts
+        $coas = \App\Models\ChartOfAccount::all()->keyBy('kode');
+
+        $balances = [];
+
+        // 1. Calculate operational totals and assign to specific CoAs
+        
+        // Kas (1-1000) -> using all CashAccounts
         $cashAndBank = (int) CashAccount::query()->sum('saldo');
+        if (isset($coas['1-1000'])) {
+            $balances['1-1000'] = $cashAndBank;
+        }
 
-        // 2. Piutang Usaha
+        // Piutang Usaha (1-1200) -> using Member hutang
         $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
+        if (isset($coas['1-1200'])) {
+            $balances['1-1200'] = $piutangUsaha;
+        }
 
-        // 3. Persediaan Barang
+        // Persediaan (1-1300) -> using Product stok * harga_beli
         $inventory = (int) \App\Models\Product::query()
             ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total')
             ->value('total');
-
-        // 4. Aset Tetap (Manual Journals - skip if table doesn't exist yet, we'll default to 0 for now)
-        $asetTetap = 0;
-        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
-            $asetTetap = (int) DB::table('manual_journal_lines')
-                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
-                ->where('chart_of_accounts.tipe', 'asset')
-                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "debit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
-                ->value('total');
+        if (isset($coas['1-1300'])) {
+            $balances['1-1300'] = $inventory;
         }
 
-        $totalAssets = $cashAndBank + $piutangUsaha + $inventory + $asetTetap;
-
-        // --- LIABILITIES (Kewajiban) ---
-        // 1. Hutang Usaha (Supplier Debt)
+        // Hutang Usaha (2-1000) -> using StockReceiving
         $hutangUsaha = (int) \App\Models\StockReceiving::query()
             ->where('status_pembayaran', 'belum_lunas')
             ->sum('sisa_hutang');
-
-        // 2. Kewajiban Lainnya (Manual Journals)
-        $kewajibanLainnya = 0;
-        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
-            $kewajibanLainnya = (int) DB::table('manual_journal_lines')
-                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
-                ->where('chart_of_accounts.tipe', 'liability')
-                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
-                ->value('total');
-        }
-        
-        $totalLiabilities = $hutangUsaha + $kewajibanLainnya;
-
-        // --- EQUITY (Modal) ---
-        // 1. Modal Disetor (Manual Journals)
-        $modalDisetor = 0;
-        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
-            $modalDisetor = (int) DB::table('manual_journal_lines')
-                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
-                ->where('chart_of_accounts.tipe', 'equity')
-                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
-                ->value('total');
+        if (isset($coas['2-1000'])) {
+            $balances['2-1000'] = $hutangUsaha;
         }
 
-        // 2. Laba/Rugi Berjalan (Net Income)
-        $salesQuery = Sale::where('status', 'completed');
-        $itemsQuery = SaleItem::whereHas('sale', function (Builder $query) {
-            $query->where('status', 'completed');
-        });
-        
+        // Laba Rugi Berjalan (mapped to Ikhtisar Laba Rugi 3-1300 or Laba Ditahan 3-1200)
         // Revenue & COGS
-        $grossSales = (int) (clone $salesQuery)->sum('subtotal');
-        $totalCogs = (int) (clone $itemsQuery)->sum(DB::raw('harga_beli * kuantitas'));
-        $grossProfit = $grossSales - $totalCogs;
+        $grossSales = (int) Sale::where('status', 'completed')->sum('subtotal');
+        $totalCogs = (int) SaleItem::whereHas('sale', function (Builder $query) {
+            $query->where('status', 'completed');
+        })->sum(DB::raw('harga_beli * kuantitas'));
         
-        // Operational Expenses
+        $grossProfit = $grossSales - $totalCogs;
         $operationalExpenses = (int) Expense::query()->sum('amount');
         
-        // Other Income / Expense (Manual Journals)
-        $otherIncome = 0;
-        $otherExpense = 0;
-        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
-            $otherIncome = (int) DB::table('manual_journal_lines')
-                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
-                ->where('chart_of_accounts.tipe', 'revenue')
-                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
-                ->value('total');
-
-            $otherExpense = (int) DB::table('manual_journal_lines')
-                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
-                ->where('chart_of_accounts.tipe', 'expense')
-                ->selectRaw('COALESCE(SUM(CASE WHEN manual_journal_lines.type = "debit" THEN manual_journal_lines.amount ELSE -manual_journal_lines.amount END), 0) as total')
-                ->value('total');
+        // Initial operational Laba Rugi
+        $labaRugiBerjalan = $grossProfit - $operationalExpenses; 
+        
+        // Add manual journal Laba Rugi later
+        
+        if (isset($coas['3-1300'])) { // Ikhtisar Laba Rugi
+             $balances['3-1300'] = $labaRugiBerjalan;
         }
 
-        $labaRugiBerjalan = $grossProfit - $operationalExpenses + $otherIncome - $otherExpense;
+        // 2. Query manual_journal_lines grouped by chart_of_account_uid
+        $manualBalances = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
+            $journalLines = DB::table('manual_journal_lines')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->select(
+                    'chart_of_accounts.kode',
+                    'chart_of_accounts.tipe',
+                    'chart_of_accounts.saldo_normal',
+                    DB::raw('SUM(CASE WHEN manual_journal_lines.type = "debit" THEN manual_journal_lines.amount ELSE 0 END) as total_debit'),
+                    DB::raw('SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE 0 END) as total_credit')
+                )
+                ->groupBy('chart_of_accounts.kode', 'chart_of_accounts.tipe', 'chart_of_accounts.saldo_normal')
+                ->get();
+                
+            foreach($journalLines as $line) {
+                 $balance = 0;
+                 if ($line->saldo_normal === 'debit') {
+                     $balance = $line->total_debit - $line->total_credit;
+                 } else {
+                     $balance = $line->total_credit - $line->total_debit;
+                 }
+                 
+                 // Add to other income / expense to Laba Rugi Berjalan
+                 if ($line->tipe === 'revenue') {
+                     if (isset($coas['3-1300'])) {
+                         $balances['3-1300'] += $balance;
+                     }
+                 } else if ($line->tipe === 'expense') {
+                     if (isset($coas['3-1300'])) {
+                         $balances['3-1300'] -= $balance;
+                     }
+                 } else {
+                     // Assets, Liabilities, Equity (excluding Revenue/Expense which flow into Net Income)
+                     $manualBalances[$line->kode] = $balance;
+                 }
+            }
+        }
 
-        $totalEquity = $modalDisetor + $labaRugiBerjalan;
+        // 3. Merge operational balances and manual journal balances
+        $finalBalances = [];
+        foreach ($coas as $kode => $coa) {
+            $amount = 0;
+            if (isset($balances[$kode])) {
+                $amount += $balances[$kode];
+            }
+            if (isset($manualBalances[$kode])) {
+                $amount += $manualBalances[$kode];
+            }
+            
+            // Filter out 0 balances, but maybe keep headers if they have children (for simplicity, flat structure then group)
+            if ($amount != 0) {
+                $finalBalances[$kode] = [
+                    'kode' => $coa->kode,
+                    'nama' => $coa->nama,
+                    'tipe' => $coa->tipe,
+                    'amount' => $amount
+                ];
+            }
+        }
+
+        // 4. Group into Assets, Liabilities, Equity
+        $assets = [];
+        $totalAssets = 0;
+        
+        $liabilities = [];
+        $totalLiabilities = 0;
+        
+        $equity = [];
+        $totalEquity = 0;
+
+        foreach ($finalBalances as $item) {
+            if ($item['tipe'] === 'asset') {
+                $assets[] = $item;
+                $totalAssets += $item['amount'];
+            } elseif ($item['tipe'] === 'liability') {
+                $liabilities[] = $item;
+                $totalLiabilities += $item['amount'];
+            } elseif ($item['tipe'] === 'equity') {
+                $equity[] = $item;
+                $totalEquity += $item['amount'];
+            }
+        }
+
         $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
 
         return $this->responseSuccess([
             'as_of_date' => $asOfDateString,
             'assets' => [
-                'items' => [
-                    'kas_dan_bank' => $cashAndBank,
-                    'piutang_usaha' => $piutangUsaha,
-                    'persediaan_barang' => $inventory,
-                    'aset_tetap' => $asetTetap,
-                ],
+                'items' => $assets,
                 'total_assets' => $totalAssets,
             ],
             'liabilities' => [
-                'items' => [
-                    'hutang_usaha' => $hutangUsaha,
-                    'kewajiban_lainnya' => $kewajibanLainnya,
-                ],
+                'items' => $liabilities,
                 'total_liabilities' => $totalLiabilities,
             ],
             'equity' => [
-                'items' => [
-                    'modal_disetor' => $modalDisetor,
-                    'laba_rugi_berjalan' => $labaRugiBerjalan,
-                ],
+                'items' => $equity,
                 'total_equity' => $totalEquity,
             ],
             'is_balanced' => $totalAssets === $totalLiabilitiesAndEquity,
