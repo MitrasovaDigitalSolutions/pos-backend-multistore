@@ -262,14 +262,12 @@ class ReportController extends Controller
             }
             
             // Filter out 0 balances, but maybe keep headers if they have children (for simplicity, flat structure then group)
-            if ($amount != 0) {
-                $finalBalances[$kode] = [
-                    'kode' => $coa->kode,
-                    'nama' => $coa->nama,
-                    'tipe' => $coa->tipe,
-                    'amount' => $amount
-                ];
-            }
+            $finalBalances[$kode] = [
+                'kode' => $coa->kode,
+                'nama' => $coa->nama,
+                'tipe' => $coa->tipe,
+                'amount' => $amount
+            ];
         }
 
         // 4. Group into Assets, Liabilities, Equity
