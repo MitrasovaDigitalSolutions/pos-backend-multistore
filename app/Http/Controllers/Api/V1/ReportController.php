@@ -181,10 +181,10 @@ class ReportController extends Controller
             $balances['1-1300'] = $inventory;
         }
 
-        // Hutang Usaha (2-1000) -> using StockReceiving
+        // Hutang Usaha (2-1000) -> using StockReceiving sisa_hutang (accessor)
         $hutangUsaha = (int) \App\Models\StockReceiving::query()
-            ->where('status_pembayaran', 'belum_lunas')
             ->get()
+            ->filter(fn($r) => $r->sisa_hutang > 0)
             ->sum('sisa_hutang');
         if (isset($coas['2-1000'])) {
             $balances['2-1000'] = $hutangUsaha;
