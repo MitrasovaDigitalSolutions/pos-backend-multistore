@@ -212,7 +212,9 @@ class ReportController extends Controller
         $manualBalances = [];
         if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
             $journalLines = DB::table('manual_journal_lines')
+                ->join('manual_journals', 'manual_journal_lines.manual_journal_uid', '=', 'manual_journals.uid')
                 ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('manual_journals.transaction_date', '<=', $asOfDateString)
                 ->select(
                     'chart_of_accounts.kode',
                     'chart_of_accounts.tipe',
