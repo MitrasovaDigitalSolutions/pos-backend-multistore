@@ -220,8 +220,8 @@ class ReportController extends Controller
                     'chart_of_accounts.kode',
                     'chart_of_accounts.tipe',
                     'chart_of_accounts.saldo_normal',
-                    DB::raw('SUM(CASE WHEN manual_journal_lines.type = "debit" THEN manual_journal_lines.amount ELSE 0 END) as total_debit'),
-                    DB::raw('SUM(CASE WHEN manual_journal_lines.type = "credit" THEN manual_journal_lines.amount ELSE 0 END) as total_credit')
+                    DB::raw('SUM(manual_journal_lines.debit) as total_debit'),
+                    DB::raw('SUM(manual_journal_lines.credit) as total_credit')
                 )
                 ->groupBy('chart_of_accounts.kode', 'chart_of_accounts.tipe', 'chart_of_accounts.saldo_normal')
                 ->get();
