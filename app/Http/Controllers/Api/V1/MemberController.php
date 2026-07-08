@@ -18,6 +18,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\AppSetting;
 use App\Models\CashLedger;
+use App\Models\MemberPayment;
 
 class MemberController extends Controller
 {
@@ -335,13 +336,21 @@ class MemberController extends Controller
             }
             
             $metode = $validated['metode_pembayaran'];
-            $paymentData = [
-                'member_id' => $member->uid,
-                'amount' => $amount,
-                'payment_method' => $metode,
+            $hutangSebelum = (int) $member->hutang;
+            $hutangSesudah = $hutangSebelum - $amount;
+
+            // Base payment attributes
+            $paymentAttrs = [
+                'member_uid' => $member->uid,
+                'user_uid' => $request->user()->uid,
+                'nomor_pembayaran' => MemberPayment::generateNomor(),
+                'jumlah_bayar' => $amount,
+                'metode_pembayaran' => $metode,
+                'hutang_sebelum' => $hutangSebelum,
+                'hutang_sesudah' => $hutangSesudah,
+                'tanggal_bayar' => now()->toDateString(),
                 'catatan' => $validated['catatan'] ?? null,
-                'hutang_sebelum' => $member->hutang,
-                'hutang_sesudah' => $member->hutang - $amount,
+                'status' => 'completed',
             ];
             
             // Handle cash payment
@@ -362,22 +371,16 @@ class MemberController extends Controller
                     ]);
                 }
                 
-                $paymentData['cash_received'] = $cashReceived;
-                $paymentData['kembalian'] = $cashReceived - $amount;
+                $paymentAttrs['cash_received'] = $cashReceived;
+                $paymentAttrs['kembalian'] = $cashReceived - $amount;
+
+                $cashAccountUid = AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID);
+                $paymentAttrs['cash_account_uid'] = $cashAccountUid;
                 
                 // Record in cash drawer
                 $movement = $this->recordCashDrawerDebtPayment($member, $request->user(), $amount);
-                $cashDrawerSessionId = $movement?->cash_drawer_session_uid;
-                $paymentData['cash_drawer_session_uid'] = $cashDrawerSessionId;
-
-                CashLedger::create([
-                    'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID),
-                    'amount' => $amount,
-                    'tipe' => 'inflow',
-                    'kategori' => 'debt_payment',
-                    'cash_drawer_session_uid' => $cashDrawerSessionId,
-                    'cash_drawer_movement_uid' => $movement?->uid,
-                ]);
+                $paymentAttrs['cash_drawer_session_uid'] = $movement?->cash_drawer_session_uid;
+                $paymentAttrs['cash_drawer_movement_uid'] = $movement?->uid;
             }
             
             // Handle card payment
@@ -385,17 +388,26 @@ class MemberController extends Controller
                 $jenisKartu = $validated['jenis_kartu'] ?? 'debit';
                 $jenisKartu = $jenisKartu === 'credit' ? 'kredit' : $jenisKartu;
                 
-                $paymentData['jenis_kartu'] = $jenisKartu;
-                $paymentData['nomor_kartu_akhir'] = $validated['nomor_kartu_akhir'] ?? '0000';
-                $paymentData['referensi_edc'] = $validated['referensi_edc'] ?? ('EDC-' . now()->timestamp);
+                $paymentAttrs['jenis_kartu'] = $jenisKartu;
+                $paymentAttrs['nomor_kartu_akhir'] = $validated['nomor_kartu_akhir'] ?? '0000';
+                $paymentAttrs['referensi_edc'] = $validated['referensi_edc'] ?? ('EDC-' . now()->timestamp);
 
-                CashLedger::create([
-                    'cash_account_uid' => AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_BANK_UID),
-                    'amount' => $amount,
-                    'tipe' => 'inflow',
-                    'kategori' => 'debt_payment',
-                ]);
+                $paymentAttrs['cash_account_uid'] = AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_BANK_UID);
             }
+
+            // Create the MemberPayment record
+            $payment = MemberPayment::create($paymentAttrs);
+            
+            // Record cash ledger, linked to the member payment
+            CashLedger::create([
+                'cash_account_uid' => $paymentAttrs['cash_account_uid'],
+                'amount' => $amount,
+                'tipe' => 'inflow',
+                'kategori' => 'debt_payment',
+                'member_payment_uid' => $payment->uid,
+                'cash_drawer_session_uid' => $paymentAttrs['cash_drawer_session_uid'] ?? null,
+                'cash_drawer_movement_uid' => $paymentAttrs['cash_drawer_movement_uid'] ?? null,
+            ]);
             
             // Update member hutang
             $member->decrement('hutang', $amount);
@@ -404,14 +416,22 @@ class MemberController extends Controller
                 'member_debt_payment',
                 "Member '{$member->nama}' paid debt of Rp " . number_format($amount),
                 $member,
-                $paymentData
+                [
+                    'member_payment_uid' => $payment->uid,
+                    'nomor_pembayaran' => $payment->nomor_pembayaran,
+                    'amount' => $amount,
+                    'metode_pembayaran' => $metode,
+                    'hutang_sebelum' => $hutangSebelum,
+                    'hutang_sesudah' => $hutangSesudah,
+                ]
             );
             
             $member->refresh();
+            $payment->load('member', 'user', 'cashAccount');
             
             return $this->responseSuccess([
                 'member' => $member,
-                'payment' => $paymentData,
+                'payment' => $payment,
             ], 'Pembayaran hutang berhasil dicatat.');
         });
     }
@@ -434,11 +454,10 @@ class MemberController extends Controller
             ->orderByDesc('created_at')
             ->paginate(15);
         
-        // Get payment history from activity logs
-        $payments = ActivityLog::where('action', 'member_debt_payment')
-            ->where('model_type', Member::class)
-            ->where('model_uid', $member_uid)
-            ->orderByDesc('created_at')
+        // Get payment history from member_payments table
+        $payments = MemberPayment::where('member_uid', $member_uid)
+            ->with(['user', 'cashAccount'])
+            ->orderByDesc('tanggal_bayar')
             ->paginate(15);
         
         return $this->responseSuccess([
