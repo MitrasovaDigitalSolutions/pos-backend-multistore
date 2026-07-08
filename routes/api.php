@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\ExpenseCategoryController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\ChartOfAccountController;
 use App\Http\Controllers\Api\V1\QzTrayController;
+use App\Http\Controllers\Api\ManualJournalController;
 use App\Models\Sale;
 
 // API Routes V1
@@ -396,6 +397,20 @@ Route::prefix('v1')->group(function () {
             Route::post('chart-of-accounts', [ChartOfAccountController::class, 'store']);
             Route::put('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'update']);
             Route::delete('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'destroy']);
+        });
+    });
+
+    // Manual Journals
+    Route::middleware(['auth:sanctum'])->group(function () {
+        Route::middleware(['permission:view_manual_journals|manage_manual_journals'])->group(function () {
+            Route::get('manual-journals', [ManualJournalController::class, 'index']);
+            Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);
+        });
+        
+        Route::middleware(['permission:manage_manual_journals'])->group(function () {
+            Route::post('manual-journals', [ManualJournalController::class, 'store']);
+            Route::put('manual-journals/{id}', [ManualJournalController::class, 'update']);
+            Route::delete('manual-journals/{id}', [ManualJournalController::class, 'destroy']);
         });
     });
 

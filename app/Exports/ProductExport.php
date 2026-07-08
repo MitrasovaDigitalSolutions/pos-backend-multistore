@@ -15,9 +15,9 @@ class ProductExport implements FromQuery, WithHeadings, WithMapping
     {
         return Product::query()
             ->select([
-                'id',
-                'category_id',
-                'brand_id',
+                'uid',
+                'category_uid',
+                'brand_uid',
                 'nama',
                 'merek',
                 'barcode',
@@ -36,9 +36,9 @@ class ProductExport implements FromQuery, WithHeadings, WithMapping
     public function headings(): array
     {
         return [
-            'ID',
-            'Category ID',
-            'Brand ID',
+            'UID',
+            'Category UID',
+            'Brand UID',
             'Nama Produk',
             'Merek',
             'Barcode',
@@ -56,9 +56,9 @@ class ProductExport implements FromQuery, WithHeadings, WithMapping
     public function map($product): array
     {
         return [
-            $product->id,
-            $product->category_id,
-            $product->brand_id,
+            $product->uid,
+            $product->category_uid,
+            $product->brand_uid,
             $product->nama,
             $product->merek,
             $product->barcode,

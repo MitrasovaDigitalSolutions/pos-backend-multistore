@@ -150,71 +150,176 @@ class ReportController extends Controller
 
     public function balanceSheet(Request $request): JsonResponse
     {
-        $asOfDate = $request->date('as_of_date') ?? now();
-        $asOfDateString = $asOfDate->toDateString();
+        $startDate = $request->filled('start_date') ? $request->date('start_date')->toDateString() : null;
+        $endDate = $request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString();
+        $asOfDateString = $endDate;
 
-        $cashAndBank = (int) CashAccount::query()->sum('saldo');
+        // Fetch all ChartOfAccounts
+        $coas = \App\Models\ChartOfAccount::all()->keyBy('kode');
 
-        $inventory = (int) Product::query()
-            ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total')
+        $balances = [];
+
+        // 1. Calculate operational totals and assign to specific CoAs
+        
+        // Kas (1-1000) -> CashAccounts with tipe 'cash' or 'register'
+        $kas = (int) CashAccount::query()
+            ->whereIn('tipe', ['cash', 'register'])
+            ->sum('saldo');
+        if (isset($coas['1-1000'])) {
+            $balances['1-1000'] = $kas;
+        }
+
+        // Bank (1-1100) -> CashAccounts with tipe 'bank'
+        $bank = (int) CashAccount::query()
+            ->where('tipe', 'bank')
+            ->sum('saldo');
+        if (isset($coas['1-1100'])) {
+            $balances['1-1100'] = $bank;
+        }
+
+        // Piutang Usaha (1-1200) -> using Member hutang
+        $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
+        if (isset($coas['1-1200'])) {
+            $balances['1-1200'] = $piutangUsaha;
+        }
+
+        // Persediaan (1-1300) -> using Product stok * harga_beli_avg
+        $inventory = (int) \App\Models\Product::query()
+            ->selectRaw('COALESCE(SUM(stok * harga_beli_avg), 0) as total')
             ->value('total');
+        if (isset($coas['1-1300'])) {
+            $balances['1-1300'] = $inventory;
+        }
 
-        $receivings = StockReceiving::query()
-            ->where('status', 'completed')
-            ->whereDate('tanggal_terima', '<=', $asOfDateString)
-            ->get(['uid', 'nilai_faktur']);
+        // Hutang Usaha (2-1000) -> using StockReceiving sisa_hutang (accessor)
+        $hutangUsaha = (int) \App\Models\StockReceiving::query()
+            ->get()
+            ->filter(fn($r) => $r->sisa_hutang > 0)
+            ->sum('sisa_hutang');
+        if (isset($coas['2-1000'])) {
+            $balances['2-1000'] = $hutangUsaha;
+        }
 
-        $receivingIds = $receivings->pluck('uid');
-        $totalInvoices = (int) $receivings->sum('nilai_faktur');
+        // Laba Rugi Berjalan (mapped to Ikhtisar Laba Rugi 3-1300 or Laba Ditahan 3-1200)
+        // Revenue & COGS
+        $grossSales = (int) Sale::where('status', 'completed')->sum('subtotal');
+        $totalCogs = (int) SaleItem::whereHas('sale', function (Builder $query) {
+            $query->where('status', 'completed');
+        })->sum(DB::raw('harga_beli * kuantitas'));
+        
+        $grossProfit = $grossSales - $totalCogs;
+        $operationalExpenses = (int) Expense::query()->sum('amount');
+        
+        // Initial operational Laba Rugi
+        $labaRugiBerjalan = $grossProfit - $operationalExpenses; 
+        
+        // Add manual journal Laba Rugi later
+        
+        if (isset($coas['3-1300'])) { // Ikhtisar Laba Rugi
+             $balances['3-1300'] = $labaRugiBerjalan;
+        }
 
-        $totalPayments = $receivingIds->isEmpty()
-            ? 0
-            : (int) SupplierPayment::query()
-                ->whereIn('stock_receiving_uid', $receivingIds)
-                ->where('status', '!=', 'void')
-                ->whereDate('tanggal_bayar', '<=', $asOfDateString)
-                ->sum('jumlah_bayar');
+        // 2. Query manual_journal_lines grouped by chart_of_account_uid
+        $manualBalances = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('manual_journal_lines')) {
+            $journalLines = DB::table('manual_journal_lines')
+                ->join('manual_journals', 'manual_journal_lines.manual_journal_uid', '=', 'manual_journals.uid')
+                ->join('chart_of_accounts', 'manual_journal_lines.chart_of_account_uid', '=', 'chart_of_accounts.uid')
+                ->where('manual_journals.transaction_date', '<=', $asOfDateString)
+                ->select(
+                    'chart_of_accounts.kode',
+                    'chart_of_accounts.tipe',
+                    'chart_of_accounts.saldo_normal',
+                    DB::raw('SUM(manual_journal_lines.debit) as total_debit'),
+                    DB::raw('SUM(manual_journal_lines.credit) as total_credit')
+                )
+                ->groupBy('chart_of_accounts.kode', 'chart_of_accounts.tipe', 'chart_of_accounts.saldo_normal')
+                ->get();
+                
+            foreach($journalLines as $line) {
+                 $balance = 0;
+                 if ($line->saldo_normal === 'debit') {
+                     $balance = $line->total_debit - $line->total_credit;
+                 } else {
+                     $balance = $line->total_credit - $line->total_debit;
+                 }
+                 
+                 // Add to other income / expense to Laba Rugi Berjalan
+                 if ($line->tipe === 'revenue') {
+                     if (isset($coas['3-1300'])) {
+                         $balances['3-1300'] += $balance;
+                     }
+                 } else if ($line->tipe === 'expense') {
+                     if (isset($coas['3-1300'])) {
+                         $balances['3-1300'] -= $balance;
+                     }
+                 } else {
+                     // Assets, Liabilities, Equity (excluding Revenue/Expense which flow into Net Income)
+                     $manualBalances[$line->kode] = $balance;
+                 }
+            }
+        }
 
-        $totalReturnSettlements = $receivingIds->isEmpty()
-            ? 0
-            : (int) PurchaseReturnSettlement::query()
-                ->whereIn('target_receiving_uid', $receivingIds)
-                ->where('status', '!=', 'void')
-                ->where('resolution_type', 'credit')
-                ->whereDate('created_at', '<=', $asOfDateString)
-                ->sum('amount');
+        // 3. Merge operational balances and manual journal balances
+        $finalBalances = [];
+        foreach ($coas as $kode => $coa) {
+            $amount = 0;
+            if (isset($balances[$kode])) {
+                $amount += $balances[$kode];
+            }
+            if (isset($manualBalances[$kode])) {
+                $amount += $manualBalances[$kode];
+            }
+            
+            // Filter out 0 balances, but maybe keep headers if they have children (for simplicity, flat structure then group)
+            $finalBalances[$kode] = [
+                'kode' => $coa->kode,
+                'nama' => $coa->nama,
+                'tipe' => $coa->tipe,
+                'amount' => $amount
+            ];
+        }
 
-        $accountsPayable = max(0, $totalInvoices - $totalPayments - $totalReturnSettlements);
+        // 4. Group into Assets, Liabilities, Equity
+        $assets = [];
+        $totalAssets = 0;
+        
+        $liabilities = [];
+        $totalLiabilities = 0;
+        
+        $equity = [];
+        $totalEquity = 0;
 
-        $totalAssets = $cashAndBank + $inventory;
-        $totalLiabilities = $accountsPayable;
-        $totalEquity = $totalAssets - $totalLiabilities;
+        foreach ($finalBalances as $item) {
+            if ($item['tipe'] === 'asset') {
+                $assets[] = $item;
+                $totalAssets += $item['amount'];
+            } elseif ($item['tipe'] === 'liability') {
+                $liabilities[] = $item;
+                $totalLiabilities += $item['amount'];
+            } elseif ($item['tipe'] === 'equity') {
+                $equity[] = $item;
+                $totalEquity += $item['amount'];
+            }
+        }
+
         $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
 
         return $this->responseSuccess([
             'as_of_date' => $asOfDateString,
             'assets' => [
-                'cash_and_bank' => $cashAndBank,
-                'inventory' => $inventory,
+                'items' => $assets,
                 'total_assets' => $totalAssets,
             ],
             'liabilities' => [
-                'accounts_payable' => $accountsPayable,
+                'items' => $liabilities,
                 'total_liabilities' => $totalLiabilities,
             ],
             'equity' => [
-                'computed_equity' => $totalEquity,
+                'items' => $equity,
                 'total_equity' => $totalEquity,
             ],
-            'total_liabilities_and_equity' => $totalLiabilitiesAndEquity,
             'is_balanced' => $totalAssets === $totalLiabilitiesAndEquity,
-            'details' => [
-                'cash_accounts_total' => $cashAndBank,
-                'inventory_valuation_method' => 'stok * harga_beli',
-                'supplier_invoice_total' => $totalInvoices,
-                'supplier_payment_total' => $totalPayments,
-                'purchase_return_credit_total' => $totalReturnSettlements,
-            ],
         ], 'Neraca berhasil diambil.');
     }
 
