@@ -219,8 +219,9 @@ class ReportController extends Controller
 
         // 2. Build final balances from operational calculations only
         $finalBalances = [];
-        foreach ($balances as $kode => $amount) {
-            $coa = $coas[$kode];
+        foreach ($coas as $kode => $coa) {
+            $amount = $balances[$kode] ?? 0;
+
             $finalBalances[$kode] = [
                 'kode' => $coa->kode,
                 'nama' => $coa->nama,
