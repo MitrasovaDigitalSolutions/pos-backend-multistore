@@ -174,7 +174,7 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product_uid): JsonResponse
     {
-        \Illuminate\Support\Facades\Log::info('Product update payload', $request->all());
+        \Illuminate\Support\Facades\Log::info('Product update payload keys: ' . implode(', ', array_keys($request->all())));
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
@@ -189,6 +189,8 @@ class ProductController extends Controller
             'image' => ['sometimes', 'nullable', 'image', 'max:2048'],
             'is_jasa' => ['sometimes', 'boolean'],
         ]);
+
+        \Illuminate\Support\Facades\Log::info('Validated data: ' . json_encode(array_diff_key($validated, ['image' => ''])));
 
         if ($request->hasFile('image')) {
             // Delete old image file
