@@ -112,10 +112,10 @@ class MemberController extends Controller
         }
 
         $validated = $request->validate([
-            'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid)],
+            'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid, 'uid')],
             'nama' => 'required|string|max:255',
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->uid)],
-            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->uid)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->uid, 'uid')],
+            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->uid, 'uid')],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => ['nullable', Rule::in(['L', 'P'])],

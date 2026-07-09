@@ -177,7 +177,7 @@ class ProductController extends Controller
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
-            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid)],
+            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid, 'uid')],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['sometimes', 'nullable', 'integer', 'min:0'],
