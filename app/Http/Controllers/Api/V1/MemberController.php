@@ -526,7 +526,7 @@ class MemberController extends Controller
 
     public function paymentsList(Request $request): JsonResponse
     {
-        $query = MemberPayment::with(['member', 'cashAccount']);
+        $query = MemberPayment::with(['member', 'cashAccount', 'user']);
 
         if ($request->filled('search')) {
             $search = $request->string('search');
