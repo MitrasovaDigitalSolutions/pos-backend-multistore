@@ -58,6 +58,10 @@ class ProductController extends Controller
             $query->where('category_uid', $request->input('category_uid'));
         }
 
+        if ($request->has('is_jasa')) {
+            $query->where('is_jasa', $request->boolean('is_jasa'));
+        }
+
         if ($request->filled('brand_uid')) {
             $query->where('brand_uid', $request->input('brand_uid'));
         }
