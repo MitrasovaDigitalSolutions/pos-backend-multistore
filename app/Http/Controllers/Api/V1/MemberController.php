@@ -537,7 +537,7 @@ class MemberController extends Controller
         }
 
         $payments = $query->latest('tanggal_bayar')
-            ->orderBy('id', 'desc')
+            ->orderBy('created_at', 'desc')
             ->paginate($request->integer('per_page', 15));
 
         return $this->responsePaginated($payments);

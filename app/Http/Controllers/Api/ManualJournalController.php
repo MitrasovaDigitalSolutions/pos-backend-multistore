@@ -13,7 +13,7 @@ class ManualJournalController extends Controller
     public function index()
     {
         $journals = ManualJournal::with('creator')->latest('transaction_date')->latest('created_at')->paginate(15);
-        return response()->json($journals);
+        return $this->responsePaginated($journals);
     }
 
     public function store(ManualJournalRequest $request)
