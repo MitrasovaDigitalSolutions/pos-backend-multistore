@@ -20,7 +20,20 @@ class ReceivingPaymentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = SupplierPayment::query()
+            ->with(['stockReceiving.supplier_relationship'])
             ->where('status', '!=', 'void');
+
+        if ($request->filled('search')) {
+            $search = $request->string('search');
+            $query->whereHas('stockReceiving', function ($q) use ($search) {
+                $q->where('nomor_penerimaan', 'ilike', "%{$search}%")
+                  ->orWhere('nomor_faktur', 'ilike', "%{$search}%")
+                  ->orWhere('nomor_surat_jalan', 'ilike', "%{$search}%")
+                  ->orWhereHas('supplier_relationship', function ($sq) use ($search) {
+                      $sq->where('nama', 'ilike', "%{$search}%");
+                  });
+            });
+        }
 
         if ($request->filled('stock_receiving_uid')) {
             $query->where('stock_receiving_uid', $request->input('stock_receiving_uid'));

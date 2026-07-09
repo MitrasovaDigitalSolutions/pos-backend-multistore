@@ -132,6 +132,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_members|manage_members'])->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
             Route::get('members/debts', [MemberController::class, 'debtList']);
+            Route::get('members/payments', [MemberController::class, 'paymentsList']);
             Route::get('members', [MemberController::class, 'index']);
             Route::get('members/{member_uid}', [MemberController::class, 'show']);
         });

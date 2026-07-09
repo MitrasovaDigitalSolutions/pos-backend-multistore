@@ -318,21 +318,27 @@ class MemberController extends Controller
             $member = Member::lockForUpdate()->find($member_uid);
             
             if (!$member) {
-                return $this->responseError('Member tidak ditemukan.', 404);
+        return response()->json([
+            'success' => false,
+            'message' => 'Member tidak ditemukan.',
+        ], 404);
             }
             
             if ($member->status !== 'active') {
-                return $this->responseError('Member tidak aktif.', 422);
+        return response()->json([
+            'success' => false,
+            'message' => 'Member tidak aktif.',
+        ], 422);
             }
             
             $amount = $validated['amount'];
             
             if ($amount > $member->hutang) {
-                return $this->responseError(
-                    'Jumlah pembayaran melebihi total hutang member.',
-                    422,
-                    ['amount' => ['Jumlah pembayaran tidak boleh lebih dari Rp ' . number_format($member->hutang)]]
-                );
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Jumlah pembayaran melebihi total hutang member.',
+                    'errors' => ['amount' => ['Jumlah pembayaran tidak boleh lebih dari Rp ' . number_format($member->hutang)]]
+                ], 422);
             }
             
             $metode = $validated['metode_pembayaran'];
@@ -444,7 +450,10 @@ class MemberController extends Controller
         $member = Member::find($member_uid);
         
         if (!$member) {
-            return $this->responseError('Member tidak ditemukan.', 404);
+        return response()->json([
+            'success' => false,
+            'message' => 'Member tidak ditemukan.',
+        ], 404);
         }
         
         // Get debt transactions (purchases on credit)
@@ -513,5 +522,24 @@ class MemberController extends Controller
         );
 
         return $movement;
+    }
+
+    public function paymentsList(Request $request): JsonResponse
+    {
+        $query = MemberPayment::with(['member', 'cashAccount']);
+
+        if ($request->filled('search')) {
+            $search = $request->string('search');
+            $query->whereHas('member', function ($q) use ($search) {
+                $q->where('kode', 'ilike', "%{$search}%")
+                    ->orWhere('nama', 'ilike', "%{$search}%");
+            });
+        }
+
+        $payments = $query->latest('tanggal_bayar')
+            ->orderBy('id', 'desc')
+            ->paginate($request->integer('per_page', 15));
+
+        return $this->responsePaginated($payments);
     }
 }
