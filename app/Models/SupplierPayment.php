@@ -93,6 +93,7 @@ class SupplierPayment extends Model
         ];
     }
 
+
     public static function recalculateReceivingPayment(string $receivingId): void
     {
         $receiving = StockReceiving::find($receivingId);
