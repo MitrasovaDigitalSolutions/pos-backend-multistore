@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Services\Reports;
+
+use App\Models\AppSetting;
+use App\Models\Sale;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+
+class PrintService
+{
+    public function __construct(
+        protected LabaRugiService $labaRugiService,
+        protected PengeluaranService $pengeluaranService,
+        protected PembelianService $pembelianService,
+        protected PenjualanService $penjualanService,
+    ) {}
+
+    public function printLabaRugi(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->labaRugiService->getLabaRugiData($request);
+
+        $pdf = Pdf::loadView('laba-rugi-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-laba-rugi.pdf');
+    }
+
+    public function printPengeluaran(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->pengeluaranService->getPengeluaranData($request);
+
+        $pdf = Pdf::loadView('pengeluaran-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-pengeluaran.pdf');
+    }
+
+    public function printPembelian(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->pembelianService->getPembelianData($request);
+
+        $pdf = Pdf::loadView('pembelian-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-pembelian.pdf');
+    }
+
+    public function printPenjualan(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->penjualanService->getPenjualanData($request);
+
+        $pdf = Pdf::loadView('penjualan-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-penjualan.pdf');
+    }
+
+    public function printStrukKasir(Sale $sale_uid)
+    {
+        $settings = AppSetting::query()
+        ->whereIn('key', ['app_name', 'app_address', 'app_phone'])
+        ->pluck('value', 'key');
+
+        $sale_uid->load(['items.product', 'user', 'member']);
+
+        return response()->json([
+            'sale' => $sale_uid,
+            'setting' => $settings
+        ]);
+    }
+}
