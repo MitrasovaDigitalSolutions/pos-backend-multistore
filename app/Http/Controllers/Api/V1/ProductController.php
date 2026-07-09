@@ -89,7 +89,7 @@ class ProductController extends Controller
         $sortBy = $request->input('sort_by', 'nama');
         $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         
-        $allowedSortColumns = ['nama', 'harga', 'stok', 'created_at'];
+        $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at'];
         if (in_array($sortBy, $allowedSortColumns)) {
             $query->orderBy($sortBy, $sortOrder);
         } else {
