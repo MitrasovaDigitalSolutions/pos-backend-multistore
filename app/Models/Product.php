@@ -101,7 +101,7 @@ class Product extends Model
      */
     public function setHargaAttribute($value): void
     {
-        $this->attributes['harga_jual'] = $value;
+        $this->harga_jual = $value;
     }
 
 

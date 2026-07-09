@@ -72,7 +72,7 @@ class CategoryController extends Controller
     public function update(Request $request, Category $category_uid): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category_uid->uid)],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category_uid->uid, 'uid')],
         ]);
 
         $oldData = $category_uid->toArray();

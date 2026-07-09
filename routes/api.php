@@ -112,7 +112,8 @@ Route::prefix('v1')->group(function () {
             Route::post('template-product/import', [ProductController::class, 'importTemplate']);
             Route::get('template-product/import/progress/{import}', [ProductController::class, 'progress'])->name('products.import.progress');
 
-            Route::put('products/{product_uid}', [ProductController::class, 'update']);
+            // Allow both PUT and POST for update to support multipart/form-data natively
+            Route::match(['put', 'post'], 'products/{product_uid}', [ProductController::class, 'update']);
             Route::delete('products/{product_uid}', [ProductController::class, 'destroy']);
             Route::patch('products/{product_uid}/status', [ProductController::class, 'changeStatus']);
 
@@ -132,6 +133,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_members|manage_members'])->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
             Route::get('members/debts', [MemberController::class, 'debtList']);
+            Route::get('members/payments', [MemberController::class, 'paymentsList']);
             Route::get('members', [MemberController::class, 'index']);
             Route::get('members/{member_uid}', [MemberController::class, 'show']);
         });
