@@ -4240,7 +4240,7 @@
                                         "nama": "Teh Botol",
                                         "merek": "Sosro",
                                         "stok": 12,
-                                        "harga": 5000
+                                        "harga_jual": 5000
                                     }
                                 },
                                 "bulk": {
@@ -4250,13 +4250,13 @@
                                             "nama": "Kopi Sachet",
                                             "merek": "Kapal Api",
                                             "stok": 40,
-                                            "harga": 1500
+                                            "harga_jual": 1500
                                         },
                                         {
                                             "nama": "Mi Instan Goreng",
                                             "merek": "Indomie",
                                             "stok": 30,
-                                            "harga": 3500
+                                            "harga_jual": 3500
                                         }
                                     ]
                                 }
@@ -4493,7 +4493,7 @@
                                 "nama": "Teh Botol",
                                 "merek": "Sosro",
                                 "stok": 20,
-                                "harga": 5500
+                                "harga_jual": 5500
                             }
                         }
                     }
@@ -10579,11 +10579,6 @@
                         "maxLength": 255,
                         "nullable": true,
                         "example": "Sosro"
-                    },
-                    "harga": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "example": 5000
                     },
                     "harga_jual": {
                         "type": "integer",
