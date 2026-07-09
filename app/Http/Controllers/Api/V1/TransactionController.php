@@ -207,7 +207,7 @@ class TransactionController extends Controller
 
                 $hargaSatuan = ($product->is_jasa && isset($itemData['harga_satuan'])) 
                     ? (int) $itemData['harga_satuan'] 
-                    : $product->harga;
+                    : $product->harga_jual;
 
                 $subtotal = $hargaSatuan * $itemData['quantity'];
 
@@ -216,7 +216,7 @@ class TransactionController extends Controller
                     'nama_produk' => $product->nama,
                     'barcode' => $product->barcode,
                     'harga_satuan' => $hargaSatuan,
-                    'harga_beli' => $product->harga_beli_avg ?? $product->harga_beli ?? 0,
+                    'harga_beli' => $product->harga_beli ?? 0,
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
                     'is_taxable' => true,
