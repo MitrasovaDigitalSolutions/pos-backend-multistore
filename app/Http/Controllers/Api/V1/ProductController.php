@@ -174,6 +174,7 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product_uid): JsonResponse
     {
+        \Illuminate\Support\Facades\Log::info('Product update payload', $request->all());
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
