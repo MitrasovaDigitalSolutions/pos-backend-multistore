@@ -688,7 +688,7 @@ class ReportController extends Controller
             ->values();
 
         $totalHJual = $sales->sum('h_jual');
-        $totalHpp = $sales->sum('hpp') + $expenses->sum('hpp');
+        $totalHpp = $sales->sum('hpp');
         $totalDiskon = $sales->sum('diskon');
         $totalLabaRugi = $reportData->sum('laba_rugi');
 
