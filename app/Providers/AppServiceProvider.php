@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Filesystem;
 use Masbug\Flysystem\GoogleDriveAdapter;
 use App\Models\AppSetting;
+use App\Models\SupplierPayment;
+use App\Observers\SupplierPaymentObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        SupplierPayment::observe(SupplierPaymentObserver::class);
+
         // Throttle login attempts per username + IP to mitigate brute force
         // and credential-stuffing attacks.
         RateLimiter::for('login', function (Request $request) {
