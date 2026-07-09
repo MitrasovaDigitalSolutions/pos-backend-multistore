@@ -10,6 +10,7 @@ use App\Models\StockReceiving;
 use App\Models\PurchaseReturn;
 use App\Models\ActivityLog;
 use App\Models\CashAccount;
+use App\Models\CashDrawerSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,20 @@ class ReceivingPaymentController extends Controller
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
         $account = CashAccount::find($validated['cash_account_uid']);
+
+        // Guard: paying from the register (Kas Kasir) requires an open cash drawer session
+        // for the paying user. Otherwise the physical cash leaves the drawer without a
+        // matching CashDrawerMovement, causing reconciliation mismatches at close time.
+        if ($account && $account->tipe === 'register') {
+            $hasOpenSession = CashDrawerSession::where('user_uid', $request->user()->uid)
+                ->where('status', 'open')
+                ->exists();
+            if (!$hasOpenSession) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas Kasir membutuhkan sesi kasir yang aktif. Buka kasir terlebih dahulu atau pilih akun kas lain.']
+                ]);
+            }
+        }
 
         $receiving = StockReceiving::find($stockReceivingId);
         if (!$receiving) {

@@ -127,16 +127,6 @@ class SupplierPayment extends Model
                         ]);
                         $activeSession->decrement('expected_cash', $payment->jumlah_bayar);
                         $activeSession->increment('cash_out_total', $payment->jumlah_bayar);
-                    } else {
-                        // No open cash drawer session for this user → fallback to Kas Utama
-                        // so the register account does not go negative without a drawer record.
-                        $mainAccountUid = null;
-                        try {
-                            $mainAccountUid = AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_MAIN_UID);
-                        } catch (\Exception $e) {}
-                        if ($mainAccountUid) {
-                            $payment->cash_account_uid = $mainAccountUid;
-                        }
                     }
                 }
 
