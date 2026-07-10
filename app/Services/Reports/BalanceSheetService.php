@@ -13,7 +13,9 @@ class BalanceSheetService
 {
     public function balanceSheet(Request $request): JsonResponse
     {
-        $endDate = $request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString();
+        $endDate = $request->filled('as_of_date')
+            ? $request->date('as_of_date')->toDateString()
+            : ($request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString());
         $startDate = $request->filled('start_date') ? $request->date('start_date')->toDateString() : null;
 
         // Real ledger: general_ledger + manual_journal_lines
