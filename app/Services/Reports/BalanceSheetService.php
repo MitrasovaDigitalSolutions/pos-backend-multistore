@@ -51,9 +51,13 @@ class BalanceSheetService
         $assets = [];
         $liabilities = [];
         $equity = [];
+        $revenue = [];
+        $expense = [];
         $totalAssets = 0;
         $totalLiabilities = 0;
         $totalEquity = 0;
+        $totalRevenue = 0;
+        $totalExpense = 0;
 
         foreach ($rows as $r) {
             if ($r['tipe'] === 'asset') {
@@ -65,33 +69,17 @@ class BalanceSheetService
             } elseif ($r['tipe'] === 'equity') {
                 $equity[] = $r;
                 $totalEquity += $r['amount'];
+            } elseif ($r['tipe'] === 'revenue') {
+                $revenue[] = $r;
+                $totalRevenue += $r['amount'];
+            } elseif ($r['tipe'] === 'expense') {
+                $expense[] = $r;
+                $totalExpense += $r['amount'];
             }
         }
 
-        // ponytail: close income statement to equity so the sheet balances from the ledger alone
-        $profit = 0;
-        foreach ($coas as $coa) {
-            if ($coa->tipe === 'revenue') {
-                $profit += $rows[$coa->uid]['credit'] - $rows[$coa->uid]['debit'];
-            } elseif ($coa->tipe === 'expense') {
-                $profit -= $rows[$coa->uid]['debit'] - $rows[$coa->uid]['credit'];
-            }
-        }
-
-        if (abs($profit) > 0.01) {
-            $equity[] = [
-                'kode' => null,
-                'nama' => 'Laba Rugi Berjalan',
-                'tipe' => 'equity',
-                'saldo_normal' => 'credit',
-                'debit' => 0,
-                'credit' => $profit > 0 ? $profit : 0,
-                'amount' => $profit,
-            ];
-            $totalEquity += $profit;
-        }
-
-        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
+        // ponytail: extended equation A + B = K + E + R (assets + expenses = liabilities + equity + revenue)
+        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity + $totalRevenue;
 
         return response()->json([
             'data' => [
@@ -108,7 +96,15 @@ class BalanceSheetService
                     'items' => $equity,
                     'total_equity' => $totalEquity,
                 ],
-                'is_balanced' => abs($totalAssets - $totalLiabilitiesAndEquity) < 0.01,
+                'revenue' => [
+                    'items' => $revenue,
+                    'total_revenue' => $totalRevenue,
+                ],
+                'expense' => [
+                    'items' => $expense,
+                    'total_expense' => $totalExpense,
+                ],
+                'is_balanced' => abs(($totalAssets + $totalExpense) - $totalLiabilitiesAndEquity) < 0.01,
             ],
             'message' => 'Neraca berhasil diambil.',
             'status' => 'success',

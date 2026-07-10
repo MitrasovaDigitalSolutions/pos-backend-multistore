@@ -13011,6 +13011,8 @@
                     "assets",
                     "liabilities",
                     "equity",
+                    "revenue",
+                    "expense",
                     "is_balanced"
                 ],
                 "properties": {
@@ -13027,6 +13029,12 @@
                     },
                     "equity": {
                         "$ref": "#/components/schemas/BalanceSheetEquity"
+                    },
+                    "revenue": {
+                        "$ref": "#/components/schemas/BalanceSheetRevenue"
+                    },
+                    "expense": {
+                        "$ref": "#/components/schemas/BalanceSheetExpense"
                     },
                     "is_balanced": {
                         "type": "boolean",
@@ -13140,6 +13148,46 @@
                         "type": "number",
                         "format": "decimal",
                         "example": 929296096
+                    }
+                }
+            },
+            "BalanceSheetRevenue": {
+                "type": "object",
+                "required": [
+                    "items",
+                    "total_revenue"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
+                    },
+                    "total_revenue": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 8449412514
+                    }
+                }
+            },
+            "BalanceSheetExpense": {
+                "type": "object",
+                "required": [
+                    "items",
+                    "total_expense"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
+                    },
+                    "total_expense": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 8027402691
                     }
                 }
             },
