@@ -8,6 +8,7 @@ use App\Http\Requests\StockReceivingRequest;
 use App\Models\Product;
 use App\Models\PurchaseOrderItem;
 use App\Models\StockReceiving;
+use App\Models\Supplier;
 use App\Models\ActivityLog;
 use App\Services\StockReceivingService;
 use Illuminate\Http\JsonResponse;
@@ -111,6 +112,86 @@ class StockReceivingController extends Controller
         $receivings = $query->paginate($request->integer('per_page', 15));
 
         return $this->responsePaginated($receivings);
+    }
+
+    public function debtSummary(Request $request): JsonResponse
+    {
+        $tanggalDari = $request->input('from') ?? $request->input('tanggal_dari');
+        $tanggalSampai = $request->input('to') ?? $request->input('tanggal_sampai');
+
+        $query = Supplier::query()
+            ->whereHas('stockReceivings', function ($q) use ($tanggalDari, $tanggalSampai) {
+                $q->whereIn('status_pembayaran', ['pending', 'unpaid', 'partial']);
+                if ($tanggalDari) {
+                    $q->whereDate('tanggal_terima', '>=', $tanggalDari);
+                }
+                if ($tanggalSampai) {
+                    $q->whereDate('tanggal_terima', '<=', $tanggalSampai);
+                }
+            });
+
+        $search = $request->input('search') ?? $request->input('q');
+        if (!empty($search)) {
+            $keyword = (string) $search;
+            $likeOperator = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($keyword, $likeOperator) {
+                $q->where('nama', $likeOperator, "%{$keyword}%")
+                  ->orWhere('nomor_telepon', $likeOperator, "%{$keyword}%");
+            });
+        }
+
+        $sortBy = $request->input('sort_by', 'nama');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSort = ['nama', 'created_at'];
+
+        if (in_array($sortBy, $allowedSort)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('nama', 'asc');
+        }
+
+        $paginated = $query->paginate($request->integer('per_page', 15));
+
+        $transformedItems = collect($paginated->items())->map(function ($supplier) use ($tanggalDari, $tanggalSampai) {
+            $receivingsQuery = $supplier->stockReceivings()
+                ->whereIn('status_pembayaran', ['pending', 'unpaid', 'partial'])
+                ->with(['payments', 'purchaseReturns']);
+
+            if ($tanggalDari) {
+                $receivingsQuery->whereDate('tanggal_terima', '>=', $tanggalDari);
+            }
+            if ($tanggalSampai) {
+                $receivingsQuery->whereDate('tanggal_terima', '<=', $tanggalSampai);
+            }
+
+            $receivings = $receivingsQuery->get();
+
+            $totalNilaiFaktur = 0;
+            $totalHutang = 0;
+            $totalDibayar = 0;
+
+            foreach ($receivings as $receiving) {
+                $totalNilaiFaktur += $receiving->nilai_faktur ?? 0;
+                $totalHutang += $receiving->sisa_hutang;
+                $totalPaid = $receiving->payments->where('status', '!=', 'void')->sum('jumlah_bayar');
+                $totalDibayar += $totalPaid;
+            }
+
+            return [
+                'supplier_uid' => $supplier->uid,
+                'nama_supplier' => $supplier->nama,
+                'email' => $supplier->email,
+                'nomor_telepon' => $supplier->nomor_telepon,
+                'alamat' => $supplier->alamat,
+                'total_nilai_faktur' => $totalNilaiFaktur,
+                'total_dibayar' => $totalDibayar,
+                'total_hutang' => $totalHutang,
+            ];
+        });
+
+        $paginated->setCollection($transformedItems);
+
+        return $this->responsePaginated($paginated);
     }
 
     public function bulkStore(StockReceivingBulkRequest $request): JsonResponse

@@ -296,6 +296,7 @@ Route::prefix('v1')->group(function () {
             Route::get('receiving', [StockReceivingController::class, 'index']);
             // Route::get('receivings', [StockReceivingController::class, 'index']);
             Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
+            Route::get('receiving/debts/summary', [StockReceivingController::class, 'debtSummary']);
             Route::get('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'show']);
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
