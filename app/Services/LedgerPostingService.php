@@ -12,6 +12,7 @@ use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
+use App\Models\TransactionCoaMapping;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
 class LedgerPostingService
 {
     private array $coaCache = [];
+    private array $mappingCache = [];
 
     private function coaUid(string $kode): string
     {
@@ -43,14 +45,35 @@ class LedgerPostingService
         return '1-1000';
     }
 
-    private function addLine(array &$lines, string $coaKode, string $date, float $debit, float $credit, string $refType, ?string $refUid, string $desc): void
+    // ponytail: resolve the CoA for a (transaction_type, slot) from the user mapping,
+    // falling back to the original hardcoded kode when no mapping row exists.
+    public function coaUidForSlot(string $type, string $slot, string $fallbackKode): string
+    {
+        if (!isset($this->mappingCache[$type])) {
+            $this->mappingCache[$type] = [];
+            foreach (TransactionCoaMapping::where('transaction_type', $type)->get() as $m) {
+                $this->mappingCache[$type][$m->slot] = $m->chart_of_account_uid;
+            }
+        }
+
+        return $this->mappingCache[$type][$slot] ?? $this->coaUid($fallbackKode);
+    }
+
+    private function cashSlot(string $prefix, ?string $cashAccountUid): string
+    {
+        return $prefix . ($this->cashCoaUid($cashAccountUid) === '1-1100' ? '_bank' : '_cash');
+    }
+
+    private function addLine(array &$lines, string $coa, string $date, float $debit, float $credit, string $refType, ?string $refUid, string $desc): void
     {
         if ($debit == 0 && $credit == 0) {
             return;
         }
 
+        $coaUid = Str::isUuid($coa) ? $coa : $this->coaUid($coa);
+
         $lines[] = [
-            'chart_of_account_uid' => $this->coaUid($coaKode),
+            'chart_of_account_uid' => $coaUid,
             'transaction_date' => $date,
             'debit' => $debit,
             'credit' => $credit,
@@ -105,23 +128,23 @@ class LedgerPostingService
 
         if ($withCash) {
             if ($cash > 0) {
-                $this->addLine($lines, '1-1000', $date, $cash, 0, 'sale', $sale->uid, 'Penjualan tunai');
+                $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_cash', '1-1000'), $date, $cash, 0, 'sale', $sale->uid, 'Penjualan tunai');
             }
             if ($card > 0) {
-                $this->addLine($lines, '1-1100', $date, $card, 0, 'sale', $sale->uid, 'Penjualan kartu');
+                $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_card', '1-1100'), $date, $card, 0, 'sale', $sale->uid, 'Penjualan kartu');
             }
         }
         if ($debt > 0) {
-            $this->addLine($lines, '1-1200', $date, $debt, 0, 'sale', $sale->uid, 'Piutang usaha');
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_receivable', '1-1200'), $date, $debt, 0, 'sale', $sale->uid, 'Piutang usaha');
         }
 
-        $this->addLine($lines, '4-1000', $date, 0, $subtotal, 'sale', $sale->uid, 'Pendapatan penjualan');
+        $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_revenue', '4-1000'), $date, 0, $subtotal, 'sale', $sale->uid, 'Pendapatan penjualan');
 
         $residual = $total - $subtotal;
         if ($residual > 0) {
-            $this->addLine($lines, '4-1200', $date, 0, $residual, 'sale', $sale->uid, 'Pajak/diskon penjualan');
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, 0, $residual, 'sale', $sale->uid, 'Pajak/diskon penjualan');
         } elseif ($residual < 0) {
-            $this->addLine($lines, '4-1200', $date, -$residual, 0, 'sale', $sale->uid, 'Diskon penjualan');
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, -$residual, 0, 'sale', $sale->uid, 'Diskon penjualan');
         }
 
         $cogs = 0;
@@ -129,8 +152,8 @@ class LedgerPostingService
             $cogs += (float) $item->harga_beli * (float) $item->kuantitas;
         }
         if ($cogs > 0) {
-            $this->addLine($lines, '5-1800', $date, $cogs, 0, 'sale', $sale->uid, 'HPP');
-            $this->addLine($lines, '1-1300', $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan');
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_cogs', '5-1800'), $date, $cogs, 0, 'sale', $sale->uid, 'HPP');
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_inventory', '1-1300'), $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan');
         }
 
         return $lines;
@@ -148,8 +171,8 @@ class LedgerPostingService
         $nilai = (float) $receiving->nilai_faktur;
 
         if ($nilai > 0) {
-            $this->addLine($lines, '1-1300', $date, $nilai, 0, 'stock_receiving', $receiving->uid, 'Persediaan');
-            $this->addLine($lines, '2-1000', $date, 0, $nilai, 'stock_receiving', $receiving->uid, 'Hutang usaha');
+            $this->addLine($lines, $this->coaUidForSlot('stock_receiving', 'receiving_inventory', '1-1300'), $date, $nilai, 0, 'stock_receiving', $receiving->uid, 'Persediaan');
+            $this->addLine($lines, $this->coaUidForSlot('stock_receiving', 'receiving_ap', '2-1000'), $date, 0, $nilai, 'stock_receiving', $receiving->uid, 'Hutang usaha');
         }
 
         return $lines;
@@ -167,9 +190,9 @@ class LedgerPostingService
         $amount = (float) $payment->jumlah_bayar;
 
         if ($amount > 0) {
-            $this->addLine($lines, '2-1000', $date, $amount, 0, 'supplier_payment', $payment->uid, 'Hutang usaha');
+            $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1000'), $date, $amount, 0, 'supplier_payment', $payment->uid, 'Hutang usaha');
             if ($withCash) {
-                $this->addLine($lines, $this->cashCoaUid($payment->cash_account_uid), $date, 0, $amount, 'supplier_payment', $payment->uid, 'Kas');
+                $this->addLine($lines, $this->coaUidForSlot('supplier_payment', $this->cashSlot('payment', $payment->cash_account_uid), $this->cashCoaUid($payment->cash_account_uid)), $date, 0, $amount, 'supplier_payment', $payment->uid, 'Kas');
             }
         }
 
@@ -184,9 +207,9 @@ class LedgerPostingService
         $amount = (float) $expense->amount;
 
         if ($amount > 0) {
-            $this->addLine($lines, '5-1000', $date, $amount, 0, 'expense', $expense->uid, 'Beban operasional');
+            $this->addLine($lines, $this->coaUidForSlot('expense', 'expense_account', '5-1000'), $date, $amount, 0, 'expense', $expense->uid, 'Beban operasional');
             if ($withCash) {
-                $this->addLine($lines, $this->cashCoaUid($expense->cash_account_uid), $date, 0, $amount, 'expense', $expense->uid, 'Kas');
+                $this->addLine($lines, $this->coaUidForSlot('expense', $this->cashSlot('expense', $expense->cash_account_uid), $this->cashCoaUid($expense->cash_account_uid)), $date, 0, $amount, 'expense', $expense->uid, 'Kas');
             }
         }
 
@@ -206,7 +229,7 @@ class LedgerPostingService
         $date = $payment->tanggal_bayar->toDateString();
         $reduction = (float) $payment->hutang_sebelum - (float) $payment->hutang_sesudah;
         if ($reduction > 0) {
-            $this->addLine($lines, '1-1200', $date, 0, $reduction, 'member_payment', $payment->uid, 'Piutang usaha');
+            $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1200'), $date, 0, $reduction, 'member_payment', $payment->uid, 'Piutang usaha');
         }
 
         return $lines;
@@ -231,9 +254,9 @@ class LedgerPostingService
             if ($amount <= 0) {
                 continue;
             }
-            $this->addLine($lines, '2-1000', $date, $amount, 0, 'purchase_return', $return->uid, 'Hutang usaha');
+            $this->addLine($lines, $this->coaUidForSlot('purchase_return', 'return_ap', '2-1000'), $date, $amount, 0, 'purchase_return', $return->uid, 'Hutang usaha');
             if ($settlement->resolution_type !== 'refund') {
-                $this->addLine($lines, '1-1300', $date, 0, $amount, 'purchase_return', $return->uid, 'Persediaan');
+                $this->addLine($lines, $this->coaUidForSlot('purchase_return', 'return_inventory', '1-1300'), $date, 0, $amount, 'purchase_return', $return->uid, 'Persediaan');
             }
         }
 
@@ -256,7 +279,7 @@ class LedgerPostingService
         }
 
         $date = $l->created_at ? $l->created_at->toDateString() : now()->toDateString();
-        $coa = $this->cashCoaUid($l->cash_account_uid);
+        $coa = $this->coaUidForSlot('cash_ledger', $this->cashSlot('cashledger', $l->cash_account_uid), $this->cashCoaUid($l->cash_account_uid));
         $debit = $amount > 0 ? $amount : 0;
         $credit = $amount < 0 ? -$amount : 0;
         $this->addLine($lines, $coa, $date, $debit, $credit, 'cash_ledger', $l->uid, 'Kas (' . $l->kategori . ')');

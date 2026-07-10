@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\ExpenseCategoryController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\ChartOfAccountController;
+use App\Http\Controllers\Api\V1\CoaMappingController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\ManualJournalController;
 use App\Models\Sale;
@@ -401,6 +402,8 @@ Route::prefix('v1')->group(function () {
             Route::post('chart-of-accounts', [ChartOfAccountController::class, 'store']);
             Route::put('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'update']);
             Route::delete('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'destroy']);
+            Route::get('coa-mappings', [CoaMappingController::class, 'index']);
+            Route::put('coa-mappings', [CoaMappingController::class, 'update']);
         });
     });
 
