@@ -5824,6 +5824,137 @@
                 }
             }
         },
+        "/api/v1/purchase/receiving/debts/summary": {
+            "get": {
+                "tags": [
+                    "Purchase Receiving"
+                ],
+                "summary": "Summary of outstanding debt aggregated per supplier",
+                "description": "Returns a list of suppliers with their total invoice amount, total amount paid, and total outstanding debt from active receivings. Access is restricted to users with 'view_purchase' or 'manage_purchase' permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Search by supplier name or phone number.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Filter receivings from date (YYYY-MM-DD)"
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Filter receivings to date (YYYY-MM-DD)"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Aggregated debt list per supplier.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "supplier_uid": {
+                                                        "type": "string",
+                                                        "format": "uuid",
+                                                        "example": "9a5b3a32-1234-5678-abcd-1234567890ab"
+                                                    },
+                                                    "nama_supplier": {
+                                                        "type": "string",
+                                                        "example": "PT Sembako Makmur"
+                                                    },
+                                                    "email": {
+                                                        "type": "string",
+                                                        "format": "email",
+                                                        "nullable": true,
+                                                        "example": "supplier@example.com"
+                                                    },
+                                                    "nomor_telepon": {
+                                                        "type": "string",
+                                                        "nullable": true,
+                                                        "example": "08123456789"
+                                                    },
+                                                    "alamat": {
+                                                        "type": "string",
+                                                        "nullable": true,
+                                                        "example": "Jl. Raya No. 12"
+                                                    },
+                                                    "total_nilai_faktur": {
+                                                        "type": "integer",
+                                                        "example": 500000
+                                                    },
+                                                    "total_dibayar": {
+                                                        "type": "integer",
+                                                        "example": 200000
+                                                    },
+                                                    "total_hutang": {
+                                                        "type": "integer",
+                                                        "example": 300000
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "current_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "last_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "example": 15
+                                                },
+                                                "total": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthenticated."
+                    },
+                    "403": {
+                        "description": "Forbidden."
+                    }
+                }
+            }
+        },
         "/api/v1/purchase/receiving/scan": {
             "post": {
                 "tags": [
