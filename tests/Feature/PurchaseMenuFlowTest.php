@@ -1232,6 +1232,44 @@ class PurchaseMenuFlowTest extends TestCase
         $this->assertNotContains($receivingPending->uid, $uidsPaid);
     }
 
+    public function test_debt_index_supplier_uid_filter(): void
+    {
+        $otherSupplier = Supplier::create([
+            'nama' => 'PT Supplier Ketiga',
+            'kontak' => 'Candra',
+            'telepon' => '08345678901',
+        ]);
+
+        $receiving1 = StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-DEBT-F1-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'status_pembayaran' => 'pending',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $receiving2 = StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-DEBT-F2-' . uniqid(),
+            'supplier_uid' => $otherSupplier->uid,
+            'supplier' => $otherSupplier->nama,
+            'status_pembayaran' => 'unpaid',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        // Filter by supplier_uid = $this->supplier->uid
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/purchase/receiving/debts?supplier_uid={$this->supplier->uid}");
+        $response->assertStatus(200);
+        $data = $response->json('data');
+        $uids = array_column($data, 'uid');
+        $this->assertContains($receiving1->uid, $uids);
+        $this->assertNotContains($receiving2->uid, $uids);
+    }
+
     public function test_receiving_debts_summary(): void
     {
         // 1. Create another supplier

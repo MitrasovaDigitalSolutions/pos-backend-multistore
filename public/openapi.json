@@ -5712,6 +5712,16 @@
                 ],
                 "parameters": [
                     {
+                        "name": "supplier_uid",
+                        "in": "query",
+                        "required": false,
+                        "description": "Filter by supplier UID.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
                         "name": "q",
                         "in": "query",
                         "required": false,

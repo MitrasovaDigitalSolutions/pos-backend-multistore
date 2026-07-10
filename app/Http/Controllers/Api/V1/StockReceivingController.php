@@ -78,6 +78,10 @@ class StockReceivingController extends Controller
         ->with(['user', 'supplier_relationship'])
         ->whereIn('status_pembayaran', ['pending', 'unpaid', 'partial']);
 
+        if ($request->filled('supplier_uid')) {
+            $query->where('supplier_uid', $request->input('supplier_uid'));
+        }
+
         if ($request->filled('tanggal_dari')) {
             $query->whereDate('tanggal_terima', '>=', $request->input('from'));
         }
