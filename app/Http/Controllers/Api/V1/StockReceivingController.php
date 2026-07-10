@@ -38,6 +38,11 @@ class StockReceivingController extends Controller
             $query->where('purchase_order_uid', $request->input('purchase_order_uid'));
         }
 
+        // Filter status_pembayaran
+        if ($request->filled('status_pembayaran')) {
+            $query->where('status_pembayaran', $request->string('status_pembayaran'));
+        }
+
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
             $keyword = (string) $search;

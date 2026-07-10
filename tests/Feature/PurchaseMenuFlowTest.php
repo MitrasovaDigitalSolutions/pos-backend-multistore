@@ -1192,4 +1192,43 @@ class PurchaseMenuFlowTest extends TestCase
         $this->assertEquals(0, $receiving->fresh()->sisa_hutang);
         $this->assertEquals('paid', $receiving->fresh()->status_pembayaran);
     }
+
+    public function test_receiving_list_payment_status_filter(): void
+    {
+        $receivingPending = StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-PENDING-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'status_pembayaran' => 'pending',
+            'status' => 'draft',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $receivingPaid = StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-PAID-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'status_pembayaran' => 'paid',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        // Filter pending
+        $responsePending = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving?status_pembayaran=pending');
+        $responsePending->assertStatus(200);
+        $dataPending = $responsePending->json('data');
+        $uidsPending = array_column($dataPending, 'uid');
+        $this->assertContains($receivingPending->uid, $uidsPending);
+        $this->assertNotContains($receivingPaid->uid, $uidsPending);
+
+        // Filter paid
+        $responsePaid = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving?status_pembayaran=paid');
+        $responsePaid->assertStatus(200);
+        $dataPaid = $responsePaid->json('data');
+        $uidsPaid = array_column($dataPaid, 'uid');
+        $this->assertContains($receivingPaid->uid, $uidsPaid);
+        $this->assertNotContains($receivingPending->uid, $uidsPaid);
+    }
 }
