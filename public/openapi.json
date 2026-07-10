@@ -6807,8 +6807,30 @@
                             "type": "string",
                             "format": "date"
                         },
-                        "description": "Balance sheet date. Defaults to current date.",
-                        "example": "2026-06-18"
+                        "description": "Balance sheet date (cutoff). Defaults to current date.",
+                        "example": "2026-07-10"
+                    },
+                    {
+                        "name": "start_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Optional start of the ledger period to include. Defaults to all history.",
+                        "example": "2023-09-13"
+                    },
+                    {
+                        "name": "end_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Optional end of the ledger period to include. Defaults to as_of_date.",
+                        "example": "2026-07-10"
                     }
                 ],
                 "responses": {
@@ -12885,10 +12907,15 @@
             "BalanceSheetResponse": {
                 "type": "object",
                 "required": [
+                    "status",
                     "message",
                     "data"
                 ],
                 "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "success"
+                    },
                     "message": {
                         "type": "string",
                         "example": "Neraca berhasil diambil."
@@ -12905,15 +12932,13 @@
                     "assets",
                     "liabilities",
                     "equity",
-                    "total_liabilities_and_equity",
-                    "is_balanced",
-                    "details"
+                    "is_balanced"
                 ],
                 "properties": {
                     "as_of_date": {
                         "type": "string",
                         "format": "date",
-                        "example": "2026-06-18"
+                        "example": "2026-07-10"
                     },
                     "assets": {
                         "$ref": "#/components/schemas/BalanceSheetAssets"
@@ -12924,104 +12949,118 @@
                     "equity": {
                         "$ref": "#/components/schemas/BalanceSheetEquity"
                     },
-                    "total_liabilities_and_equity": {
-                        "type": "integer",
-                        "example": 23500000
-                    },
                     "is_balanced": {
                         "type": "boolean",
                         "example": true
+                    }
+                }
+            },
+            "BalanceSheetItem": {
+                "type": "object",
+                "required": [
+                    "nama",
+                    "tipe",
+                    "saldo_normal",
+                    "debit",
+                    "credit",
+                    "amount"
+                ],
+                "properties": {
+                    "kode": {
+                        "type": ["string", "null"],
+                        "nullable": true,
+                        "example": "1-1000",
+                        "description": "Chart of Account code. null for the synthetic 'Laba Rugi Berjalan' (current-period profit) line."
                     },
-                    "details": {
-                        "$ref": "#/components/schemas/BalanceSheetDetails"
+                    "nama": {
+                        "type": "string",
+                        "example": "Kas"
+                    },
+                    "tipe": {
+                        "type": "string",
+                        "enum": ["asset", "liability", "equity", "revenue", "expense"],
+                        "example": "asset"
+                    },
+                    "saldo_normal": {
+                        "type": "string",
+                        "enum": ["debit", "credit"],
+                        "example": "debit"
+                    },
+                    "debit": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 8655698
+                    },
+                    "credit": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 0
+                    },
+                    "amount": {
+                        "type": "number",
+                        "format": "decimal",
+                        "description": "Net balance: debit - credit for debit-normal accounts, credit - debit for credit-normal accounts.",
+                        "example": 8655698
                     }
                 }
             },
             "BalanceSheetAssets": {
                 "type": "object",
                 "required": [
-                    "cash_and_bank",
-                    "inventory",
+                    "items",
                     "total_assets"
                 ],
                 "properties": {
-                    "cash_and_bank": {
-                        "type": "integer",
-                        "example": 15000000
-                    },
-                    "inventory": {
-                        "type": "integer",
-                        "example": 8500000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
                     "total_assets": {
-                        "type": "integer",
-                        "example": 23500000
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 1084501457
                     }
                 }
             },
             "BalanceSheetLiabilities": {
                 "type": "object",
                 "required": [
-                    "accounts_payable",
+                    "items",
                     "total_liabilities"
                 ],
                 "properties": {
-                    "accounts_payable": {
-                        "type": "integer",
-                        "example": 4000000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
                     "total_liabilities": {
-                        "type": "integer",
-                        "example": 4000000
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 155205361
                     }
                 }
             },
             "BalanceSheetEquity": {
                 "type": "object",
                 "required": [
-                    "computed_equity",
+                    "items",
                     "total_equity"
                 ],
                 "properties": {
-                    "computed_equity": {
-                        "type": "integer",
-                        "example": 19500000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
                     "total_equity": {
-                        "type": "integer",
-                        "example": 19500000
-                    }
-                }
-            },
-            "BalanceSheetDetails": {
-                "type": "object",
-                "required": [
-                    "cash_accounts_total",
-                    "inventory_valuation_method",
-                    "supplier_invoice_total",
-                    "supplier_payment_total",
-                    "purchase_return_credit_total"
-                ],
-                "properties": {
-                    "cash_accounts_total": {
-                        "type": "integer",
-                        "example": 15000000
-                    },
-                    "inventory_valuation_method": {
-                        "type": "string",
-                        "example": "stok * harga_beli"
-                    },
-                    "supplier_invoice_total": {
-                        "type": "integer",
-                        "example": 5000000
-                    },
-                    "supplier_payment_total": {
-                        "type": "integer",
-                        "example": 800000
-                    },
-                    "purchase_return_credit_total": {
-                        "type": "integer",
-                        "example": 200000
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 929296096
                     }
                 }
             },
