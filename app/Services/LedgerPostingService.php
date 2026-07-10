@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
 use App\Models\Expense;
 use App\Models\GeneralLedger;
+use App\Models\MemberPayment;
+use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
@@ -83,7 +86,9 @@ class LedgerPostingService
         $q->delete();
     }
 
-    public function saleLines(Sale $sale, bool $withCogs = true): array
+    // ponytail: $withCash=false during backfill (historical cash is seeded as opening balance from
+    // cash_accounts.saldo, which is a per-session snapshot not reconstructable from flows).
+    public function saleLines(Sale $sale, bool $withCash = true): array
     {
         $lines = [];
 
@@ -98,11 +103,13 @@ class LedgerPostingService
         $subtotal = (float) $sale->subtotal;
         $total = $cash + $card + $debt;
 
-        if ($cash > 0) {
-            $this->addLine($lines, '1-1000', $date, $cash, 0, 'sale', $sale->uid, 'Penjualan tunai');
-        }
-        if ($card > 0) {
-            $this->addLine($lines, '1-1100', $date, $card, 0, 'sale', $sale->uid, 'Penjualan kartu');
+        if ($withCash) {
+            if ($cash > 0) {
+                $this->addLine($lines, '1-1000', $date, $cash, 0, 'sale', $sale->uid, 'Penjualan tunai');
+            }
+            if ($card > 0) {
+                $this->addLine($lines, '1-1100', $date, $card, 0, 'sale', $sale->uid, 'Penjualan kartu');
+            }
         }
         if ($debt > 0) {
             $this->addLine($lines, '1-1200', $date, $debt, 0, 'sale', $sale->uid, 'Piutang usaha');
@@ -117,15 +124,13 @@ class LedgerPostingService
             $this->addLine($lines, '4-1200', $date, -$residual, 0, 'sale', $sale->uid, 'Diskon penjualan');
         }
 
-        if ($withCogs) {
-            $cogs = 0;
-            foreach ($sale->items as $item) {
-                $cogs += (float) $item->harga_beli * (float) $item->kuantitas;
-            }
-            if ($cogs > 0) {
-                $this->addLine($lines, '5-1800', $date, $cogs, 0, 'sale', $sale->uid, 'HPP');
-                $this->addLine($lines, '1-1300', $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan');
-            }
+        $cogs = 0;
+        foreach ($sale->items as $item) {
+            $cogs += (float) $item->harga_beli * (float) $item->kuantitas;
+        }
+        if ($cogs > 0) {
+            $this->addLine($lines, '5-1800', $date, $cogs, 0, 'sale', $sale->uid, 'HPP');
+            $this->addLine($lines, '1-1300', $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan');
         }
 
         return $lines;
@@ -150,7 +155,7 @@ class LedgerPostingService
         return $lines;
     }
 
-    public function supplierPaymentLines(SupplierPayment $payment): array
+    public function supplierPaymentLines(SupplierPayment $payment, bool $withCash = true): array
     {
         $lines = [];
 
@@ -163,13 +168,15 @@ class LedgerPostingService
 
         if ($amount > 0) {
             $this->addLine($lines, '2-1000', $date, $amount, 0, 'supplier_payment', $payment->uid, 'Hutang usaha');
-            $this->addLine($lines, $this->cashCoaUid($payment->cash_account_uid), $date, 0, $amount, 'supplier_payment', $payment->uid, 'Kas');
+            if ($withCash) {
+                $this->addLine($lines, $this->cashCoaUid($payment->cash_account_uid), $date, 0, $amount, 'supplier_payment', $payment->uid, 'Kas');
+            }
         }
 
         return $lines;
     }
 
-    public function expenseLines(Expense $expense): array
+    public function expenseLines(Expense $expense, bool $withCash = true): array
     {
         $lines = [];
 
@@ -178,8 +185,81 @@ class LedgerPostingService
 
         if ($amount > 0) {
             $this->addLine($lines, '5-1000', $date, $amount, 0, 'expense', $expense->uid, 'Beban operasional');
-            $this->addLine($lines, $this->cashCoaUid($expense->cash_account_uid), $date, 0, $amount, 'expense', $expense->uid, 'Kas');
+            if ($withCash) {
+                $this->addLine($lines, $this->cashCoaUid($expense->cash_account_uid), $date, 0, $amount, 'expense', $expense->uid, 'Kas');
+            }
         }
+
+        return $lines;
+    }
+
+    // ponytail: member payment reduces AR (1-1200). Cash side is posted by the CashLedger observer
+    // (kategori 'debt_payment'), so no cash line here.
+    public function memberPaymentLines(MemberPayment $payment): array
+    {
+        $lines = [];
+
+        if ($payment->status === 'void') {
+            return $lines;
+        }
+
+        $date = $payment->tanggal_bayar->toDateString();
+        $reduction = (float) $payment->hutang_sebelum - (float) $payment->hutang_sesudah;
+        if ($reduction > 0) {
+            $this->addLine($lines, '1-1200', $date, 0, $reduction, 'member_payment', $payment->uid, 'Piutang usaha');
+        }
+
+        return $lines;
+    }
+
+    // ponytail: purchase return reduces AP (2-1000); non-refund settlements also return inventory (1-1300).
+    // Refund cash is posted by the CashLedger observer (kategori 'purchase_return_refund').
+    public function purchaseReturnLines(PurchaseReturn $return): array
+    {
+        $lines = [];
+
+        if ($return->status !== 'completed') {
+            return $lines;
+        }
+
+        $date = $return->tanggal_retur->toDateString();
+        foreach ($return->settlements as $settlement) {
+            if ($settlement->status === 'void') {
+                continue;
+            }
+            $amount = (float) $settlement->amount;
+            if ($amount <= 0) {
+                continue;
+            }
+            $this->addLine($lines, '2-1000', $date, $amount, 0, 'purchase_return', $return->uid, 'Hutang usaha');
+            if ($settlement->resolution_type !== 'refund') {
+                $this->addLine($lines, '1-1300', $date, 0, $amount, 'purchase_return', $return->uid, 'Persediaan');
+            }
+        }
+
+        return $lines;
+    }
+
+    // ponytail: cash side of a CashLedger row. Skips 'sales'/'supplier_payment' (their transaction
+    // observers already post cash). Used by the observer for transfers + manual cash adjustments.
+    public function cashLedgerLines(CashLedger $l): array
+    {
+        $lines = [];
+
+        if (in_array($l->kategori, ['sales', 'supplier_payment'], true)) {
+            return $lines;
+        }
+
+        $amount = (float) $l->amount;
+        if ($amount == 0) {
+            return $lines;
+        }
+
+        $date = $l->created_at ? $l->created_at->toDateString() : now()->toDateString();
+        $coa = $this->cashCoaUid($l->cash_account_uid);
+        $debit = $amount > 0 ? $amount : 0;
+        $credit = $amount < 0 ? -$amount : 0;
+        $this->addLine($lines, $coa, $date, $debit, $credit, 'cash_ledger', $l->uid, 'Kas (' . $l->kategori . ')');
 
         return $lines;
     }
@@ -192,6 +272,9 @@ class LedgerPostingService
             $model instanceof StockReceiving => $this->stockReceivingLines($model),
             $model instanceof SupplierPayment => $this->supplierPaymentLines($model),
             $model instanceof Expense => $this->expenseLines($model),
+            $model instanceof MemberPayment => $this->memberPaymentLines($model),
+            $model instanceof PurchaseReturn => $this->purchaseReturnLines($model),
+            $model instanceof CashLedger => $this->cashLedgerLines($model),
             default => [],
         };
 
@@ -200,6 +283,9 @@ class LedgerPostingService
             $model instanceof StockReceiving => 'stock_receiving',
             $model instanceof SupplierPayment => 'supplier_payment',
             $model instanceof Expense => 'expense',
+            $model instanceof MemberPayment => 'member_payment',
+            $model instanceof PurchaseReturn => 'purchase_return',
+            $model instanceof CashLedger => 'cash_ledger',
         };
 
         $this->clear($refType, $model->uid);

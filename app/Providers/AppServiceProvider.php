@@ -10,7 +10,10 @@ use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Filesystem;
 use Masbug\Flysystem\GoogleDriveAdapter;
 use App\Models\AppSetting;
+use App\Models\CashLedger;
 use App\Models\Expense;
+use App\Models\MemberPayment;
+use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
@@ -38,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
         Expense::observe(GeneralLedgerObserver::class);
         StockReceiving::observe(GeneralLedgerObserver::class);
         SupplierPayment::observe(GeneralLedgerObserver::class);
+        MemberPayment::observe(GeneralLedgerObserver::class);
+        PurchaseReturn::observe(GeneralLedgerObserver::class);
+        CashLedger::observe(GeneralLedgerObserver::class);
 
         // Throttle login attempts per username + IP to mitigate brute force
         // and credential-stuffing attacks.
