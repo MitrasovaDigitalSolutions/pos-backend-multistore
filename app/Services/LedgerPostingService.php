@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashAccount;
+use App\Models\ChartOfAccount;
+use App\Models\Expense;
+use App\Models\GeneralLedger;
+use App\Models\Sale;
+use App\Models\StockReceiving;
+use App\Models\SupplierPayment;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class LedgerPostingService
+{
+    private array $coaCache = [];
+
+    private function coaUid(string $kode): string
+    {
+        if (!isset($this->coaCache[$kode])) {
+            $coa = ChartOfAccount::where('kode', $kode)->firstOrFail();
+            $this->coaCache[$kode] = $coa->uid;
+        }
+
+        return $this->coaCache[$kode];
+    }
+
+    // ponytail: returns a CoA kode, not a uid; addLine() converts kode->uid once
+    private function cashCoaUid(?string $cashAccountUid): string
+    {
+        if ($cashAccountUid) {
+            $ca = CashAccount::find($cashAccountUid);
+            if ($ca && $ca->tipe === 'bank') {
+                return '1-1100';
+            }
+        }
+
+        return '1-1000';
+    }
+
+    private function addLine(array &$lines, string $coaKode, string $date, float $debit, float $credit, string $refType, ?string $refUid, string $desc): void
+    {
+        if ($debit == 0 && $credit == 0) {
+            return;
+        }
+
+        $lines[] = [
+            'chart_of_account_uid' => $this->coaUid($coaKode),
+            'transaction_date' => $date,
+            'debit' => $debit,
+            'credit' => $credit,
+            'reference_type' => $refType,
+            'reference_uid' => $refUid,
+            'description' => $desc,
+        ];
+    }
+
+    // ponytail: bulk insert with generated uuids + timestamps; far faster than per-row Eloquent create()
+    public function insertLines(array $lines): void
+    {
+        if (empty($lines)) {
+            return;
+        }
+
+        $now = now();
+        foreach ($lines as &$line) {
+            $line['uid'] = (string) Str::uuid();
+            $line['created_at'] = $now;
+            $line['updated_at'] = $now;
+        }
+
+        DB::table('general_ledger')->insert($lines);
+    }
+
+    public function clear(string $refType, ?string $refUid = null): void
+    {
+        $q = GeneralLedger::where('reference_type', $refType);
+        if ($refUid !== null) {
+            $q->where('reference_uid', $refUid);
+        }
+        $q->delete();
+    }
+
+    public function saleLines(Sale $sale, bool $withCogs = true): array
+    {
+        $lines = [];
+
+        if ($sale->status !== 'completed') {
+            return $lines;
+        }
+
+        $date = $sale->created_at->toDateString();
+        $cash = (float) $sale->cash_amount;
+        $card = (float) $sale->card_amount;
+        $debt = (float) $sale->debt_amount;
+        $subtotal = (float) $sale->subtotal;
+        $total = $cash + $card + $debt;
+
+        if ($cash > 0) {
+            $this->addLine($lines, '1-1000', $date, $cash, 0, 'sale', $sale->uid, 'Penjualan tunai');
+        }
+        if ($card > 0) {
+            $this->addLine($lines, '1-1100', $date, $card, 0, 'sale', $sale->uid, 'Penjualan kartu');
+        }
+        if ($debt > 0) {
+            $this->addLine($lines, '1-1200', $date, $debt, 0, 'sale', $sale->uid, 'Piutang usaha');
+        }
+
+        $this->addLine($lines, '4-1000', $date, 0, $subtotal, 'sale', $sale->uid, 'Pendapatan penjualan');
+
+        $residual = $total - $subtotal;
+        if ($residual > 0) {
+            $this->addLine($lines, '4-1200', $date, 0, $residual, 'sale', $sale->uid, 'Pajak/diskon penjualan');
+        } elseif ($residual < 0) {
+            $this->addLine($lines, '4-1200', $date, -$residual, 0, 'sale', $sale->uid, 'Diskon penjualan');
+        }
+
+        if ($withCogs) {
+            $cogs = 0;
+            foreach ($sale->items as $item) {
+                $cogs += (float) $item->harga_beli * (float) $item->kuantitas;
+            }
+            if ($cogs > 0) {
+                $this->addLine($lines, '5-1800', $date, $cogs, 0, 'sale', $sale->uid, 'HPP');
+                $this->addLine($lines, '1-1300', $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan');
+            }
+        }
+
+        return $lines;
+    }
+
+    public function stockReceivingLines(StockReceiving $receiving): array
+    {
+        $lines = [];
+
+        if ($receiving->status === 'void') {
+            return $lines;
+        }
+
+        $date = $receiving->tanggal_terima->toDateString();
+        $nilai = (float) $receiving->nilai_faktur;
+
+        if ($nilai > 0) {
+            $this->addLine($lines, '1-1300', $date, $nilai, 0, 'stock_receiving', $receiving->uid, 'Persediaan');
+            $this->addLine($lines, '2-1000', $date, 0, $nilai, 'stock_receiving', $receiving->uid, 'Hutang usaha');
+        }
+
+        return $lines;
+    }
+
+    public function supplierPaymentLines(SupplierPayment $payment): array
+    {
+        $lines = [];
+
+        if ($payment->status === 'void') {
+            return $lines;
+        }
+
+        $date = $payment->tanggal_bayar->toDateString();
+        $amount = (float) $payment->jumlah_bayar;
+
+        if ($amount > 0) {
+            $this->addLine($lines, '2-1000', $date, $amount, 0, 'supplier_payment', $payment->uid, 'Hutang usaha');
+            $this->addLine($lines, $this->cashCoaUid($payment->cash_account_uid), $date, 0, $amount, 'supplier_payment', $payment->uid, 'Kas');
+        }
+
+        return $lines;
+    }
+
+    public function expenseLines(Expense $expense): array
+    {
+        $lines = [];
+
+        $date = $expense->tanggal->toDateString();
+        $amount = (float) $expense->amount;
+
+        if ($amount > 0) {
+            $this->addLine($lines, '5-1000', $date, $amount, 0, 'expense', $expense->uid, 'Beban operasional');
+            $this->addLine($lines, $this->cashCoaUid($expense->cash_account_uid), $date, 0, $amount, 'expense', $expense->uid, 'Kas');
+        }
+
+        return $lines;
+    }
+
+    // Observer entry point: clear existing lines for this record, then insert fresh ones.
+    public function post(Model $model): void
+    {
+        $lines = match (true) {
+            $model instanceof Sale => $this->saleLines($model),
+            $model instanceof StockReceiving => $this->stockReceivingLines($model),
+            $model instanceof SupplierPayment => $this->supplierPaymentLines($model),
+            $model instanceof Expense => $this->expenseLines($model),
+            default => [],
+        };
+
+        $refType = match (true) {
+            $model instanceof Sale => 'sale',
+            $model instanceof StockReceiving => 'stock_receiving',
+            $model instanceof SupplierPayment => 'supplier_payment',
+            $model instanceof Expense => 'expense',
+        };
+
+        $this->clear($refType, $model->uid);
+        $this->insertLines($lines);
+    }
+}

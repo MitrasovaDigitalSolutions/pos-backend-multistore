@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Observers;
+
+use App\Models\Expense;
+use App\Models\Sale;
+use App\Models\StockReceiving;
+use App\Models\SupplierPayment;
+use App\Services\LedgerPostingService;
+use Illuminate\Database\Eloquent\Model;
+
+class GeneralLedgerObserver
+{
+    public function __construct(private LedgerPostingService $ledger)
+    {
+    }
+
+    public function created(Model $model): void
+    {
+        $this->dispatch($model);
+    }
+
+    public function updated(Model $model): void
+    {
+        $this->dispatch($model);
+    }
+
+    public function deleted(Model $model): void
+    {
+        $this->ledger->clear($this->type($model), $model->uid);
+    }
+
+    private function dispatch(Model $model): void
+    {
+        $this->ledger->post($model);
+    }
+
+    private function type(Model $model): string
+    {
+        return match (true) {
+            $model instanceof Sale => 'sale',
+            $model instanceof Expense => 'expense',
+            $model instanceof StockReceiving => 'stock_receiving',
+            $model instanceof SupplierPayment => 'supplier_payment',
+        };
+    }
+}
