@@ -35,6 +35,7 @@ class BalanceSheetService
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
             ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
             ->where('manual_journals.transaction_date', '<=', $endDate)
+            ->where('manual_journals.status', 'posted')
             ->groupBy('manual_journal_lines.chart_of_account_uid')
             ->get()
             ->keyBy('chart_of_account_uid');

@@ -7,6 +7,7 @@ use App\Models\ChartOfAccount;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\GeneralLedger;
+use App\Models\ManualJournal;
 use App\Models\TransactionCoaMapping;
 use App\Models\User;
 use App\Jobs\RunLedgerBackfill;
@@ -55,6 +56,7 @@ class GeneralLedgerTest extends TestCase
         ]);
 
         $this->adminUser = User::create([
+            'uid' => (string) \Illuminate\Support\Str::uuid(),
             'name' => 'Admin POS',
             'username' => 'admin_pos',
             'password' => Hash::make('password'),
@@ -282,5 +284,59 @@ class GeneralLedgerTest extends TestCase
         // Backfill rebuilds from source transactions. Cash lines are seeded as opening balance
         // (withCash=false), so only the non-cash operational line is re-posted: 1 row.
         $this->assertSame(1, GeneralLedger::where('reference_type', 'expense')->count());
+    }
+
+    /** Voided manual journals must NOT appear in buku besar or neraca. */
+    public function test_voided_manual_journal_excluded_from_reports(): void
+    {
+        $kas = ChartOfAccount::where('kode', '1-1000')->first();
+        $pendapatan = ChartOfAccount::where('kode', '4-1000')->first();
+        $this->assertNotNull($kas);
+        $this->assertNotNull($pendapatan);
+
+        // Post a balanced manual journal (Kas debit = Pendapatan kredit).
+        $store = $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/manual-journals', [
+                'transaction_date' => '2026-07-10',
+                'reference_number' => 'MJ-TEST-0001',
+                'description' => 'Jurnal tes',
+                'status' => 'posted',
+                'lines' => [
+                    ['chart_of_account_uid' => $kas->uid, 'debit' => 100000, 'credit' => 0, 'description' => 'Kas'],
+                    ['chart_of_account_uid' => $pendapatan->uid, 'debit' => 0, 'credit' => 100000, 'description' => 'Pendapatan'],
+                ],
+            ]);
+        $store->assertStatus(201);
+        $journalUid = $store->json('data.uid') ?? ManualJournal::first()->uid;
+
+        // Appears in buku besar before void.
+        $ledger = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger')
+            ->json('data');
+        $this->assertNotEmpty(collect($ledger)->where('reference_type', 'manual_journal')->all());
+
+        // Appears in neraca (revenue) before void.
+        $bs = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/balance-sheet')
+            ->json('data');
+        $this->assertGreaterThan(0, (int) ($bs['revenue']['total_revenue'] ?? 0));
+
+        // Void it.
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->deleteJson('/api/v1/manual-journals/' . $journalUid)
+            ->assertStatus(200);
+        $this->assertEquals('voided', ManualJournal::find($journalUid)->status);
+
+        // Gone from buku besar.
+        $ledgerAfter = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger')
+            ->json('data');
+        $this->assertEmpty(collect($ledgerAfter)->where('reference_type', 'manual_journal')->all());
+
+        // Gone from neraca (revenue back to 0 for this journal's contribution).
+        $bsAfter = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/balance-sheet')
+            ->json('data');
+        $this->assertEquals(0, (int) ($bsAfter['revenue']['total_revenue'] ?? 0));
     }
 }

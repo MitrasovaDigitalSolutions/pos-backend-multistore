@@ -19,7 +19,7 @@ class ManualJournalController extends Controller
     public function store(ManualJournalRequest $request)
     {
         $validated = $request->validated();
-        $validated['created_by'] = request()->user()->uid ?? null;
+        $validated['created_by'] = auth('sanctum')->user()->uid ?? null;
 
         try {
             DB::beginTransaction();
