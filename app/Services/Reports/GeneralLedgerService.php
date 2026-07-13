@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Models\ChartOfAccount;
 use App\Models\GeneralLedger;
 use App\Models\ManualJournalLine;
+use App\Models\TransactionCoaMapping;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +20,12 @@ class GeneralLedgerService
         $accountUid = $request->filled('chart_of_account_uid') ? $request->string('chart_of_account_uid')->toString() : null;
         $perPage = min((int) $request->query('per_page', 50), 200);
 
+        // ponytail: operational rows reference their mapping; resolve the CURRENT CoA at read time via
+        // COALESCE(mapping CoA, direct CoA). No SQL JOIN — the ~20-row mapping map is resolved in PHP.
         $gl = DB::table('general_ledger')
             ->select(
                 'general_ledger.uid',
+                'general_ledger.transaction_coa_mapping_uid',
                 'general_ledger.chart_of_account_uid',
                 'general_ledger.transaction_date',
                 'general_ledger.debit',
@@ -33,12 +37,13 @@ class GeneralLedgerService
             )
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
             ->where('transaction_date', '<=', $endDate)
-            ->when($accountUid, fn($q) => $q->where('chart_of_account_uid', $accountUid));
+            ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) = ?', [$accountUid]));
 
         $mj = DB::table('manual_journal_lines')
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
             ->select(
                 'manual_journal_lines.uid',
+                DB::raw('NULL as transaction_coa_mapping_uid'),
                 'manual_journal_lines.chart_of_account_uid',
                 'manual_journals.transaction_date',
                 'manual_journal_lines.debit',
@@ -61,16 +66,28 @@ class GeneralLedgerService
 
         $paginated = $wrapped->paginate($perPage);
 
-        $uids = collect($paginated->items())->pluck('chart_of_account_uid')->unique()->filter();
-        $coas = ChartOfAccount::whereIn('uid', $uids)->get()->keyBy('uid');
+        // mapping uid -> current CoA uid (operational rows resolve through this)
+        $mappingMap = TransactionCoaMapping::pluck('chart_of_account_uid', 'uid')->toArray();
 
-        $items = collect($paginated->items())->map(function ($row) use ($coas) {
-            $coa = $coas->get($row->chart_of_account_uid);
+        $items = collect($paginated->items())->map(function ($row) use ($mappingMap) {
+            $coaUid = $row->transaction_coa_mapping_uid
+                ? ($mappingMap[$row->transaction_coa_mapping_uid] ?? $row->chart_of_account_uid)
+                : $row->chart_of_account_uid;
+            $row->resolved_coa_uid = $coaUid;
+
+            return $row;
+        });
+
+        $coaUids = $items->pluck('resolved_coa_uid')->unique()->filter();
+        $coas = ChartOfAccount::whereIn('uid', $coaUids)->get()->keyBy('uid');
+
+        $items = $items->map(function ($row) use ($coas) {
+            $coa = $coas->get($row->resolved_coa_uid);
 
             return [
                 'uid' => $row->uid,
                 'transaction_date' => $row->transaction_date,
-                'chart_of_account_uid' => $row->chart_of_account_uid,
+                'chart_of_account_uid' => $row->resolved_coa_uid,
                 'kode' => $coa?->kode,
                 'nama' => $coa?->nama,
                 'saldo_normal' => $coa?->saldo_normal,

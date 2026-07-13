@@ -210,4 +210,69 @@ class GeneralLedgerTest extends TestCase
             ->coaUidForSlot('sale', 'sale_revenue', '4-1000');
         $this->assertEquals($target->uid, $resolved);
     }
+
+    /** Changing a mapping auto-adjusts existing operational GL rows at read time (no backfill). */
+    public function test_changing_mapping_auto_adjusts_gl_without_backfill(): void
+    {
+        $this->postExpense();
+        $expense = Expense::first();
+
+        $mapping = TransactionCoaMapping::where('transaction_type', 'expense')
+            ->where('slot', 'expense_account')
+            ->first();
+        $this->assertNotNull($mapping);
+        $oldCoa = $mapping->chart_of_account_uid;
+
+        // A different CoA to remap to.
+        $newCoa = ChartOfAccount::where('uid', '!=', $oldCoa)->first();
+        $this->assertNotNull($newCoa);
+        $this->assertNotEquals($oldCoa, $newCoa->uid);
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->putJson('/api/v1/coa-mappings', [
+                'mappings' => [
+                    [
+                        'transaction_type' => 'expense',
+                        'slot' => 'expense_account',
+                        'chart_of_account_uid' => $newCoa->uid,
+                    ],
+                ],
+            ]);
+        $response->assertStatus(200);
+
+        // Read the general ledger; the expense's operational row must now resolve to the new CoA,
+        // without any backfill.
+        $ledger = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger')
+            ->json('data');
+
+        $expenseRows = collect($ledger)->where('reference_type', 'expense')->all();
+        $this->assertNotEmpty($expenseRows);
+
+        $adjusted = false;
+        foreach ($expenseRows as $row) {
+            if ($row['description'] === 'Beban operasional') {
+                $this->assertEquals($newCoa->uid, $row['chart_of_account_uid']);
+                $adjusted = true;
+            }
+        }
+        $this->assertTrue($adjusted, 'Expense operational row should resolve to the new CoA.');
+    }
+
+    /** Backfill endpoint rebuilds general_ledger and returns success. */
+    public function test_ledger_backfill_endpoint(): void
+    {
+        $this->postExpense();
+        $this->assertSame(2, GeneralLedger::where('reference_type', 'expense')->count());
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/ledger/backfill');
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('status', 'success');
+
+        // Backfill rebuilds from source transactions. Cash lines are seeded as opening balance
+        // (withCash=false), so only the non-cash operational line is re-posted: 1 row.
+        $this->assertSame(1, GeneralLedger::where('reference_type', 'expense')->count());
+    }
 }

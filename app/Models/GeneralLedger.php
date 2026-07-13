@@ -18,6 +18,7 @@ class GeneralLedger extends Model
 
     protected $fillable = [
         'chart_of_account_uid',
+        'transaction_coa_mapping_uid',
         'transaction_date',
         'debit',
         'credit',
