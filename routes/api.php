@@ -406,6 +406,7 @@ Route::prefix('v1')->group(function () {
             Route::get('coa-mappings', [CoaMappingController::class, 'index']);
             Route::put('coa-mappings', [CoaMappingController::class, 'update']);
             Route::post('ledger/backfill', [LedgerController::class, 'backfill']);
+            Route::get('ledger/backfill/status', [LedgerController::class, 'backfillStatus']);
         });
     });
 

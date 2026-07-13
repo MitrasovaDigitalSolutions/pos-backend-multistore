@@ -9,11 +9,14 @@ use App\Models\ExpenseCategory;
 use App\Models\GeneralLedger;
 use App\Models\TransactionCoaMapping;
 use App\Models\User;
+use App\Jobs\RunLedgerBackfill;
 use App\Services\LedgerPostingService;
 use Database\Seeders\ChartOfAccountSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\TransactionCoaMappingSeeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -259,17 +262,22 @@ class GeneralLedgerTest extends TestCase
         $this->assertTrue($adjusted, 'Expense operational row should resolve to the new CoA.');
     }
 
-    /** Backfill endpoint rebuilds general_ledger and returns success. */
+    /** Backfill endpoint queues a background job (202) and the job rebuilds general_ledger. */
     public function test_ledger_backfill_endpoint(): void
     {
         $this->postExpense();
         $this->assertSame(2, GeneralLedger::where('reference_type', 'expense')->count());
 
+        Queue::fake();
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/ledger/backfill');
 
-        $response->assertStatus(200);
-        $response->assertJsonPath('status', 'success');
+        $response->assertStatus(202);
+        $response->assertJsonPath('data.status', 'queued');
+        Queue::assertPushed(RunLedgerBackfill::class);
+
+        // Run the queued job synchronously to verify it rebuilds the ledger.
+        (new RunLedgerBackfill())->handle();
 
         // Backfill rebuilds from source transactions. Cash lines are seeded as opening balance
         // (withCash=false), so only the non-cash operational line is re-posted: 1 row.
