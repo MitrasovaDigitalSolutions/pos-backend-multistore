@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\CashDrawer;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\AppSetting;
@@ -24,6 +25,11 @@ class DatabaseSeeder extends Seeder
             MemberSeeder::class,
             ChartOfAccountSeeder::class,
         ]);
+
+        CashDrawer::firstOrCreate(
+            ['nama' => 'Laci Kasir Utama'],
+            ['store_uid' => 'default', 'saldo' => 0],
+        );
 
         $register = \App\Models\CashAccount::firstOrCreate([
             'tipe' => 'register',
