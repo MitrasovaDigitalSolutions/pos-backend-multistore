@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Sale;
 use App\Services\Reports\BalanceSheetService;
+use App\Services\Reports\GeneralLedgerService;
 use App\Services\Reports\LabaRugiService;
 use App\Services\Reports\PembelianService;
 use App\Services\Reports\PenjualanService;
@@ -19,6 +20,7 @@ class ReportController extends Controller
     public function __construct(
         protected SummaryService $summaryService,
         protected BalanceSheetService $balanceSheetService,
+        protected GeneralLedgerService $generalLedgerService,
         protected LabaRugiService $labaRugiService,
         protected PengeluaranService $pengeluaranService,
         protected PembelianService $pembelianService,
@@ -34,6 +36,11 @@ class ReportController extends Controller
     public function balanceSheet(Request $request): JsonResponse
     {
         return $this->balanceSheetService->balanceSheet($request);
+    }
+
+    public function generalLedger(Request $request): JsonResponse
+    {
+        return $this->generalLedgerService->ledger($request);
     }
 
     public function daily(Request $request): JsonResponse

@@ -1,0 +1,348 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CashAccount;
+use App\Models\CashLedger;
+use App\Models\ChartOfAccount;
+use App\Models\Expense;
+use App\Models\GeneralLedger;
+use App\Models\MemberPayment;
+use App\Models\PurchaseReturn;
+use App\Models\Sale;
+use App\Models\StockReceiving;
+use App\Models\SupplierPayment;
+use App\Models\TransactionCoaMapping;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class LedgerPostingService
+{
+    private array $coaCache = [];
+    private array $mappingCache = [];
+
+    // ponytail: observer is a shared singleton, so caches persist across requests.
+    // Invalidate after a mapping change (or in tests) so new transactions use fresh data.
+    public function clearCaches(): void
+    {
+        $this->coaCache = [];
+        $this->mappingCache = [];
+    }
+
+    private function coaUid(string $kode): string
+    {
+        if (!isset($this->coaCache[$kode])) {
+            $coa = ChartOfAccount::where('kode', $kode)->firstOrFail();
+            $this->coaCache[$kode] = $coa->uid;
+        }
+
+        return $this->coaCache[$kode];
+    }
+
+    // ponytail: returns a CoA kode, not a uid; addLine() converts kode->uid once
+    private function cashCoaUid(?string $cashAccountUid): string
+    {
+        if ($cashAccountUid) {
+            $ca = CashAccount::find($cashAccountUid);
+            if ($ca && $ca->tipe === 'bank') {
+                return '1-1100';
+            }
+        }
+
+        return '1-1000';
+    }
+
+    // ponytail: cache each transaction_type as slot => ['uid' => mapping row uid, 'coa' => resolved CoA uid].
+    // Operational GL rows store the mapping uid so reports resolve the CURRENT CoA at read time
+    // (changing a mapping auto-updates all historical rows without a backfill).
+    private function loadMappingCache(string $type): void
+    {
+        if (!isset($this->mappingCache[$type])) {
+            $this->mappingCache[$type] = [];
+            foreach (TransactionCoaMapping::where('transaction_type', $type)->get() as $m) {
+                $this->mappingCache[$type][$m->slot] = [
+                    'uid' => $m->uid,
+                    'coa' => $m->chart_of_account_uid,
+                ];
+            }
+        }
+    }
+
+    // ponytail: resolve the CoA for a (transaction_type, slot) from the user mapping,
+    // falling back to the original hardcoded kode when no mapping row exists.
+    public function coaUidForSlot(string $type, string $slot, string $fallbackKode): string
+    {
+        $this->loadMappingCache($type);
+
+        return $this->mappingCache[$type][$slot]['coa'] ?? $this->coaUid($fallbackKode);
+    }
+
+    // ponytail: the mapping row uid for a (transaction_type, slot); null when no mapping exists.
+    public function mappingUidForSlot(string $type, string $slot): ?string
+    {
+        $this->loadMappingCache($type);
+
+        return $this->mappingCache[$type][$slot]['uid'] ?? null;
+    }
+
+    private function cashSlot(string $prefix, ?string $cashAccountUid): string
+    {
+        return $prefix . ($this->cashCoaUid($cashAccountUid) === '1-1100' ? '_bank' : '_cash');
+    }
+
+    private function addLine(array &$lines, string $coa, string $date, float $debit, float $credit, string $refType, ?string $refUid, string $desc, ?string $mappingUid = null): void
+    {
+        if ($debit == 0 && $credit == 0) {
+            return;
+        }
+
+        $coaUid = Str::isUuid($coa) ? $coa : $this->coaUid($coa);
+
+        $lines[] = [
+            'chart_of_account_uid' => $coaUid,
+            'transaction_coa_mapping_uid' => $mappingUid,
+            'transaction_date' => $date,
+            'debit' => $debit,
+            'credit' => $credit,
+            'reference_type' => $refType,
+            'reference_uid' => $refUid,
+            'description' => $desc,
+        ];
+    }
+
+    // ponytail: bulk insert with generated uuids + timestamps; far faster than per-row Eloquent create()
+    public function insertLines(array $lines): void
+    {
+        if (empty($lines)) {
+            return;
+        }
+
+        $now = now();
+        foreach ($lines as &$line) {
+            $line['uid'] = (string) Str::uuid();
+            $line['created_at'] = $now;
+            $line['updated_at'] = $now;
+        }
+
+        DB::table('general_ledger')->insert($lines);
+    }
+
+    public function clear(string $refType, ?string $refUid = null): void
+    {
+        $q = GeneralLedger::where('reference_type', $refType);
+        if ($refUid !== null) {
+            $q->where('reference_uid', $refUid);
+        }
+        $q->delete();
+    }
+
+    // ponytail: $withCash=false during backfill (historical cash is seeded as opening balance from
+    // cash_accounts.saldo, which is a per-session snapshot not reconstructable from flows).
+    public function saleLines(Sale $sale, bool $withCash = true): array
+    {
+        $lines = [];
+
+        if ($sale->status !== 'completed') {
+            return $lines;
+        }
+
+        $date = $sale->created_at->toDateString();
+        $cash = (float) $sale->cash_amount;
+        $card = (float) $sale->card_amount;
+        $debt = (float) $sale->debt_amount;
+        $subtotal = (float) $sale->subtotal;
+        $total = $cash + $card + $debt;
+
+        if ($withCash) {
+            if ($cash > 0) {
+                $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_cash', '1-1000'), $date, $cash, 0, 'sale', $sale->uid, 'Penjualan tunai', $this->mappingUidForSlot('sale', 'sale_cash'));
+            }
+            if ($card > 0) {
+                $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_card', '1-1100'), $date, $card, 0, 'sale', $sale->uid, 'Penjualan kartu', $this->mappingUidForSlot('sale', 'sale_card'));
+            }
+        }
+        if ($debt > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_receivable', '1-1200'), $date, $debt, 0, 'sale', $sale->uid, 'Piutang usaha', $this->mappingUidForSlot('sale', 'sale_receivable'));
+        }
+
+        $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_revenue', '4-1000'), $date, 0, $subtotal, 'sale', $sale->uid, 'Pendapatan penjualan', $this->mappingUidForSlot('sale', 'sale_revenue'));
+
+        $residual = $total - $subtotal;
+        if ($residual > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, 0, $residual, 'sale', $sale->uid, 'Pajak/diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
+        } elseif ($residual < 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, -$residual, 0, 'sale', $sale->uid, 'Diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
+        }
+
+        $cogs = 0;
+        foreach ($sale->items as $item) {
+            $cogs += (float) $item->harga_beli * (float) $item->kuantitas;
+        }
+        if ($cogs > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_cogs', '5-1800'), $date, $cogs, 0, 'sale', $sale->uid, 'HPP', $this->mappingUidForSlot('sale', 'sale_cogs'));
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_inventory', '1-1300'), $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan', $this->mappingUidForSlot('sale', 'sale_inventory'));
+        }
+
+        return $lines;
+    }
+
+    public function stockReceivingLines(StockReceiving $receiving): array
+    {
+        $lines = [];
+
+        if ($receiving->status === 'void') {
+            return $lines;
+        }
+
+        $date = $receiving->tanggal_terima->toDateString();
+        $nilai = (float) $receiving->nilai_faktur;
+
+        if ($nilai > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('stock_receiving', 'receiving_inventory', '1-1300'), $date, $nilai, 0, 'stock_receiving', $receiving->uid, 'Persediaan', $this->mappingUidForSlot('stock_receiving', 'receiving_inventory'));
+            $this->addLine($lines, $this->coaUidForSlot('stock_receiving', 'receiving_ap', '2-1000'), $date, 0, $nilai, 'stock_receiving', $receiving->uid, 'Hutang usaha', $this->mappingUidForSlot('stock_receiving', 'receiving_ap'));
+        }
+
+        return $lines;
+    }
+
+    public function supplierPaymentLines(SupplierPayment $payment, bool $withCash = true): array
+    {
+        $lines = [];
+
+        if ($payment->status === 'void') {
+            return $lines;
+        }
+
+        $date = $payment->tanggal_bayar->toDateString();
+        $amount = (float) $payment->jumlah_bayar;
+
+        if ($amount > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1000'), $date, $amount, 0, 'supplier_payment', $payment->uid, 'Hutang usaha', $this->mappingUidForSlot('supplier_payment', 'payment_ap'));
+            if ($withCash) {
+                $cashSlot = $this->cashSlot('payment', $payment->cash_account_uid);
+                $this->addLine($lines, $this->coaUidForSlot('supplier_payment', $cashSlot, $this->cashCoaUid($payment->cash_account_uid)), $date, 0, $amount, 'supplier_payment', $payment->uid, 'Kas', $this->mappingUidForSlot('supplier_payment', $cashSlot));
+            }
+        }
+
+        return $lines;
+    }
+
+    public function expenseLines(Expense $expense, bool $withCash = true): array
+    {
+        $lines = [];
+
+        $date = $expense->tanggal->toDateString();
+        $amount = (float) $expense->amount;
+
+        if ($amount > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('expense', 'expense_account', '5-1000'), $date, $amount, 0, 'expense', $expense->uid, 'Beban operasional', $this->mappingUidForSlot('expense', 'expense_account'));
+            if ($withCash) {
+                $cashSlot = $this->cashSlot('expense', $expense->cash_account_uid);
+                $this->addLine($lines, $this->coaUidForSlot('expense', $cashSlot, $this->cashCoaUid($expense->cash_account_uid)), $date, 0, $amount, 'expense', $expense->uid, 'Kas', $this->mappingUidForSlot('expense', $cashSlot));
+            }
+        }
+
+        return $lines;
+    }
+
+    // ponytail: member payment reduces AR (1-1200). Cash side is posted by the CashLedger observer
+    // (kategori 'debt_payment'), so no cash line here.
+    public function memberPaymentLines(MemberPayment $payment): array
+    {
+        $lines = [];
+
+        if ($payment->status === 'void') {
+            return $lines;
+        }
+
+        $date = $payment->tanggal_bayar->toDateString();
+        $reduction = (float) $payment->hutang_sebelum - (float) $payment->hutang_sesudah;
+        if ($reduction > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1200'), $date, 0, $reduction, 'member_payment', $payment->uid, 'Piutang usaha', $this->mappingUidForSlot('member_payment', 'memberpayment_receivable'));
+        }
+
+        return $lines;
+    }
+
+    // ponytail: purchase return reduces AP (2-1000); non-refund settlements also return inventory (1-1300).
+    // Refund cash is posted by the CashLedger observer (kategori 'purchase_return_refund').
+    public function purchaseReturnLines(PurchaseReturn $return): array
+    {
+        $lines = [];
+
+        if ($return->status !== 'completed') {
+            return $lines;
+        }
+
+        $date = $return->tanggal_retur->toDateString();
+        foreach ($return->settlements as $settlement) {
+            if ($settlement->status === 'void') {
+                continue;
+            }
+            $amount = (float) $settlement->amount;
+            if ($amount <= 0) {
+                continue;
+            }
+            $this->addLine($lines, $this->coaUidForSlot('purchase_return', 'return_ap', '2-1000'), $date, $amount, 0, 'purchase_return', $return->uid, 'Hutang usaha', $this->mappingUidForSlot('purchase_return', 'return_ap'));
+            if ($settlement->resolution_type !== 'refund') {
+                $this->addLine($lines, $this->coaUidForSlot('purchase_return', 'return_inventory', '1-1300'), $date, 0, $amount, 'purchase_return', $return->uid, 'Persediaan', $this->mappingUidForSlot('purchase_return', 'return_inventory'));
+            }
+        }
+
+        return $lines;
+    }
+
+    // ponytail: cash side of a CashLedger row. Skips 'sales'/'supplier_payment' (their transaction
+    // observers already post cash). Used by the observer for transfers + manual cash adjustments.
+    public function cashLedgerLines(CashLedger $l): array
+    {
+        $lines = [];
+
+        if (in_array($l->kategori, ['sales', 'supplier_payment'], true)) {
+            return $lines;
+        }
+
+        $amount = (float) $l->amount;
+        if ($amount == 0) {
+            return $lines;
+        }
+
+        $date = $l->created_at ? $l->created_at->toDateString() : now()->toDateString();
+        $cashSlot = $this->cashSlot('cashledger', $l->cash_account_uid);
+        $coa = $this->coaUidForSlot('cash_ledger', $cashSlot, $this->cashCoaUid($l->cash_account_uid));
+        $debit = $amount > 0 ? $amount : 0;
+        $credit = $amount < 0 ? -$amount : 0;
+        $this->addLine($lines, $coa, $date, $debit, $credit, 'cash_ledger', $l->uid, 'Kas (' . $l->kategori . ')', $this->mappingUidForSlot('cash_ledger', $cashSlot));
+
+        return $lines;
+    }
+
+    // Observer entry point: clear existing lines for this record, then insert fresh ones.
+    public function post(Model $model): void
+    {
+        $lines = match (true) {
+            $model instanceof Sale => $this->saleLines($model),
+            $model instanceof StockReceiving => $this->stockReceivingLines($model),
+            $model instanceof SupplierPayment => $this->supplierPaymentLines($model),
+            $model instanceof Expense => $this->expenseLines($model),
+            $model instanceof MemberPayment => $this->memberPaymentLines($model),
+            $model instanceof PurchaseReturn => $this->purchaseReturnLines($model),
+            $model instanceof CashLedger => $this->cashLedgerLines($model),
+            default => [],
+        };
+
+        $refType = match (true) {
+            $model instanceof Sale => 'sale',
+            $model instanceof StockReceiving => 'stock_receiving',
+            $model instanceof SupplierPayment => 'supplier_payment',
+            $model instanceof Expense => 'expense',
+            $model instanceof MemberPayment => 'member_payment',
+            $model instanceof PurchaseReturn => 'purchase_return',
+            $model instanceof CashLedger => 'cash_ledger',
+        };
+
+        $this->clear($refType, $model->uid);
+        $this->insertLines($lines);
+    }
+}

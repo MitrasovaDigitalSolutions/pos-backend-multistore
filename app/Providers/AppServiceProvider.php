@@ -10,8 +10,16 @@ use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Filesystem;
 use Masbug\Flysystem\GoogleDriveAdapter;
 use App\Models\AppSetting;
+use App\Models\CashLedger;
+use App\Models\Expense;
+use App\Models\MemberPayment;
+use App\Models\PurchaseReturn;
+use App\Models\Sale;
+use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
+use App\Observers\GeneralLedgerObserver;
 use App\Observers\SupplierPaymentObserver;
+use App\Services\LedgerPostingService;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -20,7 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // ponytail: singleton so the observer's instance is shared with app(LedgerPostingService::class),
+        // letting clearCaches() (after a CoA-mapping change) actually flush the cached mappings.
+        $this->app->singleton(LedgerPostingService::class);
     }
 
     /**
@@ -29,6 +39,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         SupplierPayment::observe(SupplierPaymentObserver::class);
+
+        Sale::observe(GeneralLedgerObserver::class);
+        Expense::observe(GeneralLedgerObserver::class);
+        StockReceiving::observe(GeneralLedgerObserver::class);
+        SupplierPayment::observe(GeneralLedgerObserver::class);
+        MemberPayment::observe(GeneralLedgerObserver::class);
+        PurchaseReturn::observe(GeneralLedgerObserver::class);
+        CashLedger::observe(GeneralLedgerObserver::class);
 
         // Throttle login attempts per username + IP to mitigate brute force
         // and credential-stuffing attacks.

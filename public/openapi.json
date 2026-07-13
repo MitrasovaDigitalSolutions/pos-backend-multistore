@@ -6807,8 +6807,30 @@
                             "type": "string",
                             "format": "date"
                         },
-                        "description": "Balance sheet date. Defaults to current date.",
-                        "example": "2026-06-18"
+                        "description": "Balance sheet date (cutoff). Defaults to current date.",
+                        "example": "2026-07-10"
+                    },
+                    {
+                        "name": "start_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Optional start of the ledger period to include. Defaults to all history.",
+                        "example": "2023-09-13"
+                    },
+                    {
+                        "name": "end_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Optional end of the ledger period to include. Defaults to as_of_date.",
+                        "example": "2026-07-10"
                     }
                 ],
                 "responses": {
@@ -6818,6 +6840,85 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/BalanceSheetResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reports/general-ledger": {
+            "get": {
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "General ledger (Buku Besar)",
+                "description": "Retrieve general ledger entries (general_ledger UNION manual_journal_lines) filtered by date range and/or chart of account. Restricted to view_reports permission.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "start_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Earliest transaction date (inclusive)."
+                    },
+                    {
+                        "name": "end_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Latest transaction date (inclusive)."
+                    },
+                    {
+                        "name": "chart_of_account_uid",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Filter to a single Chart of Account."
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "description": "Page number."
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200
+                        },
+                        "description": "Entries per page (default 50, max 200)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "General ledger entries retrieved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GeneralLedgerResponse"
                                 }
                             }
                         }
@@ -12885,10 +12986,15 @@
             "BalanceSheetResponse": {
                 "type": "object",
                 "required": [
+                    "status",
                     "message",
                     "data"
                 ],
                 "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "success"
+                    },
                     "message": {
                         "type": "string",
                         "example": "Neraca berhasil diambil."
@@ -12905,15 +13011,15 @@
                     "assets",
                     "liabilities",
                     "equity",
-                    "total_liabilities_and_equity",
-                    "is_balanced",
-                    "details"
+                    "revenue",
+                    "expense",
+                    "is_balanced"
                 ],
                 "properties": {
                     "as_of_date": {
                         "type": "string",
                         "format": "date",
-                        "example": "2026-06-18"
+                        "example": "2026-07-10"
                     },
                     "assets": {
                         "$ref": "#/components/schemas/BalanceSheetAssets"
@@ -12924,104 +13030,280 @@
                     "equity": {
                         "$ref": "#/components/schemas/BalanceSheetEquity"
                     },
-                    "total_liabilities_and_equity": {
-                        "type": "integer",
-                        "example": 23500000
+                    "revenue": {
+                        "$ref": "#/components/schemas/BalanceSheetRevenue"
+                    },
+                    "expense": {
+                        "$ref": "#/components/schemas/BalanceSheetExpense"
                     },
                     "is_balanced": {
                         "type": "boolean",
                         "example": true
+                    }
+                }
+            },
+            "BalanceSheetItem": {
+                "type": "object",
+                "required": [
+                    "nama",
+                    "tipe",
+                    "saldo_normal",
+                    "debit",
+                    "credit",
+                    "amount"
+                ],
+                "properties": {
+                    "kode": {
+                        "type": ["string", "null"],
+                        "nullable": true,
+                        "example": "1-1000",
+                        "description": "Chart of Account code. null for the synthetic 'Laba Rugi Berjalan' (current-period profit) line."
                     },
-                    "details": {
-                        "$ref": "#/components/schemas/BalanceSheetDetails"
+                    "nama": {
+                        "type": "string",
+                        "example": "Kas"
+                    },
+                    "tipe": {
+                        "type": "string",
+                        "enum": ["asset", "liability", "equity", "revenue", "expense"],
+                        "example": "asset"
+                    },
+                    "saldo_normal": {
+                        "type": "string",
+                        "enum": ["debit", "credit"],
+                        "example": "debit"
+                    },
+                    "debit": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 8655698
+                    },
+                    "credit": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 0
+                    },
+                    "amount": {
+                        "type": "number",
+                        "format": "decimal",
+                        "description": "Net balance: debit - credit for debit-normal accounts, credit - debit for credit-normal accounts.",
+                        "example": 8655698
                     }
                 }
             },
             "BalanceSheetAssets": {
                 "type": "object",
                 "required": [
-                    "cash_and_bank",
-                    "inventory",
+                    "items",
                     "total_assets"
                 ],
                 "properties": {
-                    "cash_and_bank": {
-                        "type": "integer",
-                        "example": 15000000
-                    },
-                    "inventory": {
-                        "type": "integer",
-                        "example": 8500000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
                     "total_assets": {
-                        "type": "integer",
-                        "example": 23500000
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 1084501457
                     }
                 }
             },
             "BalanceSheetLiabilities": {
                 "type": "object",
                 "required": [
-                    "accounts_payable",
+                    "items",
                     "total_liabilities"
                 ],
                 "properties": {
-                    "accounts_payable": {
-                        "type": "integer",
-                        "example": 4000000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
                     "total_liabilities": {
-                        "type": "integer",
-                        "example": 4000000
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 155205361
                     }
                 }
             },
             "BalanceSheetEquity": {
                 "type": "object",
                 "required": [
-                    "computed_equity",
+                    "items",
                     "total_equity"
                 ],
                 "properties": {
-                    "computed_equity": {
-                        "type": "integer",
-                        "example": 19500000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
                     "total_equity": {
-                        "type": "integer",
-                        "example": 19500000
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 929296096
                     }
                 }
             },
-            "BalanceSheetDetails": {
+            "BalanceSheetRevenue": {
                 "type": "object",
                 "required": [
-                    "cash_accounts_total",
-                    "inventory_valuation_method",
-                    "supplier_invoice_total",
-                    "supplier_payment_total",
-                    "purchase_return_credit_total"
+                    "items",
+                    "total_revenue"
                 ],
                 "properties": {
-                    "cash_accounts_total": {
-                        "type": "integer",
-                        "example": 15000000
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
                     },
-                    "inventory_valuation_method": {
+                    "total_revenue": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 8449412514
+                    }
+                }
+            },
+            "BalanceSheetExpense": {
+                "type": "object",
+                "required": [
+                    "items",
+                    "total_expense"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BalanceSheetItem"
+                        }
+                    },
+                    "total_expense": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 8027402691
+                    }
+                }
+            },
+            "GeneralLedgerEntry": {
+                "type": "object",
+                "required": [
+                    "uid",
+                    "transaction_date",
+                    "chart_of_account_uid",
+                    "kode",
+                    "nama",
+                    "saldo_normal",
+                    "debit",
+                    "credit",
+                    "source"
+                ],
+                "properties": {
+                    "uid": {
                         "type": "string",
-                        "example": "stok * harga_beli"
+                        "format": "uuid",
+                        "example": "0c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f"
                     },
-                    "supplier_invoice_total": {
-                        "type": "integer",
-                        "example": 5000000
+                    "transaction_date": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2023-09-13"
                     },
-                    "supplier_payment_total": {
-                        "type": "integer",
-                        "example": 800000
+                    "chart_of_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "11111111-1111-1111-1111-111111111111"
                     },
-                    "purchase_return_credit_total": {
+                    "kode": {
+                        "type": "string",
+                        "example": "1-1000"
+                    },
+                    "nama": {
+                        "type": "string",
+                        "example": "Kas"
+                    },
+                    "saldo_normal": {
+                        "type": "string",
+                        "enum": ["debit", "credit"],
+                        "example": "debit"
+                    },
+                    "debit": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 42376090
+                    },
+                    "credit": {
+                        "type": "number",
+                        "format": "decimal",
+                        "example": 0
+                    },
+                    "reference_type": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "App\\Models\\Sale",
+                        "description": "Originating model class (Sale, StockReceiving, SupplierPayment, Expense, MemberPayment, PurchaseReturn, CashLedger) or null for opening balances / manual journals."
+                    },
+                    "reference_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "example": "22222222-2222-2222-2222-222222222222"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Penjualan tunai"
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": ["gl", "manual"],
+                        "description": "gl = from general_ledger (posted by transaction observers); manual = from manual_journal_lines."
+                    }
+                }
+            },
+            "GeneralLedgerResponse": {
+                "type": "object",
+                "required": [
+                    "status",
+                    "message",
+                    "data"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "success"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Buku besar berhasil diambil."
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GeneralLedgerEntry"
+                        }
+                    },
+                    "current_page": {
                         "type": "integer",
-                        "example": 200000
+                        "example": 1
+                    },
+                    "last_page": {
+                        "type": "integer",
+                        "example": 847
+                    },
+                    "per_page": {
+                        "type": "integer",
+                        "example": 50
+                    },
+                    "total": {
+                        "type": "integer",
+                        "example": 42316
                     }
                 }
             },

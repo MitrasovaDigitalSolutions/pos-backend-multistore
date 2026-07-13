@@ -2,11 +2,10 @@
 
 namespace App\Services\Reports;
 
-use App\Models\CashAccount;
-use App\Models\Expense;
-use App\Models\Sale;
-use App\Models\SaleItem;
-use Illuminate\Database\Eloquent\Builder;
+use App\Models\ChartOfAccount;
+use App\Models\GeneralLedger;
+use App\Models\ManualJournalLine;
+use App\Models\TransactionCoaMapping;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,115 +14,97 @@ class BalanceSheetService
 {
     public function balanceSheet(Request $request): JsonResponse
     {
+        $endDate = $request->filled('as_of_date')
+            ? $request->date('as_of_date')->toDateString()
+            : ($request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString());
         $startDate = $request->filled('start_date') ? $request->date('start_date')->toDateString() : null;
-        $endDate = $request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString();
-        $asOfDateString = $endDate;
 
-        // Fetch all ChartOfAccounts
-        $coas = \App\Models\ChartOfAccount::all()->keyBy('kode');
+        // ponytail: operational rows reference their mapping; group by the resolved CoA
+        // (COALESCE of mapping CoA vs direct CoA), then fold into per-CoA buckets in PHP.
+        $gl = GeneralLedger::select(
+                DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) as coa_key'),
+                DB::raw('SUM(debit) as d'),
+                DB::raw('SUM(credit) as c')
+            )
+            ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
+            ->where('transaction_date', '<=', $endDate)
+            ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
+            ->get();
 
-        $balances = [];
-
-        // 1. Calculate operational totals and assign to specific CoAs
-        
-        // Kas (1-1000) -> CashAccounts with tipe 'cash' or 'register'
-        $kas = (int) CashAccount::query()
-            ->whereIn('tipe', ['cash', 'register'])
-            ->sum('saldo');
-        if (isset($coas['1-1000'])) {
-            $balances['1-1000'] = $kas;
-        }
-
-        // Bank (1-1100) -> CashAccounts with tipe 'bank'
-        $bank = (int) CashAccount::query()
-            ->where('tipe', 'bank')
-            ->sum('saldo');
-        if (isset($coas['1-1100'])) {
-            $balances['1-1100'] = $bank;
-        }
-
-        // Piutang Usaha (1-1200) -> using Member hutang
-        $piutangUsaha = (int) \App\Models\Member::query()->sum('hutang');
-        if (isset($coas['1-1200'])) {
-            $balances['1-1200'] = $piutangUsaha;
-        }
-
-        // Persediaan (1-1300) -> using Product stok * harga_beli_avg
-        $inventory = (int) \App\Models\Product::query()
-            ->selectRaw('COALESCE(SUM(stok * harga_beli_avg), 0) as total')
-            ->value('total');
-        if (isset($coas['1-1300'])) {
-            $balances['1-1300'] = $inventory;
-        }
-
-        // Hutang Usaha (2-1000) -> using StockReceiving sisa_hutang (accessor)
-        $hutangUsaha = (int) \App\Models\StockReceiving::query()
+        $mj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
+            ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+            ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
+            ->where('manual_journals.transaction_date', '<=', $endDate)
+            ->groupBy('manual_journal_lines.chart_of_account_uid')
             ->get()
-            ->filter(fn($r) => $r->sisa_hutang > 0)
-            ->sum('sisa_hutang');
-        if (isset($coas['2-1000'])) {
-            $balances['2-1000'] = $hutangUsaha;
+            ->keyBy('chart_of_account_uid');
+
+        // mapping uid -> current CoA uid
+        $mappingMap = TransactionCoaMapping::pluck('chart_of_account_uid', 'uid')->toArray();
+
+        $glByCoa = [];
+        foreach ($gl as $row) {
+            // coa_key is either a mapping uid (resolve) or a direct CoA uid (manual/opening)
+            $coaUid = $mappingMap[$row->coa_key] ?? $row->coa_key;
+            if (!isset($glByCoa[$coaUid])) {
+                $glByCoa[$coaUid] = ['d' => 0, 'c' => 0];
+            }
+            $glByCoa[$coaUid]['d'] += (float) $row->d;
+            $glByCoa[$coaUid]['c'] += (float) $row->c;
         }
 
-        // Laba Rugi Berjalan (mapped to Ikhtisar Laba Rugi 3-1300 or Laba Ditahan 3-1200)
-        // Revenue & COGS
-        $grossSales = (int) Sale::where('status', 'completed')->sum('subtotal');
-        $totalCogs = (int) SaleItem::whereHas('sale', function (Builder $query) {
-            $query->where('status', 'completed');
-        })->sum(DB::raw('harga_beli * kuantitas'));
-        
-        $grossProfit = $grossSales - $totalCogs;
-        $operationalExpenses = (int) Expense::query()->sum('amount');
-        
-        // Initial operational Laba Rugi
-        $labaRugiBerjalan = $grossProfit - $operationalExpenses;
-
-        if (isset($coas['3-1300'])) { // Ikhtisar Laba Rugi
-             $balances['3-1300'] = $labaRugiBerjalan;
-        }
-
-        // 2. Build final balances from operational calculations only
-        //    Only include CoAs that have an operational calculation (skip zero/unused accounts).
-        $finalBalances = [];
-        foreach ($balances as $kode => $amount) {
-            $coa = $coas[$kode];
-
-            $finalBalances[$kode] = [
+        $coas = ChartOfAccount::all();
+        $rows = [];
+        foreach ($coas as $coa) {
+            $d = (float) ($glByCoa[$coa->uid]['d'] ?? 0) + (float) ($mj[$coa->uid]->d ?? 0);
+            $c = (float) ($glByCoa[$coa->uid]['c'] ?? 0) + (float) ($mj[$coa->uid]->c ?? 0);
+            $rows[$coa->uid] = [
                 'kode' => $coa->kode,
                 'nama' => $coa->nama,
                 'tipe' => $coa->tipe,
-                'amount' => $amount
+                'saldo_normal' => $coa->saldo_normal,
+                'debit' => $d,
+                'credit' => $c,
+                'amount' => $coa->saldo_normal === 'debit' ? $d - $c : $c - $d,
             ];
         }
 
-        // 3. Group into Assets, Liabilities, Equity
         $assets = [];
-        $totalAssets = 0;
-        
         $liabilities = [];
-        $totalLiabilities = 0;
-        
         $equity = [];
+        $revenue = [];
+        $expense = [];
+        $totalAssets = 0;
+        $totalLiabilities = 0;
         $totalEquity = 0;
+        $totalRevenue = 0;
+        $totalExpense = 0;
 
-        foreach ($finalBalances as $item) {
-            if ($item['tipe'] === 'asset') {
-                $assets[] = $item;
-                $totalAssets += $item['amount'];
-            } elseif ($item['tipe'] === 'liability') {
-                $liabilities[] = $item;
-                $totalLiabilities += $item['amount'];
-            } elseif ($item['tipe'] === 'equity') {
-                $equity[] = $item;
-                $totalEquity += $item['amount'];
+        foreach ($rows as $r) {
+            if ($r['tipe'] === 'asset') {
+                $assets[] = $r;
+                $totalAssets += $r['amount'];
+            } elseif ($r['tipe'] === 'liability') {
+                $liabilities[] = $r;
+                $totalLiabilities += $r['amount'];
+            } elseif ($r['tipe'] === 'equity') {
+                $equity[] = $r;
+                $totalEquity += $r['amount'];
+            } elseif ($r['tipe'] === 'revenue') {
+                $revenue[] = $r;
+                $totalRevenue += $r['amount'];
+            } elseif ($r['tipe'] === 'expense') {
+                $expense[] = $r;
+                $totalExpense += $r['amount'];
             }
         }
 
-        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity;
+        // ponytail: extended equation A + B = K + E + R (assets + expenses = liabilities + equity + revenue)
+        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity + $totalRevenue;
 
         return response()->json([
             'data' => [
-                'as_of_date' => $asOfDateString,
+                'as_of_date' => $endDate,
                 'assets' => [
                     'items' => $assets,
                     'total_assets' => $totalAssets,
@@ -136,7 +117,15 @@ class BalanceSheetService
                     'items' => $equity,
                     'total_equity' => $totalEquity,
                 ],
-                'is_balanced' => $totalAssets === $totalLiabilitiesAndEquity,
+                'revenue' => [
+                    'items' => $revenue,
+                    'total_revenue' => $totalRevenue,
+                ],
+                'expense' => [
+                    'items' => $expense,
+                    'total_expense' => $totalExpense,
+                ],
+                'is_balanced' => abs(($totalAssets + $totalExpense) - $totalLiabilitiesAndEquity) < 0.01,
             ],
             'message' => 'Neraca berhasil diambil.',
             'status' => 'success',
