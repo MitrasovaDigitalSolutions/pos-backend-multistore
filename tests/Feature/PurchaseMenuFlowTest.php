@@ -190,6 +190,56 @@ class PurchaseMenuFlowTest extends TestCase
         $this->assertEquals(70, $this->product->fresh()->stok);
     }
 
+    public function test_bulk_receiving_links_to_purchase_order_and_updates_po(): void
+    {
+        // 1. Create PO
+        $po = PurchaseOrder::create([
+            'nomor_po' => 'PO-BULK-1234',
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_po' => '2026-06-10',
+            'status' => 'ordered',
+            'nilai_estimasi' => 600000,
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $po->items()->create([
+            'product_uid' => $this->product->uid,
+            'kuantitas' => 20,
+            'harga_estimasi' => 30000,
+        ]);
+
+        // 2. Bulk-create + finalize receiving referencing the PO
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/purchase/receiving/bulk', [
+                'purchase_order_uid' => $po->uid,
+                'supplier_uid' => $this->supplier->uid,
+                'nomor_faktur' => 'INV-BULK-999',
+                'nilai_faktur' => 600000,
+                'status_pembayaran' => 'pending',
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 20,
+                        'harga_beli' => 30000,
+                        'update_harga_jual' => false,
+                    ]
+                ],
+            ]);
+
+        $response->assertStatus(201);
+        $rcvId = $response->json('data.uid');
+
+        // 3. Receiving must be linked to the PO (regression: bulk used to drop purchase_order_uid)
+        $receiving = StockReceiving::find($rcvId);
+        $this->assertEquals($po->uid, $receiving->purchase_order_uid);
+        $this->assertEquals('completed', $receiving->status);
+
+        // 4. PO status + received quantity updated, stock increased
+        $this->assertEquals('received', $po->fresh()->status);
+        $this->assertEquals(20, $po->fresh()->items()->first()->kuantitas_diterima);
+        $this->assertEquals(70, $this->product->fresh()->stok);
+    }
+
     public function test_receiving_invoice_payments_workflow(): void
     {
         // 1. Create completed Stock Receiving

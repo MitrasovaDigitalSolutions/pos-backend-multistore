@@ -26,58 +26,64 @@ class StockReceivingService
         $supplierUid = $validated['supplier_uid'];
         $supplier = Supplier::find($supplierUid)?->nama;
 
-        $completedReceiving = DB::transaction(function () use ($validated, $request, $supplierUid, $supplier) {
-            $nomorPenerimaan = $this->generateNomorPenerimaan();
+        try {
+            $finalReceiving = DB::transaction(function () use ($validated, $request, $supplierUid, $supplier) {
+                $nomorPenerimaan = $this->generateNomorPenerimaan();
 
-            $receiving = StockReceiving::create([
-                'store_uid' => $request->user()->store_uid,
-                'nomor_penerimaan' => $nomorPenerimaan,
-                'supplier_uid' => $supplierUid,
-                'supplier' => $supplier,
-                'nomor_faktur' => $validated['nomor_faktur'] ?? null,
-                'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
-                'catatan' => $validated['catatan'] ?? null,
-                'nilai_faktur' => $validated['nilai_faktur'] ?? null,
-                'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
-                'status' => 'draft', // Create as draft first, then complete
-                'user_uid' => $request->user()->uid,
-            ]);
-
-            foreach ($validated['items'] as $itemData) {
-                $receiving->items()->create([
-                    'product_uid' => $itemData['product_uid'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'harga_beli' => $itemData['harga_beli'],
-                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
-                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
-                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                $receiving = StockReceiving::create([
+                    'store_uid' => $request->user()->store_uid,
+                    'purchase_order_uid' => $validated['purchase_order_uid'] ?? null,
+                    'nomor_penerimaan' => $nomorPenerimaan,
+                    'supplier_uid' => $supplierUid,
+                    'supplier' => $supplier,
+                    'nomor_faktur' => $validated['nomor_faktur'] ?? null,
+                    'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
+                    'catatan' => $validated['catatan'] ?? null,
+                    'nilai_faktur' => $validated['nilai_faktur'] ?? null,
+                    'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
+                    'status' => 'draft',
+                    'user_uid' => $request->user()->uid,
                 ]);
-            }
 
-            // We inline a call to complete the receiving right away
-            // But we must simulate the Request since $this->complete expects one.
-            // A simpler approach is just doing the complete logic here,
-            // but to avoid duplicating the huge block in complete():
+                foreach ($validated['items'] as $itemData) {
+                    $receiving->items()->create([
+                        'product_uid' => $itemData['product_uid'],
+                        'kuantitas' => $itemData['kuantitas'],
+                        'harga_beli' => $itemData['harga_beli'],
+                        'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                        'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                        'margin_baru' => $itemData['margin_baru'] ?? null,
+                    ]);
+                }
 
-            // First we need to return the draft, but wait, the prompt asks to create it with status='completed'
-            // and actually run the logic. Let's do it cleanly by calling the same logic.
+                // Finalize inside the same transaction so a failure rolls back the draft too.
+                $dummyRequest = new Request();
+                $dummyRequest->setUserResolver(fn() => $request->user());
 
-            return $receiving;
-        });
+                $completeResponse = $this->complete($receiving->uid, $dummyRequest);
 
-        // Now call complete
-        $dummyRequest = new Request();
-        $dummyRequest->setUserResolver(fn() => $request->user());
+                if ($completeResponse->getStatusCode() !== 200) {
+                    $body = $completeResponse->getData(true);
+                    throw ValidationException::withMessages(
+                        $body['errors'] ?? ['receiving' => [$body['message'] ?? 'Gagal menyelesaikan penerimaan barang.']]
+                    );
+                }
 
-        $completeResponse = $this->complete($completedReceiving->uid, $dummyRequest);
-
-        if ($completeResponse->getStatusCode() !== 200) {
-            // If it failed for some reason, throw to rollback or handle
-            return $completeResponse;
+                return $this->loadPoQuantityDetails($receiving);
+            });
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => $e->errors(),
+            ], 422);
         }
 
-        // Return the final data as 201
-        $finalReceiving = json_decode($completeResponse->getContent(), true)['data'] ?? [];
+        ActivityLog::log(
+            'create_receiving_bulk',
+            "Bulk receiving '{$finalReceiving->nomor_penerimaan}' was created and finalized.",
+            $finalReceiving,
+            ['new' => $finalReceiving->toArray()]
+        );
 
         return response()->json([
             'message' => 'Penerimaan barang bulk berhasil disimpan dan diselesaikan.',
@@ -262,26 +268,6 @@ class StockReceivingService
             'items.*.margin_baru' => 'nullable|numeric|min:0',
         ]);
 
-        $purchaseOrderId = $receiving->purchase_order_uid;
-        if ($purchaseOrderId) {
-            $po = PurchaseOrder::with('items')->find($purchaseOrderId);
-            if (!$po) {
-                return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
-            }
-
-            foreach ($validated['items'] as $itemData) {
-                $poItem = $po->items->where('product_uid', $itemData['product_uid'])->first();
-                if ($poItem) {
-                    $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
-                    if ($itemData['kuantitas'] > $sisa) {
-                        return response()->json([
-                            'message' => "Kuantitas penerimaan untuk produk {$poItem->product->nama} ({$itemData['kuantitas']}) melebihi sisa PO ({$sisa})."
-                        ], 422);
-                    }
-                }
-            }
-        }
-
         $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
             $receiving->items()->delete();
 
@@ -355,7 +341,7 @@ class StockReceivingService
             return response()->json(['message' => 'Tidak dapat menyelesaikan penerimaan barang tanpa item.'], 422);
         }
 
-        if ($receiving->items()->sum('kuantitas') === 0) {
+        if ($receiving->items()->sum('kuantitas') == 0) {
             return response()->json(['message' => 'Tidak dapat menyelesaikan penerimaan barang dengan total kuantitas 0.'], 422);
         }
 
@@ -463,16 +449,10 @@ class StockReceivingService
 
                     // Update PO item quantity received
                     if ($receiving->purchase_order_uid && $item->kuantitas > 0) {
-                        \Log::info("SR COMPLETE: PO UID = " . $receiving->purchase_order_uid);
-                        \Log::info("SR COMPLETE: Product UID = " . $product->uid);
-
                         $poItem = $poItems->get($product->uid);
                         if ($poItem) {
-                            \Log::info("SR COMPLETE: Found PO item. Old Qty received = " . $poItem->kuantitas_diterima . ", Incrementing by: " . $item->kuantitas);
                             $poItem->increment('kuantitas_diterima', $item->kuantitas);
-                            \Log::info("SR COMPLETE: New Qty received = " . $poItem->fresh()->kuantitas_diterima);
                         } else {
-                            \Log::info("SR COMPLETE: NOT FOUND PO item!");
                             // Dynamically add new item to the PO
                             PurchaseOrderItem::create([
                                 'purchase_order_uid' => $receiving->purchase_order_uid,
@@ -496,11 +476,9 @@ class StockReceivingService
             if ($receiving->purchase_order_uid) {
                 $po = PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
-                    \Log::info("SR COMPLETE: PO Status Update, items count = " . $po->items->count());
                     $allReceived = true;
                     $anyReceived = false;
                     foreach ($po->items as $poItem) {
-                        \Log::info("SR COMPLETE: PO Item: Product=" . $poItem->product_uid . ", QtyOrdered=" . $poItem->kuantitas . ", QtyReceived=" . $poItem->kuantitas_diterima);
                         if ($poItem->kuantitas_diterima < $poItem->kuantitas) {
                             $allReceived = false;
                         }
@@ -515,10 +493,8 @@ class StockReceivingService
                     } else {
                         $po->status = 'ordered';
                     }
-                    \Log::info("SR COMPLETE: Final PO Status set to = " . $po->status);
                     $po->save();
                 } else {
-                    \Log::info("SR COMPLETE: PO Status Update failed, PO not found");
                 }
             }
 

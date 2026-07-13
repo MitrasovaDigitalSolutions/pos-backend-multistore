@@ -11,6 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // SQLite skips making users.uid the PK (UUID migration guards that out),
+        // so the FK below would fail with "foreign key mismatch". Ensure uid is unique-indexed.
+        if (Schema::getConnection()->getDriverName() === 'sqlite'
+            && !collect(Schema::getIndexes('users'))->contains(fn($i) => in_array('uid', $i['columns']) && ($i['unique'] || $i['primary']))) {
+            Schema::table('users', fn(Blueprint $t) => $t->unique('uid'));
+        }
+
         Schema::create('manual_journals', function (Blueprint $table) {
             $table->uuid('uid')->primary();
             $table->date('transaction_date');

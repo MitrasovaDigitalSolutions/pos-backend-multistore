@@ -15,6 +15,7 @@ class StockReceivingBulkRequest extends FormRequest
     {
         return [
             'supplier_uid' => ['required', 'string', 'exists:suppliers,uid'],
+            'purchase_order_uid' => ['nullable', 'string', 'exists:purchase_orders,uid'],
             'nomor_faktur' => ['nullable', 'string', 'max:255'],
             'tanggal_terima' => ['nullable', 'date'],
             'catatan' => ['nullable', 'string'],

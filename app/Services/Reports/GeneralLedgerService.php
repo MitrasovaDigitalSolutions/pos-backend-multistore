@@ -55,6 +55,7 @@ class GeneralLedgerService
             )
             ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
             ->where('manual_journals.transaction_date', '<=', $endDate)
+            ->where('manual_journals.status', 'posted')
             ->when($accountUid, fn($q) => $q->where('manual_journal_lines.chart_of_account_uid', $accountUid));
 
         $union = $gl->union($mj);
