@@ -22,6 +22,14 @@ class LedgerPostingService
     private array $coaCache = [];
     private array $mappingCache = [];
 
+    // ponytail: observer is a shared singleton, so caches persist across requests.
+    // Invalidate after a mapping change (or in tests) so new transactions use fresh data.
+    public function clearCaches(): void
+    {
+        $this->coaCache = [];
+        $this->mappingCache = [];
+    }
+
     private function coaUid(string $kode): string
     {
         if (!isset($this->coaCache[$kode])) {

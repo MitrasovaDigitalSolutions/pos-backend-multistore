@@ -222,8 +222,12 @@ class CashFlowDetailTest extends TestCase
 
     public function test_database_seeder_seeds_all_three_default_cash_accounts(): void
     {
-        // Clear existing accounts to test seeder execution cleanly
-        CashAccount::truncate();
+        // ponytail: no truncate here. SQLite rejects DELETE on cash_accounts because
+        // cash_accounts.uid isn't a unique/PK parent key in the test DB (the
+        // member_payments FK raises "foreign key mismatch"), and PRAGMA foreign_keys
+        // is a no-op inside RefreshDatabase's transaction so it can't be disabled.
+        // The seeder uses firstOrCreate by tipe, so it's idempotent — running it
+        // against the accounts already present still proves it wires the 3 defaults.
 
         $this->seed(DatabaseSeeder::class);
 

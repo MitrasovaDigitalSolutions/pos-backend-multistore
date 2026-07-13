@@ -30,12 +30,21 @@ class GeneralLedgerObserver
 
     public function deleted(Model $model): void
     {
-        $this->ledger->clear($this->type($model), $model->uid);
+        try {
+            $this->ledger->clear($this->type($model), $model->uid);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
+    // GL posting must never abort the parent business transaction.
     private function dispatch(Model $model): void
     {
-        $this->ledger->post($model);
+        try {
+            $this->ledger->post($model);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function type(Model $model): string

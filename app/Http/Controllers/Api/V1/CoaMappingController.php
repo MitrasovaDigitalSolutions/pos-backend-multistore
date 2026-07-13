@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\TransactionCoaMapping;
+use App\Services\LedgerPostingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
@@ -53,6 +54,10 @@ class CoaMappingController extends Controller
                 );
             }
         });
+
+        // ponytail: observer is a shared singleton; drop its caches so new
+        // transactions use the updated mapping immediately (no worker restart).
+        app(LedgerPostingService::class)->clearCaches();
 
         return Response::json([
             'status' => 'success',

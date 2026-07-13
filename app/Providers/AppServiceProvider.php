@@ -19,6 +19,7 @@ use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Observers\GeneralLedgerObserver;
 use App\Observers\SupplierPaymentObserver;
+use App\Services\LedgerPostingService;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -27,7 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // ponytail: singleton so the observer's instance is shared with app(LedgerPostingService::class),
+        // letting clearCaches() (after a CoA-mapping change) actually flush the cached mappings.
+        $this->app->singleton(LedgerPostingService::class);
     }
 
     /**

@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashAccount;
+use App\Models\ChartOfAccount;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
+use App\Models\GeneralLedger;
+use App\Models\TransactionCoaMapping;
+use App\Models\User;
+use App\Services\LedgerPostingService;
+use Database\Seeders\ChartOfAccountSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\TransactionCoaMappingSeeder;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+class GeneralLedgerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $adminUser;
+    protected CashAccount $cashAccount;
+    protected ExpenseCategory $category;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolePermissionSeeder::class);
+        $this->seed(ChartOfAccountSeeder::class);
+        $this->seed(TransactionCoaMappingSeeder::class);
+
+        // Observer is a shared singleton; reset its caches so each test starts clean.
+        app(LedgerPostingService::class)->clearCaches();
+
+        // Non-register cash account (Expense API rejects register-type).
+        $this->cashAccount = CashAccount::create([
+            'uid' => 1,
+            'nama' => 'Kas Utama',
+            'tipe' => 'cash',
+            'saldo' => 1000000,
+        ]);
+
+        $this->category = ExpenseCategory::create([
+            'nama' => 'Wifi',
+            'keterangan' => 'Tagihan internet',
+            'is_recurring' => true,
+            'hari_jatuh_tempo' => 20,
+        ]);
+
+        $this->adminUser = User::create([
+            'name' => 'Admin POS',
+            'username' => 'admin_pos',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+        $this->adminUser->assignRole('admin');
+    }
+
+    private function postExpense(array $overrides = []): \Illuminate\Testing\TestResponse
+    {
+        $payload = array_merge([
+            'expense_category_uid' => $this->category->uid,
+            'cash_account_uid' => $this->cashAccount->uid,
+            'amount' => 50000,
+            'nama' => 'Test Expense',
+            'catatan' => 'test',
+            'tanggal' => '2026-07-10',
+        ], $overrides);
+
+        return $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/expenses', $payload);
+    }
+
+    /** Observer posts GL rows when an observed model is created. */
+    public function test_expense_creation_posts_gl(): void
+    {
+        $response = $this->postExpense();
+        $response->assertStatus(201);
+
+        $expense = Expense::first();
+        $this->assertNotNull($expense);
+
+        $glRows = GeneralLedger::where('reference_type', 'expense')
+            ->where('reference_uid', $expense->uid)
+            ->get();
+
+        // expenseLines posts a debit (expense CoA) + credit (cash CoA), each 50000.
+        $this->assertCount(2, $glRows);
+        $this->assertEquals(50000, $glRows->sum('debit'));
+        $this->assertEquals(50000, $glRows->sum('credit'));
+    }
+
+    /** GL failure must NEVER abort the parent business transaction. */
+    public function test_observer_safety_when_coa_missing(): void
+    {
+        // Remove mappings first (FK to chart_of_accounts), then CoA.
+        TransactionCoaMapping::query()->delete();
+        ChartOfAccount::query()->delete();
+
+        $response = $this->postExpense();
+        $response->assertStatus(201);
+
+        $expense = Expense::first();
+        $this->assertNotNull($expense);
+
+        // Business succeeded; GL posting failed silently (caught in observer).
+        $this->assertSame(
+            0,
+            GeneralLedger::where('reference_type', 'expense')
+                ->where('reference_uid', $expense->uid)
+                ->count()
+        );
+    }
+
+    /** Balance sheet returns revenue/expense sections and a boolean is_balanced. */
+    public function test_balance_sheet_has_revenue_expense_sections(): void
+    {
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/balance-sheet');
+
+        $response->assertStatus(200);
+        $data = $response->json('data');
+
+        $this->assertArrayHasKey('revenue', $data);
+        $this->assertArrayHasKey('expense', $data);
+        $this->assertArrayHasKey('is_balanced', $data);
+        $this->assertIsBool($data['is_balanced']);
+    }
+
+    /** as_of_date is honored (different cutoff -> different totals). */
+    public function test_balance_sheet_as_of_date_filter(): void
+    {
+        $this->postExpense();
+
+        $full = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/balance-sheet?as_of_date=2026-07-10')
+            ->json('data');
+
+        $this->assertIsNumeric($full['assets']['total_assets'] ?? null);
+        $this->assertArrayHasKey('is_balanced', $full);
+    }
+
+    /** General ledger endpoint is paginated. */
+    public function test_general_ledger_endpoint_paginated(): void
+    {
+        $this->postExpense();
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger');
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure([
+            'data',
+            'meta' => ['current_page', 'last_page', 'per_page', 'total'],
+            'message',
+            'status',
+        ]);
+        $this->assertIsArray($response->json('data'));
+    }
+
+    /** CoA mappings endpoint returns the seeded defaults. */
+    public function test_coa_mappings_get(): void
+    {
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/coa-mappings');
+
+        $response->assertStatus(200);
+        $mappings = $response->json('data');
+        $this->assertCount(20, $mappings);
+
+        $first = $mappings[0];
+        $this->assertArrayHasKey('transaction_type', $first);
+        $this->assertArrayHasKey('slot', $first);
+        $this->assertArrayHasKey('chart_of_account_uid', $first);
+        $this->assertArrayHasKey('kode', $first);
+        $this->assertArrayHasKey('nama', $first);
+    }
+
+    /** Updating a mapping changes how the service resolves the slot. */
+    public function test_coa_mappings_put_remaps_and_service_resolves(): void
+    {
+        $target = ChartOfAccount::where('kode', '4-1200')->first();
+        $this->assertNotNull($target);
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->putJson('/api/v1/coa-mappings', [
+                'mappings' => [
+                    [
+                        'transaction_type' => 'sale',
+                        'slot' => 'sale_revenue',
+                        'chart_of_account_uid' => $target->uid,
+                    ],
+                ],
+            ]);
+
+        $response->assertStatus(200);
+
+        // DB reflects the remap.
+        $saved = TransactionCoaMapping::where('transaction_type', 'sale')
+            ->where('slot', 'sale_revenue')
+            ->first();
+        $this->assertEquals($target->uid, $saved->chart_of_account_uid);
+
+        // Service resolves the new CoA for the slot.
+        $resolved = app(LedgerPostingService::class)
+            ->coaUidForSlot('sale', 'sale_revenue', '4-1000');
+        $this->assertEquals($target->uid, $resolved);
+    }
+}

@@ -1,0 +1,49 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\ChartOfAccount;
+use App\Models\TransactionCoaMapping;
+use Illuminate\Database\Seeder;
+
+class TransactionCoaMappingSeeder extends Seeder
+{
+    // ponytail: seed the current hardcoded CoA choices so behavior is unchanged
+    // until the user remaps. Idempotent via updateOrCreate on (type, slot).
+    public function run(): void
+    {
+        $rows = [
+            ['sale', 'sale_cash', '1-1000'],
+            ['sale', 'sale_card', '1-1100'],
+            ['sale', 'sale_receivable', '1-1200'],
+            ['sale', 'sale_revenue', '4-1000'],
+            ['sale', 'sale_residual', '4-1200'],
+            ['sale', 'sale_cogs', '5-1800'],
+            ['sale', 'sale_inventory', '1-1300'],
+            ['stock_receiving', 'receiving_inventory', '1-1300'],
+            ['stock_receiving', 'receiving_ap', '2-1000'],
+            ['supplier_payment', 'payment_ap', '2-1000'],
+            ['supplier_payment', 'payment_cash', '1-1000'],
+            ['supplier_payment', 'payment_bank', '1-1100'],
+            ['expense', 'expense_account', '5-1000'],
+            ['expense', 'expense_cash', '1-1000'],
+            ['expense', 'expense_bank', '1-1100'],
+            ['member_payment', 'memberpayment_receivable', '1-1200'],
+            ['purchase_return', 'return_ap', '2-1000'],
+            ['purchase_return', 'return_inventory', '1-1300'],
+            ['cash_ledger', 'cashledger_cash', '1-1000'],
+            ['cash_ledger', 'cashledger_bank', '1-1100'],
+        ];
+
+        foreach ($rows as [$type, $slot, $kode]) {
+            $coa = ChartOfAccount::where('kode', $kode)->first();
+            if (!$coa) {
+                continue;
+            }
+            TransactionCoaMapping::updateOrCreate(
+                ['transaction_type' => $type, 'slot' => $slot],
+                ['chart_of_account_uid' => $coa->uid],
+            );
+        }
+    }
+}
