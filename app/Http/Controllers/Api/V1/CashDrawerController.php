@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
+use App\Models\CashDrawer;
 use App\Models\CashDrawerSession;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
@@ -20,7 +21,7 @@ class CashDrawerController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = CashDrawerSession::query()->with(['user', 'closedBy']);
+        $query = CashDrawerSession::query()->with(['user', 'closedBy', 'cashDrawer']);
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
@@ -71,9 +72,19 @@ class CashDrawerController extends Controller
         $this->authorizeView($session_uid, $request->user());
 
         return $this->responseSuccess(
-            $session_uid->load(['user', 'closedBy', 'movements.user', 'transactions.items']),
+            $session_uid->load(['user', 'closedBy', 'cashDrawer', 'movements.user', 'transactions.items']),
             'Detail cash drawer berhasil dimuat.'
         );
+    }
+
+    public function available(Request $request): JsonResponse
+    {
+        $drawers = CashDrawer::query()
+            ->where('is_active', true)
+            ->orderBy('nama')
+            ->get();
+
+        return $this->responseSuccess($drawers, 'Daftar cash drawer tersedia.');
     }
 
     public function open(Request $request): JsonResponse
@@ -81,6 +92,7 @@ class CashDrawerController extends Controller
         $validated = $request->validate([
             'opening_balance' => ['required', 'integer', 'min:0'],
             'opening_note' => ['nullable', 'string', 'max:500'],
+            'cash_drawer_uid' => ['nullable', 'string', 'exists:cash_drawers,uid'],
         ]);
 
         $session = DB::transaction(function () use ($validated, $request) {
@@ -98,10 +110,17 @@ class CashDrawerController extends Controller
                 ]);
             }
 
+            $cashDrawerUid = $validated['cash_drawer_uid'] ?? null;
+            if (!$cashDrawerUid) {
+                $singleDrawer = CashDrawer::where('is_active', true)->first();
+                $cashDrawerUid = $singleDrawer?->uid;
+            }
+
             $openingBalance = (int) $validated['opening_balance'];
 
             $session = CashDrawerSession::create([
                 'store_uid' => $user->store_uid,
+                'cash_drawer_uid' => $cashDrawerUid,
                 'user_uid' => $user->uid,
                 'opening_balance' => $openingBalance,
                 'expected_cash' => $openingBalance,

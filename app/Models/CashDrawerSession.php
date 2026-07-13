@@ -19,6 +19,7 @@ class CashDrawerSession extends Model
 
     protected $fillable = [
         'store_uid',
+        'cash_drawer_uid',
         'user_uid',
         'opening_balance',
         'expected_cash',
@@ -68,6 +69,11 @@ class CashDrawerSession extends Model
     public function closedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by_uid', 'uid');
+    }
+
+    public function cashDrawer(): BelongsTo
+    {
+        return $this->belongsTo(CashDrawer::class, 'cash_drawer_uid', 'uid');
     }
 
     public function movements(): HasMany
