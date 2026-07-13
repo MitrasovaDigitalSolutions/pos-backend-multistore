@@ -16,7 +16,6 @@ use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\CashDrawerController;
-use App\Http\Controllers\Api\V1\CashDrawerManagementController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
@@ -169,21 +168,6 @@ Route::prefix('v1')->group(function () {
 
         // Cash Drawer Operations
         Route::prefix('cash-drawer')->group(function () {
-            Route::middleware(['permission:view_cash_drawer|manage_cash_drawer'])->group(function () {
-                Route::get('management', [CashDrawerManagementController::class, 'index']);
-                Route::get('management/{cash_drawer_uid}', [CashDrawerManagementController::class, 'show']);
-            });
-
-            Route::middleware(['permission:manage_cash_drawer'])->group(function () {
-                Route::post('management', [CashDrawerManagementController::class, 'store']);
-                Route::put('management/{cash_drawer_uid}', [CashDrawerManagementController::class, 'update']);
-                Route::delete('management/{cash_drawer_uid}', [CashDrawerManagementController::class, 'destroy']);
-            });
-
-            Route::middleware(['permission:operate_cash_drawer|manage_cash_drawer'])->group(function () {
-                Route::get('available', [CashDrawerController::class, 'available']);
-            });
-
             Route::middleware(['permission:view_cash_drawer'])->group(function () {
                 Route::get('sessions', [CashDrawerController::class, 'index']);
             });
