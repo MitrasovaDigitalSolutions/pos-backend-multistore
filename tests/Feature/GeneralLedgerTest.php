@@ -175,7 +175,7 @@ class GeneralLedgerTest extends TestCase
 
         $response->assertStatus(200);
         $mappings = $response->json('data');
-        $this->assertCount(20, $mappings);
+        $this->assertCount(21, $mappings); // ponytail: seeder defines 21 mappings (cash_ledger/member_payment/purchase_return added)
 
         $first = $mappings[0];
         $this->assertArrayHasKey('transaction_type', $first);
@@ -475,5 +475,76 @@ class GeneralLedgerTest extends TestCase
             ->json('data');
         $mjRows = collect($ledger)->where('reference_type', 'manual_journal')->all();
         $this->assertNotEmpty($mjRows);
+    }
+
+    /** Buku Besar = general_ledger UNION manual_journal_lines, sorted GLOBALLY across both sources.
+     *  Regression: without SQL ORDER BY before paginate(), the two sources were not interleaved by date. */
+    public function test_ledger_union_is_sorted_globally_across_sources(): void
+    {
+        $kas = ChartOfAccount::where('kode', '1-1000')->first();
+        $pendapatan = ChartOfAccount::where('kode', '4-1000')->first();
+        $this->assertNotNull($kas);
+        $this->assertNotNull($pendapatan);
+
+        // Operational rows on a spread of past dates (default window: start=null .. today).
+        $opDates = [1, 5, 12, 20, 33, 45, 58];
+        foreach ($opDates as $d) {
+            GeneralLedger::create([
+                'chart_of_account_uid' => $kas->uid,
+                'transaction_coa_mapping_uid' => null,
+                'transaction_date' => now()->subDays($d)->toDateString(),
+                'debit' => 1000,
+                'credit' => 0,
+                'reference_type' => 'expense',
+                'reference_uid' => (string) \Illuminate\Support\Str::uuid(),
+                'description' => 'Operational ' . $d,
+            ]);
+        }
+
+        // Post a manual journal dated in the MIDDLE of the range (today-25) -> must interleave, not sit at an end.
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/manual-journals', [
+                'transaction_date' => now()->subDays(25)->toDateString(),
+                'description' => 'Jurnal tengah',
+                'status' => 'posted',
+                'lines' => [
+                    ['chart_of_account_uid' => $kas->uid, 'debit' => 5000, 'credit' => 0, 'description' => 'Kas'],
+                    ['chart_of_account_uid' => $pendapatan->uid, 'debit' => 0, 'credit' => 5000, 'description' => 'Pendapatan'],
+                ],
+            ])
+            ->assertStatus(201);
+
+        $ledger = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger?sort_by=transaction_date&sort_order=desc&per_page=200')
+            ->assertStatus(200)
+            ->json('data');
+
+        $mjRows = collect($ledger)->where('reference_type', 'manual_journal')->values();
+        $this->assertCount(2, $mjRows, 'Manual journal lines must appear in the union.');
+
+        // Global sort: the whole result set must be non-increasing by transaction_date (ISO strings compare lexically).
+        $dates = array_column($ledger, 'transaction_date');
+        $nonIncreasing = true;
+        for ($i = 1; $i < count($dates); $i++) {
+            if ($dates[$i - 1] < $dates[$i]) {
+                $nonIncreasing = false;
+                break;
+            }
+        }
+        $this->assertTrue($nonIncreasing, 'Ledger not globally sorted desc by transaction_date: ' . implode(',', $dates));
+
+        // Interleaving: MJ (dated today-25) must sit between rows newer and older than it — not segregated.
+        $mjDate = $mjRows->first()['transaction_date'];
+        $mjUids = $mjRows->pluck('uid')->all();
+        $mjPositions = array_keys(array_intersect(array_column($ledger, 'uid'), $mjUids));
+        $firstMj = min($mjPositions);
+        $newer = array_slice($ledger, 0, $firstMj);
+        $older = array_slice($ledger, $firstMj + count($mjUids));
+        foreach ($newer as $r) {
+            $this->assertGreaterThanOrEqual($mjDate, $r['transaction_date'], 'Rows before the manual journal must be >= its date.');
+        }
+        foreach ($older as $r) {
+            $this->assertLessThanOrEqual($mjDate, $r['transaction_date'], 'Rows after the manual journal must be <= its date.');
+        }
     }
 }
