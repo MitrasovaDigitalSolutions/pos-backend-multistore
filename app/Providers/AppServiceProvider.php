@@ -18,6 +18,7 @@ use App\Models\Sale;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Observers\GeneralLedgerObserver;
+use App\Observers\MemberPaymentObserver;
 use App\Observers\SupplierPaymentObserver;
 use App\Services\LedgerPostingService;
 
@@ -45,6 +46,7 @@ class AppServiceProvider extends ServiceProvider
         StockReceiving::observe(GeneralLedgerObserver::class);
         SupplierPayment::observe(GeneralLedgerObserver::class);
         MemberPayment::observe(GeneralLedgerObserver::class);
+        MemberPayment::observe(MemberPaymentObserver::class);
         PurchaseReturn::observe(GeneralLedgerObserver::class);
         CashLedger::observe(GeneralLedgerObserver::class);
 

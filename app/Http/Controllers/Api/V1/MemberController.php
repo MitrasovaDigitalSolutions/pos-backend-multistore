@@ -443,6 +443,46 @@ class MemberController extends Controller
     }
 
     /**
+     * Void a member debt payment. Restores the member's hutang and reverses the
+     * cash side (compensating CashLedger entry) via MemberPaymentObserver. The GL
+     * AR rows are cleared automatically by LedgerPostingService's isVoided() guard.
+     */
+    public function voidDebtPayment(Request $request, string $member_uid, string $payment_uid): JsonResponse
+    {
+        $member = Member::find($member_uid);
+        if (!$member) {
+            return response()->json(['success' => false, 'message' => 'Member tidak ditemukan.'], 404);
+        }
+
+        $payment = MemberPayment::where('uid', $payment_uid)
+            ->where('member_uid', $member_uid)
+            ->first();
+        if (!$payment) {
+            return response()->json(['success' => false, 'message' => 'Pembayaran hutang tidak ditemukan.'], 404);
+        }
+
+        if ($payment->status === 'void') {
+            return response()->json(['success' => false, 'message' => 'Pembayaran sudah dibatalkan.'], 422);
+        }
+
+        $payment->update([
+            'status' => 'void',
+            'voided_at' => now(),
+            'void_by_uid' => $request->user()->uid,
+            'catatan_void' => $request->input('alasan') ?? 'Dibatalkan oleh user',
+        ]);
+
+        ActivityLog::log(
+            'void_member_debt_payment',
+            "Pembayaran hutang member '{$member->nama}' dibatalkan.",
+            $member,
+            ['member_payment_uid' => $payment->uid, 'nomor_pembayaran' => $payment->nomor_pembayaran]
+        );
+
+        return $this->responseSuccess($payment, 'Pembayaran hutang berhasil dibatalkan.');
+    }
+
+    /**
      * Get member debt history
      */
     public function debtHistory(Request $request, string $member_uid): JsonResponse

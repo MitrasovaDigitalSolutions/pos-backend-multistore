@@ -152,6 +152,7 @@ Route::prefix('v1')->group(function () {
         // Member Debt Management
         Route::middleware(['permission:create_sales|manage_members'])->group(function () {
             Route::patch('members/pay-debt/{member_uid}', [MemberController::class, 'payDebt']);
+            Route::post('members/{member_uid}/debt/{payment_uid}/void', [MemberController::class, 'voidDebtPayment']);
             Route::get('members/debt-history/{member_uid}', [MemberController::class, 'debtHistory']);
         });
     });
@@ -315,6 +316,7 @@ Route::prefix('v1')->group(function () {
             // Route::patch('receivings/{id}/payment-status', [StockReceivingController::class, 'updatePaymentStatus']);
             Route::post('receiving/{stock_receiving_uid}/complete', [StockReceivingController::class, 'complete']);
             // Route::post('receivings/{id}/complete', [StockReceivingController::class, 'complete']);
+            Route::post('receiving/{stock_receiving_uid}/void', [StockReceivingController::class, 'void']);
             Route::post('receiving/compare-prices', [StockReceivingController::class, 'comparePrices']);
             // Route::post('receivings/compare-prices', [StockReceivingController::class, 'comparePrices']);
             Route::post('receiving/scan', [StockReceivingController::class, 'scan']);

@@ -8,9 +8,11 @@ use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\PurchaseReturn;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\Supplier;
+use App\Models\SupplierPayment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -323,6 +325,115 @@ class StockReceivingService
         );
 
         return $this->responseSuccess(null, 'Draft penerimaan berhasil dihapus.');
+    }
+
+    /**
+     * Soft-void a completed stock receiving: reverse the stock it added (compensating
+     * StockMovement), decrement the linked PO received quantity, and mark it voided.
+     * The GeneralLedgerObserver clears its GL rows automatically via the isVoided() guard.
+     *
+     * Blocked if there are linked supplier payments or completed purchase returns, since
+     * those have their own GL/cash effects that are not auto-reversed here.
+     */
+    public function void(string $stock_receiving_uid, Request $request): JsonResponse
+    {
+        $receiving = StockReceiving::find($stock_receiving_uid);
+
+        if (! $receiving) {
+            return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
+        }
+
+        if ($receiving->status !== 'completed') {
+            return response()->json(['message' => 'Hanya penerimaan yang sudah selesai yang dapat dibatalkan.'], 422);
+        }
+
+        if ($receiving->status === 'void') {
+            return response()->json(['message' => 'Penerimaan sudah dibatalkan.'], 422);
+        }
+
+        // Guard: linked payments / returns have their own GL & cash effects.
+        $linkedPayments = SupplierPayment::where('stock_receiving_uid', $receiving->uid)
+            ->where('status', '!=', 'void')
+            ->exists();
+        if ($linkedPayments) {
+            return response()->json([
+                'message' => 'Tidak dapat membatalkan penerimaan yang sudah memiliki pembayaran supplier. Batalkan pembayaran terkait terlebih dahulu.',
+            ], 422);
+        }
+
+        $linkedReturns = PurchaseReturn::where('stock_receiving_uid', $receiving->uid)
+            ->where('status', 'completed')
+            ->exists();
+        if ($linkedReturns) {
+            return response()->json([
+                'message' => 'Tidak dapat membatalkan penerimaan yang sudah memiliki retur pembelian. Batalkan retur terkait terlebih dahulu.',
+            ], 422);
+        }
+
+        $storeUid = $request->user()->store_uid;
+        $userUid = $request->user()->uid;
+
+        DB::transaction(function () use ($receiving, $storeUid, $userUid) {
+            $productUids = $receiving->items->pluck('product_uid')->unique()->toArray();
+            $products = Product::whereIn('uid', $productUids)
+                ->orderBy('uid')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
+            foreach ($receiving->items as $item) {
+                if ($item->kuantitas <= 0) {
+                    continue;
+                }
+                $product = $products->get($item->product_uid);
+                if (!$product || $product->is_jasa) {
+                    continue;
+                }
+
+                $stokSebelum = $product->stok;
+                $stokSesudah = $stokSebelum - $item->kuantitas;
+
+                $product->stok = $stokSesudah;
+                $product->save();
+
+                StockMovement::create([
+                    'store_uid' => $storeUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => 'receive_void',
+                    'kuantitas' => -$item->kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $stokSesudah,
+                    'referensi_uid' => $receiving->uid,
+                    'referensi_tipe' => 'receiving',
+                    'alasan' => 'Pembatalan penerimaan barang ' . $receiving->nomor_penerimaan,
+                    'user_uid' => $userUid,
+                ]);
+
+                // Reverse the PO received quantity.
+                if ($receiving->purchase_order_uid) {
+                    $poItem = PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                        ->where('product_uid', $product->uid)
+                        ->first();
+                    if ($poItem) {
+                        $poItem->decrement('kuantitas_diterima', $item->kuantitas);
+                    }
+                }
+            }
+
+            $receiving->update([
+                'status' => 'void',
+                'voided_at' => now(),
+            ]);
+        });
+
+        ActivityLog::log(
+            'void_receiving',
+            "Penerimaan barang '{$receiving->nomor_penerimaan}' dibatalkan.",
+            $receiving,
+            ['stock_receiving_uid' => $receiving->uid]
+        );
+
+        return $this->responseSuccess($receiving, 'Penerimaan barang berhasil dibatalkan.');
     }
 
     public function complete(string $stock_receiving_uid, Request $request): JsonResponse
