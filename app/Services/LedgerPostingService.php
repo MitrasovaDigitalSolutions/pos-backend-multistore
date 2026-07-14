@@ -318,6 +318,19 @@ class LedgerPostingService
         return $lines;
     }
 
+    // ponytail: a voided source must leave NO GL rows. Soft-void types set status='void'
+    // or voided_at; hard-deleted types are cleared via the observer's deleted() event.
+    private function isVoided(Model $model): bool
+    {
+        if (($model->status ?? null) === 'void') {
+            return true;
+        }
+        if ($model->voided_at ?? null) {
+            return true;
+        }
+        return false;
+    }
+
     // Observer entry point: clear existing lines for this record, then insert fresh ones.
     public function post(Model $model): void
     {
@@ -343,6 +356,13 @@ class LedgerPostingService
         };
 
         $this->clear($refType, $model->uid);
+
+        // ponytail: voided source -> keep rows cleared, don't re-post. Mirrors ManualJournal
+        // (reports filter status='posted'); closes the PurchaseReturn gap and unifies all types.
+        if ($this->isVoided($model)) {
+            return;
+        }
+
         $this->insertLines($lines);
     }
 }
