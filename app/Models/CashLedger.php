@@ -23,12 +23,14 @@ class CashLedger extends Model
         'tipe',
         'kategori',
         'sale_uid',
+        'member_payment_uid',
         'supplier_payment_uid',
         'purchase_return_settlement_uid',
         'stock_receiving_uid',
         'cash_drawer_session_uid',
         'cash_drawer_movement_uid',
         'expense_uid',
+        'chart_of_account_uid',
     ];
 
     protected function casts(): array
@@ -37,6 +39,7 @@ class CashLedger extends Model
             'cash_account_uid' => 'string',
             'amount' => 'integer',
             'sale_uid' => 'string',
+            'member_payment_uid' => 'string',
             'supplier_payment_uid' => 'string',
             'purchase_return_settlement_uid' => 'string',
             'stock_receiving_uid' => 'string',
@@ -114,5 +117,10 @@ class CashLedger extends Model
     public function expense(): BelongsTo
     {
         return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
+    }
+
+    public function chartOfAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
     }
 }

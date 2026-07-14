@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PurchaseOrderRequest;
+use App\Http\Requests\PurchaseOrderBulkRequest;
 use App\Models\PurchaseOrder;
 use App\Models\ActivityLog;
 use App\Models\StockReceiving;
@@ -93,6 +94,52 @@ class PurchaseOrderController extends Controller
         return $this->responseSuccess($po, 'Draft Purchase Order berhasil disimpan.', 201);
     }
 
+    public function bulkStore(PurchaseOrderBulkRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $po = DB::transaction(function () use ($validated, $request) {
+            $nomorPo = $this->generateNomorPo();
+            $nilaiEstimasi = 0;
+
+            foreach ($validated['items'] as $itemData) {
+                $nilaiEstimasi += $itemData['kuantitas'] * $itemData['harga_estimasi'];
+            }
+
+            $po = PurchaseOrder::create([
+                'store_uid' => $request->user()->store_uid,
+                'nomor_po' => $nomorPo,
+                'supplier_uid' => $validated['supplier_uid'] ?? null,
+                'supplier_name' => $validated['supplier_name'] ?? null,
+                'tanggal_po' => $validated['tanggal_po'],
+                'status' => 'ordered',
+                'nilai_estimasi' => $nilaiEstimasi,
+                'catatan' => $validated['catatan'] ?? null,
+                'user_uid' => $request->user()->uid,
+            ]);
+
+            foreach ($validated['items'] as $itemData) {
+                $po->items()->create([
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'kuantitas_diterima' => 0,
+                    'harga_estimasi' => $itemData['harga_estimasi'],
+                ]);
+            }
+
+            return $po->load(['items.product', 'user', 'supplier']);
+        });
+
+        ActivityLog::log(
+            'bulk_create_purchase_order',
+            "Purchase Order '{$po->nomor_po}' was bulk created.",
+            $po,
+            ['new' => $po->toArray()]
+        );
+
+        return $this->responseSuccess($po, 'Purchase Order berhasil disimpan.', 201);
+    }
+
     public function show(string $purchase_order_uid): JsonResponse
     {
         $po = PurchaseOrder::with(['items.product', 'user', 'supplier'])->find($purchase_order_uid);
@@ -160,7 +207,7 @@ class PurchaseOrderController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.product_uid' => 'required|exists:products,uid',
-            'items.*.kuantitas' => 'required|integer|min:1',
+            'items.*.kuantitas' => 'required|numeric|min:1',
             'items.*.harga_estimasi' => 'required|integer|min:0',
         ]);
 

@@ -10,6 +10,7 @@ use App\Models\StockReceiving;
 use App\Models\PurchaseReturn;
 use App\Models\ActivityLog;
 use App\Models\CashAccount;
+use App\Models\CashDrawerSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,20 @@ class ReceivingPaymentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = SupplierPayment::query()
+            ->with(['stockReceiving.supplier_relationship'])
             ->where('status', '!=', 'void');
+
+        if ($request->filled('search')) {
+            $search = $request->string('search');
+            $query->whereHas('stockReceiving', function ($q) use ($search) {
+                $q->where('nomor_penerimaan', 'ilike', "%{$search}%")
+                  ->orWhere('nomor_faktur', 'ilike', "%{$search}%")
+                  ->orWhere('nomor_surat_jalan', 'ilike', "%{$search}%")
+                  ->orWhereHas('supplier_relationship', function ($sq) use ($search) {
+                      $sq->where('nama', 'ilike', "%{$search}%");
+                  });
+            });
+        }
 
         if ($request->filled('stock_receiving_uid')) {
             $query->where('stock_receiving_uid', $request->input('stock_receiving_uid'));
@@ -46,10 +60,19 @@ class ReceivingPaymentController extends Controller
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
         $account = CashAccount::find($validated['cash_account_uid']);
+
+        // Guard: paying from the register (Kas Kasir) requires an open cash drawer session
+        // for the paying user. Otherwise the physical cash leaves the drawer without a
+        // matching CashDrawerMovement, causing reconciliation mismatches at close time.
         if ($account && $account->tipe === 'register') {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
-            ]);
+            $hasOpenSession = CashDrawerSession::where('user_uid', $request->user()->uid)
+                ->where('status', 'open')
+                ->exists();
+            if (!$hasOpenSession) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas Kasir membutuhkan sesi kasir yang aktif. Buka kasir terlebih dahulu atau pilih akun kas lain.']
+                ]);
+            }
         }
 
         $receiving = StockReceiving::find($stockReceivingId);
@@ -139,11 +162,6 @@ class ReceivingPaymentController extends Controller
         ]);
 
         $account = CashAccount::find($validated['cash_account_uid']);
-        if ($account && $account->tipe === 'register') {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pembayaran supplier. Gunakan Kas Utama atau Bank.']
-            ]);
-        }
 
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 

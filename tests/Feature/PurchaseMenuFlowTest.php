@@ -190,6 +190,56 @@ class PurchaseMenuFlowTest extends TestCase
         $this->assertEquals(70, $this->product->fresh()->stok);
     }
 
+    public function test_bulk_receiving_links_to_purchase_order_and_updates_po(): void
+    {
+        // 1. Create PO
+        $po = PurchaseOrder::create([
+            'nomor_po' => 'PO-BULK-1234',
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_po' => '2026-06-10',
+            'status' => 'ordered',
+            'nilai_estimasi' => 600000,
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $po->items()->create([
+            'product_uid' => $this->product->uid,
+            'kuantitas' => 20,
+            'harga_estimasi' => 30000,
+        ]);
+
+        // 2. Bulk-create + finalize receiving referencing the PO
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/purchase/receiving/bulk', [
+                'purchase_order_uid' => $po->uid,
+                'supplier_uid' => $this->supplier->uid,
+                'nomor_faktur' => 'INV-BULK-999',
+                'nilai_faktur' => 600000,
+                'status_pembayaran' => 'pending',
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 20,
+                        'harga_beli' => 30000,
+                        'update_harga_jual' => false,
+                    ]
+                ],
+            ]);
+
+        $response->assertStatus(201);
+        $rcvId = $response->json('data.uid');
+
+        // 3. Receiving must be linked to the PO (regression: bulk used to drop purchase_order_uid)
+        $receiving = StockReceiving::find($rcvId);
+        $this->assertEquals($po->uid, $receiving->purchase_order_uid);
+        $this->assertEquals('completed', $receiving->status);
+
+        // 4. PO status + received quantity updated, stock increased
+        $this->assertEquals('received', $po->fresh()->status);
+        $this->assertEquals(20, $po->fresh()->items()->first()->kuantitas_diterima);
+        $this->assertEquals(70, $this->product->fresh()->stok);
+    }
+
     public function test_receiving_invoice_payments_workflow(): void
     {
         // 1. Create completed Stock Receiving
@@ -1191,5 +1241,203 @@ class PurchaseMenuFlowTest extends TestCase
         // Receiving should now be fully paid (status_pembayaran => paid) and sisa_hutang => 0
         $this->assertEquals(0, $receiving->fresh()->sisa_hutang);
         $this->assertEquals('paid', $receiving->fresh()->status_pembayaran);
+    }
+
+    public function test_receiving_list_payment_status_filter(): void
+    {
+        $receivingPending = StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-PENDING-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'status_pembayaran' => 'pending',
+            'status' => 'draft',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $receivingPaid = StockReceiving::create([
+            'nomor_penerimaan' => 'RCV-PAID-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'status_pembayaran' => 'paid',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        // Filter pending
+        $responsePending = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving?status_pembayaran=pending');
+        $responsePending->assertStatus(200);
+        $dataPending = $responsePending->json('data');
+        $uidsPending = array_column($dataPending, 'uid');
+        $this->assertContains($receivingPending->uid, $uidsPending);
+        $this->assertNotContains($receivingPaid->uid, $uidsPending);
+
+        // Filter paid
+        $responsePaid = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving?status_pembayaran=paid');
+        $responsePaid->assertStatus(200);
+        $dataPaid = $responsePaid->json('data');
+        $uidsPaid = array_column($dataPaid, 'uid');
+        $this->assertContains($receivingPaid->uid, $uidsPaid);
+        $this->assertNotContains($receivingPending->uid, $uidsPaid);
+    }
+
+    public function test_debt_index_supplier_uid_filter(): void
+    {
+        $otherSupplier = Supplier::create([
+            'nama' => 'PT Supplier Ketiga',
+            'kontak' => 'Candra',
+            'telepon' => '08345678901',
+        ]);
+
+        $receiving1 = StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-DEBT-F1-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'status_pembayaran' => 'pending',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $receiving2 = StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-DEBT-F2-' . uniqid(),
+            'supplier_uid' => $otherSupplier->uid,
+            'supplier' => $otherSupplier->nama,
+            'status_pembayaran' => 'unpaid',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        // Filter by supplier_uid = $this->supplier->uid
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/purchase/receiving/debts?supplier_uid={$this->supplier->uid}");
+        $response->assertStatus(200);
+        $data = $response->json('data');
+        $uids = array_column($data, 'uid');
+        $this->assertContains($receiving1->uid, $uids);
+        $this->assertNotContains($receiving2->uid, $uids);
+    }
+
+    public function test_receiving_debts_summary(): void
+    {
+        // 1. Create another supplier
+        $otherSupplier = Supplier::create([
+            'nama' => 'PT Supplier Lainnya',
+            'kontak' => 'Andi',
+            'telepon' => '08234567890',
+        ]);
+
+        // 2. Create receivings for the first supplier
+        $receiving1 = StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-SUM-1-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'nilai_faktur' => 500000,
+            'status_pembayaran' => 'partial',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+            'tanggal_terima' => '2026-07-01',
+        ]);
+
+        // Create a payment for receiving1
+        \App\Models\SupplierPayment::create([
+            'store_uid' => 1,
+            'stock_receiving_uid' => $receiving1->uid,
+            'user_uid' => $this->managerUser->uid,
+            'nomor_pembayaran' => 'PAY-SUM-1',
+            'jumlah_bayar' => 200000,
+            'metode_pembayaran' => 'cash',
+            'cash_account_uid' => $this->cashAccount->uid,
+            'tanggal_bayar' => '2026-07-02',
+            'status' => 'completed',
+        ]);
+
+        // Create a fully paid receiving (should NOT be aggregated since status_pembayaran is paid)
+        StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-SUM-PAID-' . uniqid(),
+            'supplier_uid' => $this->supplier->uid,
+            'supplier' => $this->supplier->nama,
+            'nilai_faktur' => 1000000,
+            'status_pembayaran' => 'paid',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+            'tanggal_terima' => '2026-07-03',
+        ]);
+
+        // 3. Create receiving for the other supplier
+        $receiving2 = StockReceiving::create([
+            'store_uid' => 1,
+            'nomor_penerimaan' => 'RCV-SUM-2-' . uniqid(),
+            'supplier_uid' => $otherSupplier->uid,
+            'supplier' => $otherSupplier->nama,
+            'nilai_faktur' => 300000,
+            'status_pembayaran' => 'unpaid',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+            'tanggal_terima' => '2026-07-05',
+        ]);
+
+        // 4. Fetch the summary list
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving/debts/summary');
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [
+                    '*' => [
+                        'supplier_uid',
+                        'nama_supplier',
+                        'email',
+                        'nomor_telepon',
+                        'alamat',
+                        'total_nilai_faktur',
+                        'total_dibayar',
+                        'total_hutang',
+                    ]
+                ],
+                'meta' => [
+                    'current_page',
+                    'last_page',
+                    'per_page',
+                    'total',
+                ]
+            ]);
+
+        // Verify the aggregates for PT Distributor Utama (first supplier)
+        $data = $response->json('data');
+        $supplier1Data = collect($data)->firstWhere('supplier_uid', $this->supplier->uid);
+        $this->assertNotNull($supplier1Data);
+        $this->assertEquals(500000, $supplier1Data['total_nilai_faktur']);
+        $this->assertEquals(200000, $supplier1Data['total_dibayar']);
+        $this->assertEquals(300000, $supplier1Data['total_hutang']);
+
+        // Verify the aggregates for PT Supplier Lainnya (second supplier)
+        $supplier2Data = collect($data)->firstWhere('supplier_uid', $otherSupplier->uid);
+        $this->assertNotNull($supplier2Data);
+        $this->assertEquals(300000, $supplier2Data['total_nilai_faktur']);
+        $this->assertEquals(0, $supplier2Data['total_dibayar']);
+        $this->assertEquals(300000, $supplier2Data['total_hutang']);
+
+        // 5. Test search query
+        $searchResponse = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving/debts/summary?q=Lainnya');
+        $searchResponse->assertStatus(200);
+        $searchData = $searchResponse->json('data');
+        $this->assertCount(1, $searchData);
+        $this->assertEquals($otherSupplier->uid, $searchData[0]['supplier_uid']);
+
+        // 6. Test date range filtering
+        $dateResponse = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/purchase/receiving/debts/summary?from=2026-07-04&to=2026-07-06');
+        $dateResponse->assertStatus(200);
+        $dateData = $dateResponse->json('data');
+        // PT Distributor Utama has no outstanding receiving in this range (its outstanding is 2026-07-01)
+        // So only PT Supplier Lainnya should be returned
+        $this->assertCount(1, $dateData);
+        $this->assertEquals($otherSupplier->uid, $dateData[0]['supplier_uid']);
     }
 }

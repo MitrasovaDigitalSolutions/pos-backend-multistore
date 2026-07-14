@@ -25,7 +25,11 @@ use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\ExpenseCategoryController;
 use App\Http\Controllers\Api\V1\ExpenseController;
+use App\Http\Controllers\Api\V1\ChartOfAccountController;
+use App\Http\Controllers\Api\V1\CoaMappingController;
+use App\Http\Controllers\Api\V1\LedgerController;
 use App\Http\Controllers\Api\V1\QzTrayController;
+use App\Http\Controllers\Api\ManualJournalController;
 use App\Models\Sale;
 
 // API Routes V1
@@ -110,7 +114,8 @@ Route::prefix('v1')->group(function () {
             Route::post('template-product/import', [ProductController::class, 'importTemplate']);
             Route::get('template-product/import/progress/{import}', [ProductController::class, 'progress'])->name('products.import.progress');
 
-            Route::put('products/{product_uid}', [ProductController::class, 'update']);
+            // Allow both PUT and POST for update to support multipart/form-data natively
+            Route::match(['put', 'post'], 'products/{product_uid}', [ProductController::class, 'update']);
             Route::delete('products/{product_uid}', [ProductController::class, 'destroy']);
             Route::patch('products/{product_uid}/status', [ProductController::class, 'changeStatus']);
 
@@ -130,6 +135,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_members|manage_members'])->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
             Route::get('members/debts', [MemberController::class, 'debtList']);
+            Route::get('members/payments', [MemberController::class, 'paymentsList']);
             Route::get('members', [MemberController::class, 'index']);
             Route::get('members/{member_uid}', [MemberController::class, 'show']);
         });
@@ -146,6 +152,7 @@ Route::prefix('v1')->group(function () {
         // Member Debt Management
         Route::middleware(['permission:create_sales|manage_members'])->group(function () {
             Route::patch('members/pay-debt/{member_uid}', [MemberController::class, 'payDebt']);
+            Route::post('members/{member_uid}/debt/{payment_uid}/void', [MemberController::class, 'voidDebtPayment']);
             Route::get('members/debt-history/{member_uid}', [MemberController::class, 'debtHistory']);
         });
     });
@@ -193,10 +200,15 @@ Route::prefix('v1')->group(function () {
             Route::post('transactions', [TransactionController::class, 'store']); // Bulk Checkout
         });
 
+        Route::middleware(['permission:manage_sales'])->group(function () {
+            Route::post('transactions/{id}/void', [TransactionController::class, 'void']);
+        });
+
         // Reports (view_reports)
         Route::middleware(['permission:view_reports'])->prefix('reports')->group(function () {
             Route::get('summary', [ReportController::class, 'summary']);
             Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
+            Route::get('general-ledger', [ReportController::class, 'generalLedger']);
             Route::get('sales/daily', [ReportController::class, 'daily']);
             Route::get('sales/by-category', [ReportController::class, 'salesByCategory']);
             Route::get('chart-histories', [ReportController::class, 'chartHistories']);
@@ -268,6 +280,7 @@ Route::prefix('v1')->group(function () {
             // Route::get('orders/{id}', [PurchaseOrderController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('order/bulk', [PurchaseOrderController::class, 'bulkStore']);
             Route::post('order', [PurchaseOrderController::class, 'store']);
             // Route::post('orders', [PurchaseOrderController::class, 'store']);
             Route::put('order/{purchase_order_uid}', [PurchaseOrderController::class, 'update']);
@@ -287,10 +300,12 @@ Route::prefix('v1')->group(function () {
             Route::get('receiving', [StockReceivingController::class, 'index']);
             // Route::get('receivings', [StockReceivingController::class, 'index']);
             Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
+            Route::get('receiving/debts/summary', [StockReceivingController::class, 'debtSummary']);
             Route::get('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'show']);
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('receiving/bulk', [StockReceivingController::class, 'bulkStore']);
             Route::post('receiving', [StockReceivingController::class, 'store']);
             // Route::post('receivings', [StockReceivingController::class, 'store']);
             Route::put('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'update']);
@@ -301,6 +316,7 @@ Route::prefix('v1')->group(function () {
             // Route::patch('receivings/{id}/payment-status', [StockReceivingController::class, 'updatePaymentStatus']);
             Route::post('receiving/{stock_receiving_uid}/complete', [StockReceivingController::class, 'complete']);
             // Route::post('receivings/{id}/complete', [StockReceivingController::class, 'complete']);
+            Route::post('receiving/{stock_receiving_uid}/void', [StockReceivingController::class, 'void']);
             Route::post('receiving/compare-prices', [StockReceivingController::class, 'comparePrices']);
             // Route::post('receivings/compare-prices', [StockReceivingController::class, 'comparePrices']);
             Route::post('receiving/scan', [StockReceivingController::class, 'scan']);
@@ -340,6 +356,7 @@ Route::prefix('v1')->group(function () {
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('return', [PurchaseReturnController::class, 'store']);
+            Route::post('return/bulk', [PurchaseReturnController::class, 'bulkStore']);
             // Route::post('returns', [PurchaseReturnController::class, 'store']);
             Route::put('return/{purchase_return_uid}', [PurchaseReturnController::class, 'update']);
             // Route::put('returns/{id}', [PurchaseReturnController::class, 'update']);
@@ -372,6 +389,40 @@ Route::prefix('v1')->group(function () {
             Route::post('expenses', [ExpenseController::class, 'store']);
             Route::put('expenses/{expense_uid}', [ExpenseController::class, 'update']);
             Route::delete('expenses/{expense_uid}', [ExpenseController::class, 'destroy']);
+        });
+    });
+
+    // 6. Chart of Accounts
+    Route::middleware(['auth:sanctum'])->group(function () {
+        Route::middleware(['permission:view_chart_of_accounts'])->group(function () {
+            Route::get('chart-of-accounts', [ChartOfAccountController::class, 'index']);
+            Route::get('chart-of-accounts/flat', [ChartOfAccountController::class, 'flat']);
+            Route::get('chart-of-accounts/type/{tipe}', [ChartOfAccountController::class, 'byType']);
+            Route::get('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'show']);
+        });
+
+        Route::middleware(['permission:manage_chart_of_accounts'])->group(function () {
+            Route::post('chart-of-accounts', [ChartOfAccountController::class, 'store']);
+            Route::put('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'update']);
+            Route::delete('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'destroy']);
+            Route::get('coa-mappings', [CoaMappingController::class, 'index']);
+            Route::put('coa-mappings', [CoaMappingController::class, 'update']);
+            Route::post('ledger/backfill', [LedgerController::class, 'backfill']);
+            Route::get('ledger/backfill/status', [LedgerController::class, 'backfillStatus']);
+        });
+    });
+
+    // Manual Journals
+    Route::middleware(['auth:sanctum'])->group(function () {
+        Route::middleware(['permission:view_manual_journals|manage_manual_journals'])->group(function () {
+            Route::get('manual-journals', [ManualJournalController::class, 'index']);
+            Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);
+        });
+        
+        Route::middleware(['permission:manage_manual_journals'])->group(function () {
+            Route::post('manual-journals', [ManualJournalController::class, 'store']);
+            Route::put('manual-journals/{id}', [ManualJournalController::class, 'update']);
+            Route::delete('manual-journals/{id}', [ManualJournalController::class, 'destroy']);
         });
     });
 

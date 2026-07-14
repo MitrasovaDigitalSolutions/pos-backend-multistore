@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,60 +93,6 @@ class SupplierPayment extends Model
         ];
     }
 
-    protected static function booted()
-    {
-        static::created(function (SupplierPayment $payment) {
-            if ($payment->status !== 'void') {
-                CashLedger::create([
-                    'cash_account_uid' => $payment->cash_account_uid,
-                    'amount' => -$payment->jumlah_bayar,
-                    'tipe' => 'outflow',
-                    'kategori' => 'supplier_payment',
-                    'supplier_payment_uid' => $payment->uid,
-                    'stock_receiving_uid' => $payment->stock_receiving_uid,
-                ]);
-            }
-            self::recalculateReceivingPayment($payment->stock_receiving_uid);
-        });
-
-        static::updating(function (SupplierPayment $payment) {
-            $oldStatus = $payment->getOriginal('status');
-            $newStatus = $payment->status;
-
-            if ($oldStatus !== 'void' && $newStatus === 'void') {
-                // Insert reversing entry (positive amount to offset the negative outflow)
-                CashLedger::create([
-                    'cash_account_uid' => $payment->cash_account_uid,
-                    'amount' => $payment->jumlah_bayar,
-                    'tipe' => 'inflow',
-                    'kategori' => 'supplier_payment_void',
-                    'supplier_payment_uid' => $payment->uid,
-                    'stock_receiving_uid' => $payment->stock_receiving_uid,
-                ]);
-            } elseif ($newStatus !== 'void') {
-                // If not void, update existing ledger entries if amount or account changed
-                $ledger = CashLedger::where('supplier_payment_uid', $payment->uid)
-                    ->where('kategori', 'supplier_payment')
-                    ->first();
-
-                if ($ledger) {
-                    $ledger->update([
-                        'cash_account_uid' => $payment->cash_account_uid,
-                        'amount' => -$payment->jumlah_bayar,
-                    ]);
-                }
-            }
-        });
-
-        static::updated(function (SupplierPayment $payment) {
-            self::recalculateReceivingPayment($payment->stock_receiving_uid);
-        });
-
-        static::deleted(function (SupplierPayment $payment) {
-            CashLedger::where('supplier_payment_uid', $payment->uid)->delete();
-            self::recalculateReceivingPayment($payment->stock_receiving_uid);
-        });
-    }
 
     public static function recalculateReceivingPayment(string $receivingId): void
     {

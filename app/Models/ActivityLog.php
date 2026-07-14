@@ -21,6 +21,7 @@ class ActivityLog extends Model
     protected $fillable = [
         'user_uid',
         'action',
+        'module',
         'model_type',
         'model_uid',
         'description',
@@ -28,6 +29,41 @@ class ActivityLog extends Model
         'user_agent',
         'properties',
     ];
+
+    public const MODEL_MODULES = [
+        'Sale' => ['penjualan'],
+        'CashDrawerSession' => ['penjualan','kas'],
+        'PurchaseOrder' => ['pembelian'],
+        'StockReceiving' => ['pembelian'],
+        'PurchaseReturn' => ['pembelian'],
+        'Supplier' => ['pembelian'],
+        'SupplierPayment' => ['pembelian','hutang'],
+        'MemberPayment' => ['hutang','penjualan'],
+        'Product' => ['inventori'],
+        'Category' => ['inventori'],
+        'Brand' => ['inventori'],
+        'StockMovement' => ['inventori'],
+        'StockOpname' => ['inventori'],
+        'Expense' => ['pengeluaran'],
+        'CashAccount' => ['kas'],
+        'ManualJournal' => ['akuntansi'],
+        'User' => ['pengguna'],
+        'Role' => ['pengguna'],
+        'Permission' => ['pengguna'],
+    ];
+
+    public static function resolveModules(string $action, ?string $modelType): array {
+        $type = $modelType ? class_basename($modelType) : null;
+        if ($type && isset(self::MODEL_MODULES[$type])) return self::MODEL_MODULES[$type];
+        if (str_contains($action,'permission') || str_contains($action,'role')) return ['pengguna'];
+        if (in_array($action, ['login','logout'], true)) return ['pengguna'];
+        return [];
+    }
+
+    public function getModuleAttribute($value): array {
+        if ($value === null) return [];
+        return array_values(array_filter(explode(',', (string)$value), fn($v) => trim($v) !== ''));
+    }
 
     protected $casts = [
         'properties' => 'array',
@@ -50,10 +86,13 @@ class ActivityLog extends Model
     ): self {
         $userId = auth()->id() ?? auth('sanctum')->id();
         $request = request();
+        $modules = self::resolveModules($action, $subject ? get_class($subject) : null);
+        $moduleStr = empty($modules) ? '' : ',' . implode(',', $modules) . ',';
 
         return self::create([
             'user_uid' => $userId,
             'action' => $action,
+            'module' => $moduleStr,
             'model_type' => $subject ? get_class($subject) : null,
             'model_uid' => $subject ? $subject->getKey() : null,
             'description' => $description,

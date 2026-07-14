@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\CashAccount;
+use App\Models\ChartOfAccount;
+use App\Models\Expense;
+use App\Models\GeneralLedger;
+use App\Models\Member;
+use App\Models\MemberPayment;
+use App\Models\Product;
+use App\Models\PurchaseReturn;
+use App\Models\PurchaseReturnSettlement;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\StockReceiving;
+use App\Models\SupplierPayment;
+use App\Services\LedgerPostingService;
+use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+class LedgerBackfill extends Command
+{
+    protected $signature = 'ledger:backfill';
+
+    protected $description = 'Backfill general_ledger from historical operational transactions';
+
+    public function handle(LedgerPostingService $ledger): int
+    {
+        $this->info('Clearing existing general_ledger...');
+        GeneralLedger::query()->delete();
+
+        $this->info('Backfilling sales (non-cash)...');
+        Sale::with('items')->chunkById(500, function ($rows) use ($ledger) {
+            $lines = [];
+            foreach ($rows as $sale) {
+                $lines = array_merge($lines, $ledger->saleLines($sale, false));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        $this->info('Backfilling stock receivings...');
+        StockReceiving::chunkById(500, function ($rows) use ($ledger) {
+            $lines = [];
+            foreach ($rows as $receiving) {
+                $lines = array_merge($lines, $ledger->stockReceivingLines($receiving));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        $this->info('Backfilling supplier payments (non-cash)...');
+        SupplierPayment::chunkById(500, function ($rows) use ($ledger) {
+            $lines = [];
+            foreach ($rows as $payment) {
+                $lines = array_merge($lines, $ledger->supplierPaymentLines($payment, false));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        $this->info('Backfilling expenses (non-cash)...');
+        Expense::chunkById(500, function ($rows) use ($ledger) {
+            $lines = [];
+            foreach ($rows as $expense) {
+                $lines = array_merge($lines, $ledger->expenseLines($expense, false));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        $this->info('Backfilling member payments (AR)...');
+        MemberPayment::where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger) {
+            $lines = [];
+            foreach ($rows as $payment) {
+                $lines = array_merge($lines, $ledger->memberPaymentLines($payment));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        $this->info('Backfilling purchase returns (AP/inventory)...');
+        PurchaseReturn::with('settlements')->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger) {
+            $lines = [];
+            foreach ($rows as $return) {
+                $lines = array_merge($lines, $ledger->purchaseReturnLines($return));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        // Opening balances: operational snapshot - GL net, per balance-sheet CoA.
+        // Historical cash is seeded from cash_accounts.saldo (a per-session snapshot not
+        // reconstructable from flows); future transactions post full double-entry via observers.
+        $this->info('Computing opening balances...');
+        $minDate = GeneralLedger::min('transaction_date');
+        $openingDate = $minDate
+            ? \Carbon\Carbon::parse($minDate)->subDay()->toDateString()
+            : now()->subDay()->toDateString();
+
+        $op = $this->operationalSnapshots();
+        $glNet = GeneralLedger::select('chart_of_account_uid', DB::raw('SUM(debit) as d'), DB::raw('SUM(credit) as c'))
+            ->groupBy('chart_of_account_uid')
+            ->get()
+            ->keyBy('chart_of_account_uid');
+
+        $coas = ChartOfAccount::all()->keyBy('uid');
+        $openingLines = [];
+        $assetsOp = 0;
+        $liabilitiesOp = 0;
+
+        foreach ($coas as $coa) {
+            if (!array_key_exists($coa->kode, $op)) {
+                continue;
+            }
+            $operational = (float) $op[$coa->kode];
+            $g = $glNet[$coa->uid] ?? null;
+            $glNetAmt = $g
+                ? ($coa->saldo_normal === 'debit' ? ((float) $g->d - (float) $g->c) : ((float) $g->c - (float) $g->d))
+                : 0.0;
+            $opening = $operational - $glNetAmt;
+
+            if ($coa->tipe === 'asset') {
+                $assetsOp += $operational;
+            } elseif ($coa->tipe === 'liability') {
+                $liabilitiesOp += $operational;
+            }
+
+            if (abs($opening) < 0.01) {
+                continue;
+            }
+
+            if ($coa->saldo_normal === 'debit') {
+                $debit = $opening > 0 ? $opening : 0;
+                $credit = $opening < 0 ? -$opening : 0;
+            } else {
+                $credit = $opening > 0 ? $opening : 0;
+                $debit = $opening < 0 ? -$opening : 0;
+            }
+
+            $openingLines[] = [
+                'chart_of_account_uid' => $coa->uid,
+                'transaction_date' => $openingDate,
+                'debit' => $debit,
+                'credit' => $credit,
+                'reference_type' => 'opening_balance',
+                'reference_uid' => null,
+                'description' => 'Saldo awal',
+            ];
+        }
+
+        // Modal = A - L - profit (the beginning capital the old sheet omitted).
+        $profit = $this->computeProfit();
+        $modal = $assetsOp - $liabilitiesOp - $profit;
+        if (abs($modal) >= 0.01) {
+            $modalCoa = ChartOfAccount::where('kode', '3-1000')->firstOrFail();
+            $openingLines[] = [
+                'chart_of_account_uid' => $modalCoa->uid,
+                'transaction_date' => $openingDate,
+                'debit' => $modal < 0 ? -$modal : 0,
+                'credit' => $modal > 0 ? $modal : 0,
+                'reference_type' => 'opening_balance',
+                'reference_uid' => null,
+                'description' => 'Modal',
+            ];
+        }
+
+        $ledger->insertLines($openingLines);
+
+        $count = GeneralLedger::count();
+        $this->info("Done. general_ledger rows: {$count}");
+        $this->info("Opening date: {$openingDate}, profit: {$profit}, modal: {$modal}");
+
+        return self::SUCCESS;
+    }
+
+    // ponytail: mirror the original BalanceSheetService operational formulas exactly
+    private function operationalSnapshots(): array
+    {
+        $kas = (int) CashAccount::query()->whereIn('tipe', ['cash', 'register'])->sum('saldo');
+        $bank = (int) CashAccount::query()->where('tipe', 'bank')->sum('saldo');
+        $piutang = (int) Member::query()->sum('hutang');
+        $inventory = (int) Product::query()
+            ->selectRaw('COALESCE(SUM(stok * harga_beli_avg), 0) as total')
+            ->value('total');
+        // AP via aggregates (mirrors getSisaHutangAttribute, avoids N+1 over 1600+ receivings)
+        $receivings = StockReceiving::query()->pluck('nilai_faktur', 'uid');
+        $paid = SupplierPayment::where('status', '!=', 'void')
+            ->groupBy('stock_receiving_uid')
+            ->select('stock_receiving_uid', DB::raw('SUM(jumlah_bayar) as t'))
+            ->pluck('t', 'stock_receiving_uid');
+        $returns = PurchaseReturn::where('status', 'completed')
+            ->groupBy('stock_receiving_uid')
+            ->select('stock_receiving_uid', DB::raw('SUM(total_nominal) as t'))
+            ->pluck('t', 'stock_receiving_uid');
+        $refunds = PurchaseReturnSettlement::query()
+            ->join('purchase_returns', 'purchase_returns.uid', '=', 'purchase_return_settlements.purchase_return_uid')
+            ->where('purchase_return_settlements.status', '!=', 'void')
+            ->where('purchase_return_settlements.resolution_type', 'refund')
+            ->where('purchase_returns.status', 'completed')
+            ->groupBy('purchase_returns.stock_receiving_uid')
+            ->select('purchase_returns.stock_receiving_uid', DB::raw('SUM(purchase_return_settlements.amount) as t'))
+            ->pluck('t', 'stock_receiving_uid');
+        $hutang = 0;
+        foreach ($receivings as $uid => $nf) {
+            $sisa = max(0, (float) $nf - (float) ($returns[$uid] ?? 0) - (float) ($paid[$uid] ?? 0) + (float) ($refunds[$uid] ?? 0));
+            $hutang += $sisa;
+        }
+        $hutang = (int) $hutang;
+
+        return [
+            '1-1000' => $kas,
+            '1-1100' => $bank,
+            '1-1200' => $piutang,
+            '1-1300' => $inventory,
+            '2-1000' => $hutang,
+        ];
+    }
+
+    // ponytail: mirror BalanceSheetService profit (all revenue CoAs - all expense CoAs)
+    private function computeProfit(): float
+    {
+        $rows = GeneralLedger::select('chart_of_account_uid', DB::raw('SUM(debit) as d'), DB::raw('SUM(credit) as c'))
+            ->groupBy('chart_of_account_uid')
+            ->get()
+            ->keyBy('chart_of_account_uid');
+
+        $profit = 0.0;
+        foreach (ChartOfAccount::all() as $coa) {
+            $g = $rows[$coa->uid] ?? null;
+            if (!$g) {
+                continue;
+            }
+            $d = (float) $g->d;
+            $c = (float) $g->c;
+            if ($coa->tipe === 'revenue') {
+                $profit += $c - $d;
+            } elseif ($coa->tipe === 'expense') {
+                $profit -= $d - $c;
+            }
+        }
+
+        return $profit;
+    }
+}

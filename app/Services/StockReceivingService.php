@@ -1,0 +1,682 @@
+<?php
+
+namespace App\Services;
+
+use App\Http\Requests\StockReceivingBulkRequest;
+use App\Http\Requests\StockReceivingRequest;
+use App\Models\ActivityLog;
+use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\PurchaseReturn;
+use App\Models\StockMovement;
+use App\Models\StockReceiving;
+use App\Models\Supplier;
+use App\Models\SupplierPayment;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class StockReceivingService
+{
+    public function bulkStore(StockReceivingBulkRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $supplierUid = $validated['supplier_uid'];
+        $supplier = Supplier::find($supplierUid)?->nama;
+
+        try {
+            $finalReceiving = DB::transaction(function () use ($validated, $request, $supplierUid, $supplier) {
+                $nomorPenerimaan = $this->generateNomorPenerimaan();
+
+                $receiving = StockReceiving::create([
+                    'store_uid' => $request->user()->store_uid,
+                    'purchase_order_uid' => $validated['purchase_order_uid'] ?? null,
+                    'nomor_penerimaan' => $nomorPenerimaan,
+                    'supplier_uid' => $supplierUid,
+                    'supplier' => $supplier,
+                    'nomor_faktur' => $validated['nomor_faktur'] ?? null,
+                    'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
+                    'catatan' => $validated['catatan'] ?? null,
+                    'nilai_faktur' => $validated['nilai_faktur'] ?? null,
+                    'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
+                    'status' => 'draft',
+                    'user_uid' => $request->user()->uid,
+                ]);
+
+                foreach ($validated['items'] as $itemData) {
+                    $receiving->items()->create([
+                        'product_uid' => $itemData['product_uid'],
+                        'kuantitas' => $itemData['kuantitas'],
+                        'harga_beli' => $itemData['harga_beli'],
+                        'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                        'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                        'margin_baru' => $itemData['margin_baru'] ?? null,
+                    ]);
+                }
+
+                // Finalize inside the same transaction so a failure rolls back the draft too.
+                $dummyRequest = new Request();
+                $dummyRequest->setUserResolver(fn() => $request->user());
+
+                $completeResponse = $this->complete($receiving->uid, $dummyRequest);
+
+                if ($completeResponse->getStatusCode() !== 200) {
+                    $body = $completeResponse->getData(true);
+                    throw ValidationException::withMessages(
+                        $body['errors'] ?? ['receiving' => [$body['message'] ?? 'Gagal menyelesaikan penerimaan barang.']]
+                    );
+                }
+
+                return $this->loadPoQuantityDetails($receiving);
+            });
+        } catch (ValidationException $e) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        ActivityLog::log(
+            'create_receiving_bulk',
+            "Bulk receiving '{$finalReceiving->nomor_penerimaan}' was created and finalized.",
+            $finalReceiving,
+            ['new' => $finalReceiving->toArray()]
+        );
+
+        return response()->json([
+            'message' => 'Penerimaan barang bulk berhasil disimpan dan diselesaikan.',
+            'data' => $finalReceiving,
+        ], 201);
+    }
+
+    public function store(StockReceivingRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $status = 'draft';
+
+        $supplierUid = $validated['supplier_uid'] ?? null;
+        $supplier = $validated['supplier'] ?? null;
+        $poId = $validated['purchase_order_uid'] ?? null;
+
+        if ($poId && !$supplierUid) {
+            $po = PurchaseOrder::find($poId);
+            if ($po) {
+                $supplierUid = $po->supplier_uid;
+                $supplier = $po->supplier_name;
+            }
+        }
+
+        if (!$supplierUid) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => ['supplier_uid' => ['Supplier wajib diisi.']]
+            ], 422);
+        }
+
+        $receiving = DB::transaction(function () use ($validated, $status, $request, $poId, $supplierUid, $supplier) {
+            $nomorPenerimaan = $this->generateNomorPenerimaan();
+
+            $receiving = StockReceiving::create([
+                'store_uid' => $request->user()->store_uid,
+                'purchase_order_uid' => $poId,
+                'nomor_penerimaan' => $nomorPenerimaan,
+                'supplier_uid' => $supplierUid,
+                'supplier' => $supplier,
+                'nomor_faktur' => $validated['nomor_faktur'] ?? null,
+                'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
+                'catatan' => $validated['catatan'] ?? null,
+                'nilai_faktur' => $validated['nilai_faktur'] ?? null,
+                'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
+                'status' => $status,
+                'user_uid' => $request->user()->uid,
+            ]);
+
+            // Automatically populate items from linked Purchase Order (PO)
+            if ($receiving->purchase_order_uid) {
+                $po = PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
+                if ($po) {
+
+                    foreach ($po->items as $poItem) {
+                        $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
+                        $receiving->items()->create([
+                            'product_uid' => $poItem->product_uid,
+                            'kuantitas' => $sisa,
+                            'harga_beli' => $poItem->harga_estimasi,
+                            'update_harga_jual' => false,
+                        ]);
+                    }
+                }
+            }
+
+            return $this->loadPoQuantityDetails($receiving);
+        });
+
+        // Activity log
+        ActivityLog::log(
+            'create_receiving_draft',
+            "Draft receiving '{$receiving->nomor_penerimaan}' was created.",
+            $receiving,
+            ['new' => $receiving->toArray()]
+        );
+
+        return $this->responseSuccess($receiving, 'Penerimaan barang berhasil disimpan.', 201);
+    }
+
+    public function update(StockReceivingRequest $request, string $stock_receiving_uid): JsonResponse
+    {
+        $receiving = StockReceiving::find($stock_receiving_uid);
+
+        if (! $receiving) {
+            return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
+        }
+
+        if ($receiving->status === 'completed') {
+            return response()->json(['message' => 'Penerimaan barang yang sudah selesai tidak dapat diubah.'], 422);
+        }
+
+        $validated = $request->validated();
+
+        $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
+            $oldPoId = $receiving->purchase_order_uid;
+            $newPoId = array_key_exists('purchase_order_uid', $validated) ? $validated['purchase_order_uid'] : $receiving->purchase_order_uid;
+
+            $newSupplierUid = array_key_exists('supplier_uid', $validated) ? $validated['supplier_uid'] : $receiving->supplier_uid;
+            $newSupplier = array_key_exists('supplier', $validated) ? $validated['supplier'] : $receiving->supplier;
+
+            if ($newPoId && !$newSupplierUid) {
+                $po = PurchaseOrder::find($newPoId);
+                if ($po) {
+                    $newSupplierUid = $po->supplier_uid;
+                    $newSupplier = $po->supplier_name;
+                }
+            }
+
+            if (!$newSupplierUid) {
+                abort(response()->json([
+                    'message' => 'The given data was invalid.',
+                    'errors' => ['supplier_uid' => ['Supplier wajib diisi.']]
+                ], 422));
+            }
+
+            $receiving->update([
+                'purchase_order_uid' => $newPoId,
+                'supplier_uid' => $newSupplierUid,
+                'supplier' => $newSupplier,
+                'nomor_faktur' => array_key_exists('nomor_faktur', $validated) ? $validated['nomor_faktur'] : $receiving->nomor_faktur,
+                'tanggal_terima' => array_key_exists('tanggal_terima', $validated) ? $validated['tanggal_terima'] : $receiving->tanggal_terima,
+                'catatan' => array_key_exists('catatan', $validated) ? $validated['catatan'] : $receiving->catatan,
+                'nilai_faktur' => array_key_exists('nilai_faktur', $validated) ? $validated['nilai_faktur'] : $receiving->nilai_faktur,
+                'status_pembayaran' => array_key_exists('status_pembayaran', $validated) ? $validated['status_pembayaran'] : $receiving->status_pembayaran,
+            ]);
+
+            // If purchase_order_uid changed, delete old items
+            if ($newPoId != $oldPoId) {
+                $receiving->items()->delete();
+            }
+
+            // If purchase_order_uid is set and (changed or items are empty), populate items
+            if ($newPoId && ($newPoId != $oldPoId || $receiving->items()->count() === 0)) {
+                $po = PurchaseOrder::with('items')->find($newPoId);
+                if ($po) {
+
+                    foreach ($po->items as $poItem) {
+                        $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
+                        $receiving->items()->create([
+                            'product_uid' => $poItem->product_uid,
+                            'kuantitas' => $sisa,
+                            'harga_beli' => $poItem->harga_estimasi,
+                            'update_harga_jual' => false,
+                        ]);
+                    }
+                }
+            }
+
+            return $this->loadPoQuantityDetails($receiving);
+        });
+
+        ActivityLog::log(
+            'update_receiving_draft',
+            "Draft receiving '{$receiving->nomor_penerimaan}' was updated.",
+            $updatedReceiving,
+            ['new' => $updatedReceiving->toArray()]
+        );
+
+        return $this->responseSuccess($updatedReceiving, 'Penerimaan barang berhasil diperbarui.');
+    }
+
+    public function updateItems(Request $request, string $stock_receiving_uid): JsonResponse
+    {
+        $receiving = StockReceiving::find($stock_receiving_uid);
+
+        if (!$receiving) {
+            return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
+        }
+
+        if ($receiving->status === 'completed') {
+            return response()->json(['message' => 'Penerimaan barang yang sudah selesai tidak dapat diubah.'], 422);
+        }
+
+        $validated = $request->validate([
+            'items' => 'required|array|min:1',
+            'items.*.product_uid' => 'required|exists:products,uid',
+            'items.*.kuantitas' => 'required|numeric|min:0',
+            'items.*.harga_beli' => 'required|integer|min:0',
+            'items.*.update_harga_jual' => 'nullable|boolean',
+            'items.*.harga_jual_baru' => 'nullable|integer|min:0',
+            'items.*.margin_baru' => 'nullable|numeric|min:0',
+        ]);
+
+        $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
+            $receiving->items()->delete();
+
+            foreach ($validated['items'] as $itemData) {
+                $receiving->items()->create([
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                ]);
+            }
+
+            return $this->loadPoQuantityDetails($receiving);
+        });
+
+        ActivityLog::log(
+            'update_receiving_items',
+            "Items for receiving '{$receiving->nomor_penerimaan}' were updated.",
+            $updatedReceiving,
+            ['new' => $updatedReceiving->toArray()]
+        );
+
+        return $this->responseSuccess($updatedReceiving, 'Item penerimaan barang berhasil diperbarui.');
+    }
+
+    public function destroy(string $stock_receiving_uid): JsonResponse
+    {
+        $receiving = StockReceiving::find($stock_receiving_uid);
+
+        if (! $receiving) {
+            return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
+        }
+
+        if ($receiving->status === 'completed') {
+            return response()->json(['message' => 'Penerimaan barang yang sudah selesai tidak dapat dihapus.'], 422);
+        }
+
+        $nomorPenerimaan = $receiving->nomor_penerimaan;
+        $oldData = $receiving->toArray();
+
+        DB::transaction(function () use ($receiving) {
+            $receiving->items()->delete();
+            $receiving->delete();
+        });
+
+        ActivityLog::log(
+            'delete_receiving_draft',
+            "Draft receiving '{$nomorPenerimaan}' was deleted.",
+            null,
+            ['old' => $oldData]
+        );
+
+        return $this->responseSuccess(null, 'Draft penerimaan berhasil dihapus.');
+    }
+
+    /**
+     * Soft-void a completed stock receiving: reverse the stock it added (compensating
+     * StockMovement), decrement the linked PO received quantity, and mark it voided.
+     * The GeneralLedgerObserver clears its GL rows automatically via the isVoided() guard.
+     *
+     * Blocked if there are linked supplier payments or completed purchase returns, since
+     * those have their own GL/cash effects that are not auto-reversed here.
+     */
+    public function void(string $stock_receiving_uid, Request $request): JsonResponse
+    {
+        $receiving = StockReceiving::find($stock_receiving_uid);
+
+        if (! $receiving) {
+            return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
+        }
+
+        if ($receiving->status !== 'completed') {
+            return response()->json(['message' => 'Hanya penerimaan yang sudah selesai yang dapat dibatalkan.'], 422);
+        }
+
+        if ($receiving->status === 'void') {
+            return response()->json(['message' => 'Penerimaan sudah dibatalkan.'], 422);
+        }
+
+        // Guard: linked payments / returns have their own GL & cash effects.
+        $linkedPayments = SupplierPayment::where('stock_receiving_uid', $receiving->uid)
+            ->where('status', '!=', 'void')
+            ->exists();
+        if ($linkedPayments) {
+            return response()->json([
+                'message' => 'Tidak dapat membatalkan penerimaan yang sudah memiliki pembayaran supplier. Batalkan pembayaran terkait terlebih dahulu.',
+            ], 422);
+        }
+
+        $linkedReturns = PurchaseReturn::where('stock_receiving_uid', $receiving->uid)
+            ->where('status', 'completed')
+            ->exists();
+        if ($linkedReturns) {
+            return response()->json([
+                'message' => 'Tidak dapat membatalkan penerimaan yang sudah memiliki retur pembelian. Batalkan retur terkait terlebih dahulu.',
+            ], 422);
+        }
+
+        $storeUid = $request->user()->store_uid;
+        $userUid = $request->user()->uid;
+
+        DB::transaction(function () use ($receiving, $storeUid, $userUid) {
+            $productUids = $receiving->items->pluck('product_uid')->unique()->toArray();
+            $products = Product::whereIn('uid', $productUids)
+                ->orderBy('uid')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
+            foreach ($receiving->items as $item) {
+                if ($item->kuantitas <= 0) {
+                    continue;
+                }
+                $product = $products->get($item->product_uid);
+                if (!$product || $product->is_jasa) {
+                    continue;
+                }
+
+                $stokSebelum = $product->stok;
+                $stokSesudah = $stokSebelum - $item->kuantitas;
+
+                $product->stok = $stokSesudah;
+                $product->save();
+
+                StockMovement::create([
+                    'store_uid' => $storeUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => 'receive_void',
+                    'kuantitas' => -$item->kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $stokSesudah,
+                    'referensi_uid' => $receiving->uid,
+                    'referensi_tipe' => 'receiving',
+                    'alasan' => 'Pembatalan penerimaan barang ' . $receiving->nomor_penerimaan,
+                    'user_uid' => $userUid,
+                ]);
+
+                // Reverse the PO received quantity.
+                if ($receiving->purchase_order_uid) {
+                    $poItem = PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                        ->where('product_uid', $product->uid)
+                        ->first();
+                    if ($poItem) {
+                        $poItem->decrement('kuantitas_diterima', $item->kuantitas);
+                    }
+                }
+            }
+
+            $receiving->update([
+                'status' => 'void',
+                'voided_at' => now(),
+            ]);
+        });
+
+        ActivityLog::log(
+            'void_receiving',
+            "Penerimaan barang '{$receiving->nomor_penerimaan}' dibatalkan.",
+            $receiving,
+            ['stock_receiving_uid' => $receiving->uid]
+        );
+
+        return $this->responseSuccess($receiving, 'Penerimaan barang berhasil dibatalkan.');
+    }
+
+    public function complete(string $stock_receiving_uid, Request $request): JsonResponse
+    {
+        $receiving = StockReceiving::find($stock_receiving_uid);
+
+        if (!$receiving) {
+            return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
+        }
+
+        if ($receiving->status === 'completed') {
+            return response()->json(['message' => 'Penerimaan barang sudah selesai.'], 422);
+        }
+
+        if ($receiving->items()->count() === 0) {
+            return response()->json(['message' => 'Tidak dapat menyelesaikan penerimaan barang tanpa item.'], 422);
+        }
+
+        if ($receiving->items()->sum('kuantitas') == 0) {
+            return response()->json(['message' => 'Tidak dapat menyelesaikan penerimaan barang dengan total kuantitas 0.'], 422);
+        }
+
+        $completedReceiving = DB::transaction(function () use ($receiving, $request) {
+            // Re-fetch and lock the receiving inside the transaction, then re-check
+            // status to prevent a concurrent double-submit from receiving stock twice.
+            $receiving = StockReceiving::whereKey($receiving->uid)->lockForUpdate()->first();
+
+            if ($receiving->status === 'completed') {
+                throw ValidationException::withMessages([
+                    'status' => ['Penerimaan barang sudah selesai.'],
+                ]);
+            }
+
+            $receiving->update([
+                'status' => 'completed',
+            ]);
+
+            $productUids = $receiving->items->pluck('product_uid')->unique()->toArray();
+
+            // 1. Lock all required products upfront, ordered by UID to avoid deadlocks
+            $products = Product::whereIn('uid', $productUids)
+                ->orderBy('uid')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
+            // 2. Load PO items upfront if there's a PO
+            $poItems = collect();
+            if ($receiving->purchase_order_uid) {
+                $poItems = PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                    ->whereIn('product_uid', $productUids)
+                    ->get()
+                    ->keyBy('product_uid');
+            }
+
+            foreach ($receiving->items as $item) {
+                // Adjust stock and log movement
+                $product = $products->get($item->product_uid);
+                if ($product) {
+                    $isPhysical = !$product->is_jasa;
+
+                    if ($item->kuantitas > 0) {
+                        $stokSebelum = $product->stok;
+                        $stokSesudah = $stokSebelum + $item->kuantitas;
+
+                        if ($isPhysical) {
+                            // Update product stock
+                            $product->stok = $stokSesudah;
+                        }
+
+                        // Process pricing updates
+                        $product->harga_beli = $item->harga_beli;
+
+                        // Recalculate weighted average cost
+                        $currentStock = (float) $product->stok;
+                        $currentAvg = (int) ($product->harga_beli_avg ?? 0);
+                        $incomingQty = (float) $item->kuantitas;
+                        $incomingPrice = (int) $item->harga_beli;
+
+                        if ($currentStock <= 0) {
+                            // No existing stock, avg = incoming price
+                            $product->harga_beli_avg = $incomingPrice;
+                        } else {
+                            // Weighted average: (current_stock * current_avg + incoming_qty * incoming_price) / (current_stock + incoming_qty)
+                            $totalValue = ($currentStock * $currentAvg) + ($incomingQty * $incomingPrice);
+                            $newStock = $currentStock + $incomingQty;
+                            $product->harga_beli_avg = $newStock > 0 ? (int) round($totalValue / $newStock) : $incomingPrice;
+                        }
+
+                        // Pass details to ProductObserver
+                        $product->price_log_sumber = 'receiving';
+                        $product->price_log_referensi_uid = $receiving->uid;
+
+                        $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
+                        if ($updateHargaJual) {
+                            if (!empty($item->harga_jual_baru)) {
+                                $product->harga_jual = (int)$item->harga_jual_baru;
+                                $product->margin = null;
+                            } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
+                                $product->margin = (float)$item->margin_baru;
+                                $product->harga_jual = 0; // force recalculation
+                            } else {
+                                $product->harga_jual = 0; // force recalculation based on existing margin
+                            }
+                        }
+                        $product->save();
+
+                        if ($isPhysical) {
+                            // Log stock movement
+                            StockMovement::create([
+                                'store_uid' => $request->user()->store_uid,
+                                'product_uid' => $product->uid,
+                                'tipe' => 'receive',
+                                'kuantitas' => $item->kuantitas,
+                                'stok_sebelum' => $stokSebelum,
+                                'stok_sesudah' => $stokSesudah,
+                                'referensi_uid' => $receiving->uid,
+                                'referensi_tipe' => 'receiving',
+                                'alasan' => 'Penerimaan barang dari supplier (finalisasi)',
+                                'user_uid' => $request->user()->uid,
+                            ]);
+                        }
+                    }
+
+                    // Update PO item quantity received
+                    if ($receiving->purchase_order_uid && $item->kuantitas > 0) {
+                        $poItem = $poItems->get($product->uid);
+                        if ($poItem) {
+                            $poItem->increment('kuantitas_diterima', $item->kuantitas);
+                        } else {
+                            // Dynamically add new item to the PO
+                            PurchaseOrderItem::create([
+                                'purchase_order_uid' => $receiving->purchase_order_uid,
+                                'product_uid' => $product->uid,
+                                'kuantitas' => $item->kuantitas,
+                                'kuantitas_diterima' => $item->kuantitas,
+                                'harga_estimasi' => $item->harga_beli,
+                            ]);
+
+                            // Update PO estimation value
+                            $po = PurchaseOrder::find($receiving->purchase_order_uid);
+                            if ($po) {
+                                $po->increment('nilai_estimasi', $item->kuantitas * $item->harga_beli);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Update PO status
+            if ($receiving->purchase_order_uid) {
+                $po = PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
+                if ($po) {
+                    $allReceived = true;
+                    $anyReceived = false;
+                    foreach ($po->items as $poItem) {
+                        if ($poItem->kuantitas_diterima < $poItem->kuantitas) {
+                            $allReceived = false;
+                        }
+                        if ($poItem->kuantitas_diterima > 0) {
+                            $anyReceived = true;
+                        }
+                    }
+                    if ($allReceived) {
+                        $po->status = 'received';
+                    } elseif ($anyReceived) {
+                        $po->status = 'partially_received';
+                    } else {
+                        $po->status = 'ordered';
+                    }
+                    $po->save();
+                } else {
+                }
+            }
+
+            return $this->loadPoQuantityDetails($receiving);
+        });
+
+        ActivityLog::log(
+            'finalize_receiving',
+            "Stock receiving '{$receiving->nomor_penerimaan}' was finalized.",
+            $completedReceiving,
+            ['new' => $completedReceiving->toArray()]
+        );
+
+        return $this->responseSuccess($completedReceiving, 'Penerimaan barang berhasil diselesaikan.');
+    }
+
+    public function loadPoQuantityDetailsPublic(StockReceiving $receiving): StockReceiving
+    {
+        return $this->loadPoQuantityDetails($receiving);
+    }
+
+    private function generateNomorPenerimaan(): string
+    {
+        do {
+            $number = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+        } while (StockReceiving::where('nomor_penerimaan', $number)->exists());
+
+        return $number;
+    }
+
+    private function loadPoQuantityDetails(StockReceiving $receiving): StockReceiving
+    {
+        $receiving->load(['items.product', 'user', 'supplier_relationship']);
+
+        if ($receiving->purchase_order_uid) {
+            $poItems = PurchaseOrderItem::where('purchase_order_uid', $receiving->purchase_order_uid)
+                ->get()
+                ->keyBy('product_uid');
+
+            foreach ($receiving->items as $item) {
+                $poItem = $poItems->get($item->product_uid);
+                if ($poItem) {
+                    $item->setAttribute('kuantitas_po', $poItem->kuantitas);
+                    $item->setAttribute('kuantitas_diterima_po', $poItem->kuantitas_diterima);
+                    $item->setAttribute('sisa_belum_diterima_po', max(0, $poItem->kuantitas - $poItem->kuantitas_diterima));
+                } else {
+                    $item->setAttribute('kuantitas_po', 0);
+                    $item->setAttribute('kuantitas_diterima_po', 0);
+                    $item->setAttribute('sisa_belum_diterima_po', 0);
+                }
+            }
+        } else {
+            foreach ($receiving->items as $item) {
+                $item->setAttribute('kuantitas_po', 0);
+                $item->setAttribute('kuantitas_diterima_po', 0);
+                $item->setAttribute('sisa_belum_diterima_po', 0);
+            }
+        }
+
+        return $receiving;
+    }
+
+    /**
+     * Return a standardized single item/mutation response.
+     */
+    private function responseSuccess($data = null, string $message = 'Operation successful.', int $code = 200): JsonResponse
+    {
+        return response()->json([
+            'data' => $data,
+            'message' => $message,
+            'status' => 'success',
+        ], $code);
+    }
+}

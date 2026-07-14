@@ -58,6 +58,10 @@ class ProductController extends Controller
             $query->where('category_uid', $request->input('category_uid'));
         }
 
+        if ($request->has('is_jasa')) {
+            $query->where('is_jasa', $request->boolean('is_jasa'));
+        }
+
         if ($request->filled('brand_uid')) {
             $query->where('brand_uid', $request->input('brand_uid'));
         }
@@ -89,7 +93,7 @@ class ProductController extends Controller
         $sortBy = $request->input('sort_by', 'nama');
         $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         
-        $allowedSortColumns = ['nama', 'harga', 'stok', 'created_at'];
+        $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at'];
         if (in_array($sortBy, $allowedSortColumns)) {
             $query->orderBy($sortBy, $sortOrder);
         } else {
@@ -174,10 +178,11 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product_uid): JsonResponse
     {
+        \Illuminate\Support\Facades\Log::info('Product update payload keys: ' . implode(', ', array_keys($request->all())));
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255'],
             'merek' => ['nullable', 'string', 'max:255'],
-            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid)],
+            'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid, 'uid')],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['sometimes', 'nullable', 'integer', 'min:0'],
@@ -188,6 +193,8 @@ class ProductController extends Controller
             'image' => ['sometimes', 'nullable', 'image', 'max:2048'],
             'is_jasa' => ['sometimes', 'boolean'],
         ]);
+
+        \Illuminate\Support\Facades\Log::info('Validated data: ' . json_encode(array_diff_key($validated, ['image' => ''])));
 
         if ($request->hasFile('image')) {
             // Delete old image file

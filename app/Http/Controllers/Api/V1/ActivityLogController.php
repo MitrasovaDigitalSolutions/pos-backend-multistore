@@ -35,6 +35,19 @@ class ActivityLogController extends Controller
             $query->where('action', $request->string('action'));
         }
 
+        if ($request->filled('module')) {
+            $raw = $request->input('module');
+            $modules = is_array($raw) ? $raw : array_map('trim', explode(',', (string)$raw));
+            $modules = array_filter($modules, fn($m) => $m !== '');
+            if (!empty($modules)) {
+                $query->where(function ($q) use ($modules) {
+                    foreach ($modules as $m) {
+                        $q->orWhere('module', 'like', '%,' . $m . ',%');
+                    }
+                });
+            }
+        }
+
         if ($request->filled('date_from')) {
             $query->whereDate('created_at', '>=', $request->date('date_from')->toDateString());
         }

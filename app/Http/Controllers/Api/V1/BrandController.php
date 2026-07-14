@@ -72,7 +72,7 @@ class BrandController extends Controller
     public function update(Request $request, Brand $brand_uid): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand_uid->uid)],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand_uid->uid, 'uid')],
         ]);
 
         $oldData = $brand_uid->toArray();

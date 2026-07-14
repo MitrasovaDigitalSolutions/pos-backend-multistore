@@ -30,6 +30,7 @@ class Product extends Model
         'stok',
         'harga',
         'harga_beli',
+        'harga_beli_avg',
         'harga_jual',
         'margin',
         'status',
@@ -44,9 +45,10 @@ class Product extends Model
         return [
             'category_uid' => 'string',
             'brand_uid' => 'string',
-            'stok' => 'integer',
+            'stok' => 'float',
             'harga' => 'integer',
             'harga_beli' => 'integer',
+            'harga_beli_avg' => 'integer',
             'harga_jual' => 'integer',
             'margin' => 'float',
             'is_jasa' => 'boolean',
@@ -99,7 +101,7 @@ class Product extends Model
      */
     public function setHargaAttribute($value): void
     {
-        $this->attributes['harga_jual'] = $value;
+        $this->harga_jual = $value;
     }
 
 

@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Observers;
+
+use App\Models\CashLedger;
+use App\Models\Expense;
+use App\Models\MemberPayment;
+use App\Models\PurchaseReturn;
+use App\Models\Sale;
+use App\Models\StockReceiving;
+use App\Models\SupplierPayment;
+use App\Services\LedgerPostingService;
+use Illuminate\Database\Eloquent\Model;
+
+class GeneralLedgerObserver
+{
+    public function __construct(private LedgerPostingService $ledger)
+    {
+    }
+
+    public function created(Model $model): void
+    {
+        $this->dispatch($model);
+    }
+
+    public function updated(Model $model): void
+    {
+        $this->dispatch($model);
+    }
+
+    public function deleted(Model $model): void
+    {
+        try {
+            $this->ledger->clear($this->type($model), $model->uid);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    // GL posting must never abort the parent business transaction.
+    private function dispatch(Model $model): void
+    {
+        try {
+            $this->ledger->post($model);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function type(Model $model): string
+    {
+        return match (true) {
+            $model instanceof Sale => 'sale',
+            $model instanceof Expense => 'expense',
+            $model instanceof StockReceiving => 'stock_receiving',
+            $model instanceof SupplierPayment => 'supplier_payment',
+            $model instanceof MemberPayment => 'member_payment',
+            $model instanceof PurchaseReturn => 'purchase_return',
+            $model instanceof CashLedger => 'cash_ledger',
+        };
+    }
+}

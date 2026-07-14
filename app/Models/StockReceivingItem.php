@@ -27,8 +27,7 @@ class StockReceivingItem extends Model
 
     protected $casts = [
         'harga_beli' => 'integer',
-        'kuantitas' => 'integer',
-        'update_harga_jual' => 'boolean',
+        'kuantitas' => 'float',
         'harga_jual_baru' => 'integer',
         'margin_baru' => 'float',
     ];
