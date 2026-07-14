@@ -48,6 +48,7 @@ class TransactionController extends Controller
         if (!empty($search)) {
             $keyword = (string) $search;
             $query->where('nomor_transaksi', 'ilike', "%{$keyword}%");
+            $query->orWhere('nama_transaksi', 'ilike', "%{$keyword}%");
         }
 
         // Sorting
