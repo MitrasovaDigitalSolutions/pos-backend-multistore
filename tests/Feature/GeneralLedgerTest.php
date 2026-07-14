@@ -339,4 +339,33 @@ class GeneralLedgerTest extends TestCase
             ->json('data');
         $this->assertEquals(0, (int) ($bsAfter['revenue']['total_revenue'] ?? 0));
     }
+
+    /** General ledger supports sort_by/sort_order and reference_type filter. */
+    public function test_general_ledger_sort_and_filter(): void
+    {
+        $this->postExpense(); // creates 2 GL rows (reference_type=expense -> 'gl' source)
+
+        // Sort by debit descending: the debit row (expense CoA) must come first.
+        $desc = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger?sort_by=debit&sort_order=desc')
+            ->json('data');
+        $this->assertNotEmpty($desc);
+        // Descending by debit: first row must be >= last row.
+        $this->assertGreaterThanOrEqual($desc[count($desc) - 1]['debit'] ?? 0, $desc[0]['debit']);
+
+        // Filter by reference_type=expense returns only the expense's operational rows (source=gl).
+        $glOnly = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger?reference_type=expense')
+            ->json('data');
+        $this->assertNotEmpty($glOnly);
+        foreach ($glOnly as $row) {
+            $this->assertEquals('expense', $row['reference_type']);
+            $this->assertEquals('gl', $row['source']);
+        }
+
+        // Invalid sort_by falls back to default (transaction_date) without error.
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger?sort_by=invalid_column')
+            ->assertStatus(200);
+    }
 }

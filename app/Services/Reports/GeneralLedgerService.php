@@ -20,6 +20,15 @@ class GeneralLedgerService
         $accountUid = $request->filled('chart_of_account_uid') ? $request->string('chart_of_account_uid')->toString() : null;
         $perPage = min((int) $request->query('per_page', 50), 200);
 
+        // ponytail: reference_type/search filter the underlying queries (both have those columns);
+        // sort is applied in PHP after mapping because ORDER BY on a UNION subquery is unreliable.
+        $allowedSort = ['transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
+        $sortBy = $request->input('sort_by', 'transaction_date');
+        $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'transaction_date';
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $referenceType = $request->filled('reference_type') ? $request->string('reference_type')->toString() : null;
+        $search = $request->filled('search') ? $request->string('search')->toString() : null;
+
         // ponytail: operational rows reference their mapping; resolve the CURRENT CoA at read time via
         // COALESCE(mapping CoA, direct CoA). No SQL JOIN — the ~20-row mapping map is resolved in PHP.
         $gl = DB::table('general_ledger')
@@ -37,7 +46,9 @@ class GeneralLedgerService
             )
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
             ->where('transaction_date', '<=', $endDate)
-            ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) = ?', [$accountUid]));
+            ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) = ?', [$accountUid]))
+            ->when($referenceType, fn($q) => $q->where('reference_type', $referenceType))
+            ->when($search, fn($q) => $q->where('description', 'like', '%' . $search . '%'));
 
         $mj = DB::table('manual_journal_lines')
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
@@ -56,14 +67,13 @@ class GeneralLedgerService
             ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
             ->where('manual_journals.transaction_date', '<=', $endDate)
             ->where('manual_journals.status', 'posted')
-            ->when($accountUid, fn($q) => $q->where('manual_journal_lines.chart_of_account_uid', $accountUid));
+            ->when($accountUid, fn($q) => $q->where('manual_journal_lines.chart_of_account_uid', $accountUid))
+            ->when($search, fn($q) => $q->where('manual_journal_lines.description', 'like', '%' . $search . '%'));
 
         $union = $gl->union($mj);
 
         $wrapped = DB::query()
-            ->fromSub($union, 'ledger')
-            ->orderBy('transaction_date')
-            ->orderBy('uid');
+            ->fromSub($union, 'ledger');
 
         $paginated = $wrapped->paginate($perPage);
 
@@ -100,6 +110,15 @@ class GeneralLedgerService
                 'source' => $row->source,
             ];
         });
+
+        // ponytail: sort in PHP (ORDER BY on a UNION subquery is unreliable). $sortBy is whitelisted above.
+        $dir = $sortOrder === 'desc' ? -1 : 1;
+        $items = $items->sort(function ($a, $b) use ($sortBy, $dir) {
+            if ($sortBy === 'debit' || $sortBy === 'credit') {
+                return $dir * ((float) $a[$sortBy] <=> (float) $b[$sortBy]);
+            }
+            return $dir * strcmp((string) ($a[$sortBy] ?? ''), (string) ($b[$sortBy] ?? ''));
+        })->values();
 
         return response()->json([
             'data' => $items,
