@@ -21,9 +21,9 @@ class GeneralLedgerService
         $perPage = min((int) $request->query('per_page', 50), 200);
 
         // ponytail: reference_type/search filter the underlying queries (both have those columns);
-        // sort is applied in PHP after mapping because ORDER BY on a UNION subquery is unreliable.
-        // ponytail: default sort by created_at (entry time) so a just-entered manual journal
-        // appears at the true end of the ledger, not by its business transaction_date.
+        // sort is applied in SQL on the wrapped UNION subquery (deterministic pagination) using the
+        // whitelisted $sortBy/$sortOrder plus a uid tiebreaker. Default sort = created_at (entry time)
+        // so a just-entered manual journal appears at the true end of the ledger, not by business date.
         $allowedSort = ['created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
         $sortBy = $request->input('sort_by', 'created_at');
         $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'created_at';
@@ -77,7 +77,9 @@ class GeneralLedgerService
         $union = $gl->union($mj);
 
         $wrapped = DB::query()
-            ->fromSub($union, 'ledger');
+            ->fromSub($union, 'ledger')
+            ->orderBy($sortBy, $sortOrder)
+            ->orderBy('uid');
 
         $paginated = $wrapped->paginate($perPage);
 
@@ -116,14 +118,8 @@ class GeneralLedgerService
             ];
         });
 
-        // ponytail: sort in PHP (ORDER BY on a UNION subquery is unreliable). $sortBy is whitelisted above.
-        $dir = $sortOrder === 'desc' ? -1 : 1;
-        $items = $items->sort(function ($a, $b) use ($sortBy, $dir) {
-            if ($sortBy === 'debit' || $sortBy === 'credit') {
-                return $dir * ((float) $a[$sortBy] <=> (float) $b[$sortBy]);
-            }
-            return $dir * strcmp((string) ($a[$sortBy] ?? ''), (string) ($b[$sortBy] ?? ''));
-        })->values();
+        // ponytail: ordering is now done in SQL on the wrapped subquery (see $wrapped->orderBy above)
+        // so pagination is deterministic and manual journals are no longer scattered onto later pages.
 
         return response()->json([
             'data' => $items,
