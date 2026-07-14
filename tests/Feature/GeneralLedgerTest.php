@@ -363,9 +363,83 @@ class GeneralLedgerTest extends TestCase
             $this->assertEquals('gl', $row['source']);
         }
 
-        // Invalid sort_by falls back to default (transaction_date) without error.
+        // Invalid sort_by falls back to default (created_at) without error.
         $this->actingAs($this->adminUser, 'sanctum')
             ->getJson('/api/v1/reports/general-ledger?sort_by=invalid_column')
             ->assertStatus(200);
+    }
+
+    /** A manual journal entered after an operational txn sorts AFTER it (by created_at, not business date). */
+    public function test_manual_journal_sorts_after_operational_by_entry_time(): void
+    {
+        $this->postExpense(['tanggal' => '2026-07-10']); // operational GL rows, earlier created_at
+
+        $kas = ChartOfAccount::where('kode', '1-1000')->first();
+        $pendapatan = ChartOfAccount::where('kode', '4-1000')->first();
+        $this->assertNotNull($kas);
+        $this->assertNotNull($pendapatan);
+
+        // Manual journal entered later (default sort = created_at asc).
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/manual-journals', [
+                'transaction_date' => '2026-07-10',
+                'description' => 'Jurnal manual',
+                'status' => 'posted',
+                'lines' => [
+                    ['chart_of_account_uid' => $kas->uid, 'debit' => 100000, 'credit' => 0, 'description' => 'Kas'],
+                    ['chart_of_account_uid' => $pendapatan->uid, 'debit' => 0, 'credit' => 100000, 'description' => 'Pendapatan'],
+                ],
+            ])
+            ->assertStatus(201);
+
+        $ledger = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger')
+            ->json('data');
+        $this->assertNotEmpty($ledger);
+
+        $expenseRows = collect($ledger)->where('reference_type', 'expense')->values();
+        $manualRows = collect($ledger)->where('reference_type', 'manual_journal')->values();
+        $this->assertNotEmpty($expenseRows);
+        $this->assertNotEmpty($manualRows);
+
+        // Last manual journal row must be at least as recent as the last expense row.
+        $lastManual = $manualRows->last()['created_at'];
+        $lastExpense = $expenseRows->last()['created_at'];
+        $this->assertGreaterThanOrEqual(
+            strtotime($lastExpense),
+            strtotime($lastManual),
+            'Manual journal (entered later) must sort after the operational expense.'
+        );
+    }
+
+    /** transaction_date cast yields a clean MJ-YYYYMMDD-NNNN reference number and date-only storage. */
+    public function test_manual_journal_reference_number_and_date_cast(): void
+    {
+        $kas = ChartOfAccount::where('kode', '1-1000')->first();
+        $pendapatan = ChartOfAccount::where('kode', '4-1000')->first();
+        $this->assertNotNull($kas);
+        $this->assertNotNull($pendapatan);
+
+        $store = $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/manual-journals', [
+                'transaction_date' => '2026-07-13T08:45:39.025Z', // datetime input
+                'description' => 'Jurnal tanggal datetime',
+                'status' => 'posted',
+                'lines' => [
+                    ['chart_of_account_uid' => $kas->uid, 'debit' => 100000, 'credit' => 0, 'description' => 'Kas'],
+                    ['chart_of_account_uid' => $pendapatan->uid, 'debit' => 0, 'credit' => 100000, 'description' => 'Pendapatan'],
+                ],
+            ]);
+        $store->assertStatus(201);
+
+        $journal = ManualJournal::find($store->json('uid'));
+        $this->assertNotNull($journal);
+
+        // Stored as date-only (no time component).
+        $this->assertEquals('2026-07-13', $journal->transaction_date->toDateString());
+
+        // Reference number is clean: MJ-20260713-0001 (no T/time).
+        $this->assertMatchesRegularExpression('/^MJ-\d{8}-\d{4}$/', $journal->reference_number);
+        $this->assertEquals('MJ-20260713-0001', $journal->reference_number);
     }
 }
