@@ -20,8 +20,8 @@ class ManualJournalRequest extends FormRequest
             'lines' => ['required', 'array', 'min:2'],
             'lines.*.chart_of_account_uid' => ['required', 'uuid', 'exists:chart_of_accounts,uid'],
             'lines.*.description' => ['nullable', 'string'],
-            'lines.*.debit' => ['required', 'numeric', 'min:0'],
-            'lines.*.credit' => ['required', 'numeric', 'min:0'],
+            'lines.*.debit' => ['required', 'numeric'],
+            'lines.*.credit' => ['required', 'numeric'],
         ];
     }
 
@@ -41,8 +41,10 @@ class ManualJournalRequest extends FormRequest
                 $validator->errors()->add('lines', 'The sum of all debit must match the sum of all credit.');
             }
             
-            if (round($totalDebit, 2) <= 0) {
-                 $validator->errors()->add('lines', 'Total amount must be greater than zero.');
+            // ponytail: allow correction journals (negative/zero-net lines) as long as
+            // they balance; only reject a fully-zero journal (no meaningful amount).
+            if (round($totalDebit, 2) == 0 && round($totalCredit, 2) == 0) {
+                 $validator->errors()->add('lines', 'Total amount must not be zero.');
             }
         });
     }

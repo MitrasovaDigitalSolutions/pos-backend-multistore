@@ -442,4 +442,38 @@ class GeneralLedgerTest extends TestCase
         $this->assertMatchesRegularExpression('/^MJ-\d{8}-\d{4}$/', $journal->reference_number);
         $this->assertEquals('MJ-20260713-0001', $journal->reference_number);
     }
+
+    /** Correction journals may carry negative lines (e.g. reverse a wrong posting) as long as they balance. */
+    public function test_manual_journal_allows_negative_correction_lines(): void
+    {
+        $kas = ChartOfAccount::where('kode', '1-1000')->first();
+        $pendapatan = ChartOfAccount::where('kode', '4-1000')->first();
+        $this->assertNotNull($kas);
+        $this->assertNotNull($pendapatan);
+
+        // Reverse a wrong posting via negative lines: Kas -5000, Pendapatan -5000 (balances, net negative).
+        $store = $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/manual-journals', [
+                'transaction_date' => '2026-07-11',
+                'description' => 'Koreksi salah catat',
+                'status' => 'posted',
+                'lines' => [
+                    ['chart_of_account_uid' => $kas->uid, 'debit' => -5000, 'credit' => 0, 'description' => 'Koreksi kas'],
+                    ['chart_of_account_uid' => $pendapatan->uid, 'debit' => 0, 'credit' => -5000, 'description' => 'Koreksi pendapatan'],
+                ],
+            ]);
+        $store->assertStatus(201);
+
+        // Negative amounts persisted as-is.
+        $journal = ManualJournal::find($store->json('uid'));
+        $this->assertEquals(-5000, (int) $journal->lines()->where('chart_of_account_uid', $kas->uid)->first()->debit);
+        $this->assertEquals(-5000, (int) $journal->lines()->where('chart_of_account_uid', $pendapatan->uid)->first()->credit);
+
+        // Appears in buku besar with the negative figures.
+        $ledger = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/reports/general-ledger?reference_type=manual_journal')
+            ->json('data');
+        $mjRows = collect($ledger)->where('reference_type', 'manual_journal')->all();
+        $this->assertNotEmpty($mjRows);
+    }
 }

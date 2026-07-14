@@ -72,6 +72,11 @@ class StockReceivingController extends Controller
         return $this->responsePaginated($receivings);
     }
 
+    public function void(Request $request, string $stock_receiving_uid): JsonResponse
+    {
+        return $this->stockReceivingService->void($stock_receiving_uid, $request);
+    }
+
     public function debtIndex(Request $request): JsonResponse
     {
         $query = StockReceiving::query()
