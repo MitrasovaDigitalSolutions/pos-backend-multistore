@@ -26,7 +26,7 @@ class GeneralLedgerService
         // (business date; manual_journals.transaction_date is now datetime so same-day entries order by time).
         $allowedSort = ['created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
         $sortBy = $request->input('sort_by', 'transaction_date');
-        $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'created_at';
+        $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'transaction_date';
         $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         $referenceType = $request->filled('reference_type') ? $request->string('reference_type')->toString() : null;
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
