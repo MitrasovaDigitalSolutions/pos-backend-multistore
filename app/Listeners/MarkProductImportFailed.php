@@ -8,7 +8,7 @@ use Illuminate\Queue\InteractsWithQueue;
 class MarkProductImportFailed
 {
     public function __construct(
-        protected int $importJobId
+        protected string $importJobId
     ) {}
 
     public function __invoke(ImportFailed $event): void

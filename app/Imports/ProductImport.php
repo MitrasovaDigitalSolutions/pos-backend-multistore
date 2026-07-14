@@ -35,7 +35,7 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
     private int $statusCheckCounter = 0;
 
     public function __construct(
-        protected int $importJobId
+        protected string $importJobId
     ) {}
 
     public function model(array $row)

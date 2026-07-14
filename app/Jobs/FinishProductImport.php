@@ -13,7 +13,7 @@ class FinishProductImport implements ShouldQueue
     use Queueable;
 
     public function __construct(
-        public int $importJobId
+        public string $importJobId
     ) {}
 
     public function handle(): void
