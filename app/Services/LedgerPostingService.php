@@ -152,6 +152,8 @@ class LedgerPostingService
         $card = (float) $sale->card_amount;
         $debt = (float) $sale->debt_amount;
         $subtotal = (float) $sale->subtotal;
+        $pajak = (float) $sale->pajak;
+        $diskon = (float) $sale->diskon;
         $total = $cash + $card + $debt;
 
         if ($withCash) {
@@ -168,11 +170,13 @@ class LedgerPostingService
 
         $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_revenue', '4-1000'), $date, 0, $subtotal, 'sale', $sale->uid, 'Pendapatan penjualan', $this->mappingUidForSlot('sale', 'sale_revenue'));
 
-        $residual = $total - $subtotal;
-        if ($residual > 0) {
-            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, 0, $residual, 'sale', $sale->uid, 'Pajak/diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
-        } elseif ($residual < 0) {
-            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, -$residual, 0, 'sale', $sale->uid, 'Diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
+        if ($pajak > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_vat', '2-1400'), $date, 0, $pajak, 'sale', $sale->uid, 'PPN Penjualan', $this->mappingUidForSlot('sale', 'sale_vat'));
+        }
+        if ($diskon > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, $diskon, 0, 'sale', $sale->uid, 'Diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
+        } elseif ($diskon < 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, 0, -$diskon, 'sale', $sale->uid, 'Penyesuaian penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
         }
 
         $cogs = 0;
