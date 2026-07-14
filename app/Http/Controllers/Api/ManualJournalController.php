@@ -24,8 +24,10 @@ class ManualJournalController extends Controller
         try {
             DB::beginTransaction();
 
-            $dateStr = str_replace('-', '', $validated['transaction_date']);
-            $count = ManualJournal::whereDate('transaction_date', $validated['transaction_date'])->count() + 1;
+            // ponytail: use the casted date (date-only) so the reference is MJ-20260713-0001, not MJ-...T08:45...Z-0001
+            $txDate = \Carbon\Carbon::parse($validated['transaction_date'])->toDateString();
+            $dateStr = str_replace('-', '', $txDate);
+            $count = ManualJournal::whereDate('transaction_date', $txDate)->count() + 1;
             $validated['reference_number'] = 'MJ-' . $dateStr . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
             
             $journal = ManualJournal::create($validated);

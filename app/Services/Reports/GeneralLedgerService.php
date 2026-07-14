@@ -22,9 +22,11 @@ class GeneralLedgerService
 
         // ponytail: reference_type/search filter the underlying queries (both have those columns);
         // sort is applied in PHP after mapping because ORDER BY on a UNION subquery is unreliable.
-        $allowedSort = ['transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
-        $sortBy = $request->input('sort_by', 'transaction_date');
-        $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'transaction_date';
+        // ponytail: default sort by created_at (entry time) so a just-entered manual journal
+        // appears at the true end of the ledger, not by its business transaction_date.
+        $allowedSort = ['created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
+        $sortBy = $request->input('sort_by', 'created_at');
+        $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'created_at';
         $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         $referenceType = $request->filled('reference_type') ? $request->string('reference_type')->toString() : null;
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
@@ -42,6 +44,7 @@ class GeneralLedgerService
                 'general_ledger.reference_type',
                 'general_ledger.reference_uid',
                 'general_ledger.description',
+                'general_ledger.created_at',
                 DB::raw("'gl' as source"),
             )
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
@@ -62,6 +65,7 @@ class GeneralLedgerService
                 DB::raw("'manual_journal' as reference_type"),
                 'manual_journals.uid as reference_uid',
                 'manual_journal_lines.description',
+                'manual_journals.created_at',
                 DB::raw("'manual' as source"),
             )
             ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
@@ -107,6 +111,7 @@ class GeneralLedgerService
                 'reference_type' => $row->reference_type,
                 'reference_uid' => $row->reference_uid,
                 'description' => $row->description,
+                'created_at' => $row->created_at,
                 'source' => $row->source,
             ];
         });
