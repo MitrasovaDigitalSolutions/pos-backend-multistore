@@ -379,7 +379,7 @@ class GeneralLedgerTest extends TestCase
         $this->assertNotNull($kas);
         $this->assertNotNull($pendapatan);
 
-        // Manual journal entered later (default sort = created_at asc).
+        // Manual journal entered later (default sort = transaction_date asc + created_at tiebreaker).
         $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/manual-journals', [
                 'transaction_date' => '2026-07-10',
@@ -546,5 +546,31 @@ class GeneralLedgerTest extends TestCase
         foreach ($older as $r) {
             $this->assertLessThanOrEqual($mjDate, $r['transaction_date'], 'Rows after the manual journal must be <= its date.');
         }
+    }
+
+    /** manual_journals.transaction_date is datetime: a posted journal carries a time component
+     *  (entry time), so same-day entries sort deterministically in the ledger. */
+    public function test_manual_journal_transaction_date_is_datetime(): void
+    {
+        $kas = ChartOfAccount::where('kode', '1-1000')->first();
+        $pendapatan = ChartOfAccount::where('kode', '4-1000')->first();
+        $this->assertNotNull($kas);
+        $this->assertNotNull($pendapatan);
+
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/manual-journals', [
+                'transaction_date' => now()->subDays(3)->toDateString(),
+                'description' => 'Jurnal dengan waktu',
+                'status' => 'posted',
+                'lines' => [
+                    ['chart_of_account_uid' => $kas->uid, 'debit' => 5000, 'credit' => 0, 'description' => 'Kas'],
+                    ['chart_of_account_uid' => $pendapatan->uid, 'debit' => 0, 'credit' => 5000, 'description' => 'Pendapatan'],
+                ],
+            ])
+            ->assertStatus(201)
+            ->json();
+
+        // The stored transaction_date must include a time component, not just YYYY-MM-DD.
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $response['transaction_date']);
     }
 }

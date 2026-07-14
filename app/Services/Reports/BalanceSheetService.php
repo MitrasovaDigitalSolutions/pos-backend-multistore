@@ -27,14 +27,14 @@ class BalanceSheetService
                 DB::raw('SUM(credit) as c')
             )
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
-            ->where('transaction_date', '<=', $endDate)
+            ->whereDate('transaction_date', '<=', $endDate)
             ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
             ->get();
 
         $mj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
             ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
-            ->where('manual_journals.transaction_date', '<=', $endDate)
+            ->whereDate('manual_journals.transaction_date', '<=', $endDate)
             ->where('manual_journals.status', 'posted')
             ->groupBy('manual_journal_lines.chart_of_account_uid')
             ->get()

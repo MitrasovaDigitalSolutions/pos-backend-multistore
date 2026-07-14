@@ -27,11 +27,11 @@ class ManualJournal extends Model
         return $this->hasMany(ManualJournalLine::class, 'manual_journal_uid', 'uid');
     }
 
-    // ponytail: normalize transaction_date to a date so the reference number is MJ-20260710-0001
-    // (not MJ-20260710T08:45:39.025Z-0001) and whereDate() lookups match.
+    // ponytail: transaction_date is datetime so Buku Besar sorts intra-day by real time.
+    // The reference number (MJ-YYYYMMDD-NNNN) uses the date part only — see ManualJournalController.
     protected function casts(): array
     {
-        return ['transaction_date' => 'date'];
+        return ['transaction_date' => 'datetime'];
     }
 
     public function creator()
