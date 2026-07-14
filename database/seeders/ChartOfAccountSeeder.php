@@ -27,6 +27,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '2-1000', 'nama' => 'Hutang Usaha', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '2-1100', 'nama' => 'Hutang Pajak', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '2-1200', 'nama' => 'Hutang Gaji', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_uid' => null],
+            ['kode' => '2-1400', 'nama' => 'PPN Penjualan', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_uid' => null],
 
             // EKUITAS (Equity)
             ['kode' => '3-0000', 'nama' => 'EKUITAS', 'tipe' => 'equity', 'saldo_normal' => 'kredit', 'parent_uid' => null],

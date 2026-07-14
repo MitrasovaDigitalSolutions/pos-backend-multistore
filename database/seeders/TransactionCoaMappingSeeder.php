@@ -18,6 +18,7 @@ class TransactionCoaMappingSeeder extends Seeder
             ['sale', 'sale_receivable', '1-1200'],
             ['sale', 'sale_revenue', '4-1000'],
             ['sale', 'sale_residual', '4-1200'],
+            ['sale', 'sale_vat', '2-1400'],
             ['sale', 'sale_cogs', '5-1800'],
             ['sale', 'sale_inventory', '1-1300'],
             ['stock_receiving', 'receiving_inventory', '1-1300'],
