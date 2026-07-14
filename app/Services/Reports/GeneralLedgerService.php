@@ -22,10 +22,10 @@ class GeneralLedgerService
 
         // ponytail: reference_type/search filter the underlying queries (both have those columns);
         // sort is applied in SQL on the wrapped UNION subquery (deterministic pagination) using the
-        // whitelisted $sortBy/$sortOrder plus a uid tiebreaker. Default sort = created_at (entry time)
-        // so a just-entered manual journal appears at the true end of the ledger, not by business date.
+        // whitelisted $sortBy/$sortOrder plus a created_at tiebreaker. Default sort = transaction_date
+        // (business date; manual_journals.transaction_date is now datetime so same-day entries order by time).
         $allowedSort = ['created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
-        $sortBy = $request->input('sort_by', 'created_at');
+        $sortBy = $request->input('sort_by', 'transaction_date');
         $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'created_at';
         $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         $referenceType = $request->filled('reference_type') ? $request->string('reference_type')->toString() : null;
@@ -48,7 +48,7 @@ class GeneralLedgerService
                 DB::raw("'gl' as source"),
             )
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
-            ->where('transaction_date', '<=', $endDate)
+            ->whereDate('transaction_date', '<=', $endDate)
             ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) = ?', [$accountUid]))
             ->when($referenceType, fn($q) => $q->where('reference_type', $referenceType))
             ->when($search, fn($q) => $q->where('description', 'like', '%' . $search . '%'));
@@ -69,7 +69,7 @@ class GeneralLedgerService
                 DB::raw("'manual' as source"),
             )
             ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
-            ->where('manual_journals.transaction_date', '<=', $endDate)
+            ->whereDate('manual_journals.transaction_date', '<=', $endDate)
             ->where('manual_journals.status', 'posted')
             ->when($accountUid, fn($q) => $q->where('manual_journal_lines.chart_of_account_uid', $accountUid))
             ->when($search, fn($q) => $q->where('manual_journal_lines.description', 'like', '%' . $search . '%'));
@@ -79,7 +79,7 @@ class GeneralLedgerService
         $wrapped = DB::query()
             ->fromSub($union, 'ledger')
             ->orderBy($sortBy, $sortOrder)
-            ->orderBy('uid');
+            ->orderBy('created_at', $sortOrder);
 
         $paginated = $wrapped->paginate($perPage);
 

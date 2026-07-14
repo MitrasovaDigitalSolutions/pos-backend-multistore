@@ -26,6 +26,9 @@ class ManualJournalController extends Controller
 
             // ponytail: use the casted date (date-only) so the reference is MJ-20260713-0001, not MJ-...T08:45...Z-0001
             $txDate = \Carbon\Carbon::parse($validated['transaction_date'])->toDateString();
+            // ponytail: store a real datetime (date + current time) so same-day manual journals
+            // sort deterministically in the ledger; the date part above still drives the reference number.
+            $validated['transaction_date'] = \Carbon\Carbon::parse($validated['transaction_date'])->setTimeFrom(now());
             $dateStr = str_replace('-', '', $txDate);
             $count = ManualJournal::whereDate('transaction_date', $txDate)->count() + 1;
             $validated['reference_number'] = 'MJ-' . $dateStr . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
@@ -67,7 +70,7 @@ class ManualJournalController extends Controller
             DB::beginTransaction();
 
             $journal->update([
-                'transaction_date' => $validated['transaction_date'],
+                'transaction_date' => \Carbon\Carbon::parse($validated['transaction_date'])->setTimeFrom(now()),
                 'description' => $validated['description'],
                 'status' => $validated['status'],
             ]);
