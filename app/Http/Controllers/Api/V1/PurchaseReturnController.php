@@ -12,6 +12,7 @@ use App\Models\StockReceivingItem;
 use App\Models\ActivityLog;
 use App\Http\Requests\PurchaseReturnBulkRequest;
 use App\Services\PurchaseReturnService;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,6 +101,8 @@ class PurchaseReturnController extends Controller
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($return);
 
         if ($return->status !== 'draft') {
             return response()->json(['message' => 'Hanya retur pembelian dengan status draft yang dapat diubah.'], 422);

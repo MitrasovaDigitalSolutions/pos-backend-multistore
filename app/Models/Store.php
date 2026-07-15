@@ -13,7 +13,7 @@ class Store extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['uid', 'nama', 'alamat', 'telepon', 'is_active'];
+    protected $fillable = ['uid', 'nama', 'alamat', 'telepon', 'is_active', 'is_central'];
 
     protected $casts = [
         'is_active' => 'boolean',

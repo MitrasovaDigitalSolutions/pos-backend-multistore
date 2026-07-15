@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -58,6 +59,7 @@ class SettingController extends Controller
         }
 
         $setting = $this->findEditableSettingOrFail($key);
+        StoreContext::assertOwns($setting);
 
         if ($request->hasFile('value')) {
             abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');

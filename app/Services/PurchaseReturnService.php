@@ -12,6 +12,7 @@ use App\Models\PurchaseReturnItem;
 use App\Models\SupplierPayment;
 use App\Models\SupplierCredit;
 use App\Models\StockReceivingItem;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -312,6 +313,8 @@ class PurchaseReturnService
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($return);
+
         if ($return->status !== 'draft') {
             return response()->json(['message' => 'Hanya retur pembelian dengan status draft yang dapat difinalisasi.'], 422);
         }
@@ -538,6 +541,8 @@ class PurchaseReturnService
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($return);
+
         if ($return->status !== 'draft') {
             return response()->json(['message' => 'Hanya retur pembelian dengan status draft yang dapat diubah.'], 422);
         }
@@ -641,6 +646,8 @@ class PurchaseReturnService
         if (!$return) {
             return response()->json(['message' => 'Data retur pembelian tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($return);
 
         if ($return->status !== 'draft') {
             return response()->json(['message' => 'Hanya retur pembelian dengan status draft yang dapat dihapus.'], 422);

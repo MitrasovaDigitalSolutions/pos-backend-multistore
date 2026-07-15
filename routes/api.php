@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\V1\CoaMappingController;
 use App\Http\Controllers\Api\V1\LedgerController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\ManualJournalController;
+use App\Http\Controllers\Api\V1\StockTransferController;
 use App\Http\Controllers\Api\V1\StoreController;
 use App\Http\Controllers\Api\V1\ProductStoreController;
 use App\Models\Sale;
@@ -277,6 +278,20 @@ Route::prefix('v1')->group(function () {
             Route::put('opname/{opname_uid}/items', [StockOpnameController::class, 'updateItems']);
             Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);
             Route::delete('opname/{opname_uid}', [StockOpnameController::class, 'destroy']);
+        });
+
+        // Stock Transfers Read-Only
+        Route::middleware(['permission:view_stock_transfers|manage_stock_transfers'])->group(function () {
+            Route::get('stock-transfers', [StockTransferController::class, 'index']);
+            Route::get('stock-transfers/{stock_transfer}', [StockTransferController::class, 'show']);
+        });
+
+        // Stock Transfers Write/Modify
+        Route::middleware(['permission:manage_stock_transfers'])->group(function () {
+            Route::post('stock-transfers', [StockTransferController::class, 'store']);
+            Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
+            Route::post('stock-transfers/{stock_transfer}/receive', [StockTransferController::class, 'receive']);
+            Route::post('stock-transfers/{stock_transfer}/cancel', [StockTransferController::class, 'cancel']);
         });
 
         // Suppliers Read-Only

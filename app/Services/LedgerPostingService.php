@@ -10,6 +10,7 @@ use App\Models\GeneralLedger;
 use App\Models\MemberPayment;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Models\TransactionCoaMapping;
@@ -329,6 +330,49 @@ class LedgerPostingService
         return $lines;
     }
 
+    // ponytail: both adjustment (manual) and opname (stocktaking) follow the same
+    // accounting: surplus (qty > 0) debits inventory & credits surplus; loss (qty < 0)
+    // debits loss & credits inventory. Value = |kuantitas| × harga_beli_avg.
+    // Transfer movements (transfer_out/transfer_in) intentionally produce NO GL lines
+    // — moving inventory between stores doesn't create or destroy value.
+    public function stockMovementLines(StockMovement $movement): array
+    {
+        $lines = [];
+
+        if (!in_array($movement->tipe, ['adjustment', 'opname'], true)) {
+            return $lines;
+        }
+
+        $product = $movement->product;
+        if (!$product || $product->is_jasa) {
+            return $lines;
+        }
+
+        $kuantitas = (float) $movement->kuantitas;
+        if ($kuantitas == 0) {
+            return $lines;
+        }
+
+        $hargaPokok = (float) ($product->harga_beli_avg ?: $product->harga_beli ?: 0);
+        if ($hargaPokok <= 0) {
+            return $lines;
+        }
+
+        $nilai = $kuantitas * $hargaPokok;
+        $date = $movement->created_at->toDateString();
+
+        if ($nilai > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300'), $date, $nilai, 0, 'stock_movement', $movement->uid, 'Persediaan', $this->mappingUidForSlot('stock_movement', 'movement_inventory'));
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_surplus', '4-1400'), $date, 0, $nilai, 'stock_movement', $movement->uid, 'Penyesuaian stok +', $this->mappingUidForSlot('stock_movement', 'movement_surplus'));
+        } else {
+            $nilaiAbs = -$nilai;
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_loss', '5-1900'), $date, $nilaiAbs, 0, 'stock_movement', $movement->uid, 'Penyesuaian stok -', $this->mappingUidForSlot('stock_movement', 'movement_loss'));
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300'), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, 'Persediaan', $this->mappingUidForSlot('stock_movement', 'movement_inventory'));
+        }
+
+        return $lines;
+    }
+
     // ponytail: a voided source must leave NO GL rows. Soft-void types set status='void'
     // or voided_at; hard-deleted types are cleared via the observer's deleted() event.
     private function isVoided(Model $model): bool
@@ -353,6 +397,7 @@ class LedgerPostingService
             $model instanceof MemberPayment => $this->memberPaymentLines($model),
             $model instanceof PurchaseReturn => $this->purchaseReturnLines($model),
             $model instanceof CashLedger => $this->cashLedgerLines($model),
+            $model instanceof StockMovement => $this->stockMovementLines($model),
             default => [],
         };
 
@@ -364,6 +409,7 @@ class LedgerPostingService
             $model instanceof MemberPayment => 'member_payment',
             $model instanceof PurchaseReturn => 'purchase_return',
             $model instanceof CashLedger => 'cash_ledger',
+            $model instanceof StockMovement => 'stock_movement',
         };
 
         $this->clear($refType, $model->uid);

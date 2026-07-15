@@ -13,6 +13,7 @@ use App\Models\StockMovement;
 use App\Models\StockOpnameItem;
 use App\Models\StockReceivingItem;
 use App\Services\BarcodeGenerator;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -41,8 +42,8 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         // Eager load category and brand relations
-        $multistore = \App\Support\StoreContext::enabled();
-        $storeUid = ($multistore && $request->user()) ? $request->user()->store_uid : null;
+        $multistore = StoreContext::enabled();
+        $storeUid = $multistore ? StoreContext::uid() : null;
 
         $query = Product::query()->with(['category', 'brand']);
 
@@ -189,8 +190,8 @@ class ProductController extends Controller
             ActivityLog::log('create_product', "Product '{$p->nama}' was created.", $p, ['new' => $p->toArray()]);
         }
 
-        if (\App\Support\StoreContext::enabled() && $request->user()) {
-            $storeUid = $request->user()->store_uid;
+        if (StoreContext::enabled()) {
+            $storeUid = StoreContext::uid();
             foreach ($products as $p) {
                 $p->productStores()->firstOrCreate(
                     ['store_uid' => $storeUid],
@@ -373,8 +374,8 @@ class ProductController extends Controller
             return response()->json(['message' => 'Produk dengan barcode tersebut tidak ditemukan.'], 404);
         }
 
-        if (\App\Support\StoreContext::enabled() && $request->user()) {
-            $storeUid = $request->user()->store_uid;
+        if (StoreContext::enabled()) {
+            $storeUid = StoreContext::uid();
             $products->each(function ($product) use ($storeUid) {
                 $ps = $product->productStores->where('store_uid', $storeUid)->first();
                 if ($ps) {

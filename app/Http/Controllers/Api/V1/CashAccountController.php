@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,7 @@ class CashAccountController extends Controller
     public function debit(Request $request, string $cash_account_uid): JsonResponse
     {
         $account = CashAccount::findOrFail($cash_account_uid);
+        StoreContext::assertOwns($account);
 
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -59,6 +61,7 @@ class CashAccountController extends Controller
     public function credit(Request $request, string $cash_account_uid): JsonResponse
     {
         $account = CashAccount::findOrFail($cash_account_uid);
+        StoreContext::assertOwns($account);
 
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -125,6 +128,9 @@ class CashAccountController extends Controller
             if (!$fromAccount || !$toAccount) {
                 abort(404, 'Akun kas tidak ditemukan.');
             }
+
+            StoreContext::assertOwns($fromAccount);
+            StoreContext::assertOwns($toAccount);
 
             if ($amount > $fromAccount->saldo) {
                 throw ValidationException::withMessages([

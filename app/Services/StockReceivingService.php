@@ -13,6 +13,7 @@ use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -174,6 +175,8 @@ class StockReceivingService
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($receiving);
+
         if ($receiving->status === 'completed') {
             return response()->json(['message' => 'Penerimaan barang yang sudah selesai tidak dapat diubah.'], 422);
         }
@@ -256,6 +259,8 @@ class StockReceivingService
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($receiving);
+
         if ($receiving->status === 'completed') {
             return response()->json(['message' => 'Penerimaan barang yang sudah selesai tidak dapat diubah.'], 422);
         }
@@ -305,6 +310,8 @@ class StockReceivingService
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($receiving);
+
         if ($receiving->status === 'completed') {
             return response()->json(['message' => 'Penerimaan barang yang sudah selesai tidak dapat dihapus.'], 422);
         }
@@ -342,6 +349,8 @@ class StockReceivingService
         if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($receiving);
 
         if ($receiving->status !== 'completed') {
             return response()->json(['message' => 'Hanya penerimaan yang sudah selesai yang dapat dibatalkan.'], 422);
@@ -444,6 +453,8 @@ class StockReceivingService
         if (!$receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($receiving);
 
         if ($receiving->status === 'completed') {
             return response()->json(['message' => 'Penerimaan barang sudah selesai.'], 422);

@@ -11,6 +11,7 @@ use App\Models\ExpenseCategory;
 use App\Models\User;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,7 @@ class CashDrawerController extends Controller
 
     public function show(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        StoreContext::assertOwns($session_uid);
         $this->authorizeView($session_uid, $request->user());
 
         return $this->responseSuccess(
@@ -101,7 +103,7 @@ class CashDrawerController extends Controller
             $openingBalance = (int) $validated['opening_balance'];
 
             $session = CashDrawerSession::create([
-                'store_uid' => $user->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'user_uid' => $user->uid,
                 'opening_balance' => $openingBalance,
                 'expected_cash' => $openingBalance,
@@ -155,6 +157,8 @@ class CashDrawerController extends Controller
 
     public function cashIn(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        StoreContext::assertOwns($session_uid);
+
         $session = $session_uid;
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -220,6 +224,8 @@ class CashDrawerController extends Controller
 
     public function cashOut(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        StoreContext::assertOwns($session_uid);
+
         $session = $session_uid;
         $validated = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
@@ -304,6 +310,8 @@ class CashDrawerController extends Controller
 
     public function close(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
+        StoreContext::assertOwns($session_uid);
+
         $session = $session_uid;
         $validated = $request->validate([
             'actual_closing_balance' => ['required', 'integer', 'min:0'],

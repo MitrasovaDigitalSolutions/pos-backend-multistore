@@ -1,5 +1,5 @@
 <?php
 
 return [
-    'enabled' => env('MULTISTORE_ENABLED', false),
+    'enabled' => env('MULTISTORE_ENABLED', true),
 ];
