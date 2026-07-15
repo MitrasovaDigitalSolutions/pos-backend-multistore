@@ -16,9 +16,9 @@ return new class extends Migration
             $table->foreign('store_uid_destination')->references('uid')->on('stores')->onDelete('restrict');
             $table->string('nomor_transfer')->unique();
             $table->string('status', 20)->default('draft'); // draft, in_transit, received, cancelled
-            $table->string('user_uid_source', 36)->nullable();
+            $table->uuid('user_uid_source')->nullable();
             $table->foreign('user_uid_source')->references('uid')->on('users')->onDelete('set null');
-            $table->string('user_uid_destination', 36)->nullable();
+            $table->uuid('user_uid_destination')->nullable();
             $table->foreign('user_uid_destination')->references('uid')->on('users')->onDelete('set null');
             $table->text('catatan')->nullable();
             $table->date('tanggal_kirim')->nullable();
@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('uid', 36)->primary();
             $table->string('stock_transfer_uid', 36);
             $table->foreign('stock_transfer_uid')->references('uid')->on('stock_transfers')->onDelete('cascade');
-            $table->string('product_uid', 36);
+            $table->uuid('product_uid');
             $table->foreign('product_uid')->references('uid')->on('products')->onDelete('restrict');
             $table->decimal('kuantitas', 15, 3);
             $table->decimal('stok_sebelum_source', 15, 3)->nullable();
