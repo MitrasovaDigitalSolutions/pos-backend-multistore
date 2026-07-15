@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\Store;
+use App\Support\StoreContext;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class ResolveStoreContext
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        $userStores = $user->stores()->pluck('store_uid')->all();
+
+        if (empty($userStores)) {
+            abort(403, 'User is not assigned to any store.');
+        }
+
+        $headerStoreUid = $request->header('X-Store-UID');
+
+        if ($headerStoreUid) {
+            if (!in_array($headerStoreUid, $userStores, true)) {
+                abort(403, 'Access denied for the requested store.');
+            }
+            $activeStoreUid = $headerStoreUid;
+        } elseif (count($userStores) === 1) {
+            $activeStoreUid = $userStores[0];
+        } else {
+            abort(400, 'X-Store-UID header is required for multi-store users.');
+        }
+
+        $store = Store::where('uid', $activeStoreUid)
+            ->where('is_active', true)
+            ->first();
+
+        if (!$store) {
+            abort(404, 'Store not found or inactive.');
+        }
+
+        app()->instance(StoreContext::class, new StoreContext($store));
+
+        return $next($request);
+    }
+}
