@@ -3,12 +3,19 @@
 namespace Database\Seeders;
 
 use App\Models\ChartOfAccount;
+use App\Support\StoreContext;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\App;
 
 class ChartOfAccountSeeder extends Seeder
 {
     public function run(): void
     {
+        // ponytail: WithoutModelEvents disables the BelongsToStore creating
+        // stamp during seeding, so stamp store_uid explicitly when a store
+        // context is bound (per-store seeding); null keeps legacy global rows.
+        $storeUid = App::bound(StoreContext::class) ? App::make(StoreContext::class)->uid() : null;
+
         $accounts = [
             // AKTIVA (Asset)
             ['kode' => '1-0000', 'nama' => 'AKTIVA', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
@@ -56,10 +63,15 @@ class ChartOfAccountSeeder extends Seeder
         ];
 
         foreach ($accounts as $account) {
-            ChartOfAccount::firstOrCreate(
+            $coa = ChartOfAccount::firstOrCreate(
                 ['kode' => $account['kode']],
                 $account
             );
+
+            if ($storeUid !== null && $coa->store_uid !== $storeUid) {
+                $coa->store_uid = $storeUid;
+                $coa->saveQuietly();
+            }
         }
     }
 }

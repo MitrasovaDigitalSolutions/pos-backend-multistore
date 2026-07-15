@@ -305,3 +305,4 @@ class StockOpnameController extends Controller
         return $number;
     }
 }
+

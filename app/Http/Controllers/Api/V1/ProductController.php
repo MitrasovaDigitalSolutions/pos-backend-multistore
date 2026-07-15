@@ -41,7 +41,15 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         // Eager load category and brand relations
+        $multistore = \App\Support\StoreContext::enabled();
+        $storeUid = ($multistore && $request->user()) ? $request->user()->store_uid : null;
+
         $query = Product::query()->with(['category', 'brand']);
+
+        if ($multistore && $storeUid) {
+            $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
+            $query->with(['productStores' => fn ($q) => $q->where('store_uid', $storeUid)]);
+        }
 
         // Archived products are hidden from normal lists unless explicitly requested.
         if (!$request->boolean('include_archived')) {
@@ -86,7 +94,11 @@ class ProductController extends Controller
         }
 
         if ($request->boolean('low_stock')) {
-            $query->where('stok', '<=', 5);
+            if ($multistore && $storeUid) {
+                $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid)->where('stok', '<=', 5));
+            } else {
+                $query->where('stok', '<=', 5);
+            }
         }
 
         // Sorting
@@ -102,6 +114,19 @@ class ProductController extends Controller
 
         // Paginate, default to 1000
         $products = $query->paginate($request->integer('per_page', 1000));
+
+        if ($multistore && $storeUid) {
+            $products->getCollection()->each(function ($product) use ($storeUid) {
+                $ps = $product->productStores->first();
+                if ($ps) {
+                    $product->stok = $ps->stok;
+                    $product->harga_jual = $ps->harga_jual;
+                    $product->harga_beli = $ps->harga_beli;
+                    $product->harga_beli_avg = $ps->harga_beli_avg;
+                    $product->margin = $ps->margin;
+                }
+            });
+        }
 
         return $this->responsePaginated($products);
     }
@@ -162,6 +187,23 @@ class ProductController extends Controller
             $p->refresh();
             $p->load(['category', 'brand']);
             ActivityLog::log('create_product', "Product '{$p->nama}' was created.", $p, ['new' => $p->toArray()]);
+        }
+
+        if (\App\Support\StoreContext::enabled() && $request->user()) {
+            $storeUid = $request->user()->store_uid;
+            foreach ($products as $p) {
+                $p->productStores()->firstOrCreate(
+                    ['store_uid' => $storeUid],
+                    [
+                        'stok' => 0,
+                        'harga_beli' => $p->harga_beli ?? 0,
+                        'harga_jual' => $p->harga_jual ?? 0,
+                        'harga_beli_avg' => $p->harga_beli_avg,
+                        'margin' => $p->margin ?? 0,
+                        'status' => 'active',
+                    ]
+                );
+            }
         }
 
         return $this->responseSuccess(
@@ -297,7 +339,7 @@ class ProductController extends Controller
 
         // Try exact barcode match first. Archived products have barcode nulled,
         // but keep the explicit archived filter for safety/backfilled data.
-        $exactProduct = Product::with(['category', 'brand'])
+        $exactProduct = Product::with(['category', 'brand', 'productStores'])
             ->where('status', '!=', 'archived')
             ->where('barcode', $barcode)
             ->first();
@@ -311,7 +353,7 @@ class ProductController extends Controller
         } else {
             // Otherwise search partial barcode or name
             $query = Product::query()
-                ->with(['category', 'brand'])
+                ->with(['category', 'brand', 'productStores'])
                 ->where('status', '!=', 'archived');
 
             // Kasir can only see active products in search
@@ -329,6 +371,20 @@ class ProductController extends Controller
 
         if ($products->isEmpty()) {
             return response()->json(['message' => 'Produk dengan barcode tersebut tidak ditemukan.'], 404);
+        }
+
+        if (\App\Support\StoreContext::enabled() && $request->user()) {
+            $storeUid = $request->user()->store_uid;
+            $products->each(function ($product) use ($storeUid) {
+                $ps = $product->productStores->where('store_uid', $storeUid)->first();
+                if ($ps) {
+                    $product->stok = $ps->stok;
+                    $product->harga_jual = $ps->harga_jual;
+                    $product->harga_beli = $ps->harga_beli;
+                    $product->harga_beli_avg = $ps->harga_beli_avg;
+                    $product->margin = $ps->margin;
+                }
+            });
         }
 
         return $this->responseSuccess($products, 'Produk berhasil ditemukan.');

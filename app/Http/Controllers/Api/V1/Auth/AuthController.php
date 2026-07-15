@@ -97,10 +97,15 @@ class AuthController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
+        $user = $request->user();
+        $user->load('stores');
+
         return response()->json([
-            'user' => new UserResource($request->user()),
+            'user' => new UserResource($user),
+            'stores' => $user->stores,
             'data' => [
-                'user' => new UserResource($request->user())
+                'user' => new UserResource($user),
+                'stores' => $user->stores,
             ],
             'message' => 'Profil berhasil dimuat.',
             'status' => 'success'

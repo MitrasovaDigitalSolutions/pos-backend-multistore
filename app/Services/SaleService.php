@@ -157,9 +157,12 @@ class SaleService
                     ]);
                 }
 
+                $storeUid = $request->user()->store_uid;
+                $ps = $product->storeRecord($storeUid);
+
                 $hargaSatuan = ($product->is_jasa && isset($itemData['harga_satuan']))
                     ? (int) $itemData['harga_satuan']
-                    : $product->harga_jual;
+                    : ($ps?->harga_jual ?? $product->harga_jual);
 
                 $subtotal = $hargaSatuan * $itemData['quantity'];
 
@@ -168,7 +171,7 @@ class SaleService
                     'nama_produk' => $product->nama,
                     'barcode' => $product->barcode,
                     'harga_satuan' => $hargaSatuan,
-                    'harga_beli' => $product->harga_beli ?? 0,
+                    'harga_beli' => $ps?->harga_beli ?? $product->harga_beli ?? 0,
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
                     'is_taxable' => true,
@@ -517,6 +520,8 @@ class SaleService
             ]);
         }
 
+        $storeUid = $user->store_uid;
+
         foreach ($transaction->items as $item) {
             $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
 
@@ -531,19 +536,22 @@ class SaleService
                 continue;
             }
 
-            if ($product->stok < $item->kuantitas) {
+            $rec = $product->stockPriceRecord($storeUid);
+            $stokSebelum = (float) $rec->stok;
+
+            if ($stokSebelum < $item->kuantitas) {
                 throw ValidationException::withMessages([
-                    'items' => ["Stok {$product->nama} tidak mencukupi. Sisa stok: {$product->stok}."],
+                    'items' => ["Stok {$product->nama} tidak mencukupi. Sisa stok: {$stokSebelum}."],
                 ]);
             }
 
-            $stokSebelum = $product->stok;
             $stokSesudah = $stokSebelum - $item->kuantitas;
 
-            $product->decrement('stok', $item->kuantitas);
+            $rec->stok = $stokSesudah;
+            $rec->save();
 
             StockMovement::create([
-                'store_uid' => $user->store_uid,
+                'store_uid' => $storeUid,
                 'product_uid' => $product->uid,
                 'tipe' => 'sale',
                 'kuantitas' => -$item->kuantitas,
@@ -650,3 +658,4 @@ class SaleService
         ], $code);
     }
 }
+

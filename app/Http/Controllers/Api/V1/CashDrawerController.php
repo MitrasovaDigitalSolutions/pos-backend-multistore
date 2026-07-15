@@ -433,3 +433,4 @@ class CashDrawerController extends Controller
         return AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_MAIN_UID);
     }
 }
+

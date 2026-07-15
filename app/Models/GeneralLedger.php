@@ -5,12 +5,15 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GeneralLedger extends Model
 {
+    use BelongsToStore;
     use HasUuids;
     use HasFactory;
+    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -41,3 +44,4 @@ class GeneralLedger extends Model
         return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
     }
 }
+

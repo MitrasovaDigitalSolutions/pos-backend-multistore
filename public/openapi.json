@@ -95,7 +95,12 @@
     ],
     "paths": {
         "/api/v1/activity-logs": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Activity Logs"
                 ],
@@ -264,7 +269,12 @@
             }
         },
         "/api/v1/auth/me": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Auth"
                 ],
@@ -283,11 +293,19 @@
                                 "schema": {
                                     "type": "object",
                                     "required": [
-                                        "user"
+                                        "user",
+                                        "stores"
                                     ],
                                     "properties": {
                                         "user": {
                                             "$ref": "#/components/schemas/User"
+                                        },
+                                        "stores": {
+                                            "type": "array",
+                                            "description": "Stores the authenticated user belongs to.",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Store"
+                                            }
                                         }
                                     }
                                 }
@@ -301,7 +319,12 @@
             }
         },
         "/api/v1/brands": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Brands"
                 ],
@@ -407,7 +430,12 @@
             }
         },
         "/api/v1/brands/{brand_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Brands"
                 ],
@@ -544,7 +572,12 @@
             }
         },
         "/api/v1/cash-accounts": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Cash Accounts"
                 ],
@@ -586,7 +619,12 @@
             }
         },
         "/api/v1/cash-accounts/transfer": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Accounts"
                 ],
@@ -671,7 +709,12 @@
             }
         },
         "/api/v1/cash-accounts/{cash_account_uid}/cashflow": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Cash Accounts"
                 ],
@@ -824,7 +867,12 @@
             }
         },
         "/api/v1/cash-accounts/{cash_account_uid}/credit": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Accounts"
                 ],
@@ -907,7 +955,12 @@
             }
         },
         "/api/v1/cash-accounts/{cash_account_uid}/debit": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Accounts"
                 ],
@@ -990,7 +1043,12 @@
             }
         },
         "/api/v1/cash-drawer/current": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1015,7 +1073,12 @@
             }
         },
         "/api/v1/cash-drawer/open": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1061,7 +1124,12 @@
             }
         },
         "/api/v1/cash-drawer/sessions": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1126,7 +1194,12 @@
             }
         },
         "/api/v1/cash-drawer/sessions/{session_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1163,7 +1236,12 @@
             }
         },
         "/api/v1/cash-drawer/sessions/{session_uid}/cash-in": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1221,7 +1299,12 @@
             }
         },
         "/api/v1/cash-drawer/sessions/{session_uid}/cash-out": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1280,7 +1363,12 @@
             }
         },
         "/api/v1/cash-drawer/sessions/{session_uid}/close": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Cash Drawer"
                 ],
@@ -1338,7 +1426,12 @@
             }
         },
         "/api/v1/cash-flow": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Cash Accounts"
                 ],
@@ -1489,7 +1582,12 @@
             }
         },
         "/api/v1/categories": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Categories"
                 ],
@@ -1604,7 +1702,12 @@
             }
         },
         "/api/v1/categories/{category_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Categories"
                 ],
@@ -1741,7 +1844,12 @@
             }
         },
         "/api/v1/expense-categories": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Expense Categories"
                 ],
@@ -1813,7 +1921,12 @@
             }
         },
         "/api/v1/expense-categories/{expense_category_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Expense Categories"
                 ],
@@ -1952,7 +2065,12 @@
             }
         },
         "/api/v1/expenses": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Expenses"
                 ],
@@ -2120,7 +2238,12 @@
             }
         },
         "/api/v1/expenses/upcoming-dues": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Expenses"
                 ],
@@ -2154,7 +2277,12 @@
             }
         },
         "/api/v1/expenses/{expense_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Expenses"
                 ],
@@ -2326,7 +2454,12 @@
             }
         },
         "/api/v1/inventory/adjustment": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Inventory"
                 ],
@@ -2379,7 +2512,12 @@
             }
         },
         "/api/v1/inventory/movements": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Inventory"
                 ],
@@ -2465,7 +2603,12 @@
             }
         },
         "/api/v1/inventory/movements/{product_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Inventory"
                 ],
@@ -2532,7 +2675,12 @@
             }
         },
         "/api/v1/inventory/opname": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Opname"
                 ],
@@ -2645,7 +2793,12 @@
             }
         },
         "/api/v1/inventory/opname/{opname_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Opname"
                 ],
@@ -2763,7 +2916,12 @@
             }
         },
         "/api/v1/inventory/opname/{opname_uid}/finalize": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Opname"
                 ],
@@ -2816,7 +2974,12 @@
             }
         },
         "/api/v1/inventory/opname/{opname_uid}/items": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Opname"
                 ],
@@ -2985,7 +3148,12 @@
             }
         },
         "/api/v1/inventory/opname/{opname_uid}/progress": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Opname"
                 ],
@@ -3060,7 +3228,12 @@
             }
         },
         "/api/v1/inventory/suppliers": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Suppliers"
                 ],
@@ -3155,7 +3328,12 @@
             }
         },
         "/api/v1/inventory/suppliers/all": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Suppliers"
                 ],
@@ -3174,7 +3352,12 @@
             }
         },
         "/api/v1/inventory/suppliers/{supplier_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Suppliers"
                 ],
@@ -3291,7 +3474,12 @@
             }
         },
         "/api/v1/members": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Members"
                 ],
@@ -3426,7 +3614,12 @@
             }
         },
         "/api/v1/members/all": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Members"
                 ],
@@ -3463,7 +3656,12 @@
             }
         },
         "/api/v1/members/debt-history/{member_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Members"
                 ],
@@ -3585,7 +3783,12 @@
             }
         },
         "/api/v1/members/debts": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Members"
                 ],
@@ -3742,7 +3945,12 @@
             }
         },
         "/api/v1/members/pay-debt/{member_uid}": {
-            "patch": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "patch": {
                 "tags": [
                     "Members"
                 ],
@@ -3820,7 +4028,12 @@
             }
         },
         "/api/v1/members/{member_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Members"
                 ],
@@ -3958,7 +4171,12 @@
             }
         },
         "/api/v1/members/{member_uid}/points": {
-            "patch": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "patch": {
                 "tags": [
                     "Members"
                 ],
@@ -4038,7 +4256,12 @@
             }
         },
         "/api/v1/members/{member_uid}/status": {
-            "patch": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "patch": {
                 "tags": [
                     "Members"
                 ],
@@ -4099,7 +4322,12 @@
             }
         },
         "/api/v1/permissions": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Auth"
                 ],
@@ -4161,7 +4389,12 @@
             }
         },
         "/api/v1/products": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4288,7 +4521,12 @@
             }
         },
         "/api/v1/products/barcode/{barcode}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4331,7 +4569,12 @@
             }
         },
         "/api/v1/products/price-logs": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4372,7 +4615,12 @@
             }
         },
         "/api/v1/products/print-barcodes": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4440,7 +4688,12 @@
             }
         },
         "/api/v1/products/{product_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4597,7 +4850,12 @@
             }
         },
         "/api/v1/products/{product_uid}/price-logs": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4631,7 +4889,12 @@
             }
         },
         "/api/v1/products/{product_uid}/print-barcode": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -4668,7 +4931,12 @@
             }
         },
         "/api/v1/products/{product_uid}/status": {
-            "patch": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "patch": {
                 "tags": [
                     "Products"
                 ],
@@ -4722,7 +4990,12 @@
             }
         },
         "/api/v1/purchase/order": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -4832,7 +5105,12 @@
             }
         },
         "/api/v1/purchase/order/bulk": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase - Orders"
                 ],
@@ -4896,7 +5174,12 @@
             }
         },
         "/api/v1/purchase/order/outstanding": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -4927,7 +5210,12 @@
             }
         },
         "/api/v1/purchase/order/{purchase_order_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -5035,7 +5323,12 @@
             }
         },
         "/api/v1/purchase/order/{purchase_order_uid}/cancel": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -5070,7 +5363,12 @@
             }
         },
         "/api/v1/purchase/order/{purchase_order_uid}/finalize": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -5102,7 +5400,12 @@
             }
         },
         "/api/v1/purchase/order/{purchase_order_uid}/items": {
-            "put": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "put": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -5177,7 +5480,12 @@
             }
         },
         "/api/v1/purchase/order/{purchase_order_uid}/receivings": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Orders"
                 ],
@@ -5209,7 +5517,12 @@
             }
         },
         "/api/v1/purchase/payment": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Payments"
                 ],
@@ -5295,7 +5608,12 @@
             }
         },
         "/api/v1/purchase/payment/outstanding": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Payments"
                 ],
@@ -5325,7 +5643,12 @@
             }
         },
         "/api/v1/purchase/payment/summary": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Payments"
                 ],
@@ -5359,7 +5682,12 @@
             }
         },
         "/api/v1/purchase/payment/{supplier_payment_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Payments"
                 ],
@@ -5501,7 +5829,12 @@
             }
         },
         "/api/v1/purchase/receiving": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -5576,7 +5909,12 @@
             }
         },
         "/api/v1/purchase/receiving/bulk": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase - Receiving"
                 ],
@@ -5648,7 +5986,12 @@
             }
         },
         "/api/v1/purchase/receiving/compare-prices": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -5699,7 +6042,12 @@
             }
         },
         "/api/v1/purchase/receiving/debts": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -5835,7 +6183,12 @@
             }
         },
         "/api/v1/purchase/receiving/debts/summary": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -5966,7 +6319,12 @@
             }
         },
         "/api/v1/purchase/receiving/scan": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -6009,7 +6367,12 @@
             }
         },
         "/api/v1/purchase/receiving/{stock_receiving_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -6111,7 +6474,12 @@
             }
         },
         "/api/v1/purchase/receiving/{stock_receiving_uid}/complete": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -6146,7 +6514,12 @@
             }
         },
         "/api/v1/purchase/receiving/{stock_receiving_uid}/items": {
-            "put": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "put": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -6236,7 +6609,12 @@
             }
         },
         "/api/v1/purchase/receiving/{stock_receiving_uid}/payment-status": {
-            "patch": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "patch": {
                 "tags": [
                     "Purchase Receiving"
                 ],
@@ -6287,7 +6665,12 @@
             }
         },
         "/api/v1/purchase/receiving/{stock_receiving_uid}/returnable-items": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Returns"
                 ],
@@ -6319,7 +6702,12 @@
             }
         },
         "/api/v1/purchase/return": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Returns"
                 ],
@@ -6422,7 +6810,12 @@
             }
         },
         "/api/v1/purchase/return/bulk": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase - Returns"
                 ],
@@ -6508,7 +6901,12 @@
             }
         },
         "/api/v1/purchase/return/scan": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Returns"
                 ],
@@ -6558,7 +6956,12 @@
             }
         },
         "/api/v1/purchase/return/{purchase_return_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Purchase Returns"
                 ],
@@ -6660,7 +7063,12 @@
             }
         },
         "/api/v1/purchase/return/{purchase_return_uid}/finalize": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Purchase Returns"
                 ],
@@ -6742,7 +7150,12 @@
             }
         },
         "/api/v1/purchase/return/{purchase_return_uid}/items": {
-            "put": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "put": {
                 "tags": [
                     "Purchase Returns"
                 ],
@@ -6787,7 +7200,12 @@
             }
         },
         "/api/v1/reports/balance-sheet": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -6848,7 +7266,12 @@
             }
         },
         "/api/v1/reports/general-ledger": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -6927,7 +7350,12 @@
             }
         },
         "/api/v1/reports/chart-histories": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -6994,7 +7422,12 @@
             }
         },
         "/api/v1/reports/laba-rugi": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -7155,7 +7588,12 @@
             }
         },
         "/api/v1/reports/pembelian": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -7627,7 +8065,12 @@
             }
         },
         "/api/v1/reports/pengeluaran": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -7916,7 +8359,12 @@
             }
         },
         "/api/v1/reports/penjualan": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8208,7 +8656,12 @@
             }
         },
         "/api/v1/reports/print/laba-rugi": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8284,7 +8737,12 @@
             }
         },
         "/api/v1/reports/print/pembelian": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8360,7 +8818,12 @@
             }
         },
         "/api/v1/reports/print/pengeluaran": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8436,7 +8899,12 @@
             }
         },
         "/api/v1/reports/print/penjualan": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8531,7 +8999,12 @@
             }
         },
         "/api/v1/reports/sales/by-category": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8645,7 +9118,12 @@
             }
         },
         "/api/v1/reports/sales/daily": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8682,7 +9160,12 @@
             }
         },
         "/api/v1/reports/sales/jasa-vs-product": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8771,7 +9254,12 @@
             }
         },
         "/api/v1/reports/summary": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Reports"
                 ],
@@ -8807,7 +9295,12 @@
             }
         },
         "/api/v1/roles": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Auth"
                 ],
@@ -8889,7 +9382,12 @@
             }
         },
         "/api/v1/roles/{role}/permissions": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Auth"
                 ],
@@ -8997,7 +9495,12 @@
             }
         },
         "/api/v1/roles/{role}/permissions/{permission}": {
-            "delete": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "delete": {
                 "tags": [
                     "Auth"
                 ],
@@ -9090,7 +9593,12 @@
             }
         },
         "/api/v1/settings": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Settings"
                 ],
@@ -9168,7 +9676,12 @@
             }
         },
         "/api/v1/settings/{key}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Settings"
                 ],
@@ -9344,7 +9857,12 @@
             }
         },
         "/api/v1/template-product/download": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -9377,7 +9895,12 @@
             }
         },
         "/api/v1/template-product/import": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Products"
                 ],
@@ -9465,7 +9988,12 @@
             }
         },
         "/api/v1/template-product/import/progress/{import}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Products"
                 ],
@@ -9560,7 +10088,12 @@
             }
         },
         "/api/v1/transactions": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Transactions"
                 ],
@@ -9739,7 +10272,12 @@
             }
         },
         "/api/v1/transactions-print/{sale_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Transactions"
                 ],
@@ -9767,7 +10305,12 @@
             }
         },
         "/api/v1/transactions/{id}/void": {
-            "post": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "post": {
                 "tags": [
                     "Transactions"
                 ],
@@ -9815,7 +10358,12 @@
             }
         },
         "/api/v1/transactions/{sale_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Transactions"
                 ],
@@ -9848,7 +10396,12 @@
             }
         },
         "/api/v1/users": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Auth"
                 ],
@@ -9984,7 +10537,12 @@
             }
         },
         "/api/v1/users/{user_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Auth"
                 ],
@@ -10167,7 +10725,12 @@
             }
         },
         "/api/v1/manual-journals": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Accounting - Manual Journals"
                 ],
@@ -10257,7 +10820,12 @@
             }
         },
         "/api/v1/manual-journals/{uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Accounting - Manual Journals"
                 ],
@@ -10393,7 +10961,12 @@
             }
         },
         "/api/v1/chart-of-accounts": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Chart of Accounts"
                 ],
@@ -10437,7 +11010,12 @@
             }
         },
         "/api/v1/chart-of-accounts/flat": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Chart of Accounts"
                 ],
@@ -10455,7 +11033,12 @@
             }
         },
         "/api/v1/chart-of-accounts/type/{tipe}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Chart of Accounts"
                 ],
@@ -10483,7 +11066,12 @@
             }
         },
         "/api/v1/chart-of-accounts/{chart_of_account_uid}": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Chart of Accounts"
                 ],
@@ -10576,7 +11164,12 @@
             }
         },
         "/api/v1/members/payments": {
-            "get": {
+
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],            "get": {
                 "tags": [
                     "Members"
                 ],
@@ -10684,6 +11277,16 @@
                     "format": "uuid",
                     "example": "00000000-0000-0000-0000-000000000001"
                 }
+            },
+            "XStoreUID": {
+                "name": "X-Store-UID",
+                "in": "header",
+                "description": "Store context header for multistore mode. Required when MULTISTORE_ENABLED is on and the user belongs to more than one store; identifies which store the request operates on. Omit for single-store users. Must be one of the user's assigned store UIDs (else 403).",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "example": "1"
+                }
             }
         },
         "responses": {
@@ -10709,6 +11312,33 @@
             }
         },
         "schemas": {
+            "Store": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "example": "1"
+                    },
+                    "nama": {
+                        "type": "string",
+                        "example": "Toko Utama"
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
             "Product": {
                 "type": "object",
                 "required": [
@@ -11729,6 +12359,14 @@
                             "manage_products",
                             "create_sales"
                         ]
+                    },
+                    "stores": {
+                        "type": "array",
+                        "nullable": true,
+                        "description": "Stores the user belongs to (multistore).",
+                        "items": {
+                            "$ref": "#/components/schemas/Store"
+                        }
                     }
                 }
             },

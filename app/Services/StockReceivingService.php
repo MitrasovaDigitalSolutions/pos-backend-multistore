@@ -390,11 +390,12 @@ class StockReceivingService
                     continue;
                 }
 
-                $stokSebelum = $product->stok;
+                $rec = $product->stockPriceRecord($storeUid);
+                $stokSebelum = (float) $rec->stok;
                 $stokSesudah = $stokSebelum - $item->kuantitas;
 
-                $product->stok = $stokSesudah;
-                $product->save();
+                $rec->stok = $stokSesudah;
+                $rec->save();
 
                 StockMovement::create([
                     'store_uid' => $storeUid,
@@ -489,6 +490,8 @@ class StockReceivingService
                     ->keyBy('product_uid');
             }
 
+            $storeUid = $request->user()->store_uid;
+
             foreach ($receiving->items as $item) {
                 // Adjust stock and log movement
                 $product = $products->get($item->product_uid);
@@ -496,55 +499,66 @@ class StockReceivingService
                     $isPhysical = !$product->is_jasa;
 
                     if ($item->kuantitas > 0) {
-                        $stokSebelum = $product->stok;
+                        $rec = $product->stockPriceRecord($storeUid);
+
+                        $stokSebelum = (float) $rec->stok;
                         $stokSesudah = $stokSebelum + $item->kuantitas;
 
                         if ($isPhysical) {
                             // Update product stock
-                            $product->stok = $stokSesudah;
+                            $rec->stok = $stokSesudah;
                         }
 
                         // Process pricing updates
-                        $product->harga_beli = $item->harga_beli;
+                        $rec->harga_beli = $item->harga_beli;
 
                         // Recalculate weighted average cost
-                        $currentStock = (float) $product->stok;
-                        $currentAvg = (int) ($product->harga_beli_avg ?? 0);
+                        $currentStock = (float) $rec->stok;
+                        $currentAvg = (int) ($rec->harga_beli_avg ?? 0);
                         $incomingQty = (float) $item->kuantitas;
                         $incomingPrice = (int) $item->harga_beli;
 
                         if ($currentStock <= 0) {
                             // No existing stock, avg = incoming price
-                            $product->harga_beli_avg = $incomingPrice;
+                            $rec->harga_beli_avg = $incomingPrice;
                         } else {
                             // Weighted average: (current_stock * current_avg + incoming_qty * incoming_price) / (current_stock + incoming_qty)
                             $totalValue = ($currentStock * $currentAvg) + ($incomingQty * $incomingPrice);
                             $newStock = $currentStock + $incomingQty;
-                            $product->harga_beli_avg = $newStock > 0 ? (int) round($totalValue / $newStock) : $incomingPrice;
+                            $rec->harga_beli_avg = $newStock > 0 ? (int) round($totalValue / $newStock) : $incomingPrice;
                         }
-
-                        // Pass details to ProductObserver
-                        $product->price_log_sumber = 'receiving';
-                        $product->price_log_referensi_uid = $receiving->uid;
 
                         $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
                         if ($updateHargaJual) {
                             if (!empty($item->harga_jual_baru)) {
-                                $product->harga_jual = (int)$item->harga_jual_baru;
-                                $product->margin = null;
+                                $rec->harga_jual = (int)$item->harga_jual_baru;
+                                $rec->margin = null;
                             } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
-                                $product->margin = (float)$item->margin_baru;
-                                $product->harga_jual = 0; // force recalculation
+                                $rec->margin = (float)$item->margin_baru;
+                                if ($rec instanceof \App\Models\ProductStore) {
+                                    $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
+                                } else {
+                                    $rec->harga_jual = 0; // force recalculation via Product observer
+                                }
                             } else {
-                                $product->harga_jual = 0; // force recalculation based on existing margin
+                                if ($rec instanceof \App\Models\ProductStore) {
+                                    $rec->harga_jual = (int) round($rec->harga_beli * (1 + ($rec->margin ?? 0) / 100));
+                                } else {
+                                    $rec->harga_jual = 0; // force recalculation based on existing margin
+                                }
                             }
                         }
-                        $product->save();
+                        // Tag the Product so ProductObserver logs the price change
+                        // with the correct source/reference (observer only fires for Product).
+                        $product->price_log_sumber = 'receiving';
+                        $product->price_log_referensi_uid = $receiving->uid;
+
+                        $rec->save();
 
                         if ($isPhysical) {
                             // Log stock movement
                             StockMovement::create([
-                                'store_uid' => $request->user()->store_uid,
+                                'store_uid' => $storeUid,
                                 'product_uid' => $product->uid,
                                 'tipe' => 'receive',
                                 'kuantitas' => $item->kuantitas,
@@ -680,3 +694,4 @@ class StockReceivingService
         ], $code);
     }
 }
+

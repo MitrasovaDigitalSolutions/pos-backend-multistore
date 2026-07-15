@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToStore;
+use App\Support\StoreContext;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\App;
 use RuntimeException;
 
 class AppSetting extends Model
 {
+    use BelongsToStore;
     use HasFactory, HasUuids;
 
     protected $primaryKey = 'uid';
@@ -126,10 +130,13 @@ class AppSetting extends Model
 
     public static function setValue(string $key, ?string $value, array $attributes = []): self
     {
+        $storeUid = App::bound(StoreContext::class) && StoreContext::enabled() ? App::make(StoreContext::class)->uid() : null;
+
         return static::updateOrCreate(
-            ['key' => $key],
+            ['key' => $key, 'store_uid' => $storeUid],
             array_merge($attributes, [
                 'value' => $value,
+                'store_uid' => $storeUid,
             ])
         );
     }
