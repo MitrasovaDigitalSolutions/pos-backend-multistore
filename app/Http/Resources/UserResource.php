@@ -23,6 +23,13 @@ class UserResource extends JsonResource
             'status' => $this->status,
             'roles' => $this->roles->pluck('name'),
             'permissions' => $this->getAllPermissions()->pluck('name'),
+            'stores' => $this->whenLoaded('stores', fn () => $this->stores->map(fn ($s) => [
+                'uid' => $s->uid,
+                'nama' => $s->nama,
+                'alamat' => $s->alamat,
+                'telepon' => $s->telepon,
+                'is_active' => $s->is_active,
+            ])),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
