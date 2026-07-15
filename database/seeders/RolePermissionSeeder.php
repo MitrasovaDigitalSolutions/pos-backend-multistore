@@ -46,6 +46,8 @@ class RolePermissionSeeder extends Seeder
             'manage_chart_of_accounts',
             'view_chart_of_accounts',
             'manage_settings',
+            'manage_stores',
+            'view_stores',
             'manage_manual_journals',
             'view_manual_journals',
         ];
@@ -69,6 +71,7 @@ class RolePermissionSeeder extends Seeder
             'view_audit_logs',
             'manage_products',
             'view_products',
+            'view_stores',
             'manage_sales',
             'view_reports',
             'create_sales',

@@ -30,6 +30,8 @@ use App\Http\Controllers\Api\V1\CoaMappingController;
 use App\Http\Controllers\Api\V1\LedgerController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\ManualJournalController;
+use App\Http\Controllers\Api\V1\StoreController;
+use App\Http\Controllers\Api\V1\ProductStoreController;
 use App\Models\Sale;
 
 // API Routes V1
@@ -126,6 +128,32 @@ Route::prefix('v1')->group(function () {
             Route::post('brands', [BrandController::class, 'store']);
             Route::put('brands/{brand_uid}', [BrandController::class, 'update']);
             Route::delete('brands/{brand_uid}', [BrandController::class, 'destroy']);
+        });
+
+        // Product <-> Store assignment (read)
+        Route::middleware(['permission:view_products|manage_products'])->group(function () {
+            Route::get('products/{product_uid}/stores', [ProductStoreController::class, 'index']);
+        });
+
+        // Product <-> Store assignment (manage)
+        Route::middleware(['permission:manage_products'])->group(function () {
+            Route::post('products/{product_uid}/stores', [ProductStoreController::class, 'assign']);
+            Route::patch('products/{product_uid}/stores/{store_uid}', [ProductStoreController::class, 'update']);
+            Route::delete('products/{product_uid}/stores/{store_uid}', [ProductStoreController::class, 'detach']);
+        });
+
+        // Store management
+        Route::middleware(['permission:view_stores|manage_stores'])->group(function () {
+            Route::get('stores', [StoreController::class, 'index']);
+            Route::get('stores/{store_uid}', [StoreController::class, 'show']);
+            Route::get('stores/{store_uid}/users', [StoreController::class, 'users']);
+
+            Route::middleware(['permission:manage_stores'])->group(function () {
+                Route::post('stores', [StoreController::class, 'store']);
+                Route::patch('stores/{store_uid}', [StoreController::class, 'update']);
+                Route::post('stores/{store_uid}/users', [StoreController::class, 'assignUsers']);
+                Route::delete('stores/{store_uid}/users/{user_uid}', [StoreController::class, 'detachUser']);
+            });
         });
     });
 

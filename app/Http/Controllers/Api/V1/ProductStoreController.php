@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\ProductStore;
+use App\Support\StoreContext;
+use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\Rule;
+
+class ProductStoreController extends Controller
+{
+    public function index(Request $request, string $product_uid): JsonResponse
+    {
+        $product = Product::findOrFail($product_uid);
+        
+        return response()->json(
+            ProductStore::withoutGlobalScope('store')->where('product_uid', $product->uid)->get()
+        );
+    }
+
+    public function assign(Request $request, string $product_uid): JsonResponse
+    {
+        if (!StoreContext::enabled()) {
+            abort(409, 'Multistore is not enabled.');
+        }
+
+        $product = Product::findOrFail($product_uid);
+
+        $validated = $request->validate([
+            'store_uid'  => 'required|string',
+            'stok'       => 'nullable|integer|min:0',
+            'harga_beli' => 'nullable|integer|min:0',
+            'harga_jual' => 'nullable|integer|min:0',
+            'margin'     => 'nullable|numeric',
+            'status'     => ['nullable', Rule::in(['active', 'inactive'])],
+        ]);
+
+        $user = $request->user();
+        $target = $validated['store_uid'];
+
+        if (!$user->can('manage_stores') && !$user->stores()->where('store_uid', $target)->exists()) {
+            abort(403, 'Store not accessible.');
+        }
+
+        $attrs = [
+            'stok'           => $request->input('stok', 0),
+            'harga_beli'     => $request->input('harga_beli', $product->harga_beli ?? 0),
+            'harga_jual'     => $request->input('harga_jual', $product->harga_jual ?? 0),
+            'harga_beli_avg' => $request->input('harga_beli_avg', $product->harga_beli_avg),
+            'margin'         => $request->input('margin', $product->margin ?? 0),
+            'status'         => $request->input('status', 'active'),
+        ];
+
+        $record = ProductStore::withoutGlobalScope('store')->updateOrCreate(
+            ['product_uid' => $product->uid, 'store_uid' => $target],
+            $attrs
+        );
+
+        return response()->json($record, 201);
+    }
+
+    public function update(Request $request, string $product_uid, string $store_uid): JsonResponse
+    {
+        if (!StoreContext::enabled()) {
+            abort(409, 'Multistore is not enabled.');
+        }
+
+        $user = $request->user();
+        if (!$user->can('manage_stores') && !$user->stores()->where('store_uid', $store_uid)->exists()) {
+            abort(403, 'Store not accessible.');
+        }
+
+        $product = Product::findOrFail($product_uid);
+        $record = ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product->uid)
+            ->where('store_uid', $store_uid)
+            ->firstOrFail();
+
+        $request->validate([
+            'stok'       => 'nullable|integer|min:0',
+            'harga_beli' => 'nullable|integer|min:0',
+            'harga_jual' => 'nullable|integer|min:0',
+            'margin'     => 'nullable|numeric',
+            'status'     => ['nullable', Rule::in(['active', 'inactive'])],
+        ]);
+
+        $record->update($request->only([
+            'stok', 'harga_beli', 'harga_jual', 'harga_beli_avg', 'margin', 'status'
+        ]));
+
+        return response()->json($record);
+    }
+
+    public function detach(Request $request, string $product_uid, string $store_uid): JsonResponse
+    {
+        if (!StoreContext::enabled()) {
+            abort(409, 'Multistore is not enabled.');
+        }
+
+        $user = $request->user();
+        if (!$user->can('manage_stores') && !$user->stores()->where('store_uid', $store_uid)->exists()) {
+            abort(403, 'Store not accessible.');
+        }
+
+        $product = Product::findOrFail($product_uid);
+        $record = ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product->uid)
+            ->where('store_uid', $store_uid)
+            ->firstOrFail();
+
+        $record->delete();
+
+        return response()->json(['message' => 'detached']);
+    }
+}
