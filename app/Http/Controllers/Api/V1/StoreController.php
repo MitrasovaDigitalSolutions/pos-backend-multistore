@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
+use App\Models\Store;
+use App\Models\User;
+use App\Support\StoreContext;
+use Database\Seeders\StoreSeeder;
+use Illuminate\Support\Facades\App;
+use Illuminate\Support\Str;
+
+class StoreController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        return response()->json(Store::withCount('users')->get());
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'nama' => 'required|string|max:255',
+            'uid' => 'nullable|string|max:36',
+            'alamat' => 'nullable|string',
+            'telepon' => 'nullable|string',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $uid = $validated['uid'] ?? (string) Str::uuid();
+
+        $store = Store::create([
+            'uid' => $uid,
+            'nama' => $validated['nama'],
+            'alamat' => $validated['alamat'] ?? null,
+            'telepon' => $validated['telepon'] ?? null,
+            'is_active' => $validated['is_active'] ?? true,
+        ]);
+
+        $prev = App::bound(StoreContext::class) ? App::make(StoreContext::class) : null;
+        
+        (new StoreSeeder())->seed($store);
+        
+        if ($prev) {
+            App::instance(StoreContext::class, $prev);
+        } else {
+            App::forgetInstance(StoreContext::class);
+        }
+
+        $user = $request->user();
+        $store->users()->syncWithoutDetaching([$user->uid]);
+        if (empty($user->store_uid)) {
+            $user->store_uid = $store->uid;
+            $user->save();
+        }
+
+        return response()->json($store, 201);
+    }
+
+    public function show(Request $request, string $store_uid): JsonResponse
+    {
+        $store = Store::with('users')->findOrFail($store_uid);
+        return response()->json($store);
+    }
+
+    public function update(Request $request, string $store_uid): JsonResponse
+    {
+        $store = Store::findOrFail($store_uid);
+        
+        $validated = $request->validate([
+            'nama' => 'sometimes|string|max:255',
+            'alamat' => 'sometimes|nullable|string',
+            'telepon' => 'sometimes|nullable|string',
+            'is_active' => 'sometimes|boolean',
+        ]);
+
+        $store->update($validated);
+        
+        return response()->json($store);
+    }
+
+    public function users(Request $request, string $store_uid): JsonResponse
+    {
+        $store = Store::findOrFail($store_uid);
+        return response()->json($store->users);
+    }
+
+    public function assignUsers(Request $request, string $store_uid): JsonResponse
+    {
+        $store = Store::findOrFail($store_uid);
+        
+        $validated = $request->validate([
+            'user_uids' => 'required|array',
+            'user_uids.*' => 'string|exists:users,uid',
+        ]);
+
+        $store->users()->syncWithoutDetaching($validated['user_uids']);
+        
+        $users = User::whereIn('uid', $validated['user_uids'])->get();
+        foreach ($users as $user) {
+            if (empty($user->store_uid)) {
+                $user->store_uid = $store->uid;
+                $user->save();
+            }
+        }
+
+        return response()->json($store->users);
+    }
+
+    public function detachUser(Request $request, string $store_uid, string $user_uid): JsonResponse
+    {
+        $store = Store::findOrFail($store_uid);
+        $store->users()->detach($user_uid);
+        
+        return response()->json(['message' => 'detached']);
+    }
+}
