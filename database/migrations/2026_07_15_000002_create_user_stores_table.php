@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('user_stores', function (Blueprint $table) {
         $table->id();
-        $table->string('user_uid', 36);
+        $table->uuid('user_uid');
         $table->string('store_uid', 36);
             $table->boolean('is_default')->default(false);
             $table->timestamps();
