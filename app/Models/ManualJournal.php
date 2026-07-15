@@ -5,10 +5,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 
 class ManualJournal extends Model
 {
+    use BelongsToStore;
     use HasFactory, HasUuids;
+    use BelongsToStore;
 
     protected $primaryKey = 'uid';
     public $incrementing = false;
@@ -39,3 +42,4 @@ class ManualJournal extends Model
         return $this->belongsTo(User::class, 'created_by', 'uid');
     }
 }
+

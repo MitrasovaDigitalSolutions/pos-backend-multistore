@@ -6,14 +6,17 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExpenseCategory extends Model
 {
+    use BelongsToStore;
     use HasUuids;
 
     protected $primaryKey = 'uid';
     use HasFactory;
+    use BelongsToStore;
 
     protected $fillable = [
         'nama',
@@ -32,3 +35,4 @@ class ExpenseCategory extends Model
         return $this->hasMany(Expense::class, 'expense_category_uid');
     }
 }
+

@@ -373,3 +373,4 @@ class PurchaseOrderController extends Controller
         return $number;
     }
 }
+

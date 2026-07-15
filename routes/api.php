@@ -50,7 +50,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // User Management & Activity Logs
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         // Read Users
         Route::middleware(['permission:view_users|manage_users'])->group(function () {
             Route::get('users', [UserController::class, 'index']);
@@ -74,7 +74,7 @@ Route::prefix('v1')->group(function () {
     // Public Settings
     Route::get('settings/{key}', [SettingController::class, 'show']);
 
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::get('settings', [SettingController::class, 'index']);
         Route::match(['patch', 'post'], 'settings/{key}', [SettingController::class, 'update']);
     });
@@ -88,7 +88,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Product, Category, and Brand V1 Routes
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         // Read Products
         Route::middleware(['permission:view_products|manage_products'])->group(function () {
             Route::get('products', [ProductController::class, 'index']);
@@ -130,7 +130,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Member Management Routes
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         // Members Read-Only
         Route::middleware(['permission:view_members|manage_members'])->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
@@ -158,7 +158,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Transaction & Report Management Routes (V1)
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::get('cash-accounts', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'index']);
 
         Route::middleware(['permission:manage_cash_accounts'])->group(function () {
@@ -229,7 +229,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Inventory Management Routes
-    Route::middleware(['auth:sanctum'])->prefix('inventory')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->prefix('inventory')->group(function () {
         // Inventory Read-Only (Supervisor+)
         Route::middleware(['permission:view_inventory|manage_inventory'])->group(function () {
             Route::get('movements', [StockMovementController::class, 'index']);
@@ -267,7 +267,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Purchase Menu (Pemesanan, Penerimaan, Pembayaran, Retur)
-    Route::middleware(['auth:sanctum'])->prefix('purchase')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->prefix('purchase')->group(function () {
         // 1. Purchase Orders (Pemesanan)
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
             Route::get('order/outstanding', [PurchaseOrderController::class, 'outstanding']);
@@ -372,7 +372,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 5. Expenses
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::middleware(['permission:view_expenses'])->group(function () {
             Route::get('expense-categories', [ExpenseCategoryController::class, 'index']);
             Route::get('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'show']);
@@ -393,7 +393,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 6. Chart of Accounts
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::middleware(['permission:view_chart_of_accounts'])->group(function () {
             Route::get('chart-of-accounts', [ChartOfAccountController::class, 'index']);
             Route::get('chart-of-accounts/flat', [ChartOfAccountController::class, 'flat']);
@@ -413,7 +413,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Manual Journals
-    Route::middleware(['auth:sanctum'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::middleware(['permission:view_manual_journals|manage_manual_journals'])->group(function () {
             Route::get('manual-journals', [ManualJournalController::class, 'index']);
             Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);
@@ -432,3 +432,4 @@ Route::prefix('v1')->group(function () {
         Route::post('/sign', [QzTrayController::class, 'sign']);
     });
 });
+

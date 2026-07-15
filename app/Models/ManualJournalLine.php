@@ -5,10 +5,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 
 class ManualJournalLine extends Model
 {
+    use BelongsToStore;
     use HasFactory, HasUuids;
+    use BelongsToStore;
 
     protected $primaryKey = 'uid';
     public $incrementing = false;
@@ -32,3 +35,4 @@ class ManualJournalLine extends Model
         return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
     }
 }
+

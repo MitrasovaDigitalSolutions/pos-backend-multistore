@@ -17,4 +17,9 @@ class StoreContext
     {
         return $this->store->uid;
     }
+
+    public static function enabled(): bool
+    {
+        return filter_var(config('multistore.enabled', false), FILTER_VALIDATE_BOOLEAN);
+    }
 }

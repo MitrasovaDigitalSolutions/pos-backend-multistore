@@ -5,13 +5,16 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 class MemberPayment extends Model
 {
+    use BelongsToStore;
     use HasUuids;
     use HasFactory;
+    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -102,3 +105,4 @@ class MemberPayment extends Model
         return $this->belongsTo(User::class, 'void_by_uid', 'uid');
     }
 }
+

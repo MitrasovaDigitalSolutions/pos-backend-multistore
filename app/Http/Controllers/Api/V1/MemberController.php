@@ -79,6 +79,7 @@ class MemberController extends Controller
         $validated['kode'] = $validated['kode'] ?? $this->generateCode();
         $validated['poin'] = $validated['poin'] ?? 0;
         $validated['status'] = $validated['status'] ?? 'active';
+        $validated['store_uid'] = $request->user()?->store_uid;
 
         $member = Member::create($validated);
 
@@ -583,3 +584,4 @@ class MemberController extends Controller
         return $this->responsePaginated($payments);
     }
 }
+

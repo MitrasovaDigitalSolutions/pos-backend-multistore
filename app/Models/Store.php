@@ -23,4 +23,9 @@ class Store extends Model
     {
         return $this->belongsToMany(User::class, 'user_stores', 'store_uid', 'user_uid');
     }
+
+    public function products(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'product_stores', 'store_uid', 'product_uid');
+    }
 }

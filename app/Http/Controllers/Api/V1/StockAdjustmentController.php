@@ -61,3 +61,4 @@ class StockAdjustmentController extends Controller
         return $this->responseSuccess($movement, 'Penyesuaian stok berhasil disimpan.', 201);
     }
 }
+

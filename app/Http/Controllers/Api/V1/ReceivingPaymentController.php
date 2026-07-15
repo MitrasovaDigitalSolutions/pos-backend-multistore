@@ -349,3 +349,4 @@ class ReceivingPaymentController extends Controller
         return $number;
     }
 }
+

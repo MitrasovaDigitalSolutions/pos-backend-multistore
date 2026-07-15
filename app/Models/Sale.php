@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Models\CashDrawerMovement;
@@ -12,7 +13,9 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 class Sale extends Model
 {
+    use BelongsToStore;
     use HasFactory, HasUuids;
+    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -222,3 +225,4 @@ class Sale extends Model
         return (int) ($this->cash_amount ?? 0);
     }
 }
+

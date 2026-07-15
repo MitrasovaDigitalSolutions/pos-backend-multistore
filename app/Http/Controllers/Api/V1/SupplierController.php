@@ -54,6 +54,8 @@ class SupplierController extends Controller
             'alamat' => 'nullable|string',
         ]);
 
+        $validated['store_uid'] = $request->user()?->store_uid;
+
         $supplier = Supplier::create($validated);
 
         ActivityLog::log(
@@ -138,3 +140,4 @@ class SupplierController extends Controller
         return $this->responseSuccess(null, 'Supplier berhasil dihapus.');
     }
 }
+

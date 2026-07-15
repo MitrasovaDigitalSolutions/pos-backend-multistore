@@ -105,3 +105,4 @@ class CategoryController extends Controller
         return $this->responseSuccess(null, 'Kategori berhasil dihapus.');
     }
 }
+

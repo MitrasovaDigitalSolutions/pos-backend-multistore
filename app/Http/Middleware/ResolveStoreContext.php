@@ -12,6 +12,17 @@ class ResolveStoreContext
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if (!config('multistore.enabled', false)) {
+            $user = $request->user();
+            if ($user) {
+                app()->instance(StoreContext::class, new StoreContext(new \App\Models\Store([
+                    'uid' => $user->store_uid,
+                    'nama' => $user->store_uid,
+                ])));
+            }
+            return $next($request);
+        }
+
         $user = $request->user();
         if (!$user) {
             abort(401);

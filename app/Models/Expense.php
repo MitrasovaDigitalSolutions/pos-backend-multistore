@@ -6,16 +6,19 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 class Expense extends Model
 {
+    use BelongsToStore;
     use HasUuids;
 
     protected $primaryKey = 'uid';
     use HasFactory;
+    use BelongsToStore;
 
     protected $fillable = [
         'nomor_pengeluaran',
@@ -104,3 +107,4 @@ class Expense extends Model
         });
     }
 }
+

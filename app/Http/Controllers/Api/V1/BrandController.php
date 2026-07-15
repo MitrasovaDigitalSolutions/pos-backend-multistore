@@ -105,3 +105,4 @@ class BrandController extends Controller
         return $this->responseSuccess(null, 'Merek berhasil dihapus.');
     }
 }
+

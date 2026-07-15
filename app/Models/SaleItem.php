@@ -4,13 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 class SaleItem extends Model
 {
+    use BelongsToStore;
     use HasFactory, HasUuids;
+    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -51,3 +54,4 @@ class SaleItem extends Model
         return $this->belongsTo(Product::class, 'product_uid', 'uid');
     }
 }
+

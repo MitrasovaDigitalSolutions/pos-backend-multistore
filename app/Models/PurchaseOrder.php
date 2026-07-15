@@ -6,15 +6,18 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseOrder extends Model
 {
+    use BelongsToStore;
     use HasUuids;
 
     protected $primaryKey = 'uid';
     use HasFactory;
+    use BelongsToStore;
 
     protected $fillable = [
         'store_uid',
@@ -54,3 +57,4 @@ class PurchaseOrder extends Model
         return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 }
+

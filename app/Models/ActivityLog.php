@@ -6,14 +6,17 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ActivityLog extends Model
 {
+    use BelongsToStore;
     use HasUuids;
 
     protected $primaryKey = 'uid';
     use HasFactory;
+    use BelongsToStore;
 
     // Disabled default updated_at since it's an immutable log
     const UPDATED_AT = null;
@@ -102,3 +105,4 @@ class ActivityLog extends Model
         ]);
     }
 }
+
