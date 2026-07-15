@@ -162,4 +162,82 @@ class Product extends Model
     {
         return $this->hasMany(ProductPriceLog::class, 'product_uid', 'uid');
     }
+
+    public function productStores(): HasMany
+    {
+        return $this->hasMany(ProductStore::class, 'product_uid', 'uid');
+    }
+
+    /**
+     * The store_uid of the currently resolved store context, or null when
+     * multistore is disabled or no context is bound (e.g. CLI / queue jobs).
+     */
+    public static function resolvedStoreUid(): ?string
+    {
+        if (!\App\Support\StoreContext::enabled()) {
+            return null;
+        }
+
+        if (!app()->bound(\App\Support\StoreContext::class)) {
+            return null;
+        }
+
+        return app(\App\Support\StoreContext::class)->uid();
+    }
+
+    /**
+     * The product_stores row for a given store, or null when multistore is
+     * disabled or the product isn't assigned to that store yet.
+     */
+    public function storeRecord(?string $storeUid = null): ?ProductStore
+    {
+        $storeUid = $storeUid ?? self::resolvedStoreUid();
+
+        if (!$storeUid) {
+            return null;
+        }
+
+        if ($this->relationLoaded('productStores')) {
+            return $this->productStores->firstWhere('store_uid', $storeUid);
+        }
+
+        return $this->productStores()->where('store_uid', $storeUid)->first();
+    }
+
+    /**
+     * Get-or-create the product_stores row for a store (seeded from the global
+     * product columns). Used by stock/price mutations so a store always has a row.
+     */
+    public function storeRecordOrCreate(string $storeUid): ProductStore
+    {
+        $ps = $this->storeRecord($storeUid);
+
+        if ($ps) {
+            return $ps;
+        }
+
+        return $this->productStores()->create([
+            'store_uid' => $storeUid,
+            'stok' => $this->stok ?? 0,
+            'harga_beli' => $this->harga_beli ?? 0,
+            'harga_jual' => $this->harga_jual ?? 0,
+            'harga_beli_avg' => $this->harga_beli_avg,
+            'margin' => $this->margin ?? 0,
+            'status' => 'active',
+        ]);
+    }
+
+    /**
+     * Returns the model that owns this product's stock & price for the given
+     * store: the product_stores pivot row in multistore mode, or the product
+     * itself otherwise. Callers mutate stok/harga_* uniformly on the result.
+     */
+    public function stockPriceRecord(string $storeUid): ProductStore|Product
+    {
+        if (\App\Support\StoreContext::enabled()) {
+            return $this->storeRecordOrCreate($storeUid);
+        }
+
+        return $this;
+    }
 }

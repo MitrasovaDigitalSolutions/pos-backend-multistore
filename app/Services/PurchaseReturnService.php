@@ -160,10 +160,13 @@ class PurchaseReturnService
                 }
             }
 
+            $storeUid = $request->user()->store_uid;
+
             foreach ($return->items as $item) {
                 $product = $products->get($item->product_uid);
                 if ($product) {
-                    $stokSebelum = $product->stok;
+                    $rec = $product->stockPriceRecord($storeUid);
+                    $stokSebelum = (float) $rec->stok;
                     $stokSesudah = $stokSebelum - $item->kuantitas;
 
                     if ($stokSesudah < 0) {
@@ -172,11 +175,11 @@ class PurchaseReturnService
                         ]);
                     }
 
-                    $product->stok = $stokSesudah;
-                    $product->save();
+                    $rec->stok = $stokSesudah;
+                    $rec->save();
 
                     StockMovement::create([
-                        'store_uid' => $request->user()->store_uid,
+                        'store_uid' => $storeUid,
                         'product_uid' => $product->uid,
                         'tipe' => 'retur',
                         'kuantitas' => -$item->kuantitas,
@@ -372,10 +375,13 @@ class PurchaseReturnService
                 }
             }
 
+            $storeUid = $request->user()->store_uid;
+
             foreach ($return->items as $item) {
                 $product = $products->get($item->product_uid);
                 if ($product) {
-                    $stokSebelum = $product->stok;
+                    $rec = $product->stockPriceRecord($storeUid);
+                    $stokSebelum = (float) $rec->stok;
                     $stokSesudah = $stokSebelum - $item->kuantitas;
 
                     if ($stokSesudah < 0) {
@@ -384,11 +390,11 @@ class PurchaseReturnService
                         ]);
                     }
 
-                    $product->stok = $stokSesudah;
-                    $product->save();
+                    $rec->stok = $stokSesudah;
+                    $rec->save();
 
                     StockMovement::create([
-                        'store_uid' => $request->user()->store_uid,
+                        'store_uid' => $storeUid,
                         'product_uid' => $product->uid,
                         'tipe' => 'retur',
                         'kuantitas' => -$item->kuantitas,
@@ -674,3 +680,4 @@ class PurchaseReturnService
         return $number;
     }
 }
+
