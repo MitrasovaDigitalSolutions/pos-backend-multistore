@@ -11,6 +11,7 @@ use App\Models\PurchaseReturn;
 use App\Models\ActivityLog;
 use App\Models\CashAccount;
 use App\Models\CashDrawerSession;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -104,7 +105,7 @@ class ReceivingPaymentController extends Controller
             $nomorTransaksi = $this->generateNomorTransaksi();
 
             $payment = SupplierPayment::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'user_uid' => $request->user()->uid,
                 'nomor_pembayaran' => $nomorTransaksi,
                 'stock_receiving_uid' => $stockReceivingId,
@@ -147,6 +148,8 @@ class ReceivingPaymentController extends Controller
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($payment);
 
         if ($payment->status === 'void') {
             return response()->json(['message' => 'Pembayaran yang sudah dibatalkan tidak dapat diubah.'], 422);
@@ -314,6 +317,8 @@ class ReceivingPaymentController extends Controller
         if (!$payment) {
             return response()->json(['message' => 'Data pembayaran tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($payment);
 
         if ($payment->status === 'void') {
             return response()->json(['message' => 'Pembayaran sudah dalam status batal (void).'], 422);

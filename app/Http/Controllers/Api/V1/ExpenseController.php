@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\CashAccount;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -95,6 +96,8 @@ class ExpenseController extends Controller
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($expense);
+
         $validated = $request->validate([
             'expense_category_uid' => ['sometimes', 'required', 'exists:expense_categories,uid'],
             'cash_account_uid' => ['sometimes', 'required', 'exists:cash_accounts,uid'],
@@ -151,6 +154,8 @@ class ExpenseController extends Controller
         if (!$expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($expense);
 
         DB::transaction(function () use ($expense) {
             $expense->delete();

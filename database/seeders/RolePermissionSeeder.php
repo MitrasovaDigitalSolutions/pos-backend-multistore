@@ -50,6 +50,8 @@ class RolePermissionSeeder extends Seeder
             'view_stores',
             'manage_manual_journals',
             'view_manual_journals',
+            'manage_stock_transfers',
+            'view_stock_transfers',
         ];
 
         // Create permissions
@@ -95,6 +97,8 @@ class RolePermissionSeeder extends Seeder
             'view_chart_of_accounts',
             'manage_manual_journals',
             'view_manual_journals',
+            'manage_stock_transfers',
+            'view_stock_transfers',
         ]);
 
         // Supervisor: can only read (view) products, inventory, sales, suppliers, and cash drawer

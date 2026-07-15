@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Supplier;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -54,7 +55,7 @@ class SupplierController extends Controller
             'alamat' => 'nullable|string',
         ]);
 
-        $validated['store_uid'] = $request->user()?->store_uid;
+        $validated['store_uid'] = StoreContext::uid();
 
         $supplier = Supplier::create($validated);
 
@@ -86,6 +87,8 @@ class SupplierController extends Controller
         if (! $supplier) {
             return response()->json(['message' => 'Supplier tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($supplier);
 
         $validated = $request->validate([
             'nama' => 'required|string|max:255',
@@ -124,6 +127,8 @@ class SupplierController extends Controller
         if (! $supplier) {
             return response()->json(['message' => 'Supplier tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($supplier);
 
         $supplierName = $supplier->nama;
         $oldData = $supplier->toArray();

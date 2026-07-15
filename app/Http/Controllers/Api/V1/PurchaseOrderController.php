@@ -8,6 +8,7 @@ use App\Http\Requests\PurchaseOrderBulkRequest;
 use App\Models\PurchaseOrder;
 use App\Models\ActivityLog;
 use App\Models\StockReceiving;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +71,7 @@ class PurchaseOrderController extends Controller
             $nomorPo = $this->generateNomorPo();
 
             $po = PurchaseOrder::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'nomor_po' => $nomorPo,
                 'supplier_uid' => $validated['supplier_uid'] ?? null,
                 'supplier_name' => $validated['supplier_name'] ?? null,
@@ -107,7 +108,7 @@ class PurchaseOrderController extends Controller
             }
 
             $po = PurchaseOrder::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'nomor_po' => $nomorPo,
                 'supplier_uid' => $validated['supplier_uid'] ?? null,
                 'supplier_name' => $validated['supplier_name'] ?? null,
@@ -165,6 +166,8 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($po);
+
         if ($po->status !== 'draft') {
             return response()->json(['message' => 'Hanya Purchase Order dengan status draft yang dapat diubah.'], 422);
         }
@@ -199,6 +202,8 @@ class PurchaseOrderController extends Controller
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($po);
 
         if ($po->status !== 'draft') {
             return response()->json(['message' => 'Hanya Purchase Order dengan status draft yang dapat diubah.'], 422);
@@ -251,6 +256,8 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($po);
+
         if ($po->status !== 'draft') {
             return response()->json(['message' => 'Hanya Purchase Order dengan status draft yang dapat dihapus.'], 422);
         }
@@ -281,6 +288,8 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($po);
+
         if ($po->status !== 'draft') {
             return response()->json(['message' => 'Hanya Purchase Order dengan status draft yang dapat difinalisasi.'], 422);
         }
@@ -308,6 +317,8 @@ class PurchaseOrderController extends Controller
         if (!$po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($po);
 
         if ($po->status === 'received') {
             return response()->json(['message' => 'Purchase Order yang sudah diterima tidak dapat dibatalkan.'], 422);

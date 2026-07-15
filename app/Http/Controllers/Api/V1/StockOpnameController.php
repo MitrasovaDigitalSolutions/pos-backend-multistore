@@ -9,6 +9,7 @@ use App\Jobs\FinalizeStockOpnameJob;
 use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\StockOpname;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,7 @@ class StockOpnameController extends Controller
             $nomorOpname = $this->generateNomorOpname();
 
             $opname = StockOpname::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'nomor_opname' => $nomorOpname,
                 'catatan' => $validated['catatan'] ?? null,
                 'status' => 'draft',
@@ -128,6 +129,8 @@ class StockOpnameController extends Controller
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($opname);
+
         if ($opname->status !== 'draft') {
             return response()->json(['message' => 'Hanya draft stock opname yang dapat diperbarui.'], 422);
         }
@@ -155,6 +158,8 @@ class StockOpnameController extends Controller
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($opname);
 
         if ($opname->status !== 'draft') {
             return response()->json(['message' => 'Hanya draft stock opname yang item-nya dapat diperbarui.'], 422);
@@ -213,6 +218,8 @@ class StockOpnameController extends Controller
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($opname);
+
         if ($opname->status !== 'draft') {
             return response()->json(['message' => 'Hanya draft stock opname yang dapat difinalisasi.'], 422);
         }
@@ -238,7 +245,7 @@ class StockOpnameController extends Controller
         FinalizeStockOpnameJob::dispatch(
             $opname->uid,
             $request->user()->uid,
-            $request->user()->store_uid
+            StoreContext::uid()
         );
 
         return response()->json([
@@ -273,6 +280,8 @@ class StockOpnameController extends Controller
         if (!$opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($opname);
 
         if ($opname->status !== 'draft') {
             return response()->json(['message' => 'Hanya draft stock opname yang dapat dihapus.'], 422);

@@ -15,6 +15,7 @@ use App\Models\Expense;
 use App\Models\MemberPayment;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Observers\GeneralLedgerObserver;
@@ -49,6 +50,7 @@ class AppServiceProvider extends ServiceProvider
         MemberPayment::observe(MemberPaymentObserver::class);
         PurchaseReturn::observe(GeneralLedgerObserver::class);
         CashLedger::observe(GeneralLedgerObserver::class);
+        StockMovement::observe(GeneralLedgerObserver::class);
 
         // Throttle login attempts per username + IP to mitigate brute force
         // and credential-stuffing attacks.
