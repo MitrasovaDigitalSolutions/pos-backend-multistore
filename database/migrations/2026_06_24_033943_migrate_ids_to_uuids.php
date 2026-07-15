@@ -341,10 +341,12 @@ return new class extends Migration
                 $table->dropForeign(['user_id']);
                 $table->dropForeign(['cash_drawer_session_id']);
                 $table->dropForeign(['void_by']);
-                if (DB::getDriverName() !== 'sqlite') {
-                    $table->dropForeign('sales_member_id_foreign');
-                }
             });
+            // sales.member_id was added as a bare uuid column (no FK), so the
+            // constraint may not exist. Drop only if present.
+            if (DB::getDriverName() !== 'sqlite') {
+                DB::statement('ALTER TABLE sales DROP CONSTRAINT IF EXISTS sales_member_id_foreign');
+            }
             Schema::table('product_import_jobs', function (Blueprint $table) {
                 $table->dropForeign(['user_id']);
             });
