@@ -14,6 +14,18 @@ use Illuminate\Support\Str;
 
 class StoreController extends Controller
 {
+    /**
+     * Ensure the requesting user is a member of the store.
+     * Prevents cross-store user management by admins not assigned to that store.
+     */
+    private function assertMemberOf(Request $request, string $storeUid): void
+    {
+        $isMember = $request->user()->stores()->where('store_uid', $storeUid)->exists();
+        if (!$isMember) {
+            abort(403, 'Anda tidak memiliki akses ke toko ini.');
+        }
+    }
+
     public function index(Request $request): JsonResponse
     {
         return response()->json(Store::withCount('users')->get());
@@ -67,6 +79,7 @@ class StoreController extends Controller
 
     public function update(Request $request, string $store_uid): JsonResponse
     {
+        $this->assertMemberOf($request, $store_uid);
         $store = Store::findOrFail($store_uid);
         
         $validated = $request->validate([
@@ -89,6 +102,7 @@ class StoreController extends Controller
 
     public function assignUsers(Request $request, string $store_uid): JsonResponse
     {
+        $this->assertMemberOf($request, $store_uid);
         $store = Store::findOrFail($store_uid);
         
         $validated = $request->validate([
@@ -111,6 +125,7 @@ class StoreController extends Controller
 
     public function detachUser(Request $request, string $store_uid, string $user_uid): JsonResponse
     {
+        $this->assertMemberOf($request, $store_uid);
         $store = Store::findOrFail($store_uid);
         $store->users()->detach($user_uid);
         
