@@ -27,7 +27,7 @@ return new class extends Migration
 
         Schema::getConnection()->statement("
             INSERT INTO product_stores (product_uid, store_uid, stok, harga_beli, harga_jual, harga_beli_avg, margin, status, created_at, updated_at)
-            SELECT p.uid, (SELECT uid FROM stores LIMIT 1), COALESCE(p.stok, 0), COALESCE(p.harga_beli, 0), COALESCE(p.harga_jual, 0), p.harga_beli_avg, COALESCE(p.margin, 0), p.status, now(), now()
+            SELECT p.uid, (SELECT uid FROM stores LIMIT 1), COALESCE(p.stok, 0), COALESCE(p.harga_beli, 0), COALESCE(p.harga_jual, 0), p.harga_beli_avg, COALESCE(p.margin, 0), p.status, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
             FROM products p
             WHERE NOT EXISTS (SELECT 1 FROM product_stores ps WHERE ps.product_uid = p.uid AND ps.store_uid = (SELECT uid FROM stores LIMIT 1))
         ");

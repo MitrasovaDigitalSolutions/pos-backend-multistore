@@ -22,34 +22,8 @@ class DatabaseSeeder extends Seeder
             RolePermissionSeeder::class,
             UserSeeder::class,
             MemberSeeder::class,
-            ChartOfAccountSeeder::class,
-            TransactionCoaMappingSeeder::class,
+            StoreSeeder::class,
         ]);
-
-        $register = \App\Models\CashAccount::firstOrCreate([
-            'tipe' => 'register',
-        ], [
-            'nama' => 'Kas Kasir',
-            'saldo' => 0,
-        ]);
-
-        $main = \App\Models\CashAccount::firstOrCreate([
-            'tipe' => 'cash',
-        ], [
-            'nama' => 'Kas Utama',
-            'saldo' => 0,
-        ]);
-
-        $bank = \App\Models\CashAccount::firstOrCreate([
-            'tipe' => 'bank',
-        ], [
-            'nama' => 'Saldo Bank',
-            'saldo' => 0,
-        ]);
-
-        AppSetting::setValue(AppSetting::CASH_ACCOUNT_REGISTER_UID, $register->uid, AppSetting::cashAccountSettings()[AppSetting::CASH_ACCOUNT_REGISTER_UID]);
-        AppSetting::setValue(AppSetting::CASH_ACCOUNT_MAIN_UID, $main->uid, AppSetting::cashAccountSettings()[AppSetting::CASH_ACCOUNT_MAIN_UID]);
-        AppSetting::setValue(AppSetting::CASH_ACCOUNT_BANK_UID, $bank->uid, AppSetting::cashAccountSettings()[AppSetting::CASH_ACCOUNT_BANK_UID]);
 
         collect([
             ['nama' => 'Kopi Sachet', 'merek' => 'Kapal Api', 'barcode' => '8991234560012', 'stok' => 40, 'harga' => 1500, 'is_jasa' => false],

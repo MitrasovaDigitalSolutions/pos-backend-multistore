@@ -12,7 +12,7 @@ trait BelongsToStore
     public static function bootBelongsToStore(): void
     {
         static::addGlobalScope('store', function (Builder $query) {
-            if (App::bound(StoreContext::class)) {
+            if (App::bound(StoreContext::class) && StoreContext::enabled()) {
                 $query->where(
                     $query->getModel()->getTable() . '.store_uid',
                     App::make(StoreContext::class)->uid()
@@ -21,7 +21,7 @@ trait BelongsToStore
         });
 
         static::creating(function (Model $model) {
-            if (empty($model->store_uid) && App::bound(StoreContext::class)) {
+            if (empty($model->store_uid) && App::bound(StoreContext::class) && StoreContext::enabled()) {
                 $model->store_uid = App::make(StoreContext::class)->uid();
             }
         });

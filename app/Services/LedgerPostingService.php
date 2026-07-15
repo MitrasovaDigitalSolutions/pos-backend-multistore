@@ -32,7 +32,7 @@ class LedgerPostingService
 
     private function coaUid(string $kode): string
     {
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) ? app(\App\Support\StoreContext::class)->uid() : 'global'; 
+        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global'; 
         if (!isset($this->coaCache[$storeKey][$kode])) {
             $coa = ChartOfAccount::where('kode', $kode)->firstOrFail();
             $this->coaCache[$storeKey][$kode] = $coa->uid;
@@ -59,7 +59,7 @@ class LedgerPostingService
     // (changing a mapping auto-updates all historical rows without a backfill).
     private function loadMappingCache(string $type): void
     {
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) ? app(\App\Support\StoreContext::class)->uid() : 'global';
+        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global';
         if (!isset($this->mappingCache[$storeKey][$type])) {
             $this->mappingCache[$storeKey][$type] = [];
             foreach (TransactionCoaMapping::where('transaction_type', $type)->get() as $m) {
@@ -76,7 +76,7 @@ class LedgerPostingService
     public function coaUidForSlot(string $type, string $slot, string $fallbackKode): string
     {
         $this->loadMappingCache($type);
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) ? app(\App\Support\StoreContext::class)->uid() : 'global';
+        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global';
         return $this->mappingCache[$storeKey][$type][$slot]['coa'] ?? $this->coaUid($fallbackKode);
     }
 
@@ -84,7 +84,7 @@ class LedgerPostingService
     public function mappingUidForSlot(string $type, string $slot): ?string
     {
         $this->loadMappingCache($type);
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) ? app(\App\Support\StoreContext::class)->uid() : 'global';
+        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global';
         return $this->mappingCache[$storeKey][$type][$slot]['uid'] ?? null;
     }
 
@@ -120,7 +120,7 @@ class LedgerPostingService
             return;
         }
         
-        $storeUid = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) ? app(\App\Support\StoreContext::class)->uid() : null;
+        $storeUid = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : null;
 
         $now = now();
         foreach ($lines as &$line) {

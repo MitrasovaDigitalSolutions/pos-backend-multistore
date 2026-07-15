@@ -10,14 +10,14 @@ return new class extends Migration
     {
         Schema::getConnection()->statement("
             INSERT INTO stores (uid, nama, is_active, created_at, updated_at) 
-            SELECT DISTINCT store_uid, store_uid, true, now(), now() 
+            SELECT DISTINCT store_uid, store_uid, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP 
             FROM users 
             WHERE store_uid IS NOT NULL AND store_uid <> ''
         ");
 
         Schema::getConnection()->statement("
             INSERT INTO user_stores (user_uid, store_uid, is_default, created_at, updated_at) 
-            SELECT uid, store_uid, true, now(), now() 
+            SELECT uid, store_uid, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP 
             FROM users 
             WHERE store_uid IS NOT NULL AND store_uid <> ''
         ");

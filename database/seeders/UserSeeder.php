@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -13,51 +14,35 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create Admin User
-        $admin = User::firstOrCreate([
-            'username' => 'admin_pos',
-        ], [
-            'name' => 'Admin POS',
-            'email' => 'admin@pos.com',
-            'password' => Hash::make('password'),
-            'status' => 'active',
+        // ponytail: the default store must exist before users are linked to it
+        // via user_stores (the middleware resolves a user's stores from that
+        // pivot). The backfill migration runs at migrate time, before users
+        // exist, so the seeder owns store + pivot creation.
+        $store = Store::firstOrCreate(['uid' => '1'], [
+            'nama' => 'Toko Utama',
+            'is_active' => true,
         ]);
-        $admin->syncRoles(['admin']);
 
-        // Create Cashier User
-        $cashier = User::firstOrCreate([
-            'username' => 'cashier_budi',
-        ], [
-            'name' => 'Cashier Budi',
-            'email' => 'budi@pos.com',
-            'password' => Hash::make('password'),
-            'status' => 'active',
-            'store_uid' => '1', // Default store UID placeholder
-        ]);
-        $cashier->syncRoles(['kasir']);
+        $users = [
+            ['username' => 'admin_pos', 'name' => 'Admin POS', 'email' => 'admin@pos.com', 'role' => 'admin'],
+            ['username' => 'cashier_budi', 'name' => 'Cashier Budi', 'email' => 'budi@pos.com', 'role' => 'kasir'],
+            ['username' => 'manager_store', 'name' => 'Manager Store', 'email' => 'manager@pos.com', 'role' => 'manajer_toko'],
+            ['username' => 'spv_pos', 'name' => 'Supervisor POS', 'email' => 'supervisor@pos.com', 'role' => 'supervisor'],
+        ];
 
-        // Create Manager User
-        $manager = User::firstOrCreate([
-            'username' => 'manager_store',
-        ], [
-            'name' => 'Manager Store',
-            'email' => 'manager@pos.com',
-            'password' => Hash::make('password'),
-            'status' => 'active',
-            'store_uid' => '1',
-        ]);
-        $manager->syncRoles(['manajer_toko']);
-
-        // Create Supervisor User
-        $supervisor = User::firstOrCreate([
-            'username' => 'spv_pos',
-        ], [
-            'name' => 'Supervisor POS',
-            'email' => 'supervisor@pos.com',
-            'password' => Hash::make('password'),
-            'status' => 'active',
-            'store_uid' => '1',
-        ]);
-        $supervisor->syncRoles(['supervisor']);
+        foreach ($users as $u) {
+            $user = User::firstOrCreate(
+                ['username' => $u['username']],
+                [
+                    'name' => $u['name'],
+                    'email' => $u['email'],
+                    'password' => Hash::make('password'),
+                    'status' => 'active',
+                    'store_uid' => '1',
+                ]
+            );
+            $user->syncRoles([$u['role']]);
+            $user->stores()->syncWithoutDetaching([$store->uid]);
+        }
     }
 }

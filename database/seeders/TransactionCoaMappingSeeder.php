@@ -4,7 +4,9 @@ namespace Database\Seeders;
 
 use App\Models\ChartOfAccount;
 use App\Models\TransactionCoaMapping;
+use App\Support\StoreContext;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\App;
 
 class TransactionCoaMappingSeeder extends Seeder
 {
@@ -12,6 +14,10 @@ class TransactionCoaMappingSeeder extends Seeder
     // until the user remaps. Idempotent via updateOrCreate on (type, slot).
     public function run(): void
     {
+        // ponytail: WithoutModelEvents disables the BelongsToStore creating
+        // stamp during seeding, so stamp store_uid explicitly when bound.
+        $storeUid = App::bound(StoreContext::class) ? App::make(StoreContext::class)->uid() : null;
+
         $rows = [
             ['sale', 'sale_cash', '1-1000'],
             ['sale', 'sale_card', '1-1100'],
@@ -41,10 +47,15 @@ class TransactionCoaMappingSeeder extends Seeder
             if (!$coa) {
                 continue;
             }
-            TransactionCoaMapping::updateOrCreate(
+            $mapping = TransactionCoaMapping::updateOrCreate(
                 ['transaction_type' => $type, 'slot' => $slot],
                 ['chart_of_account_uid' => $coa->uid],
             );
+
+            if ($storeUid !== null && $mapping->store_uid !== $storeUid) {
+                $mapping->store_uid = $storeUid;
+                $mapping->saveQuietly();
+            }
         }
     }
 }

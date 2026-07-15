@@ -232,9 +232,9 @@ class Product extends Model
      * store: the product_stores pivot row in multistore mode, or the product
      * itself otherwise. Callers mutate stok/harga_* uniformly on the result.
      */
-    public function stockPriceRecord(string $storeUid): ProductStore|Product
+    public function stockPriceRecord(?string $storeUid = null): ProductStore|Product
     {
-        if (\App\Support\StoreContext::enabled()) {
+        if (\App\Support\StoreContext::enabled() && $storeUid) {
             return $this->storeRecordOrCreate($storeUid);
         }
 

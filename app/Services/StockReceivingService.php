@@ -548,6 +548,11 @@ class StockReceivingService
                                 }
                             }
                         }
+                        // Tag the Product so ProductObserver logs the price change
+                        // with the correct source/reference (observer only fires for Product).
+                        $product->price_log_sumber = 'receiving';
+                        $product->price_log_referensi_uid = $receiving->uid;
+
                         $rec->save();
 
                         if ($isPhysical) {
