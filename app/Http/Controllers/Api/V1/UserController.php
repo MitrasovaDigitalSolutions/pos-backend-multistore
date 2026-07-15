@@ -97,8 +97,8 @@ class UserController extends Controller
     {
         $query = User::query()->with(['roles', 'permissions']);
 
-        // Scope to active store in multistore mode
-        if (StoreContext::enabled() && StoreContext::uid()) {
+        // Scope to active store in multistore mode (unless explicitly bypassed)
+        if (StoreContext::enabled() && StoreContext::uid() && !$request->boolean('all_stores')) {
             $query->whereHas('stores', fn($q) => $q->where('store_uid', StoreContext::uid()));
         }
 
@@ -161,6 +161,11 @@ class UserController extends Controller
         ]);
 
         $user->syncRoles($request->roles);
+
+        // Assign user to the active store in multistore mode
+        if (StoreContext::enabled() && StoreContext::uid()) {
+            $user->stores()->syncWithoutDetaching([StoreContext::uid()]);
+        }
 
         ActivityLog::log('create_user', "User '{$user->name}' was created.", $user, ['new' => $user->toArray()]);
 
