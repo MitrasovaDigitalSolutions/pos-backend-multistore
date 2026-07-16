@@ -309,7 +309,7 @@ class StockOpnameController extends Controller
     {
         do {
             $number = 'OPN-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (StockOpname::where('nomor_opname', $number)->exists());
+        } while (StockOpname::withoutGlobalScopes()->where('nomor_opname', $number)->exists());
 
         return $number;
     }

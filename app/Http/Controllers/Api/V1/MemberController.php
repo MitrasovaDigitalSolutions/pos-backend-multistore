@@ -242,13 +242,17 @@ class MemberController extends Controller
 
     private function generateCode(): string
     {
-        $lastMember = Member::where('kode', 'like', 'MBR%')->orderByDesc('created_at')->first();
-        $lastNumber = $lastMember ? (int) substr($lastMember->kode, 3) : 0;
+        // ponytail: bypass BelongsToStore global scope — kode unique constraint is global,
+        // so the collision check must see all stores, not just the current one.
+        $lastNumber = (int) Member::withoutGlobalScopes()
+            ->where('kode', 'like', 'MBR%')
+            ->selectRaw("COALESCE(MAX(CAST(SUBSTRING(kode FROM 4) AS INTEGER)), 0) AS max_num")
+            ->value('max_num');
 
         do {
             $lastNumber++;
             $code = 'MBR' . str_pad((string) $lastNumber, 6, '0', STR_PAD_LEFT);
-        } while (Member::where('kode', $code)->exists());
+        } while (Member::withoutGlobalScopes()->where('kode', $code)->exists());
 
         return $code;
     }

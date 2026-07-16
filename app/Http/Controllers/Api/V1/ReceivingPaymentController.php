@@ -349,7 +349,7 @@ class ReceivingPaymentController extends Controller
     {
         do {
             $number = 'TX-PAY-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (SupplierPayment::where('nomor_pembayaran', $number)->exists());
+        } while (SupplierPayment::withoutGlobalScopes()->where('nomor_pembayaran', $number)->exists());
 
         return $number;
     }

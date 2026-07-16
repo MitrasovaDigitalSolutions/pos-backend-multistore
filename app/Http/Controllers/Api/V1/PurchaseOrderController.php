@@ -379,7 +379,7 @@ class PurchaseOrderController extends Controller
     {
         do {
             $number = 'PO-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (PurchaseOrder::where('nomor_po', $number)->exists());
+        } while (PurchaseOrder::withoutGlobalScopes()->where('nomor_po', $number)->exists());
 
         return $number;
     }
