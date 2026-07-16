@@ -143,6 +143,7 @@ Route::prefix('v1')->group(function () {
         // Product <-> Store assignment (manage)
         Route::middleware(['permission:manage_products'])->group(function () {
             Route::post('products/{product_uid}/stores', [ProductStoreController::class, 'assign']);
+            Route::post('products/{product_uid}/stores/bulk', [ProductStoreController::class, 'assignBulk']);
             Route::patch('products/{product_uid}/stores/{store_uid}', [ProductStoreController::class, 'update']);
             Route::delete('products/{product_uid}/stores/{store_uid}', [ProductStoreController::class, 'detach']);
         });

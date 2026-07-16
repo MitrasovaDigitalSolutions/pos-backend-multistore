@@ -62,6 +62,54 @@ class ProductStoreController extends Controller
         return response()->json($record, 201);
     }
 
+    // ponytail: bulk assign 1 product ke banyak store sekaligus.
+    public function assignBulk(Request $request, string $product_uid): JsonResponse
+    {
+        if (!StoreContext::enabled()) {
+            abort(409, 'Multistore is not enabled.');
+        }
+
+        $product = Product::findOrFail($product_uid);
+
+        $validated = $request->validate([
+            'assignments'            => ['required', 'array', 'min:1'],
+            'assignments.*.store_uid'  => ['required', 'string'],
+            'assignments.*.stok'       => ['nullable', 'integer', 'min:0'],
+            'assignments.*.harga_beli' => ['nullable', 'integer', 'min:0'],
+            'assignments.*.harga_jual' => ['nullable', 'integer', 'min:0'],
+            'assignments.*.margin'     => ['nullable', 'numeric'],
+            'assignments.*.status'     => ['nullable', Rule::in(['active', 'inactive'])],
+        ]);
+
+        $user = $request->user();
+        $canManageStores = $user->can('manage_stores');
+        $userStores = $canManageStores ? null : $user->stores()->pluck('store_uid')->all();
+
+        $results = [];
+        foreach ($validated['assignments'] as $item) {
+            $target = $item['store_uid'];
+            if (!$canManageStores && !in_array($target, $userStores, true)) {
+                abort(403, "Store {$target} not accessible.");
+            }
+
+            $attrs = [
+                'stok'           => $item['stok'] ?? 0,
+                'harga_beli'     => $item['harga_beli'] ?? ($product->harga_beli ?? 0),
+                'harga_jual'     => $item['harga_jual'] ?? ($product->harga_jual ?? 0),
+                'harga_beli_avg' => $item['harga_beli_avg'] ?? $product->harga_beli_avg,
+                'margin'         => $item['margin'] ?? ($product->margin ?? 0),
+                'status'         => $item['status'] ?? 'active',
+            ];
+
+            $results[] = ProductStore::withoutGlobalScope('store')->updateOrCreate(
+                ['product_uid' => $product->uid, 'store_uid' => $target],
+                $attrs
+            );
+        }
+
+        return response()->json($results, 201);
+    }
+
     public function update(Request $request, string $product_uid, string $store_uid): JsonResponse
     {
         if (!StoreContext::enabled()) {
