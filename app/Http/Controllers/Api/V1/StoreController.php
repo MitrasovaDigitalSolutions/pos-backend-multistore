@@ -81,9 +81,16 @@ class StoreController extends Controller
             'alamat' => 'nullable|string',
             'telepon' => 'nullable|string',
             'is_active' => 'nullable|boolean',
+            'is_central' => 'nullable|boolean',
         ]);
 
         $uid = $validated['uid'] ?? (string) Str::uuid();
+        $isCentral = $validated['is_central'] ?? false;
+
+        // ponytail: only one central store allowed; demote others if this becomes central
+        if ($isCentral) {
+            Store::where('is_central', true)->update(['is_central' => false]);
+        }
 
         $store = Store::create([
             'uid' => $uid,
@@ -91,6 +98,7 @@ class StoreController extends Controller
             'alamat' => $validated['alamat'] ?? null,
             'telepon' => $validated['telepon'] ?? null,
             'is_active' => $validated['is_active'] ?? true,
+            'is_central' => $isCentral,
         ]);
 
         $prev = App::bound(StoreContext::class) ? App::make(StoreContext::class) : null;
@@ -129,7 +137,15 @@ class StoreController extends Controller
             'alamat' => 'sometimes|nullable|string',
             'telepon' => 'sometimes|nullable|string',
             'is_active' => 'sometimes|boolean',
+            'is_central' => 'sometimes|boolean',
         ]);
+
+        // ponytail: only one central store allowed; demote others if this becomes central
+        if (!empty($validated['is_central']) && $validated['is_central']) {
+            Store::where('is_central', true)
+                ->where('uid', '!=', $store->uid)
+                ->update(['is_central' => false]);
+        }
 
         $store->update($validated);
         
