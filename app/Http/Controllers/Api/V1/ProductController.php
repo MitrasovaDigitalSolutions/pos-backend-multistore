@@ -135,7 +135,15 @@ class ProductController extends Controller
     // ponytail: catalog global — product master tanpa scope store, untuk manager/admin assign product ke store.
     public function catalog(Request $request): JsonResponse
     {
+        $multistore = StoreContext::enabled();
+        $storeUid = $multistore ? StoreContext::uid() : null;
+
         $query = Product::query()->with(['category', 'brand']);
+
+        // Hanya product yang belum ada di store aktif (untuk assign ke pivot)
+        if ($request->boolean('unassigned') && $multistore && $storeUid) {
+            $query->whereDoesntHave('productStores', fn ($q) => $q->where('store_uid', $storeUid));
+        }
 
         if (!$request->boolean('include_archived')) {
             $query->where('status', '!=', 'archived');
