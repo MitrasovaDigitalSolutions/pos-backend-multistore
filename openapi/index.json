@@ -1,0 +1,193 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "Tumbas POS API",
+        "description": "Minimal point of sale API for products, checkout, sales history, and sales summary.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/",
+            "description": "Current host"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Auth",
+            "description": "Authentication and profile management"
+        },
+        {
+            "name": "Products",
+            "description": "Product catalog and stock management"
+        },
+        {
+            "name": "Transactions",
+            "description": "Transactions management and history"
+        },
+        {
+            "name": "Reports",
+            "description": "Sales summary metrics"
+        },
+        {
+            "name": "Inventory",
+            "description": "Stock movements, receiving, adjustment, and opname"
+        },
+        {
+            "name": "Suppliers",
+            "description": "Supplier master data management"
+        },
+        {
+            "name": "Activity Logs",
+            "description": "System and user activity audit logs"
+        },
+        {
+            "name": "Purchase Receiving",
+            "description": "Stock receiving and purchase invoice tracking"
+        },
+        {
+            "name": "Opname",
+            "description": "Physical inventory counting and stock opname"
+        },
+        {
+            "name": "Cash Drawer",
+            "description": "Cash drawer shift opening, cash movements, closing, and audit trail"
+        },
+        {
+            "name": "Categories",
+            "description": "Category master data management"
+        },
+        {
+            "name": "Brands",
+            "description": "Brand master data management"
+        },
+        {
+            "name": "Purchase Orders",
+            "description": "Purchase Order management"
+        },
+        {
+            "name": "Purchase Payments",
+            "description": "Supplier invoice payment tracking"
+        },
+        {
+            "name": "Purchase Returns",
+            "description": "Purchase return management"
+        },
+        {
+            "name": "Cash Accounts",
+            "description": "Retrieve financial cash accounts configuration"
+        },
+        {
+            "name": "Settings",
+            "description": "Admin-managed application settings and system variables"
+        },
+        {
+            "name": "Expense Categories",
+            "description": "Expense category master data management"
+        },
+        {
+            "name": "Expenses",
+            "description": "Operational expense logging and upcoming dues"
+        },
+        {
+            "name": "Chart of Accounts",
+            "description": "Endpoints for managing Chart of Accounts (CoA)"
+        }
+    ],
+    "components": {
+        "securitySchemes": {
+            "BearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "Enter the Sanctum plainTextToken retrieved from login."
+            }
+        },
+        "parameters": {
+            "SaleUid": {
+                "name": "sale_uid",
+                "in": "path",
+                "description": "Sale UUID, transaction number, or offline UUID.",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                }
+            },
+            "FromDate": {
+                "name": "from",
+                "in": "query",
+                "description": "Start date, inclusive.",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2026-06-01"
+                }
+            },
+            "ToDate": {
+                "name": "to",
+                "in": "query",
+                "description": "End date, inclusive.",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2026-06-04"
+                }
+            },
+            "PaymentMethod": {
+                "name": "payment_method",
+                "in": "query",
+                "description": "Filter by payment method.",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "example": "cash"
+                }
+            },
+            "ProductUid": {
+                "name": "product_uid",
+                "in": "path",
+                "description": "Product UID.",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                }
+            },
+            "XStoreUID": {
+                "name": "X-Store-UID",
+                "in": "header",
+                "description": "Store context header for multistore mode. Required when MULTISTORE_ENABLED is on and the user belongs to more than one store; identifies which store the request operates on. Omit for single-store users. Must be one of the user's assigned store UIDs (else 403).",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "example": "1"
+                }
+            }
+        },
+        "responses": {
+            "ValidationError": {
+                "description": "Validation error.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        }
+                    }
+                }
+            },
+            "NotFound": {
+                "description": "Resource not found.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

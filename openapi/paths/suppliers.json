@@ -1,0 +1,248 @@
+{
+    "/api/v1/inventory/suppliers": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Suppliers"
+            ],
+            "summary": "List paginated suppliers",
+            "description": "Get a paginated list of suppliers. Access is restricted to users with 'view_suppliers' or 'manage_suppliers' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "search",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 1
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 15
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Paginated suppliers list."
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Suppliers"
+            ],
+            "summary": "Create new supplier",
+            "description": "Register a new supplier master data. Access is restricted to users with 'manage_suppliers' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "nama": {
+                                    "type": "string"
+                                },
+                                "email": {
+                                    "type": "string",
+                                    "format": "email",
+                                    "nullable": true
+                                },
+                                "nomor_telepon": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "alamat": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "nama"
+                            ]
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Supplier created."
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/suppliers/all": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Suppliers"
+            ],
+            "summary": "Get all suppliers (non-paginated)",
+            "description": "Get all suppliers without pagination. Access is restricted to users with 'view_suppliers' or 'manage_suppliers' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "List of all suppliers."
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/suppliers/{supplier_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Suppliers"
+            ],
+            "summary": "Show supplier details",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Supplier details."
+                }
+            },
+            "description": "Get details for a specific supplier. Access is restricted to users with 'view_suppliers' or 'manage_suppliers' permission."
+        },
+        "put": {
+            "tags": [
+                "Suppliers"
+            ],
+            "summary": "Update supplier details",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "nama": {
+                                    "type": "string"
+                                },
+                                "email": {
+                                    "type": "string",
+                                    "format": "email",
+                                    "nullable": true
+                                },
+                                "nomor_telepon": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "alamat": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "nama"
+                            ]
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Supplier updated."
+                }
+            },
+            "description": "Update an existing supplier. Access is restricted to users with 'manage_suppliers' permission."
+        },
+        "delete": {
+            "tags": [
+                "Suppliers"
+            ],
+            "summary": "Delete supplier master",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Supplier deleted."
+                }
+            },
+            "description": "Delete an existing supplier. Access is restricted to users with 'manage_suppliers' permission."
+        }
+    }
+}

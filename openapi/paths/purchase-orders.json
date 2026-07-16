@@ -1,0 +1,529 @@
+{
+    "/api/v1/purchase/order": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "List purchase orders",
+            "description": "Retrieves list of purchase orders. Access is restricted to view_purchase permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                },
+                {
+                    "name": "start_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "end_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "q",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/PurchaseOrder"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Create draft purchase order",
+            "description": "Creates a new draft purchase order. Access restricted to manage_purchase permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/PurchaseOrderCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Purchase Order created."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/bulk": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase - Orders"
+            ],
+            "summary": "Create and finalize purchase order in bulk",
+            "operationId": "CreateAndFinalizePurchaseOrderBulk",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "supplier_uid": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "supplier_name": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "tanggal_po": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "product_uid",
+                                            "kuantitas",
+                                            "harga_estimasi"
+                                        ],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string"
+                                            },
+                                            "kuantitas": {
+                                                "type": "number"
+                                            },
+                                            "harga_estimasi": {
+                                                "type": "number"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Purchase order created and finalized"
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/outstanding": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "List outstanding purchase orders",
+            "description": "Lists purchase orders in 'ordered' or 'partially_received' status.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "List of outstanding purchase orders."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/{purchase_order_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Show purchase order details",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Details retrieved."
+                },
+                "404": {
+                    "description": "Not found."
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Update draft purchase order (header only)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/PurchaseOrderCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Purchase Order updated."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Delete draft purchase order",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Draft Purchase Order deleted."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation error (PO not in draft status)."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/{purchase_order_uid}/cancel": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Cancel purchase order",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Purchase Order cancelled."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation error (already received)."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/{purchase_order_uid}/finalize": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Finalize purchase order to ordered",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Purchase Order finalized."
+                },
+                "404": {
+                    "description": "Not found."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/{purchase_order_uid}/items": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "put": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "Update items of draft purchase order",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "items"
+                            ],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "product_id",
+                                            "kuantitas",
+                                            "harga_estimasi"
+                                        ],
+                                        "properties": {
+                                            "product_id": {
+                                                "type": "integer",
+                                                "example": 1
+                                            },
+                                            "kuantitas": {
+                                                "type": "integer",
+                                                "example": 20
+                                            },
+                                            "harga_estimasi": {
+                                                "type": "integer",
+                                                "example": 25000
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Purchase Order items updated."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/order/{purchase_order_uid}/receivings": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Orders"
+            ],
+            "summary": "List receivings linked to purchase order",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_order_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "List of receiving notes."
+                },
+                "404": {
+                    "description": "Not found."
+                }
+            }
+        }
+    }
+}

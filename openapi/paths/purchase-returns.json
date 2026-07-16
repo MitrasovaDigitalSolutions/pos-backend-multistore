@@ -1,0 +1,537 @@
+{
+    "/api/v1/purchase/receiving/{stock_receiving_uid}/returnable-items": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Get list of returnable items for a receiving note",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "stock_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "List of received items with their remaining returnable quantities."
+                },
+                "404": {
+                    "description": "Not found."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/return": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "List purchase returns",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                },
+                {
+                    "name": "stock_receiving_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                },
+                {
+                    "name": "start_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "end_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "q",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Create draft purchase return",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/PurchaseReturnCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Draft return created."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/return/bulk": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase - Returns"
+            ],
+            "summary": "Create and finalize purchase return in bulk",
+            "operationId": "CreateAndFinalizePurchaseReturnBulk",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "stock_receiving_uid",
+                                "supplier_uid"
+                            ],
+                            "properties": {
+                                "stock_receiving_uid": {
+                                    "type": "string"
+                                },
+                                "supplier_uid": {
+                                    "type": "string"
+                                },
+                                "tanggal_retur": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "resolution_type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "REPLACEMENT",
+                                        "REFUND",
+                                        "CREDIT"
+                                    ]
+                                },
+                                "cash_account_uid": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "catatan_penyelesaian": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "product_uid",
+                                            "kuantitas",
+                                            "harga_beli"
+                                        ],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string"
+                                            },
+                                            "kuantitas": {
+                                                "type": "number"
+                                            },
+                                            "harga_beli": {
+                                                "type": "number"
+                                            },
+                                            "alasan": {
+                                                "type": "string",
+                                                "nullable": true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Purchase return created and finalized"
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/return/scan": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Scan product barcode for return item validation",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "barcode",
+                                "stock_receiving_id"
+                            ],
+                            "properties": {
+                                "barcode": {
+                                    "type": "string"
+                                },
+                                "stock_receiving_id": {
+                                    "type": "integer"
+                                },
+                                "receiving_id": {
+                                    "type": "integer",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Product details and maximum returnable quantity."
+                },
+                "404": {
+                    "description": "Product not found."
+                },
+                "422": {
+                    "description": "Product not registered in receiving note."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/return/{purchase_return_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Show return detail",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_return_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Update draft return",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_return_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/PurchaseReturnCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Updated."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Delete draft return",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_return_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Deleted."
+                },
+                "404": {
+                    "description": "Not found."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/return/{purchase_return_uid}/finalize": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Finalize return (deducts stock and posts to ledger)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_return_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "impact_type"
+                            ],
+                            "properties": {
+                                "impact_type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "refund",
+                                        "credit",
+                                        "credit_note",
+                                        "exchange"
+                                    ]
+                                },
+                                "resolution_type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "refund",
+                                        "credit",
+                                        "credit_note",
+                                        "exchange"
+                                    ]
+                                },
+                                "cash_account_id": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "example": 2
+                                },
+                                "stock_receiving_id": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "example": 1
+                                },
+                                "catatan_penyelesaian": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Return finalized successfully."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/return/{purchase_return_uid}/items": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "put": {
+            "tags": [
+                "Purchase Returns"
+            ],
+            "summary": "Update draft return items",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "purchase_return_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/PurchaseReturnItemsUpdate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Items updated successfully."
+                },
+                "404": {
+                    "description": "Not found."
+                },
+                "422": {
+                    "description": "Validation or quantity limit error."
+                }
+            }
+        }
+    }
+}

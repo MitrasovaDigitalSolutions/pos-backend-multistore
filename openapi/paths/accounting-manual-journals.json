@@ -1,0 +1,238 @@
+{
+    "/api/v1/manual-journals": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Accounting - Manual Journals"
+            ],
+            "summary": "List manual journals",
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ]
+        },
+        "post": {
+            "tags": [
+                "Accounting - Manual Journals"
+            ],
+            "summary": "Create manual journal",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "transaction_date",
+                                "status",
+                                "lines"
+                            ],
+                            "properties": {
+                                "transaction_date": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "description": {
+                                    "type": "string"
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "draft",
+                                        "posted"
+                                    ]
+                                },
+                                "lines": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "chart_of_account_uid",
+                                            "debit",
+                                            "credit"
+                                        ],
+                                        "properties": {
+                                            "chart_of_account_uid": {
+                                                "type": "string"
+                                            },
+                                            "description": {
+                                                "type": "string"
+                                            },
+                                            "debit": {
+                                                "type": "number"
+                                            },
+                                            "credit": {
+                                                "type": "number"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ]
+        }
+    },
+    "/api/v1/manual-journals/{uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Accounting - Manual Journals"
+            ],
+            "summary": "Get manual journal by UID",
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ]
+        },
+        "put": {
+            "tags": [
+                "Accounting - Manual Journals"
+            ],
+            "summary": "Update manual journal",
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "transaction_date",
+                                "status",
+                                "lines"
+                            ],
+                            "properties": {
+                                "transaction_date": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "description": {
+                                    "type": "string"
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "draft",
+                                        "posted"
+                                    ]
+                                },
+                                "lines": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "chart_of_account_uid",
+                                            "debit",
+                                            "credit"
+                                        ],
+                                        "properties": {
+                                            "chart_of_account_uid": {
+                                                "type": "string"
+                                            },
+                                            "description": {
+                                                "type": "string"
+                                            },
+                                            "debit": {
+                                                "type": "number"
+                                            },
+                                            "credit": {
+                                                "type": "number"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Updated"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ]
+        },
+        "delete": {
+            "tags": [
+                "Accounting - Manual Journals"
+            ],
+            "summary": "Void manual journal",
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Voided"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ]
+        }
+    }
+}

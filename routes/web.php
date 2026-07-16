@@ -9,9 +9,21 @@ Route::get('/', function () {
 Route::view('/docs', 'swagger')->name('docs.swagger');
 
 Route::get('/docs/openapi.json', function () {
-    $openapi = json_decode(file_get_contents(public_path('openapi.json')), true, flags: JSON_THROW_ON_ERROR);
+    // ponytail: merge split domain files at runtime so /docs stays a single URL for Swagger UI
+    $base = base_path('openapi');
+    $index = json_decode(file_get_contents("$base/index.json"), true, flags: JSON_THROW_ON_ERROR);
+    $schemas = json_decode(file_get_contents("$base/schemas.json"), true, flags: JSON_THROW_ON_ERROR);
 
-    return response()->json($openapi);
+    $paths = [];
+    foreach (glob("$base/paths/*.json") as $file) {
+        $domain = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        $paths = array_merge($paths, $domain);
+    }
+
+    $index['paths'] = $paths;
+    $index['components']['schemas'] = $schemas;
+
+    return response()->json($index);
 })->name('docs.openapi');
 
 Route::get('/login', function () {

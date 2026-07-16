@@ -1,0 +1,314 @@
+{
+    "/api/v1/purchase/payment": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "List supplier invoice payments",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "stock_receiving_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                },
+                {
+                    "name": "start_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "end_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "search",
+                    "in": "query",
+                    "description": "Search by receiving number, invoice number, or supplier name",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "Record payment against receiving invoice",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ReceivingPaymentCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Payment recorded."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/payment/outstanding": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "List outstanding invoices needing payment",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "List of completed receiving notes with unpaid/partial status."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/payment/summary": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "Get payment summary details of receiving note",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "receiving_uid",
+                    "in": "query",
+                    "required": true,
+                    "description": "The ID of the Stock Receiving note.",
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Total invoice, paid amount, remaining debt, and payments log."
+                },
+                "404": {
+                    "description": "Not found."
+                }
+            }
+        }
+    },
+    "/api/v1/purchase/payment/{supplier_payment_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "Show payment details",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_payment_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "Update payment details",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_payment_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "nominal",
+                                "tanggal_bayar",
+                                "cash_account_id",
+                                "metode_pembayaran"
+                            ],
+                            "properties": {
+                                "nominal": {
+                                    "type": "integer",
+                                    "example": 100000
+                                },
+                                "tanggal_bayar": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "example": "2026-06-10"
+                                },
+                                "cash_account_id": {
+                                    "type": "integer",
+                                    "example": 2
+                                },
+                                "metode_pembayaran": {
+                                    "type": "string",
+                                    "example": "cash"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "example": "Pelunasan"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Updated."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "Void payment",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_payment_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "alasan": {
+                                    "type": "string",
+                                    "example": "Kesalahan nominal"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Payment voided successfully."
+                }
+            }
+        }
+    }
+}

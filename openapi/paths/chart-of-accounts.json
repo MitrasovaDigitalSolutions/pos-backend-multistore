@@ -1,0 +1,205 @@
+{
+    "/api/v1/chart-of-accounts": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Get all Chart of Accounts (hierarchical)",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Create a new Chart of Account",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ChartOfAccountCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Chart of Account created successfully"
+                }
+            }
+        }
+    },
+    "/api/v1/chart-of-accounts/flat": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Get all Chart of Accounts (flat list)",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            }
+        }
+    },
+    "/api/v1/chart-of-accounts/type/{tipe}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Get Chart of Accounts by type",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "tipe",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            }
+        }
+    },
+    "/api/v1/chart-of-accounts/{chart_of_account_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Get a specific Chart of Account",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "chart_of_account_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Update a Chart of Account",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "chart_of_account_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ChartOfAccountCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Delete a Chart of Account",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "chart_of_account_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Successful operation"
+                }
+            }
+        }
+    }
+}

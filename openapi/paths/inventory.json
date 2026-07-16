@@ -1,0 +1,223 @@
+{
+    "/api/v1/inventory/adjustment": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Inventory"
+            ],
+            "summary": "Manual stock adjustment",
+            "description": "Manually adjusts the stock of a product (damage, loss, etc.). Access is restricted to users with 'manage_inventory' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/StockAdjustmentCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/StockMovement"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated"
+                },
+                "403": {
+                    "description": "Forbidden"
+                },
+                "422": {
+                    "description": "Validation error"
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/movements": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Inventory"
+            ],
+            "summary": "List stock movements",
+            "description": "Retrieves a paginated list of stock movements. Access is restricted to users with 'view_inventory' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "product_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                },
+                {
+                    "name": "tipe",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "sale",
+                            "receive",
+                            "adjustment",
+                            "void",
+                            "opname",
+                            "retur"
+                        ]
+                    }
+                },
+                {
+                    "name": "from",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "to",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/StockMovement"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated"
+                },
+                "403": {
+                    "description": "Forbidden"
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/movements/{product_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Inventory"
+            ],
+            "summary": "List stock movements by product",
+            "description": "Retrieves movements for a specific product. Access is restricted to users with 'view_inventory' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "tipe",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "sale",
+                            "receive",
+                            "adjustment",
+                            "void",
+                            "opname",
+                            "retur"
+                        ]
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/StockMovement"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated"
+                },
+                "403": {
+                    "description": "Forbidden"
+                }
+            }
+        }
+    }
+}

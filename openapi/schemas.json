@@ -1,0 +1,3037 @@
+{
+    "Store": {
+        "type": "object",
+        "properties": {
+            "uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Toko Utama"
+            },
+            "is_active": {
+                "type": "boolean",
+                "example": true
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            }
+        }
+    },
+    "Product": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nama",
+            "merek",
+            "stok",
+            "harga",
+            "harga_jual",
+            "harga_beli",
+            "margin",
+            "is_jasa",
+            "created_at",
+            "updated_at"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Teh Botol"
+            },
+            "merek": {
+                "type": "string",
+                "nullable": true,
+                "example": "Sosro"
+            },
+            "stok": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 12
+            },
+            "harga": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 5000
+            },
+            "harga_jual": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 5000
+            },
+            "harga_beli": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 4000
+            },
+            "margin": {
+                "type": "number",
+                "example": 25
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "category_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "brand_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "is_jasa": {
+                "type": "boolean",
+                "example": false
+            },
+            "image_url": {
+                "type": "string",
+                "nullable": true,
+                "example": "http://localhost/storage/products/example.jpg"
+            },
+            "category": {
+                "$ref": "#/components/schemas/Category",
+                "nullable": true
+            },
+            "brand": {
+                "$ref": "#/components/schemas/Brand",
+                "nullable": true
+            }
+        }
+    },
+    "ProductCreate": {
+        "type": "object",
+        "required": [
+            "nama",
+            "harga_jual"
+        ],
+        "properties": {
+            "nama": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "Teh Botol"
+            },
+            "merek": {
+                "type": "string",
+                "maxLength": 255,
+                "nullable": true,
+                "example": "Sosro"
+            },
+            "harga_jual": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 5000
+            },
+            "harga_beli": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 4000
+            },
+            "margin": {
+                "type": "number",
+                "example": 25
+            },
+            "category_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "brand_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "is_jasa": {
+                "type": "boolean",
+                "default": false,
+                "example": false
+            },
+            "image": {
+                "type": "string",
+                "format": "binary",
+                "nullable": true
+            }
+        }
+    },
+    "ProductUpdate": {
+        "type": "object",
+        "properties": {
+            "nama": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "Teh Botol"
+            },
+            "merek": {
+                "type": "string",
+                "maxLength": 255,
+                "nullable": true,
+                "example": "Sosro"
+            },
+            "harga": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 5500
+            },
+            "harga_jual": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 5500
+            },
+            "harga_beli": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 4000
+            },
+            "margin": {
+                "type": "number",
+                "example": 37.5
+            },
+            "category_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "brand_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "is_jasa": {
+                "type": "boolean",
+                "example": false
+            },
+            "image": {
+                "type": "string",
+                "format": "binary",
+                "nullable": true
+            }
+        }
+    },
+    "ProductCreateResponse": {
+        "type": "object",
+        "required": [
+            "message",
+            "data"
+        ],
+        "properties": {
+            "message": {
+                "type": "string",
+                "example": "Produk berhasil ditambahkan"
+            },
+            "data": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/Product"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Product"
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "Sale": {
+        "type": "object",
+        "required": [
+            "uid",
+            "invoice_number",
+            "payment_method",
+            "subtotal",
+            "discount",
+            "tax",
+            "total",
+            "paid",
+            "change_amount",
+            "status",
+            "created_at",
+            "updated_at"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "invoice_number": {
+                "type": "string",
+                "example": "TRX-20260604103000-ABCD"
+            },
+            "nama_transaksi": {
+                "type": "string",
+                "nullable": true,
+                "maxLength": 100,
+                "description": "Free-form transaction label/identifier (e.g. 'PANTHER'). Printed on the receipt to the right of the transaction number.",
+                "example": "PANTHER"
+            },
+            "customer_name": {
+                "type": "string",
+                "nullable": true,
+                "example": "Budi"
+            },
+            "cashier_name": {
+                "type": "string",
+                "nullable": true,
+                "example": "Kasir 1"
+            },
+            "payment_method": {
+                "type": "string",
+                "example": "cash"
+            },
+            "subtotal": {
+                "type": "integer",
+                "example": 16000
+            },
+            "discount": {
+                "type": "integer",
+                "example": 1000
+            },
+            "tax": {
+                "type": "integer",
+                "example": 500
+            },
+            "total": {
+                "type": "integer",
+                "example": 15500
+            },
+            "paid": {
+                "type": "integer",
+                "example": 20000
+            },
+            "change_amount": {
+                "type": "integer",
+                "example": 4500
+            },
+            "status": {
+                "type": "string",
+                "example": "completed"
+            },
+            "catatan_void": {
+                "type": "string",
+                "nullable": true
+            },
+            "voided_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "void_by_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+            },
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/SaleItem"
+                }
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "SaleItem": {
+        "type": "object",
+        "required": [
+            "uid",
+            "sale_uid",
+            "product_uid",
+            "product_name",
+            "price",
+            "quantity",
+            "subtotal",
+            "harga_beli"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "sale_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "product_name": {
+                "type": "string",
+                "example": "Beras 1kg"
+            },
+            "price": {
+                "type": "integer",
+                "example": 8000
+            },
+            "quantity": {
+                "type": "integer",
+                "example": 2
+            },
+            "subtotal": {
+                "type": "integer",
+                "example": 16000
+            },
+            "harga_beli": {
+                "type": "integer",
+                "example": 6000
+            },
+            "product": {
+                "$ref": "#/components/schemas/Product"
+            }
+        }
+    },
+    "SaleCreate": {
+        "type": "object",
+        "required": [
+            "metode_pembayaran",
+            "items"
+        ],
+        "properties": {
+            "nomor_transaksi": {
+                "type": "string",
+                "example": "TRX-20260610-ABCDE"
+            },
+            "nama_transaksi": {
+                "type": "string",
+                "nullable": true,
+                "maxLength": 100,
+                "description": "Free-form transaction label/identifier for front-end use (e.g. a vehicle plate or client tag like 'PANTHER'). Stored per-transaction; no master data required.",
+                "example": "PANTHER"
+            },
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "is_offline": {
+                "type": "boolean",
+                "example": false
+            },
+            "offline_id": {
+                "type": "string",
+                "format": "uuid",
+                "example": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "diskon": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 0,
+                "example": 1000
+            },
+            "pajak": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 0,
+                "example": 500
+            },
+            "metode_pembayaran": {
+                "type": "string",
+                "enum": [
+                    "cash",
+                    "card",
+                    "split"
+                ],
+                "example": "cash"
+            },
+            "cash_received": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 50000
+            },
+            "nominal_bayar": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 50000
+            },
+            "jenis_kartu": {
+                "type": "string",
+                "enum": [
+                    "debit",
+                    "kredit",
+                    "credit"
+                ],
+                "example": "debit"
+            },
+            "nomor_kartu_akhir": {
+                "type": "string",
+                "example": "1234"
+            },
+            "referensi_edc": {
+                "type": "string",
+                "example": "EDC-998877"
+            },
+            "cash_amount": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 20000
+            },
+            "card_amount": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 30000
+            },
+            "cash_details": {
+                "type": "object",
+                "properties": {
+                    "cash_received": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 50000
+                    },
+                    "nominal_bayar": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 50000
+                    }
+                }
+            },
+            "card_details": {
+                "type": "object",
+                "properties": {
+                    "jenis_kartu": {
+                        "type": "string",
+                        "enum": [
+                            "debit",
+                            "kredit",
+                            "credit"
+                        ],
+                        "example": "debit"
+                    },
+                    "card_type": {
+                        "type": "string",
+                        "enum": [
+                            "debit",
+                            "kredit",
+                            "credit"
+                        ],
+                        "example": "debit"
+                    },
+                    "nomor_kartu_akhir": {
+                        "type": "string",
+                        "example": "1234"
+                    },
+                    "last_four": {
+                        "type": "string",
+                        "example": "1234"
+                    },
+                    "referensi_edc": {
+                        "type": "string",
+                        "example": "EDC-998877"
+                    },
+                    "reference_number": {
+                        "type": "string",
+                        "example": "EDC-998877"
+                    }
+                }
+            },
+            "split_details": {
+                "type": "object",
+                "properties": {
+                    "cash_amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 20000
+                    },
+                    "card_amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 30000
+                    },
+                    "cash_received": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 20000
+                    },
+                    "nominal_bayar": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 20000
+                    },
+                    "jenis_kartu": {
+                        "type": "string",
+                        "enum": [
+                            "debit",
+                            "kredit",
+                            "credit"
+                        ],
+                        "example": "debit"
+                    },
+                    "card_type": {
+                        "type": "string",
+                        "enum": [
+                            "debit",
+                            "kredit",
+                            "credit"
+                        ],
+                        "example": "debit"
+                    },
+                    "nomor_kartu_akhir": {
+                        "type": "string",
+                        "example": "1234"
+                    },
+                    "last_four": {
+                        "type": "string",
+                        "example": "1234"
+                    },
+                    "referensi_edc": {
+                        "type": "string",
+                        "example": "EDC-998877"
+                    },
+                    "reference_number": {
+                        "type": "string",
+                        "example": "EDC-998877"
+                    }
+                }
+            },
+            "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "$ref": "#/components/schemas/SaleCreateItem"
+                }
+            }
+        }
+    },
+    "SaleCreateItem": {
+        "type": "object",
+        "required": [
+            "quantity"
+        ],
+        "properties": {
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "barcode": {
+                "type": "string",
+                "example": "8990001002"
+            },
+            "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "example": 2
+            }
+        }
+    },
+    "SaleCreateResponse": {
+        "type": "object",
+        "required": [
+            "message",
+            "data"
+        ],
+        "properties": {
+            "message": {
+                "type": "string",
+                "example": "Transaksi berhasil dibuat"
+            },
+            "data": {
+                "$ref": "#/components/schemas/Sale"
+            }
+        }
+    },
+    "SalesSummary": {
+        "type": "object",
+        "required": [
+            "sales_count",
+            "items_sold",
+            "gross_sales",
+            "discount_total",
+            "tax_total",
+            "net_sales",
+            "total_cogs",
+            "gross_profit",
+            "profit_margin",
+            "top_products",
+            "top_products_by_quantity",
+            "top_products_by_profit",
+            "top_categories"
+        ],
+        "properties": {
+            "sales_count": {
+                "type": "integer",
+                "example": 1
+            },
+            "items_sold": {
+                "type": "integer",
+                "example": 2
+            },
+            "gross_sales": {
+                "type": "integer",
+                "example": 16000
+            },
+            "discount_total": {
+                "type": "integer",
+                "example": 1000
+            },
+            "tax_total": {
+                "type": "integer",
+                "example": 500
+            },
+            "net_sales": {
+                "type": "integer",
+                "example": 15500
+            },
+            "total_cogs": {
+                "type": "integer",
+                "example": 10000
+            },
+            "gross_profit": {
+                "type": "integer",
+                "example": 4500
+            },
+            "profit_margin": {
+                "type": "number",
+                "format": "float",
+                "example": 29.03
+            },
+            "top_products": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/TopProduct"
+                }
+            },
+            "top_products_by_quantity": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/TopProduct"
+                }
+            },
+            "top_products_by_profit": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/TopProduct"
+                }
+            },
+            "top_categories": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/TopCategory"
+                }
+            }
+        }
+    },
+    "TopProduct": {
+        "type": "object",
+        "required": [
+            "product_name",
+            "quantity",
+            "revenue",
+            "profit",
+            "profit_margin"
+        ],
+        "properties": {
+            "product_name": {
+                "type": "string",
+                "example": "Beras 1kg"
+            },
+            "quantity": {
+                "type": "integer",
+                "example": 2
+            },
+            "revenue": {
+                "type": "integer",
+                "example": 16000
+            },
+            "profit": {
+                "type": "integer",
+                "example": 6000
+            },
+            "profit_margin": {
+                "type": "number",
+                "format": "float",
+                "example": 37.5
+            }
+        }
+    },
+    "TopCategory": {
+        "type": "object",
+        "required": [
+            "category_name",
+            "quantity",
+            "revenue",
+            "profit",
+            "profit_margin"
+        ],
+        "properties": {
+            "category_name": {
+                "type": "string",
+                "example": "Beras"
+            },
+            "quantity": {
+                "type": "integer",
+                "example": 5
+            },
+            "revenue": {
+                "type": "integer",
+                "example": 40000
+            },
+            "profit": {
+                "type": "integer",
+                "example": 15000
+            },
+            "profit_margin": {
+                "type": "number",
+                "format": "float",
+                "example": 37.5
+            }
+        }
+    },
+    "DailyReport": {
+        "type": "object",
+        "required": [
+            "date",
+            "total_sales",
+            "transactions_count",
+            "average_transaction_value",
+            "total_cogs",
+            "gross_profit",
+            "profit_margin",
+            "payment_methods",
+            "top_products",
+            "void_count"
+        ],
+        "properties": {
+            "date": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-17"
+            },
+            "total_sales": {
+                "type": "integer",
+                "example": 34000
+            },
+            "transactions_count": {
+                "type": "integer",
+                "example": 1
+            },
+            "average_transaction_value": {
+                "type": "integer",
+                "example": 34000
+            },
+            "total_cogs": {
+                "type": "integer",
+                "example": 19000
+            },
+            "gross_profit": {
+                "type": "integer",
+                "example": 14000
+            },
+            "profit_margin": {
+                "type": "number",
+                "format": "float",
+                "example": 41.18
+            },
+            "payment_methods": {
+                "type": "object",
+                "properties": {
+                    "cash": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "count": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "card": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "count": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "split": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "count": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                }
+            },
+            "top_products": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/TopProduct"
+                }
+            },
+            "void_count": {
+                "type": "integer",
+                "example": 0
+            }
+        }
+    },
+    "ValidationError": {
+        "type": "object",
+        "properties": {
+            "message": {
+                "type": "string",
+                "example": "The nama field is required."
+            },
+            "errors": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "example": {
+                    "nama": [
+                        "The nama field is required."
+                    ]
+                }
+            }
+        }
+    },
+    "Error": {
+        "type": "object",
+        "properties": {
+            "message": {
+                "type": "string",
+                "example": "Not Found"
+            }
+        }
+    },
+    "LoginRequest": {
+        "type": "object",
+        "required": [
+            "username",
+            "password"
+        ],
+        "properties": {
+            "username": {
+                "type": "string",
+                "example": "admin_pos"
+            },
+            "password": {
+                "type": "string",
+                "example": "password"
+            }
+        }
+    },
+    "LoginResponse": {
+        "type": "object",
+        "required": [
+            "message",
+            "access_token",
+            "token_type",
+            "user"
+        ],
+        "properties": {
+            "message": {
+                "type": "string",
+                "example": "Login berhasil."
+            },
+            "access_token": {
+                "type": "string",
+                "example": "1|abcdef123456"
+            },
+            "token_type": {
+                "type": "string",
+                "example": "Bearer"
+            },
+            "user": {
+                "$ref": "#/components/schemas/User"
+            }
+        }
+    },
+    "User": {
+        "type": "object",
+        "required": [
+            "uid",
+            "name",
+            "username",
+            "status",
+            "roles",
+            "permissions"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "name": {
+                "type": "string",
+                "example": "Admin POS"
+            },
+            "username": {
+                "type": "string",
+                "example": "admin_pos"
+            },
+            "email": {
+                "type": "string",
+                "nullable": true,
+                "example": "admin@pos.com"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "status": {
+                "type": "string",
+                "example": "active"
+            },
+            "roles": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                },
+                "example": [
+                    "admin"
+                ]
+            },
+            "permissions": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                },
+                "example": [
+                    "manage_users",
+                    "manage_products",
+                    "create_sales"
+                ]
+            },
+            "stores": {
+                "type": "array",
+                "nullable": true,
+                "description": "Stores the user belongs to (multistore).",
+                "items": {
+                    "$ref": "#/components/schemas/Store"
+                }
+            }
+        }
+    },
+    "UserCreate": {
+        "type": "object",
+        "required": [
+            "name",
+            "username",
+            "password",
+            "roles"
+        ],
+        "properties": {
+            "name": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "Kasir Baru"
+            },
+            "username": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "kasir_baru"
+            },
+            "email": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 255,
+                "nullable": true,
+                "example": "kasirbaru@pos.com"
+            },
+            "password": {
+                "type": "string",
+                "minLength": 6,
+                "example": "securepassword"
+            },
+            "roles": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "admin",
+                        "manajer_toko",
+                        "supervisor",
+                        "kasir"
+                    ]
+                },
+                "example": [
+                    "kasir"
+                ]
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "active",
+                    "inactive"
+                ],
+                "default": "active",
+                "example": "active"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            }
+        }
+    },
+    "UserUpdate": {
+        "type": "object",
+        "required": [
+            "name",
+            "username",
+            "roles",
+            "status"
+        ],
+        "properties": {
+            "name": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "Kasir Baru"
+            },
+            "username": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "kasir_baru"
+            },
+            "email": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 255,
+                "nullable": true,
+                "example": "kasirbaru@pos.com"
+            },
+            "password": {
+                "type": "string",
+                "minLength": 6,
+                "nullable": true,
+                "example": "newsecurepassword"
+            },
+            "roles": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "admin",
+                        "manajer_toko",
+                        "supervisor",
+                        "kasir"
+                    ]
+                },
+                "example": [
+                    "kasir"
+                ]
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "active",
+                    "inactive"
+                ],
+                "example": "active"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            }
+        }
+    },
+    "StockMovement": {
+        "type": "object",
+        "required": [
+            "uid",
+            "product_uid",
+            "tipe",
+            "kuantitas",
+            "stok_sebelum",
+            "stok_sesudah"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "tipe": {
+                "type": "string",
+                "enum": [
+                    "sale",
+                    "receive",
+                    "adjustment",
+                    "void",
+                    "opname",
+                    "retur"
+                ],
+                "example": "receive"
+            },
+            "kuantitas": {
+                "type": "integer",
+                "example": 10
+            },
+            "stok_sebelum": {
+                "type": "integer",
+                "example": 5
+            },
+            "stok_sesudah": {
+                "type": "integer",
+                "example": 15
+            },
+            "referensi_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "referensi_tipe": {
+                "type": "string",
+                "nullable": true,
+                "example": "receiving"
+            },
+            "alasan": {
+                "type": "string",
+                "nullable": true,
+                "example": "Penerimaan barang dari supplier"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "StockReceiving": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nomor_penerimaan",
+            "items"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "nomor_penerimaan": {
+                "type": "string",
+                "example": "RCV-20260605-ABCD"
+            },
+            "supplier": {
+                "type": "string",
+                "nullable": true,
+                "example": "PT Sembako Makmur"
+            },
+            "nomor_faktur": {
+                "type": "string",
+                "nullable": true,
+                "example": "INV/12345"
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true,
+                "example": "Barang masuk rutin"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/StockReceivingItem"
+                }
+            }
+        }
+    },
+    "StockReceivingItem": {
+        "type": "object",
+        "required": [
+            "uid",
+            "stock_receiving_uid",
+            "product_uid",
+            "kuantitas",
+            "harga_beli"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "stock_receiving_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "kuantitas": {
+                "type": "integer",
+                "example": 10
+            },
+            "harga_beli": {
+                "type": "integer",
+                "example": 4000
+            },
+            "kuantitas_po": {
+                "type": "integer",
+                "example": 15
+            },
+            "kuantitas_diterima_po": {
+                "type": "integer",
+                "example": 5
+            },
+            "sisa_belum_diterima_po": {
+                "type": "integer",
+                "example": 10
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "StockReceivingCreate": {
+        "type": "object",
+        "properties": {
+            "purchase_order_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "supplier_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "supplier": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "PT Sembako Makmur"
+            },
+            "nomor_faktur": {
+                "type": "string",
+                "maxLength": 255,
+                "example": "INV/12345"
+            },
+            "tanggal_terima": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-11"
+            },
+            "catatan": {
+                "type": "string",
+                "example": "Barang masuk rutin"
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "draft",
+                    "completed"
+                ],
+                "example": "draft"
+            },
+            "nilai_faktur": {
+                "type": "integer",
+                "minimum": 0,
+                "example": 150000
+            },
+            "status_pembayaran": {
+                "type": "string",
+                "enum": [
+                    "pending",
+                    "paid"
+                ],
+                "example": "pending"
+            }
+        }
+    },
+    "StockAdjustmentCreate": {
+        "type": "object",
+        "required": [
+            "product_uid",
+            "kuantitas",
+            "alasan"
+        ],
+        "properties": {
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "kuantitas": {
+                "type": "integer",
+                "example": -3
+            },
+            "alasan": {
+                "type": "string",
+                "maxLength": 1000,
+                "example": "Beras tumpah dan basah"
+            }
+        }
+    },
+    "StockOpname": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nomor_opname",
+            "status",
+            "items"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "nomor_opname": {
+                "type": "string",
+                "example": "OPN-20260605-EFGH"
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true,
+                "example": "Opname akhir bulan"
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "draft",
+                    "processing",
+                    "completed",
+                    "failed"
+                ],
+                "example": "draft"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "completed_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "total_items": {
+                "type": "integer",
+                "nullable": true,
+                "example": 10
+            },
+            "processed_items": {
+                "type": "integer",
+                "nullable": true,
+                "example": 10
+            },
+            "progress": {
+                "type": "integer",
+                "nullable": true,
+                "example": 100
+            },
+            "error_message": {
+                "type": "string",
+                "nullable": true,
+                "example": "Simulated Database Crash"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/StockOpnameItem"
+                }
+            }
+        }
+    },
+    "StockOpnameItem": {
+        "type": "object",
+        "required": [
+            "uid",
+            "stock_opname_uid",
+            "product_uid",
+            "stok_sistem",
+            "stok_fisik",
+            "selisih"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "stock_opname_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "stok_sistem": {
+                "type": "integer",
+                "example": 10
+            },
+            "stok_fisik": {
+                "type": "integer",
+                "example": 12
+            },
+            "selisih": {
+                "type": "integer",
+                "example": 2
+            },
+            "alasan": {
+                "type": "string",
+                "nullable": true,
+                "example": "Selisih temuan di rak"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "StockOpnameCreate": {
+        "type": "object",
+        "properties": {
+            "catatan": {
+                "type": "string",
+                "example": "Opname akhir bulan"
+            },
+            "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": [
+                        "product_id",
+                        "stok_fisik"
+                    ],
+                    "properties": {
+                        "product_id": {
+                            "type": "integer",
+                            "example": 1
+                        },
+                        "stok_fisik": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "example": 12
+                        },
+                        "alasan": {
+                            "type": "string",
+                            "maxLength": 1000,
+                            "example": "Selisih temuan di rak"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "StockOpnameUpdate": {
+        "type": "object",
+        "properties": {
+            "catatan": {
+                "type": "string",
+                "example": "Opname akhir bulan"
+            }
+        }
+    },
+    "Category": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nama"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Makanan Ringan"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            }
+        }
+    },
+    "Brand": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nama"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Indofood"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            }
+        }
+    },
+    "PurchaseOrder": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nomor_po",
+            "tanggal_po",
+            "status",
+            "nilai_estimasi",
+            "user_uid",
+            "items"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "nomor_po": {
+                "type": "string",
+                "example": "PO-20260610-ABCD"
+            },
+            "supplier_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "supplier_name": {
+                "type": "string",
+                "nullable": true,
+                "example": "PT Supplier"
+            },
+            "tanggal_po": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-10"
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "draft",
+                    "ordered",
+                    "received",
+                    "cancelled"
+                ],
+                "example": "draft"
+            },
+            "nilai_estimasi": {
+                "type": "integer",
+                "example": 500000
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/PurchaseOrderItem"
+                }
+            }
+        }
+    },
+    "PurchaseOrderItem": {
+        "type": "object",
+        "required": [
+            "uid",
+            "purchase_order_uid",
+            "product_uid",
+            "kuantitas",
+            "kuantitas_diterima",
+            "harga_estimasi"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "purchase_order_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "kuantitas": {
+                "type": "integer",
+                "example": 20
+            },
+            "kuantitas_diterima": {
+                "type": "integer",
+                "example": 0
+            },
+            "harga_estimasi": {
+                "type": "integer",
+                "example": 25000
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "PurchaseOrderCreate": {
+        "type": "object",
+        "required": [
+            "tanggal_po"
+        ],
+        "properties": {
+            "supplier_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "supplier_name": {
+                "type": "string",
+                "nullable": true,
+                "example": "PT Supplier"
+            },
+            "tanggal_po": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-10"
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true
+            }
+        }
+    },
+    "PurchaseReturn": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nomor_retur",
+            "supplier_uid",
+            "tanggal_retur",
+            "total_nominal",
+            "status",
+            "user_uid",
+            "items"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "store_uid": {
+                "type": "string",
+                "example": "1"
+            },
+            "nomor_retur": {
+                "type": "string",
+                "example": "PRT-20260610-EFGH"
+            },
+            "stock_receiving_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "supplier_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "tanggal_retur": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-10"
+            },
+            "total_nominal": {
+                "type": "integer",
+                "example": 150000
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "draft",
+                    "completed"
+                ],
+                "example": "draft"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/PurchaseReturnItem"
+                }
+            }
+        }
+    },
+    "PurchaseReturnItem": {
+        "type": "object",
+        "required": [
+            "uid",
+            "purchase_return_uid",
+            "product_uid",
+            "kuantitas",
+            "harga_beli"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "purchase_return_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "kuantitas": {
+                "type": "integer",
+                "example": 5
+            },
+            "harga_beli": {
+                "type": "integer",
+                "example": 30000
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "PurchaseReturnCreate": {
+        "type": "object",
+        "required": [
+            "supplier_uid",
+            "tanggal_retur"
+        ],
+        "properties": {
+            "stock_receiving_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "supplier_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "tanggal_retur": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-10"
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true
+            }
+        }
+    },
+    "PurchaseReturnItemsUpdate": {
+        "type": "object",
+        "required": [
+            "items"
+        ],
+        "properties": {
+            "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": [
+                        "product_id",
+                        "kuantitas",
+                        "harga_beli"
+                    ],
+                    "properties": {
+                        "product_id": {
+                            "type": "integer",
+                            "example": 1
+                        },
+                        "kuantitas": {
+                            "type": "integer",
+                            "example": 5
+                        },
+                        "harga_beli": {
+                            "type": "integer",
+                            "example": 30000
+                        },
+                        "alasan": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "damaged"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "ReceivingPaymentCreate": {
+        "type": "object",
+        "required": [
+            "stock_receiving_uid",
+            "nominal",
+            "tanggal_bayar",
+            "cash_account_uid",
+            "metode_pembayaran"
+        ],
+        "properties": {
+            "stock_receiving_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "nominal": {
+                "type": "integer",
+                "example": 100000
+            },
+            "tanggal_bayar": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-10"
+            },
+            "cash_account_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "metode_pembayaran": {
+                "type": "string",
+                "example": "cash"
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true,
+                "example": "DP pembayaran"
+            }
+        }
+    },
+    "ProductPriceLog": {
+        "type": "object",
+        "required": [
+            "uid",
+            "product_uid",
+            "harga_beli_lama",
+            "harga_beli_baru",
+            "harga_jual_lama",
+            "harga_jual_baru",
+            "sumber",
+            "created_at"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "product_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "harga_beli_lama": {
+                "type": "integer",
+                "example": 10000
+            },
+            "harga_beli_baru": {
+                "type": "integer",
+                "example": 11000
+            },
+            "harga_jual_lama": {
+                "type": "integer",
+                "example": 12000
+            },
+            "harga_jual_baru": {
+                "type": "integer",
+                "example": 13200
+            },
+            "margin_lama": {
+                "type": "number",
+                "nullable": true,
+                "example": 20
+            },
+            "margin_baru": {
+                "type": "number",
+                "nullable": true,
+                "example": 20
+            },
+            "sumber": {
+                "type": "string",
+                "enum": [
+                    "manual",
+                    "receiving",
+                    "import"
+                ],
+                "example": "manual"
+            },
+            "referensi_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000003"
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "CashAccount": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nama",
+            "tipe",
+            "saldo"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Kas Kasir"
+            },
+            "tipe": {
+                "type": "string",
+                "example": "kasir"
+            },
+            "saldo": {
+                "type": "integer",
+                "example": 100000
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            }
+        }
+    },
+    "CashLedger": {
+        "type": "object",
+        "required": [
+            "uid",
+            "cash_account_uid",
+            "amount",
+            "tipe",
+            "kategori"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "cash_account_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "amount": {
+                "type": "integer",
+                "example": 100000
+            },
+            "tipe": {
+                "type": "string",
+                "enum": [
+                    "inflow",
+                    "outflow",
+                    "transfer"
+                ],
+                "example": "inflow"
+            },
+            "kategori": {
+                "type": "string",
+                "example": "sales"
+            },
+            "sale_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "supplier_payment_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000003"
+            },
+            "purchase_return_settlement_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000004"
+            },
+            "stock_receiving_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000005"
+            },
+            "cash_drawer_session_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000006"
+            },
+            "cash_drawer_movement_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000007"
+            },
+            "expense_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "00000000-0000-0000-0000-000000000008"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "cash_account": {
+                "$ref": "#/components/schemas/CashAccount"
+            },
+            "sale": {
+                "$ref": "#/components/schemas/Sale"
+            },
+            "supplier_payment": {
+                "type": "object",
+                "nullable": true
+            },
+            "purchase_return_settlement": {
+                "type": "object",
+                "nullable": true
+            },
+            "expense": {
+                "$ref": "#/components/schemas/Expense"
+            },
+            "cash_drawer_movement": {
+                "type": "object",
+                "nullable": true
+            },
+            "cash_drawer_session": {
+                "type": "object",
+                "nullable": true
+            }
+        }
+    },
+    "BalanceSheetResponse": {
+        "type": "object",
+        "required": [
+            "status",
+            "message",
+            "data"
+        ],
+        "properties": {
+            "status": {
+                "type": "string",
+                "example": "success"
+            },
+            "message": {
+                "type": "string",
+                "example": "Neraca berhasil diambil."
+            },
+            "data": {
+                "$ref": "#/components/schemas/BalanceSheet"
+            }
+        }
+    },
+    "BalanceSheet": {
+        "type": "object",
+        "required": [
+            "as_of_date",
+            "assets",
+            "liabilities",
+            "equity",
+            "revenue",
+            "expense",
+            "is_balanced"
+        ],
+        "properties": {
+            "as_of_date": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-07-10"
+            },
+            "assets": {
+                "$ref": "#/components/schemas/BalanceSheetAssets"
+            },
+            "liabilities": {
+                "$ref": "#/components/schemas/BalanceSheetLiabilities"
+            },
+            "equity": {
+                "$ref": "#/components/schemas/BalanceSheetEquity"
+            },
+            "revenue": {
+                "$ref": "#/components/schemas/BalanceSheetRevenue"
+            },
+            "expense": {
+                "$ref": "#/components/schemas/BalanceSheetExpense"
+            },
+            "is_balanced": {
+                "type": "boolean",
+                "example": true
+            }
+        }
+    },
+    "BalanceSheetItem": {
+        "type": "object",
+        "required": [
+            "nama",
+            "tipe",
+            "saldo_normal",
+            "debit",
+            "credit",
+            "amount"
+        ],
+        "properties": {
+            "kode": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "nullable": true,
+                "example": "1-1000",
+                "description": "Chart of Account code. null for the synthetic 'Laba Rugi Berjalan' (current-period profit) line."
+            },
+            "nama": {
+                "type": "string",
+                "example": "Kas"
+            },
+            "tipe": {
+                "type": "string",
+                "enum": [
+                    "asset",
+                    "liability",
+                    "equity",
+                    "revenue",
+                    "expense"
+                ],
+                "example": "asset"
+            },
+            "saldo_normal": {
+                "type": "string",
+                "enum": [
+                    "debit",
+                    "credit"
+                ],
+                "example": "debit"
+            },
+            "debit": {
+                "type": "number",
+                "format": "decimal",
+                "example": 8655698
+            },
+            "credit": {
+                "type": "number",
+                "format": "decimal",
+                "example": 0
+            },
+            "amount": {
+                "type": "number",
+                "format": "decimal",
+                "description": "Net balance: debit - credit for debit-normal accounts, credit - debit for credit-normal accounts.",
+                "example": 8655698
+            }
+        }
+    },
+    "BalanceSheetAssets": {
+        "type": "object",
+        "required": [
+            "items",
+            "total_assets"
+        ],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/BalanceSheetItem"
+                }
+            },
+            "total_assets": {
+                "type": "number",
+                "format": "decimal",
+                "example": 1084501457
+            }
+        }
+    },
+    "BalanceSheetLiabilities": {
+        "type": "object",
+        "required": [
+            "items",
+            "total_liabilities"
+        ],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/BalanceSheetItem"
+                }
+            },
+            "total_liabilities": {
+                "type": "number",
+                "format": "decimal",
+                "example": 155205361
+            }
+        }
+    },
+    "BalanceSheetEquity": {
+        "type": "object",
+        "required": [
+            "items",
+            "total_equity"
+        ],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/BalanceSheetItem"
+                }
+            },
+            "total_equity": {
+                "type": "number",
+                "format": "decimal",
+                "example": 929296096
+            }
+        }
+    },
+    "BalanceSheetRevenue": {
+        "type": "object",
+        "required": [
+            "items",
+            "total_revenue"
+        ],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/BalanceSheetItem"
+                }
+            },
+            "total_revenue": {
+                "type": "number",
+                "format": "decimal",
+                "example": 8449412514
+            }
+        }
+    },
+    "BalanceSheetExpense": {
+        "type": "object",
+        "required": [
+            "items",
+            "total_expense"
+        ],
+        "properties": {
+            "items": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/BalanceSheetItem"
+                }
+            },
+            "total_expense": {
+                "type": "number",
+                "format": "decimal",
+                "example": 8027402691
+            }
+        }
+    },
+    "GeneralLedgerEntry": {
+        "type": "object",
+        "required": [
+            "uid",
+            "transaction_date",
+            "chart_of_account_uid",
+            "kode",
+            "nama",
+            "saldo_normal",
+            "debit",
+            "credit",
+            "source"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "0c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f"
+            },
+            "transaction_date": {
+                "type": "string",
+                "format": "date",
+                "example": "2023-09-13"
+            },
+            "chart_of_account_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "11111111-1111-1111-1111-111111111111"
+            },
+            "kode": {
+                "type": "string",
+                "example": "1-1000"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Kas"
+            },
+            "saldo_normal": {
+                "type": "string",
+                "enum": [
+                    "debit",
+                    "credit"
+                ],
+                "example": "debit"
+            },
+            "debit": {
+                "type": "number",
+                "format": "decimal",
+                "example": 42376090
+            },
+            "credit": {
+                "type": "number",
+                "format": "decimal",
+                "example": 0
+            },
+            "reference_type": {
+                "type": "string",
+                "nullable": true,
+                "example": "App\\Models\\Sale",
+                "description": "Originating model class (Sale, StockReceiving, SupplierPayment, Expense, MemberPayment, PurchaseReturn, CashLedger) or null for opening balances / manual journals."
+            },
+            "reference_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "22222222-2222-2222-2222-222222222222"
+            },
+            "description": {
+                "type": "string",
+                "nullable": true,
+                "example": "Penjualan tunai"
+            },
+            "source": {
+                "type": "string",
+                "enum": [
+                    "gl",
+                    "manual"
+                ],
+                "description": "gl = from general_ledger (posted by transaction observers); manual = from manual_journal_lines."
+            }
+        }
+    },
+    "GeneralLedgerResponse": {
+        "type": "object",
+        "required": [
+            "status",
+            "message",
+            "data"
+        ],
+        "properties": {
+            "status": {
+                "type": "string",
+                "example": "success"
+            },
+            "message": {
+                "type": "string",
+                "example": "Buku besar berhasil diambil."
+            },
+            "data": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/GeneralLedgerEntry"
+                }
+            },
+            "current_page": {
+                "type": "integer",
+                "example": 1
+            },
+            "last_page": {
+                "type": "integer",
+                "example": 847
+            },
+            "per_page": {
+                "type": "integer",
+                "example": 50
+            },
+            "total": {
+                "type": "integer",
+                "example": 42316
+            }
+        }
+    },
+    "ExpenseCategory": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nama",
+            "is_recurring"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "nama": {
+                "type": "string",
+                "example": "Listrik"
+            },
+            "keterangan": {
+                "type": "string",
+                "nullable": true,
+                "example": "Biaya listrik bulanan toko"
+            },
+            "is_recurring": {
+                "type": "boolean",
+                "example": true
+            },
+            "hari_jatuh_tempo": {
+                "type": "integer",
+                "nullable": true,
+                "example": 20
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            }
+        }
+    },
+    "ExpenseCategoryRequest": {
+        "type": "object",
+        "required": [
+            "nama"
+        ],
+        "properties": {
+            "nama": {
+                "type": "string",
+                "example": "Listrik"
+            },
+            "keterangan": {
+                "type": "string",
+                "example": "Biaya listrik bulanan toko"
+            },
+            "is_recurring": {
+                "type": "boolean",
+                "example": true
+            },
+            "hari_jatuh_tempo": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 31,
+                "example": 20
+            }
+        }
+    },
+    "Expense": {
+        "type": "object",
+        "required": [
+            "uid",
+            "nomor_pengeluaran",
+            "nama",
+            "expense_category_uid",
+            "cash_account_uid",
+            "amount",
+            "tanggal",
+            "user_uid"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000001"
+            },
+            "nomor_pengeluaran": {
+                "type": "string",
+                "example": "EXP-20260619-8D52A7"
+            },
+            "nama": {
+                "type": "string",
+                "example": "190626#Listrik"
+            },
+            "expense_category_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "cash_account_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000003"
+            },
+            "amount": {
+                "type": "integer",
+                "example": 150000
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true,
+                "example": "Pembayaran listrik bulan Juni"
+            },
+            "tanggal": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-19"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000004"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            }
+        }
+    },
+    "ExpenseRequest": {
+        "type": "object",
+        "required": [
+            "expense_category_uid",
+            "cash_account_uid",
+            "amount",
+            "tanggal"
+        ],
+        "properties": {
+            "expense_category_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "cash_account_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000003"
+            },
+            "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "example": 150000
+            },
+            "nama": {
+                "type": "string",
+                "description": "If not provided, auto-generated in format DDMMYY#CategoryName",
+                "example": "Listrik Juni"
+            },
+            "catatan": {
+                "type": "string",
+                "example": "Pembayaran listrik bulan Juni"
+            },
+            "tanggal": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-19"
+            }
+        }
+    },
+    "UpcomingDue": {
+        "type": "object",
+        "required": [
+            "expense_category_uid",
+            "category_name",
+            "hari_jatuh_tempo",
+            "due_date",
+            "days_left",
+            "status"
+        ],
+        "properties": {
+            "expense_category_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "00000000-0000-0000-0000-000000000002"
+            },
+            "category_name": {
+                "type": "string",
+                "example": "Wifi"
+            },
+            "hari_jatuh_tempo": {
+                "type": "integer",
+                "example": 20
+            },
+            "due_date": {
+                "type": "string",
+                "format": "date",
+                "example": "2026-06-20"
+            },
+            "days_left": {
+                "type": "integer",
+                "example": 1
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "upcoming",
+                    "overdue"
+                ],
+                "example": "upcoming"
+            }
+        }
+    },
+    "MemberPayDebtRequest": {
+        "type": "object",
+        "required": [
+            "amount"
+        ],
+        "properties": {
+            "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "example": 50000,
+                "description": "Payment amount towards debt"
+            },
+            "note": {
+                "type": "string",
+                "maxLength": 500,
+                "example": "Cicilan pertama",
+                "description": "Optional note for the payment"
+            }
+        }
+    },
+    "MemberDebtHistory": {
+        "type": "object",
+        "required": [
+            "uid",
+            "member_uid",
+            "amount",
+            "type",
+            "saldo_sebelum",
+            "saldo_sesudah",
+            "created_at"
+        ],
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "member_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "amount": {
+                "type": "integer",
+                "example": 50000
+            },
+            "type": {
+                "type": "string",
+                "enum": [
+                    "charge",
+                    "payment"
+                ],
+                "example": "payment"
+            },
+            "saldo_sebelum": {
+                "type": "integer",
+                "example": 100000
+            },
+            "saldo_sesudah": {
+                "type": "integer",
+                "example": 50000
+            },
+            "sale_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "note": {
+                "type": "string",
+                "nullable": true,
+                "example": "Cicilan pertama"
+            },
+            "user_uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "123e4567-e89b-12d3-a456-426614174000"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "example": "2026-06-19T10:30:00.000000Z"
+            }
+        }
+    },
+    "ChartOfAccount": {
+        "type": "object",
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid"
+            },
+            "kode": {
+                "type": "string"
+            },
+            "nama": {
+                "type": "string"
+            },
+            "kategori": {
+                "type": "string"
+            },
+            "tipe": {
+                "type": "string"
+            },
+            "saldo_normal": {
+                "type": "string",
+                "enum": [
+                    "debit",
+                    "credit"
+                ]
+            },
+            "deskripsi": {
+                "type": "string",
+                "nullable": true
+            },
+            "is_active": {
+                "type": "boolean"
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time"
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time"
+            }
+        }
+    },
+    "ChartOfAccountCreate": {
+        "type": "object",
+        "required": [
+            "kode",
+            "nama",
+            "kategori",
+            "tipe",
+            "saldo_normal"
+        ],
+        "properties": {
+            "kode": {
+                "type": "string"
+            },
+            "nama": {
+                "type": "string"
+            },
+            "kategori": {
+                "type": "string"
+            },
+            "tipe": {
+                "type": "string"
+            },
+            "saldo_normal": {
+                "type": "string",
+                "enum": [
+                    "debit",
+                    "credit"
+                ]
+            },
+            "deskripsi": {
+                "type": "string"
+            },
+            "is_active": {
+                "type": "boolean",
+                "default": true
+            }
+        }
+    }
+}

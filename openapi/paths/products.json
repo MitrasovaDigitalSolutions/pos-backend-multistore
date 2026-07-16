@@ -1,0 +1,1132 @@
+{
+    "/api/v1/products": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "List products",
+            "parameters": [
+                {
+                    "name": "q",
+                    "in": "query",
+                    "description": "Search keyword for product name or brand.",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "kopi"
+                    }
+                },
+                {
+                    "name": "low_stock",
+                    "in": "query",
+                    "description": "When true, return products with stock less than or equal to 5.",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean",
+                        "example": true
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Products retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "description": "List all products. Access is restricted to users with 'view_products' or 'manage_products' permission."
+        },
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Create one or many products",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "oneOf": [
+                                {
+                                    "$ref": "#/components/schemas/ProductCreate"
+                                },
+                                {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "$ref": "#/components/schemas/ProductCreate"
+                                    }
+                                }
+                            ]
+                        },
+                        "examples": {
+                            "single": {
+                                "summary": "Single product",
+                                "value": {
+                                    "nama": "Teh Botol",
+                                    "merek": "Sosro",
+                                    "stok": 12,
+                                    "harga_jual": 5000
+                                }
+                            },
+                            "bulk": {
+                                "summary": "Bulk products",
+                                "value": [
+                                    {
+                                        "nama": "Kopi Sachet",
+                                        "merek": "Kapal Api",
+                                        "stok": 40,
+                                        "harga_jual": 1500
+                                    },
+                                    {
+                                        "nama": "Mi Instan Goreng",
+                                        "merek": "Indomie",
+                                        "stok": 30,
+                                        "harga_jual": 3500
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Product created.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductCreateResponse"
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "description": "Create a new product. Access is restricted to users with 'manage_products' permission."
+        }
+    },
+    "/api/v1/products/barcode/{barcode}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Search products by barcode or name",
+            "description": "Search products by barcode (exact or partial) or name (case-insensitive partial match). Returns up to 10 matching products. Cashiers are restricted to active products only.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "barcode",
+                    "in": "path",
+                    "description": "Barcode or name query to search for.",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Products found.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "description": "Product not found."
+                }
+            }
+        }
+    },
+    "/api/v1/products/price-logs": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "List all product price changes audit logs",
+            "description": "Retrieves audit logs of all product price modifications. Access is restricted to users with 'view_products' or 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "product_uid",
+                    "in": "query",
+                    "description": "Filter by product ID.",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    }
+                },
+                {
+                    "name": "sumber",
+                    "in": "query",
+                    "description": "Filter by source ('manual', 'receiving', 'import').",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Price logs retrieved successfully."
+                }
+            }
+        }
+    },
+    "/api/v1/products/print-barcodes": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Print grid of barcodes for multiple products in bulk",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "HTML printable page"
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Print grid of barcodes for multiple products in bulk",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "products"
+                            ],
+                            "properties": {
+                                "products": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "uid",
+                                            "quantity"
+                                        ],
+                                        "properties": {
+                                            "uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "quantity": {
+                                                "type": "integer"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "HTML printable page"
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Get product detail",
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Product retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Product"
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "description": "Get product details. Access is restricted to users with 'view_products' or 'manage_products' permission."
+        },
+        "put": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Replace or update product",
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ProductUpdate"
+                        },
+                        "example": {
+                            "nama": "Teh Botol",
+                            "merek": "Sosro",
+                            "stok": 20,
+                            "harga_jual": 5500
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Product updated.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Product"
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "description": "Update product details. Access is restricted to users with 'manage_products' permission."
+        },
+        "patch": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Partially update product",
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ProductUpdate"
+                        },
+                        "example": {
+                            "stok": 20
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Product updated.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Product"
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ]
+        },
+        "delete": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Delete product",
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "responses": {
+                "204": {
+                    "description": "Product deleted."
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                }
+            },
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "description": "Delete product. Access is restricted to users with 'manage_products' permission."
+        }
+    },
+    "/api/v1/products/{product_uid}/price-logs": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "List price changes audit logs for a product",
+            "description": "Retrieves price modification logs for a specific product. Access is restricted to users with 'view_products' or 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "description": "Product UUID.",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Product price logs retrieved successfully."
+                },
+                "404": {
+                    "description": "Product not found."
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/print-barcode": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Print standard grid of barcodes for a single product",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "quantity",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "HTML printable page"
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/status": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "patch": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Change product status",
+            "description": "Change product status. Access is restricted to users with 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "description": "Product UID.",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "00000000-0000-0000-0000-000000000001"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "active",
+                                        "inactive"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "status"
+                            ]
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Product status updated."
+                }
+            }
+        }
+    },
+    "/api/v1/template-product/download": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Download product template",
+            "description": "Download Excel template file for bulk product import. Access is restricted to users with 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Template file downloaded successfully.",
+                    "content": {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated."
+                },
+                "403": {
+                    "description": "Forbidden - Insufficient permissions."
+                }
+            }
+        }
+    },
+    "/api/v1/template-product/import": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Import products from template",
+            "description": "Bulk import products from uploaded Excel template file. Access is restricted to users with 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "multipart/form-data": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "file"
+                            ],
+                            "properties": {
+                                "file": {
+                                    "type": "string",
+                                    "format": "binary",
+                                    "description": "Excel file (.xlsx) containing product data"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Products imported successfully.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Produk berhasil diimpor."
+                                    },
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "success_count": {
+                                                "type": "integer",
+                                                "example": 50
+                                            },
+                                            "failed_count": {
+                                                "type": "integer",
+                                                "example": 0
+                                            },
+                                            "errors": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "row": {
+                                                            "type": "integer"
+                                                        },
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated."
+                },
+                "403": {
+                    "description": "Forbidden - Insufficient permissions."
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/template-product/import/progress/{import}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Get import progress status",
+            "description": "Returns the current status and progress of a bulk product import job. Access is restricted to users with 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "import",
+                    "in": "path",
+                    "description": "Import job ID.",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Import progress retrieved successfully.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pending",
+                                            "processing",
+                                            "completed",
+                                            "failed"
+                                        ],
+                                        "example": "processing"
+                                    },
+                                    "progress": {
+                                        "type": "integer",
+                                        "description": "Percentage of completion (0-100).",
+                                        "example": 60
+                                    },
+                                    "total": {
+                                        "type": "integer",
+                                        "description": "Total number of rows to process.",
+                                        "example": 50
+                                    },
+                                    "processed": {
+                                        "type": "integer",
+                                        "description": "Number of rows processed so far.",
+                                        "example": 30
+                                    },
+                                    "success_count": {
+                                        "type": "integer",
+                                        "example": 28
+                                    },
+                                    "failed_count": {
+                                        "type": "integer",
+                                        "example": 2
+                                    },
+                                    "errors": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "row": {
+                                                    "type": "integer"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated."
+                },
+                "403": {
+                    "description": "Forbidden - Insufficient permissions."
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/stores": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string"
+                }
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "List product store assignments",
+            "description": "Returns all store assignments (pivot rows) for a product. Requires view_products.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Product store assignments",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "product_uid": {
+                                            "type": "string"
+                                        },
+                                        "store_uid": {
+                                            "type": "string"
+                                        },
+                                        "stok": {
+                                            "type": "number"
+                                        },
+                                        "harga_beli": {
+                                            "type": "integer"
+                                        },
+                                        "harga_jual": {
+                                            "type": "integer"
+                                        },
+                                        "harga_beli_avg": {
+                                            "type": "integer"
+                                        },
+                                        "margin": {
+                                            "type": "number"
+                                        },
+                                        "status": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Assign product to store",
+            "description": "Creates or updates a product_stores row for the target store. Requires multistore enabled + manage_products + access to the target store.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "store_uid"
+                            ],
+                            "properties": {
+                                "store_uid": {
+                                    "type": "string"
+                                },
+                                "stok": {
+                                    "type": "number"
+                                },
+                                "harga_beli": {
+                                    "type": "integer"
+                                },
+                                "harga_jual": {
+                                    "type": "integer"
+                                },
+                                "margin": {
+                                    "type": "number"
+                                },
+                                "status": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Assigned.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "product_uid": {
+                                        "type": "string"
+                                    },
+                                    "store_uid": {
+                                        "type": "string"
+                                    },
+                                    "stok": {
+                                        "type": "number"
+                                    },
+                                    "harga_beli": {
+                                        "type": "integer"
+                                    },
+                                    "harga_jual": {
+                                        "type": "integer"
+                                    },
+                                    "harga_beli_avg": {
+                                        "type": "integer"
+                                    },
+                                    "margin": {
+                                        "type": "number"
+                                    },
+                                    "status": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "description": "Forbidden (no access to target store)."
+                },
+                "409": {
+                    "description": "Multistore mode is not enabled."
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/stores/{store_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string"
+                }
+            },
+            {
+                "name": "store_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string"
+                }
+            }
+        ],
+        "patch": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Update product store assignment",
+            "description": "Updates stock/price for a product in a store. Requires multistore enabled + manage_products + access to the store.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "stok": {
+                                    "type": "number"
+                                },
+                                "harga_beli": {
+                                    "type": "integer"
+                                },
+                                "harga_jual": {
+                                    "type": "integer"
+                                },
+                                "margin": {
+                                    "type": "number"
+                                },
+                                "status": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Updated.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "product_uid": {
+                                        "type": "string"
+                                    },
+                                    "store_uid": {
+                                        "type": "string"
+                                    },
+                                    "stok": {
+                                        "type": "number"
+                                    },
+                                    "harga_beli": {
+                                        "type": "integer"
+                                    },
+                                    "harga_jual": {
+                                        "type": "integer"
+                                    },
+                                    "harga_beli_avg": {
+                                        "type": "integer"
+                                    },
+                                    "margin": {
+                                        "type": "number"
+                                    },
+                                    "status": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "description": "Forbidden."
+                },
+                "409": {
+                    "description": "Multistore mode is not enabled."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Detach product from store",
+            "description": "Removes the product_stores row for the store. Requires multistore enabled + manage_products + access to the store.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Detached.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "message": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "description": "Forbidden."
+                },
+                "409": {
+                    "description": "Multistore mode is not enabled."
+                }
+            }
+        }
+    }
+}

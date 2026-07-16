@@ -1,0 +1,629 @@
+{
+    "/api/v1/cash-accounts": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Cash Accounts"
+            ],
+            "summary": "Retrieve all cash accounts",
+            "description": "Retrieves list of all cash accounts configuration and their balances.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Daftar akun kas berhasil dimuat."
+                                    },
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/CashAccount"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/cash-accounts/transfer": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Cash Accounts"
+            ],
+            "summary": "Transfer balance between cash accounts",
+            "description": "Transfers a specified amount from one cash account to another. Checks for balance sufficiency on the source account. Restricted to users with manage_cash_accounts permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "from_account_id",
+                                "to_account_id",
+                                "amount"
+                            ],
+                            "properties": {
+                                "from_account_id": {
+                                    "type": "integer",
+                                    "example": 2
+                                },
+                                "to_account_id": {
+                                    "type": "integer",
+                                    "example": 1
+                                },
+                                "amount": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "example": 100000
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "example": "Pengisian kas kasir"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Transfer recorded successfully.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Transfer saldo akun kas berhasil dicatat."
+                                    },
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "from_account": {
+                                                "$ref": "#/components/schemas/CashAccount"
+                                            },
+                                            "to_account": {
+                                                "$ref": "#/components/schemas/CashAccount"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/cash-accounts/{cash_account_uid}/cashflow": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Cash Accounts"
+            ],
+            "summary": "Retrieve cash flow ledger for a specific account",
+            "description": "Retrieves paginated history of cash ledger entries specifically for the chosen account. Restricted to manage_cash_accounts permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "cash_account_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "description": "The Cash Account UUUID"
+                },
+                {
+                    "name": "tipe",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "inflow",
+                            "outflow",
+                            "transfer"
+                        ]
+                    },
+                    "description": "Filter by flow type"
+                },
+                {
+                    "name": "kategori",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    },
+                    "description": "Filter by flow category (e.g. sales, expense, debit_manual)"
+                },
+                {
+                    "name": "from",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Filter from start date (YYYY-MM-DD)"
+                },
+                {
+                    "name": "to",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Filter to end date (YYYY-MM-DD)"
+                },
+                {
+                    "name": "search",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    },
+                    "description": "Keyword search across categories and transaction reference numbers"
+                },
+                {
+                    "name": "sort_by",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "created_at",
+                            "amount",
+                            "tipe",
+                            "kategori"
+                        ],
+                        "default": "created_at"
+                    }
+                },
+                {
+                    "name": "sort_order",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "asc",
+                            "desc"
+                        ],
+                        "default": "desc"
+                    }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 1
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 15
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/CashLedger"
+                                        }
+                                    },
+                                    "meta": {
+                                        "$ref": "#/components/schemas/PaginationMeta"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "$ref": "#/components/responses/Forbidden"
+                },
+                "404": {
+                    "description": "Cash account not found."
+                }
+            }
+        }
+    },
+    "/api/v1/cash-accounts/{cash_account_uid}/credit": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Cash Accounts"
+            ],
+            "summary": "Credit cash account",
+            "description": "Manually records a credit (cash-out/outflow) from the specified cash account. Checks for balance sufficiency. Restricted to users with manage_cash_accounts permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "cash_account_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "amount"
+                            ],
+                            "properties": {
+                                "amount": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "example": 30000
+                                },
+                                "kategori": {
+                                    "type": "string",
+                                    "maxLength": 50,
+                                    "example": "biaya_operasional"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "example": "Pembelian ATK"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Credit recorded successfully.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Kredit akun kas berhasil dicatat."
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/CashAccount"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/cash-accounts/{cash_account_uid}/debit": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Cash Accounts"
+            ],
+            "summary": "Debit cash account",
+            "description": "Manually records a debit (cash-in/inflow) to the specified cash account. Restricted to users with manage_cash_accounts permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "cash_account_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "amount"
+                            ],
+                            "properties": {
+                                "amount": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "example": 50000
+                                },
+                                "kategori": {
+                                    "type": "string",
+                                    "maxLength": 50,
+                                    "example": "penyesuaian_saldo"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "example": "Koreksi selisih saldo"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Debit recorded successfully.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Debit akun kas berhasil dicatat."
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/CashAccount"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/cash-flow": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Cash Accounts"
+            ],
+            "summary": "Retrieve global cash flow ledger",
+            "description": "Retrieves paginated history of cash inflow, outflow, and transfers across all accounts. Restricted to manage_cash_accounts permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "cash_account_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "123e4567-e89b-12d3-a456-426614174000"
+                    },
+                    "description": "Filter by cash account ID"
+                },
+                {
+                    "name": "tipe",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "inflow",
+                            "outflow",
+                            "transfer"
+                        ]
+                    },
+                    "description": "Filter by flow type"
+                },
+                {
+                    "name": "kategori",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    },
+                    "description": "Filter by flow category (e.g. sales, expense, debit_manual)"
+                },
+                {
+                    "name": "from",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Filter from start date (YYYY-MM-DD)"
+                },
+                {
+                    "name": "to",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Filter to end date (YYYY-MM-DD)"
+                },
+                {
+                    "name": "search",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    },
+                    "description": "Keyword search across categories and transaction reference numbers"
+                },
+                {
+                    "name": "sort_by",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "created_at",
+                            "amount",
+                            "tipe",
+                            "kategori"
+                        ],
+                        "default": "created_at"
+                    }
+                },
+                {
+                    "name": "sort_order",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "asc",
+                            "desc"
+                        ],
+                        "default": "desc"
+                    }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 1
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 15
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/CashLedger"
+                                        }
+                                    },
+                                    "meta": {
+                                        "$ref": "#/components/schemas/PaginationMeta"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "$ref": "#/components/responses/Forbidden"
+                }
+            }
+        }
+    }
+}
