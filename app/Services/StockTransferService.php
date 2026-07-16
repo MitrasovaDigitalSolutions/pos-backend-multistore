@@ -178,7 +178,16 @@ class StockTransferService
                     continue;
                 }
 
+                // ponytail: seed pivot tujuan dari harga store asal (bukan master), supaya
+                // toko tujuan dapat harga_beli_avg/harga_jual/margin yang sama dengan pusat saat itu.
+                $sourceRec = $product->storeRecord($transfer->store_uid_source);
                 $rec = $product->storeRecordOrCreate($destUid);
+                if ($sourceRec) {
+                    $rec->harga_beli_avg = $sourceRec->harga_beli_avg;
+                    $rec->harga_jual = $sourceRec->harga_jual;
+                    $rec->harga_beli = $sourceRec->harga_beli;
+                    $rec->margin = $sourceRec->margin;
+                }
                 $stokSebelum = (float) $rec->stok;
                 $kuantitas = (float) $item->kuantitas;
                 $stokSesudah = $stokSebelum + $kuantitas;
