@@ -319,6 +319,19 @@ class ProductController extends Controller
             ]);
         }
 
+        // ponytail: sync field yang berubah ke pivot store aktif (dari header X-Store-UID).
+        // Hanya field harga/margin/status. Stok & per-store override tetap via pivot endpoint.
+        $storeUid = StoreContext::uid();
+        if ($storeUid) {
+            $pivotFields = ['harga_jual', 'harga_beli', 'margin', 'status'];
+            $pivotData = array_intersect_key($validated, array_flip($pivotFields));
+            if (!empty($pivotData)) {
+                $product_uid->productStores()
+                    ->where('store_uid', $storeUid)
+                    ->update($pivotData);
+            }
+        }
+
         return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diperbarui.');
     }
 
