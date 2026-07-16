@@ -132,6 +132,7 @@ class StoreManagementTest extends TestCase
             'nama' => 'Assign Store',
             'is_active' => true,
         ]);
+        $admin->stores()->syncWithoutDetaching([$store->uid]);
         $user = User::create([
             'name' => 'Member',
             'username' => 'member_' . uniqid(),
@@ -157,6 +158,7 @@ class StoreManagementTest extends TestCase
             'nama' => 'Detach Store',
             'is_active' => true,
         ]);
+        $admin->stores()->syncWithoutDetaching([$store->uid]);
         $user = User::create([
             'name' => 'Member',
             'username' => 'member_' . uniqid(),

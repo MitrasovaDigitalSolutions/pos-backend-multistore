@@ -11,6 +11,7 @@ use App\Models\StockReceiving;
 use App\Models\Supplier;
 use App\Models\ActivityLog;
 use App\Services\StockReceivingService;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -248,6 +249,8 @@ class StockReceivingController extends Controller
         if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($receiving);
 
         $validated = $request->validate([
             'status_pembayaran' => 'required|string|in:pending,paid',

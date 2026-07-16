@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\MemberPayment;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
+use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Services\LedgerPostingService;
@@ -57,6 +58,7 @@ class GeneralLedgerObserver
             $model instanceof MemberPayment => 'member_payment',
             $model instanceof PurchaseReturn => 'purchase_return',
             $model instanceof CashLedger => 'cash_ledger',
+            $model instanceof StockMovement => 'stock_movement',
         };
     }
 }

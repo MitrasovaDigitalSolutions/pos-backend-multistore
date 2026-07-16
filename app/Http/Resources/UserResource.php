@@ -29,6 +29,7 @@ class UserResource extends JsonResource
                 'alamat' => $s->alamat,
                 'telepon' => $s->telepon,
                 'is_active' => $s->is_active,
+                'is_central' => $s->is_central ?? false,
             ])),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

@@ -1,0 +1,296 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ActivityLog;
+use App\Models\Product;
+use App\Models\StockMovement;
+use App\Models\StockTransfer;
+use App\Models\Store;
+use App\Support\StoreContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class StockTransferService
+{
+    /**
+     * Create a draft transfer (no stock mutation yet).
+     * StoreContext::uid() = source store (via X-Store-UID header).
+     */
+    public function create(array $validated): JsonResponse
+    {
+        $sourceUid = StoreContext::uid();
+        $destUid = $validated['store_uid_destination'];
+
+        $source = Store::where('uid', $sourceUid)->where('is_active', true)->firstOrFail();
+        $dest = Store::where('uid', $destUid)->where('is_active', true)->firstOrFail();
+
+        if ($sourceUid === $destUid) {
+            throw ValidationException::withMessages([
+                'store_uid_destination' => ['Toko tujuan tidak boleh sama dengan toko asal.'],
+            ]);
+        }
+
+        if (!$source->is_central) {
+            throw ValidationException::withMessages([
+                'store_uid_source' => ['Hanya toko Pusat (is_central) yang dapat mengirim transfer stok.'],
+            ]);
+        }
+
+        $transfer = DB::transaction(function () use ($validated, $sourceUid, $destUid) {
+            $transfer = StockTransfer::create([
+                'store_uid_source' => $sourceUid,
+                'store_uid_destination' => $destUid,
+                'nomor_transfer' => $this->generateNomorTransfer(),
+                'status' => 'draft',
+                'user_uid_source' => auth()->id(),
+                'catatan' => $validated['catatan'] ?? null,
+            ]);
+
+            foreach ($validated['items'] as $item) {
+                $product = Product::where('uid', $item['product_uid'])->first();
+                if (!$product || $product->is_jasa) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Produk {$item['product_uid']} tidak valid atau merupakan jasa."],
+                    ]);
+                }
+
+                $transfer->items()->create([
+                    'product_uid' => $item['product_uid'],
+                    'kuantitas' => $item['kuantitas'],
+                    'harga_beli_avg' => $product->harga_beli_avg ?? $product->harga_beli ?? 0,
+                ]);
+            }
+
+            return $transfer->load('items.product');
+        });
+
+        ActivityLog::log('create_stock_transfer', "Transfer stok {$transfer->nomor_transfer} dibuat (draft).", $transfer, ['new' => $transfer->toArray()]);
+
+        return response()->json([
+            'data' => $transfer,
+            'message' => 'Transfer stok berhasil dibuat (draft). Lakukan finalize untuk mengirim.',
+            'status' => 'success',
+        ], 201);
+    }
+
+    /**
+     * Finalize: Pusat commits the OUT — decrement source stock, create transfer_out movements.
+     * StoreContext::uid() = source store.
+     */
+    public function finalize(StockTransfer $transfer): JsonResponse
+    {
+        if ($transfer->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'status' => ["Transfer tidak dapat difinalize (status: {$transfer->status})."],
+            ]);
+        }
+
+        $sourceUid = StoreContext::uid();
+        if ($transfer->store_uid_source !== $sourceUid) {
+            abort(403, 'Anda tidak memiliki akses ke toko asal transfer ini.');
+        }
+
+        $transfer = DB::transaction(function () use ($transfer, $sourceUid) {
+            $transfer->load('items');
+
+            foreach ($transfer->items as $item) {
+                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                if (!$product) {
+                    continue;
+                }
+
+                $rec = $product->stockPriceRecord($sourceUid);
+                $stokSebelum = (float) $rec->stok;
+                $kuantitas = (float) $item->kuantitas;
+
+                if ($stokSebelum < $kuantitas) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Stok tidak cukup untuk {$product->nama}. Tersedia: {$stokSebelum}, diminta: {$kuantitas}."],
+                    ]);
+                }
+
+                $stokSesudah = $stokSebelum - $kuantitas;
+                $rec->stok = $stokSesudah;
+                $rec->save();
+
+                $item->update([
+                    'stok_sebelum_source' => $stokSebelum,
+                    'stok_sesudah_source' => $stokSesudah,
+                ]);
+
+                StockMovement::create([
+                    'store_uid' => $sourceUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => 'transfer_out',
+                    'kuantitas' => -$kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $stokSesudah,
+                    'referensi_uid' => $transfer->uid,
+                    'referensi_tipe' => 'stock_transfer',
+                    'alasan' => "Transfer OUT {$transfer->nomor_transfer}",
+                    'user_uid' => auth()->id(),
+                ]);
+            }
+
+            $transfer->update([
+                'status' => 'in_transit',
+                'tanggal_kirim' => now()->toDateString(),
+            ]);
+
+            return $transfer->fresh()->load('items.product');
+        });
+
+        ActivityLog::log('finalize_stock_transfer', "Transfer stok {$transfer->nomor_transfer} dikirim (in_transit).", $transfer, ['new' => $transfer->toArray()]);
+
+        return response()->json([
+            'data' => $transfer,
+            'message' => 'Transfer stok berhasil dikirim. Menunggu konfirmasi toko tujuan.',
+            'status' => 'success',
+        ]);
+    }
+
+    /**
+     * Receive: destination confirms IN — increment destination stock, create transfer_in movements.
+     * StoreContext::uid() = destination store (user at destination sends X-Store-UID=destination).
+     */
+    public function receive(StockTransfer $transfer): JsonResponse
+    {
+        if ($transfer->status !== 'in_transit') {
+            throw ValidationException::withMessages([
+                'status' => ["Transfer tidak dapat diterima (status: {$transfer->status})."],
+            ]);
+        }
+
+        $destUid = StoreContext::uid();
+        if ($transfer->store_uid_destination !== $destUid) {
+            abort(403, 'Anda tidak memiliki akses ke toko tujuan transfer ini.');
+        }
+
+        $transfer = DB::transaction(function () use ($transfer, $destUid) {
+            $transfer->load('items');
+
+            foreach ($transfer->items as $item) {
+                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                if (!$product || $product->is_jasa) {
+                    continue;
+                }
+
+                $rec = $product->storeRecordOrCreate($destUid);
+                $stokSebelum = (float) $rec->stok;
+                $kuantitas = (float) $item->kuantitas;
+                $stokSesudah = $stokSebelum + $kuantitas;
+
+                $rec->stok = $stokSesudah;
+                $rec->save();
+
+                $item->update([
+                    'stok_sebelum_dest' => $stokSebelum,
+                    'stok_sesudah_dest' => $stokSesudah,
+                ]);
+
+                StockMovement::create([
+                    'store_uid' => $destUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => 'transfer_in',
+                    'kuantitas' => $kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $stokSesudah,
+                    'referensi_uid' => $transfer->uid,
+                    'referensi_tipe' => 'stock_transfer',
+                    'alasan' => "Transfer IN {$transfer->nomor_transfer}",
+                    'user_uid' => auth()->id(),
+                ]);
+            }
+
+            $transfer->update([
+                'status' => 'received',
+                'tanggal_terima' => now()->toDateString(),
+                'user_uid_destination' => auth()->id(),
+            ]);
+
+            return $transfer->fresh()->load('items.product');
+        });
+
+        ActivityLog::log('receive_stock_transfer', "Transfer stok {$transfer->nomor_transfer} diterima.", $transfer, ['new' => $transfer->toArray()]);
+
+        return response()->json([
+            'data' => $transfer,
+            'message' => 'Transfer stok berhasil diterima.',
+            'status' => 'success',
+        ]);
+    }
+
+    /**
+     * Cancel: only if in_transit (before received). Restores source stock.
+     * StoreContext::uid() = source store.
+     */
+    public function cancel(StockTransfer $transfer, ?string $alasan = null): JsonResponse
+    {
+        if ($transfer->status !== 'in_transit') {
+            throw ValidationException::withMessages([
+                'status' => ["Transfer tidak dapat dibatalkan (status: {$transfer->status}). Hanya transfer in_transit yang dapat dibatalkan."],
+            ]);
+        }
+
+        $sourceUid = StoreContext::uid();
+        if ($transfer->store_uid_source !== $sourceUid) {
+            abort(403, 'Anda tidak memiliki akses ke toko asal transfer ini.');
+        }
+
+        $transfer = DB::transaction(function () use ($transfer, $sourceUid, $alasan) {
+            $transfer->load('items');
+
+            foreach ($transfer->items as $item) {
+                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                if (!$product) {
+                    continue;
+                }
+
+                $rec = $product->stockPriceRecord($sourceUid);
+                $stokSebelum = (float) $rec->stok;
+                $kuantitas = (float) $item->kuantitas;
+                $stokSesudah = $stokSebelum + $kuantitas;
+
+                $rec->stok = $stokSesudah;
+                $rec->save();
+
+                StockMovement::create([
+                    'store_uid' => $sourceUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => 'transfer_out',
+                    'kuantitas' => $kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $stokSesudah,
+                    'referensi_uid' => $transfer->uid,
+                    'referensi_tipe' => 'stock_transfer',
+                    'alasan' => "Pembatalan transfer {$transfer->nomor_transfer}" . ($alasan ? ": {$alasan}" : ''),
+                    'user_uid' => auth()->id(),
+                ]);
+            }
+
+            $transfer->update(['status' => 'cancelled']);
+
+            return $transfer->fresh()->load('items.product');
+        });
+
+        ActivityLog::log('cancel_stock_transfer', "Transfer stok {$transfer->nomor_transfer} dibatalkan.", $transfer, ['new' => $transfer->toArray()]);
+
+        return response()->json([
+            'data' => $transfer,
+            'message' => 'Transfer stok berhasil dibatalkan. Stok asal telah dikembalikan.',
+            'status' => 'success',
+        ]);
+    }
+
+    private function generateNomorTransfer(): string
+    {
+        do {
+            $number = 'TRF-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+        } while (StockTransfer::where('nomor_transfer', $number)->exists());
+
+        return $number;
+    }
+}

@@ -8,6 +8,7 @@ use App\Http\Requests\UserUpdateRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\ActivityLog;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -96,6 +97,11 @@ class UserController extends Controller
     {
         $query = User::query()->with(['roles', 'permissions']);
 
+        // Scope to active store in multistore mode (unless explicitly bypassed)
+        if (StoreContext::enabled() && StoreContext::uid() && !$request->boolean('all_stores')) {
+            $query->whereHas('stores', fn($q) => $q->where('store_uid', StoreContext::uid()));
+        }
+
         // Search by name, username, or email
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
@@ -155,6 +161,11 @@ class UserController extends Controller
         ]);
 
         $user->syncRoles($request->roles);
+
+        // Assign user to the active store in multistore mode
+        if (StoreContext::enabled() && StoreContext::uid()) {
+            $user->stores()->syncWithoutDetaching([StoreContext::uid()]);
+        }
 
         ActivityLog::log('create_user', "User '{$user->name}' was created.", $user, ['new' => $user->toArray()]);
 

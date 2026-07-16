@@ -40,6 +40,9 @@ class TransactionCoaMappingSeeder extends Seeder
             ['purchase_return', 'return_inventory', '1-1300'],
             ['cash_ledger', 'cashledger_cash', '1-1000'],
             ['cash_ledger', 'cashledger_bank', '1-1100'],
+            ['stock_movement', 'movement_inventory', '1-1300'],
+            ['stock_movement', 'movement_surplus', '4-1400'],
+            ['stock_movement', 'movement_loss', '5-1900'],
         ];
 
         foreach ($rows as [$type, $slot, $kode]) {

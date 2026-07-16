@@ -19,6 +19,7 @@ use App\Models\SaleItem;
 use App\Models\AppSetting;
 use App\Models\CashLedger;
 use App\Models\MemberPayment;
+use App\Support\StoreContext;
 
 class MemberController extends Controller
 {
@@ -79,7 +80,7 @@ class MemberController extends Controller
         $validated['kode'] = $validated['kode'] ?? $this->generateCode();
         $validated['poin'] = $validated['poin'] ?? 0;
         $validated['status'] = $validated['status'] ?? 'active';
-        $validated['store_uid'] = $request->user()?->store_uid;
+        $validated['store_uid'] = StoreContext::uid();
 
         $member = Member::create($validated);
 
@@ -111,6 +112,8 @@ class MemberController extends Controller
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($member);
 
         $validated = $request->validate([
             'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid, 'uid')],
@@ -153,6 +156,8 @@ class MemberController extends Controller
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($member);
+
         $memberName = $member->nama;
         $oldData = $member->toArray();
 
@@ -175,6 +180,8 @@ class MemberController extends Controller
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($member);
 
         $validated = $request->validate([
             'status' => ['required', Rule::in(['active', 'inactive'])],
@@ -200,6 +207,8 @@ class MemberController extends Controller
         if (! $member) {
             return response()->json(['message' => 'Member tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($member);
 
         $validated = $request->validate([
             'type' => ['required', Rule::in(['add', 'subtract'])],
@@ -317,14 +326,16 @@ class MemberController extends Controller
 
         return DB::transaction(function () use ($validated, $request, $member_uid) {
             $member = Member::lockForUpdate()->find($member_uid);
-            
+
             if (!$member) {
         return response()->json([
             'success' => false,
             'message' => 'Member tidak ditemukan.',
         ], 404);
             }
-            
+
+            StoreContext::assertOwns($member);
+
             if ($member->status !== 'active') {
         return response()->json([
             'success' => false,
@@ -455,12 +466,16 @@ class MemberController extends Controller
             return response()->json(['success' => false, 'message' => 'Member tidak ditemukan.'], 404);
         }
 
+        StoreContext::assertOwns($member);
+
         $payment = MemberPayment::where('uid', $payment_uid)
             ->where('member_uid', $member_uid)
             ->first();
         if (!$payment) {
             return response()->json(['success' => false, 'message' => 'Pembayaran hutang tidak ditemukan.'], 404);
         }
+
+        StoreContext::assertOwns($payment);
 
         if ($payment->status === 'void') {
             return response()->json(['success' => false, 'message' => 'Pembayaran sudah dibatalkan.'], 422);

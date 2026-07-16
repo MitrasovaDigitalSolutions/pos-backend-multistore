@@ -35,10 +35,10 @@ class RolePermissionController extends Controller
      */
     public function assignPermission(Request $request, string $roleIdOrName): JsonResponse
     {
-        // Resolve role by integer id, UUID uid, or name
+        // Resolve role by integer id or name
         $role = is_numeric($roleIdOrName)
             ? Role::find($roleIdOrName)
-            : Role::where('uid', $roleIdOrName)->orWhere('name', $roleIdOrName)->first();
+            : Role::where('name', $roleIdOrName)->first();
 
         if (!$role) {
             return response()->json([
@@ -101,10 +101,10 @@ class RolePermissionController extends Controller
      */
     public function revokePermission(Request $request, string $roleIdOrName, string $permissionIdOrName): JsonResponse
     {
-        // Resolve role by integer id, UUID uid, or name
+        // Resolve role by integer id or name
         $role = is_numeric($roleIdOrName)
             ? Role::find($roleIdOrName)
-            : Role::where('uid', $roleIdOrName)->orWhere('name', $roleIdOrName)->first();
+            : Role::where('name', $roleIdOrName)->first();
 
         if (!$role) {
             return response()->json([

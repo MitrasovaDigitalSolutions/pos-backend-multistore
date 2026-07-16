@@ -7,6 +7,7 @@ use App\Http\Requests\StockAdjustmentRequest;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\ActivityLog;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +27,8 @@ class StockAdjustmentController extends Controller
                 ]);
             }
 
-            $stokSebelum = $product->stok;
+            $rec = $product->stockPriceRecord(StoreContext::uid());
+            $stokSebelum = (float) $rec->stok;
             $stokSesudah = $stokSebelum + $validated['kuantitas'];
 
             if ($stokSesudah < 0) {
@@ -35,13 +37,13 @@ class StockAdjustmentController extends Controller
                 ]);
             }
 
-            // Update product stock
-            $product->stok = $stokSesudah;
-            $product->save();
+            // Update stock on the per-store record (product_stores in multistore, Product itself otherwise)
+            $rec->stok = $stokSesudah;
+            $rec->save();
 
             // Log stock movement
             $movement = StockMovement::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'product_uid' => $product->uid,
                 'tipe' => 'adjustment',
                 'kuantitas' => $validated['kuantitas'],

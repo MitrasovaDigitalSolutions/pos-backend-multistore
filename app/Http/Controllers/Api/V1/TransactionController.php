@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Sale;
 use App\Services\SaleService;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +100,7 @@ class TransactionController extends Controller
     public function void(Request $request, $id): JsonResponse
     {
         $sale = Sale::where('uid', $id)->first() ?? Sale::findOrFail($id);
+        StoreContext::assertOwns($sale);
 
         if ($sale->status === 'void') {
             return response()->json(['message' => 'Transaksi sudah dibatalkan sebelumnya.'], 400);
