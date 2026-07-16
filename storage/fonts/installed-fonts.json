@@ -1,8 +1,8 @@
 {
     "dm sans": {
-        "normal": "G:\\work\\Random\\pos-app\\backend\\storage\\fonts\/dm_sans_normal_42fcd0ea12ff589f4ccf7cd1eb4b0bb8",
-        "500": "G:\\work\\Random\\pos-app\\backend\\storage\\fonts\/dm_sans_500_e3bc8d7bbed7eb5328692f20824bd3d5",
-        "bold": "G:\\work\\Random\\pos-app\\backend\\storage\\fonts\/dm_sans_bold_dfca7a6d7aa06e1d67a1bd314c5b4b52",
-        "800": "dm_sans_800_5da0b551380778c439615be3593c814f"
+        "normal": "G:\\work\\Mitra\\POS-Multistore\\backend\\storage\\fonts\/dm_sans_normal_42fcd0ea12ff589f4ccf7cd1eb4b0bb8",
+        "500": "G:\\work\\Mitra\\POS-Multistore\\backend\\storage\\fonts\/dm_sans_500_e3bc8d7bbed7eb5328692f20824bd3d5",
+        "bold": "dm_sans_bold_dfca7a6d7aa06e1d67a1bd314c5b4b52",
+        "800": "G:\\work\\Mitra\\POS-Multistore\\backend\\storage\\fonts\/dm_sans_800_5da0b551380778c439615be3593c814f"
     }
 }

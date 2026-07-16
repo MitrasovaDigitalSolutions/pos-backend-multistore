@@ -131,6 +131,67 @@
             "description": "Create a new product. Access is restricted to users with 'manage_products' permission."
         }
     },
+    "/api/v1/products/catalog/match": {
+        "get": {
+            "tags": ["Products"],
+            "summary": "Fuzzy match product name di katalog master (deteksi duplikat)",
+            "description": "Cari produk di katalog master yang namanya mirip dengan query (pg_trgm similarity + soundex). Dipakai front-end sebelum create product buat deteksi duplikat. Threshold default 0.8 (ketat).",
+            "parameters": [
+                {
+                    "name": "nama",
+                    "in": "query",
+                    "required": true,
+                    "description": "Nama produk yang mau dicek.",
+                    "schema": { "type": "string", "example": "indomie goreng" }
+                },
+                {
+                    "name": "threshold",
+                    "in": "query",
+                    "required": false,
+                    "description": "Threshold similarity 0-1. Default 0.8 (ketat). Turunkan buat lebih banyak saran.",
+                    "schema": { "type": "number", "format": "float", "minimum": 0, "maximum": 1, "default": 0.8, "example": 0.8 }
+                },
+                {
+                    "name": "limit",
+                    "in": "query",
+                    "required": false,
+                    "description": "Maksimum jumlah match. Default 3.",
+                    "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 3, "example": 3 }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar produk yang mirip.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "query": { "type": "string", "example": "indomie goreng" },
+                                    "threshold": { "type": "number", "example": 0.8 },
+                                    "matches": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "uid": { "type": "string", "format": "uuid", "example": "a24400e3-f83c-44c0-9385-84b917e1e0c7" },
+                                                "nama": { "type": "string", "example": "Indomie Goreng Spesial 85g" },
+                                                "barcode": { "type": "string", "nullable": true, "example": "8991002101059" },
+                                                "similarity": { "type": "number", "example": 0.875 }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "description": "Validasi gagal (nama kosong, threshold/limit di luar range)."
+                }
+            }
+        }
+    },
     "/api/v1/products/catalog": {
         "parameters": [
             {

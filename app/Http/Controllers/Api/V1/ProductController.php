@@ -191,6 +191,50 @@ class ProductController extends Controller
         return $this->responsePaginated($products);
     }
 
+    /**
+     * Fuzzy match product name di katalog master buat deteksi duplikat sebelum create.
+     * GET /products/catalog/match?nama=...&threshold=0.8&limit=3
+     * Pakai pg_trgm similarity() + soundex (fuzzystrmatch). Threshold default 0.8 (ketat).
+     */
+    public function matchCatalog(Request $request): JsonResponse
+    {
+        $request->validate([
+            'nama' => 'required|string|min:1',
+            'threshold' => 'numeric|between:0,1',
+            'limit' => 'integer|between:1,50',
+        ]);
+
+        $nama = trim((string) $request->input('nama'));
+        $threshold = (float) $request->input('threshold', 0.8);
+        $limit = (int) $request->input('limit', 3);
+
+        // ponytail: similarity() trigram handle kata teracak lebih baik ketimbang similar_text.
+        //   Upgrade path: kalau perlu phonetic Indonesia lebih akurat, ganti soundex -> metaphone.
+        //   soundex English-oriented, cuma buat narow phonetic candidate.
+        $matches = Product::query()
+            ->select('uid', 'nama', 'barcode')
+            ->selectRaw('similarity(nama, ?) AS sim', [$nama])
+            ->whereRaw('nama % ?', [$nama])
+            ->orWhereRaw('soundex(nama) = soundex(?)', [$nama])
+            ->orderByDesc('sim')
+            ->limit($limit)
+            ->get()
+            ->filter(fn ($p) => (float) $p->sim >= $threshold)
+            ->map(fn ($p) => [
+                'uid' => $p->uid,
+                'nama' => $p->nama,
+                'barcode' => $p->barcode,
+                'similarity' => round((float) $p->sim, 4),
+            ])
+            ->values();
+
+        return response()->json([
+            'query' => $nama,
+            'threshold' => $threshold,
+            'matches' => $matches,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $payload = $request->all();
