@@ -33,9 +33,10 @@ class StockTransferService
             ]);
         }
 
-        if (!$source->is_central) {
+        // ponytail: hanya pusat ↔ cabang yang boleh. Cabang ↔ cabang dilarang.
+        if (!$source->is_central && !$dest->is_central) {
             throw ValidationException::withMessages([
-                'store_uid_source' => ['Hanya toko Pusat (is_central) yang dapat mengirim transfer stok.'],
+                'store_uid_source' => ['Transfer hanya boleh antara toko Pusat dan cabang. Cabang ke cabang tidak diizinkan.'],
             ]);
         }
 
