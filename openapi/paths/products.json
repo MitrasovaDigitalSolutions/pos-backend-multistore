@@ -131,6 +131,145 @@
             "description": "Create a new product. Access is restricted to users with 'manage_products' permission."
         }
     },
+    "/api/v1/products/catalog": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "List product master catalog (no store scope)",
+            "description": "Returns product master records for manager/admin to assign products to stores. By default excludes products already assigned to the active store (from X-Store-UID header). Pass include_assigned=1 to list all product master records. Access requires view_products or manage_products permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "search",
+                    "in": "query",
+                    "description": "Search keyword (matches product name per-word AND barcode partial).",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "kopi"
+                    }
+                },
+                {
+                    "name": "q",
+                    "in": "query",
+                    "description": "Alias for search.",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "category_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "brand_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "is_jasa",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean"
+                    }
+                },
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": ["active", "inactive", "archived"]
+                    }
+                },
+                {
+                    "name": "include_assigned",
+                    "in": "query",
+                    "description": "When true, include products already assigned to the active store. Default false (only unassigned).",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                {
+                    "name": "include_archived",
+                    "in": "query",
+                    "description": "When true, include archived products. Default false.",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                {
+                    "name": "sort_by",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": ["nama", "barcode", "status", "created_at"],
+                        "default": "nama"
+                    }
+                },
+                {
+                    "name": "sort_order",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": ["asc", "desc"],
+                        "default": "asc"
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 1000
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Product catalog retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/Product"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
     "/api/v1/products/barcode/{barcode}": {
         "parameters": [
             {
@@ -981,6 +1120,126 @@
                 },
                 "403": {
                     "description": "Forbidden (no access to target store)."
+                },
+                "409": {
+                    "description": "Multistore mode is not enabled."
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/stores/bulk": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string"
+                }
+            }
+        ],
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Assign product to multiple stores in bulk",
+            "description": "Creates or updates product_stores rows for multiple stores at once. Requires multistore enabled + manage_products + access to each target store. Fields default to product master values when omitted.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["assignments"],
+                            "properties": {
+                                "assignments": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["store_uid"],
+                                        "properties": {
+                                            "store_uid": {
+                                                "type": "string"
+                                            },
+                                            "stok": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "harga_beli": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "harga_jual": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "margin": {
+                                                "type": "number"
+                                            },
+                                            "status": {
+                                                "type": "string",
+                                                "enum": ["active", "inactive"]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "example": {
+                            "assignments": [
+                                {
+                                    "store_uid": "store-a-uid",
+                                    "stok": 10,
+                                    "harga_jual": 15000
+                                },
+                                {
+                                    "store_uid": "store-b-uid",
+                                    "stok": 5,
+                                    "harga_jual": 16000
+                                },
+                                {
+                                    "store_uid": "store-c-uid"
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Assignments created/updated.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "product_uid": { "type": "string" },
+                                        "store_uid": { "type": "string" },
+                                        "stok": { "type": "integer" },
+                                        "harga_beli": { "type": "integer" },
+                                        "harga_jual": { "type": "integer" },
+                                        "harga_beli_avg": { "type": "integer" },
+                                        "margin": { "type": "number" },
+                                        "status": { "type": "string" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "description": "Forbidden (no access to one or more target stores)."
                 },
                 "409": {
                     "description": "Multistore mode is not enabled."
