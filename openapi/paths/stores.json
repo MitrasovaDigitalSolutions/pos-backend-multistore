@@ -139,6 +139,10 @@
                                 },
                                 "is_active": {
                                     "type": "boolean"
+                                },
+                                "is_central": {
+                                    "type": "boolean",
+                                    "description": "Mark this store as the central store. Setting true demotes any existing central store to a branch. Only one central store is allowed at a time."
                                 }
                             }
                         }
@@ -228,6 +232,10 @@
                                 },
                                 "is_active": {
                                     "type": "boolean"
+                                },
+                                "is_central": {
+                                    "type": "boolean",
+                                    "description": "Mark this store as the central store. Setting true demotes any other central store to a branch. Only one central store is allowed at a time."
                                 }
                             }
                         }
