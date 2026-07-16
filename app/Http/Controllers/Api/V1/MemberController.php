@@ -65,11 +65,13 @@ class MemberController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $storeUid = StoreContext::uid();
+
         $validated = $request->validate([
             'kode' => 'nullable|string|max:50|unique:members,kode',
             'nama' => 'required|string|max:255',
-            'email' => 'nullable|email|max:255|unique:members,email',
-            'nomor_telepon' => 'nullable|string|max:50|unique:members,nomor_telepon',
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->where(fn($q) => $q->where('store_uid', $storeUid))],
+            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->where(fn($q) => $q->where('store_uid', $storeUid))],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => ['nullable', Rule::in(['L', 'P'])],
@@ -80,7 +82,7 @@ class MemberController extends Controller
         $validated['kode'] = $validated['kode'] ?? $this->generateCode();
         $validated['poin'] = $validated['poin'] ?? 0;
         $validated['status'] = $validated['status'] ?? 'active';
-        $validated['store_uid'] = StoreContext::uid();
+        $validated['store_uid'] = $storeUid;
 
         $member = Member::create($validated);
 
@@ -115,11 +117,13 @@ class MemberController extends Controller
 
         StoreContext::assertOwns($member);
 
+        $storeUid = $member->store_uid ?? StoreContext::uid();
+
         $validated = $request->validate([
             'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid, 'uid')],
             'nama' => 'required|string|max:255',
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->ignore($member->uid, 'uid')],
-            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->ignore($member->uid, 'uid')],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->where(fn($q) => $q->where('store_uid', $storeUid))->ignore($member->uid, 'uid')],
+            'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->where(fn($q) => $q->where('store_uid', $storeUid))->ignore($member->uid, 'uid')],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
             'jenis_kelamin' => ['nullable', Rule::in(['L', 'P'])],
