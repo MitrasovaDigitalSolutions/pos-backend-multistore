@@ -20,6 +20,10 @@ class StoreController extends Controller
      */
     private function assertMemberOf(Request $request, string $storeUid): void
     {
+        if ($request->user()->hasRole('admin')) {
+            return;
+        }
+
         $isMember = $request->user()->stores()->where('store_uid', $storeUid)->exists();
         if (!$isMember) {
             abort(403, 'Anda tidak memiliki akses ke toko ini.');

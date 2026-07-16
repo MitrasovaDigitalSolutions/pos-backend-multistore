@@ -28,19 +28,25 @@ class ResolveStoreContext
             abort(401);
         }
 
+        $isAdmin = $user->hasRole('admin');
+
         $userStores = $user->stores()->pluck('store_uid')->all();
 
-        if (empty($userStores)) {
+        if (empty($userStores) && !$isAdmin) {
             abort(403, 'User is not assigned to any store.');
         }
 
         $headerStoreUid = $request->header('X-Store-UID');
 
         if ($headerStoreUid) {
-            if (!in_array($headerStoreUid, $userStores, true)) {
+            if (!$isAdmin && !in_array($headerStoreUid, $userStores, true)) {
                 abort(403, 'Access denied for the requested store.');
             }
             $activeStoreUid = $headerStoreUid;
+        } elseif ($isAdmin) {
+            // ponytail: admin without explicit header defaults to central store, fallback first active
+            $activeStoreUid = Store::where('is_active', true)->orderByDesc('is_central')->value('uid')
+                ?? abort(400, 'No active store available.');
         } elseif (count($userStores) === 1) {
             $activeStoreUid = $userStores[0];
         } else {

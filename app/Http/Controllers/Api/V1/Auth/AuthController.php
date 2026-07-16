@@ -62,9 +62,6 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Login berhasil.',
-            'access_token' => $token,
-            'token_type' => 'Bearer',
-            'user' => new UserResource($user),
             'data' => [
                 'access_token' => $token,
                 'token_type' => 'Bearer',
@@ -101,7 +98,6 @@ class AuthController extends Controller
         $user->load('stores');
 
         return response()->json([
-            'user' => new UserResource($user),
             'data' => [
                 'user' => new UserResource($user),
             ],
