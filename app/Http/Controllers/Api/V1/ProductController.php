@@ -409,14 +409,21 @@ class ProductController extends Controller
     public function showByBarcode(string $barcode, Request $request): JsonResponse
     {
         $keyword = strtolower($barcode);
+        $multistore = StoreContext::enabled();
+        $storeUid = $multistore ? StoreContext::uid() : null;
 
         // Try exact barcode match first. Archived products have barcode nulled,
         // but keep the explicit archived filter for safety/backfilled data.
-        $exactProduct = Product::with(['category', 'brand', 'productStores'])
+        $exactQuery = Product::with(['category', 'brand', 'productStores'])
             ->where('status', '!=', 'archived')
-            ->where('barcode', $barcode)
-            ->first();
-        
+            ->where('barcode', $barcode);
+
+        if ($multistore && $storeUid) {
+            $exactQuery->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
+        }
+
+        $exactProduct = $exactQuery->first();
+
         if ($exactProduct) {
             // Rejection if cashier views inactive product
             if ($request->user() && $request->user()->hasRole('kasir') && $exactProduct->status !== 'active') {
@@ -428,6 +435,10 @@ class ProductController extends Controller
             $query = Product::query()
                 ->with(['category', 'brand', 'productStores'])
                 ->where('status', '!=', 'archived');
+
+            if ($multistore && $storeUid) {
+                $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
+            }
 
             // Kasir can only see active products in search
             if ($request->user() && $request->user()->hasRole('kasir')) {
