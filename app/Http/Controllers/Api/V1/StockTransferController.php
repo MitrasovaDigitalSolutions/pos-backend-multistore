@@ -18,8 +18,21 @@ class StockTransferController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = StockTransfer::visibleToStore(StoreContext::uid())
-            ->with(['items.product', 'sourceStore', 'destinationStore']);
+        $storeUid = StoreContext::uid();
+        $direction = $request->input('direction'); // outgoing | incoming
+
+        $query = StockTransfer::with(['items.product', 'sourceStore', 'destinationStore']);
+
+        if ($storeUid) {
+            if ($direction === 'outgoing') {
+                $query->where('store_uid_source', $storeUid);
+            } elseif ($direction === 'incoming') {
+                $query->where('store_uid_destination', $storeUid);
+            } else {
+                $query->where(fn ($q) => $q->where('store_uid_source', $storeUid)
+                    ->orWhere('store_uid_destination', $storeUid));
+            }
+        }
 
         if ($request->has('status')) {
             $query->where('status', $request->input('status'));
