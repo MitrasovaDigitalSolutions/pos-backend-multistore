@@ -69,8 +69,8 @@ class MemberController extends Controller
 
         $validated = $request->validate([
             'kode' => 'nullable|string|max:50|unique:members,kode',
-            'nama' => 'required|string|max:255',
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->where(fn($q) => $q->where('store_uid', $storeUid))],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('members', 'nama')->where(fn($q) => $q->whereRaw('LOWER(nama) = LOWER(?)', [$request->input('nama')])->where('store_uid', $storeUid))],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->where(fn($q) => $q->whereRaw('LOWER(email) = LOWER(?)', [$request->input('email')])->where('store_uid', $storeUid))],
             'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->where(fn($q) => $q->where('store_uid', $storeUid))],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
@@ -121,8 +121,8 @@ class MemberController extends Controller
 
         $validated = $request->validate([
             'kode' => ['nullable', 'string', 'max:50', Rule::unique('members', 'kode')->ignore($member->uid, 'uid')],
-            'nama' => 'required|string|max:255',
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->where(fn($q) => $q->where('store_uid', $storeUid))->ignore($member->uid, 'uid')],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('members', 'nama')->where(fn($q) => $q->whereRaw('LOWER(nama) = LOWER(?)', [$request->input('nama')])->where('store_uid', $storeUid))->ignore($member->uid, 'uid')],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('members', 'email')->where(fn($q) => $q->whereRaw('LOWER(email) = LOWER(?)', [$request->input('email')])->where('store_uid', $storeUid))->ignore($member->uid, 'uid')],
             'nomor_telepon' => ['nullable', 'string', 'max:50', Rule::unique('members', 'nomor_telepon')->where(fn($q) => $q->where('store_uid', $storeUid))->ignore($member->uid, 'uid')],
             'alamat' => 'nullable|string',
             'tanggal_lahir' => 'nullable|date',
