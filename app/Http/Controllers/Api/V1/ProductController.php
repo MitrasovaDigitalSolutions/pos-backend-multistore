@@ -132,6 +132,56 @@ class ProductController extends Controller
         return $this->responsePaginated($products);
     }
 
+    // ponytail: catalog global — product master tanpa scope store, untuk manager/admin assign product ke store.
+    public function catalog(Request $request): JsonResponse
+    {
+        $query = Product::query()->with(['category', 'brand']);
+
+        if (!$request->boolean('include_archived')) {
+            $query->where('status', '!=', 'archived');
+        }
+
+        if ($request->filled('category_uid')) {
+            $query->where('category_uid', $request->input('category_uid'));
+        }
+        if ($request->has('is_jasa')) {
+            $query->where('is_jasa', $request->boolean('is_jasa'));
+        }
+        if ($request->filled('brand_uid')) {
+            $query->where('brand_uid', $request->input('brand_uid'));
+        }
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+
+        $search = $request->input('search') ?? $request->input('q');
+        if (!empty($search)) {
+            $keyword = (string) $search;
+            $words = array_filter(explode(' ', $keyword));
+            $query->where(function ($query) use ($words, $keyword) {
+                $query->where(function ($q) use ($words) {
+                    foreach ($words as $word) {
+                        $q->where('nama', 'ilike', "%{$word}%");
+                    }
+                });
+                $query->orWhere('barcode', 'ilike', "%{$keyword}%");
+            });
+        }
+
+        $sortBy = $request->input('sort_by', 'nama');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSortColumns = ['nama', 'barcode', 'status', 'created_at'];
+        if (in_array($sortBy, $allowedSortColumns, true)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('nama', 'asc');
+        }
+
+        $products = $query->paginate($request->integer('per_page', 1000));
+
+        return $this->responsePaginated($products);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $payload = $request->all();

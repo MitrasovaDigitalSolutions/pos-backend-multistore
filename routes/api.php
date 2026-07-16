@@ -98,6 +98,7 @@ Route::prefix('v1')->group(function () {
         // Read Products
         Route::middleware(['permission:view_products|manage_products'])->group(function () {
             Route::get('products', [ProductController::class, 'index']);
+            Route::get('products/catalog', [ProductController::class, 'catalog']);
             Route::get('products/barcode/{barcode}', [ProductController::class, 'showByBarcode']);
             Route::get('products/price-logs', [ProductController::class, 'allPriceLogs']);
             Route::get('products/{product_uid}/price-logs', [ProductController::class, 'itemPriceLogs']);
