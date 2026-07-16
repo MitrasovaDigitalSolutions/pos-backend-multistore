@@ -74,8 +74,11 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // Public Settings
-    Route::get('settings/{key}', [SettingController::class, 'show']);
+    // Settings (store.context resolves active store even for unauthenticated requests,
+    // so login page can read per-store branding via X-Store-UID header or central default)
+    Route::middleware(['store.context'])->group(function () {
+        Route::get('settings/{key}', [SettingController::class, 'show']);
+    });
 
     Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::get('settings', [SettingController::class, 'index']);
