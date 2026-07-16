@@ -30,7 +30,7 @@ class ManualJournalController extends Controller
             // sort deterministically in the ledger; the date part above still drives the reference number.
             $validated['transaction_date'] = \Carbon\Carbon::parse($validated['transaction_date'])->setTimeFrom(now());
             $dateStr = str_replace('-', '', $txDate);
-            $count = ManualJournal::whereDate('transaction_date', $txDate)->count() + 1;
+            $count = ManualJournal::withoutGlobalScopes()->whereDate('transaction_date', $txDate)->count() + 1;
             $validated['reference_number'] = 'MJ-' . $dateStr . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
             
             $journal = ManualJournal::create($validated);

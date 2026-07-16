@@ -639,7 +639,7 @@ class SaleService
     {
         do {
             $number = 'TRX-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5));
-        } while (Sale::where('nomor_transaksi', $number)->exists());
+        } while (Sale::withoutGlobalScopes()->where('nomor_transaksi', $number)->exists());
 
         return $number;
     }

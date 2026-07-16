@@ -247,7 +247,7 @@ class PurchaseReturnService
                 ]);
             } elseif ($resolutionType === 'exchange') {
                 $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-                while (StockReceiving::where('nomor_penerimaan', $exchNo)->exists()) {
+                while (StockReceiving::withoutGlobalScopes()->where('nomor_penerimaan', $exchNo)->exists()) {
                     $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
                 }
 
@@ -474,7 +474,7 @@ class PurchaseReturnService
             } elseif ($resolutionType === 'exchange') {
                 // exchange: automatically creates a new GRN draft
                 $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-                while (StockReceiving::where('nomor_penerimaan', $exchNo)->exists()) {
+                while (StockReceiving::withoutGlobalScopes()->where('nomor_penerimaan', $exchNo)->exists()) {
                     $exchNo = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
                 }
 
@@ -682,7 +682,7 @@ class PurchaseReturnService
     {
         do {
             $number = 'PRT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (PurchaseReturn::where('nomor_retur', $number)->exists());
+        } while (PurchaseReturn::withoutGlobalScopes()->where('nomor_retur', $number)->exists());
 
         return $number;
     }

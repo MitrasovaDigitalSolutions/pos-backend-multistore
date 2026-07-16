@@ -70,7 +70,7 @@ class MemberPayment extends Model
     {
         do {
             $number = 'TRX-DEBT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (self::where('nomor_pembayaran', $number)->exists());
+        } while (self::withoutGlobalScopes()->where('nomor_pembayaran', $number)->exists());
 
         return $number;
     }

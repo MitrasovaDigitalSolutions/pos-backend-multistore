@@ -656,7 +656,7 @@ class StockReceivingService
     {
         do {
             $number = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (StockReceiving::where('nomor_penerimaan', $number)->exists());
+        } while (StockReceiving::withoutGlobalScopes()->where('nomor_penerimaan', $number)->exists());
 
         return $number;
     }
