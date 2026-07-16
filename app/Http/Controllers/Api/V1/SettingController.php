@@ -10,11 +10,22 @@ use Illuminate\Http\Request;
 
 class SettingController extends Controller
 {
+    // ponytail: app-level branding keys are global (store_uid null), not per-store
+    private const GLOBAL_KEYS = [
+        AppSetting::APP_NAME,
+        AppSetting::APP_LOGO_URL,
+    ];
+
+    private function isGlobalKey(string $key): bool
+    {
+        return in_array($key, self::GLOBAL_KEYS, true);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $cashAccountSettings = AppSetting::cashAccountSettings();
         $generalSettings = AppSetting::generalSettings();
-        
+
         $allowed = array_merge(
             array_keys($cashAccountSettings),
             array_keys($generalSettings)
@@ -26,7 +37,7 @@ class SettingController extends Controller
         }
 
         // Jika bukan admin, hanya kembalikan pengaturan grup 'general'
-        $query = AppSetting::query();
+        $query = AppSetting::query()->withoutGlobalScope('store');
         if (!$request->user() || !$request->user()->hasRole('admin')) {
             $query->where('group_name', 'general');
         }
@@ -59,7 +70,11 @@ class SettingController extends Controller
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        StoreContext::assertOwns($setting);
+
+        // Global keys have no store_uid, so skip the ownership guard
+        if (!$this->isGlobalKey($key)) {
+            StoreContext::assertOwns($setting);
+        }
 
         if ($request->hasFile('value')) {
             abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');
@@ -93,7 +108,7 @@ class SettingController extends Controller
     {
         $cashAccountSettings = AppSetting::cashAccountSettings();
         $generalSettings = AppSetting::generalSettings();
-        
+
         $allowed = array_merge(
             array_keys($cashAccountSettings),
             array_keys($generalSettings)
@@ -103,6 +118,18 @@ class SettingController extends Controller
 
         $definition = $cashAccountSettings[$key] ?? $generalSettings[$key];
 
+        // Global keys: query without store scope, match store_uid null
+        if ($this->isGlobalKey($key)) {
+            return AppSetting::withoutGlobalScope('store')->firstOrCreate(
+                ['key' => $key, 'store_uid' => null],
+                array_merge($definition, [
+                    'value_type' => 'string',
+                    'value' => $definition['default'] ?? null,
+                ])
+            );
+        }
+
+        // Per-store keys: respect the global scope (store_uid = active store)
         return AppSetting::query()->firstOrCreate(
             ['key' => $key],
             array_merge($definition, [
