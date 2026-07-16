@@ -32,7 +32,45 @@ class StoreController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        return response()->json(Store::withCount('users')->get());
+        $query = Store::query()->withCount('users');
+
+        // Search
+        $search = $request->input('search') ?? $request->input('q');
+        if (!empty($search)) {
+            $keyword = (string) $search;
+            $query->where(function ($q) use ($keyword) {
+                $q->where('nama', 'ilike', "%{$keyword}%")
+                  ->orWhere('alamat', 'ilike', "%{$keyword}%")
+                  ->orWhere('telepon', 'ilike', "%{$keyword}%");
+            });
+        }
+
+        // Filter
+        if ($request->has('is_active')) {
+            $query->where('is_active', $request->boolean('is_active'));
+        }
+        if ($request->has('is_central')) {
+            $query->where('is_central', $request->boolean('is_central'));
+        }
+
+        // Sorting
+        $sortBy = $request->input('sort_by', 'nama');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSortColumns = ['nama', 'is_active', 'is_central', 'users_count', 'created_at'];
+        if (in_array($sortBy, $allowedSortColumns)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('nama', 'asc');
+        }
+
+        // Return paginated or all
+        if ($request->boolean('all')) {
+            $stores = $query->get();
+            return $this->responseSuccess($stores, 'Daftar toko berhasil dimuat.');
+        }
+
+        $stores = $query->paginate($request->integer('per_page', 15));
+        return $this->responsePaginated($stores);
     }
 
     public function store(Request $request): JsonResponse
