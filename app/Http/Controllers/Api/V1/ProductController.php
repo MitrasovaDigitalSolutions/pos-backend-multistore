@@ -133,15 +133,16 @@ class ProductController extends Controller
     }
 
     // ponytail: catalog global — product master tanpa scope store, untuk manager/admin assign product ke store.
+    // Store aktif diambil dari header X-Store-UID via StoreContext (bukan param).
     public function catalog(Request $request): JsonResponse
     {
-        $multistore = StoreContext::enabled();
-        $storeUid = $multistore ? StoreContext::uid() : null;
+        $storeUid = StoreContext::uid();
 
         $query = Product::query()->with(['category', 'brand']);
 
-        // Hanya product yang belum ada di store aktif (untuk assign ke pivot)
-        if ($request->boolean('unassigned') && $multistore && $storeUid) {
+        // Default: exclude product yang sudah ada di store aktif (header).
+        // Pass ?include_assigned=1 untuk lihat semua product master.
+        if (!$request->boolean('include_assigned') && $storeUid) {
             $query->whereDoesntHave('productStores', fn ($q) => $q->where('store_uid', $storeUid));
         }
 
