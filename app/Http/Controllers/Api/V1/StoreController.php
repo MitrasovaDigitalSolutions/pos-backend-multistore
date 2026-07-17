@@ -155,7 +155,11 @@ class StoreController extends Controller
     public function users(Request $request, string $store_uid): JsonResponse
     {
         $store = Store::findOrFail($store_uid);
-        return response()->json($store->users()->with('roles')->get());
+        $users = $store->users()->with('roles')->get();
+        $users->each(function ($user) {
+            $user->roles = $user->roles->pluck('name')->all();
+        });
+        return response()->json($users);
     }
 
     public function assignUsers(Request $request, string $store_uid): JsonResponse
@@ -178,7 +182,11 @@ class StoreController extends Controller
             }
         }
 
-        return response()->json($store->users()->with('roles')->get());
+        $users = $store->users()->with('roles')->get();
+        $users->each(function ($user) {
+            $user->roles = $user->roles->pluck('name')->all();
+        });
+        return response()->json($users);
     }
 
     public function detachUser(Request $request, string $store_uid, string $user_uid): JsonResponse
