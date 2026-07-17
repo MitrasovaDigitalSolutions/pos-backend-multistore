@@ -61,4 +61,11 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(Store::class, 'user_stores', 'user_uid', 'store_uid');
     }
+
+    public function getRoleNamesAttribute(): array
+    {
+        return $this->roles->pluck('name')->all();
+    }
+
+    protected $appends = ['role_names'];
 }
