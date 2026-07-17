@@ -157,7 +157,9 @@ class StoreController extends Controller
         $store = Store::findOrFail($store_uid);
         $users = $store->users()->with('roles')->get();
         $users->each(function ($user) {
-            $user->roles = $user->roles->pluck('name')->all();
+            $names = $user->roles->pluck('name')->all();
+            $user->unsetRelation('roles');
+            $user->roles = $names;
         });
         return response()->json($users);
     }
@@ -184,7 +186,9 @@ class StoreController extends Controller
 
         $users = $store->users()->with('roles')->get();
         $users->each(function ($user) {
-            $user->roles = $user->roles->pluck('name')->all();
+            $names = $user->roles->pluck('name')->all();
+            $user->unsetRelation('roles');
+            $user->roles = $names;
         });
         return response()->json($users);
     }
