@@ -28,10 +28,10 @@ class StockTransferItem extends Model
     protected $casts = [
         'kuantitas' => 'float',
         'kuantitas_diterima' => 'float',
-        'stok_sebelum_source' => 'decimal:3',
-        'stok_sesudah_source' => 'decimal:3',
-        'stok_sebelum_dest' => 'decimal:3',
-        'stok_sesudah_dest' => 'decimal:3',
+        'stok_sebelum_source' => 'float',
+        'stok_sesudah_source' => 'float',
+        'stok_sebelum_dest' => 'float',
+        'stok_sesudah_dest' => 'float',
         'harga_beli_avg' => 'integer',
     ];
 
