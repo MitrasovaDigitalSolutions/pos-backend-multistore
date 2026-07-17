@@ -1,0 +1,294 @@
+{
+    "/api/v1/inventory/stock-transfers": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" }
+        ],
+        "get": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "List stock transfers",
+            "description": "Daftar transfer stok yang visible ke store aktif (header X-Store-UID). Filter direction: outgoing (store sebagai source), incoming (store sebagai destination), atau keduanya (default). Filter status opsional. Permission: view_stock_transfers atau manage_stock_transfers.",
+            "parameters": [
+                {
+                    "name": "direction",
+                    "in": "query",
+                    "required": false,
+                    "description": "Arah transfer relatif ke store aktif. outgoing = store sebagai source, incoming = store sebagai destination. Kosong = keduanya.",
+                    "schema": { "type": "string", "enum": ["outgoing", "incoming"] }
+                },
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "description": "Filter berdasarkan status transfer.",
+                    "schema": { "type": "string", "enum": ["draft", "in_transit", "received", "cancelled"] }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "integer", "default": 15, "minimum": 1 }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "description": "Page number for pagination.",
+                    "schema": { "type": "integer", "default": 1, "minimum": 1 }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Paginated list of stock transfers.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": { "$ref": "#/components/schemas/StockTransfer" }
+                                    },
+                                    "meta": { "type": "object" },
+                                    "links": { "type": "object" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden (no view_stock_transfers permission)." }
+            }
+        },
+        "post": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Create a draft stock transfer",
+            "description": "Buat transfer stok draft (belum mutasi stok). Source store = store aktif dari header X-Store-UID. Policy: hanya pusat ↔ cabang yang boleh; cabang ↔ cabang dilarang. Destination tidak boleh sama dengan source. Produk jasa tidak bisa di-transfer. Permission: manage_stock_transfers.",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["store_uid_destination", "items"],
+                            "properties": {
+                                "store_uid_destination": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID toko tujuan. Harus aktif."
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "nullable": true
+                                },
+                                "items": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["product_uid", "kuantitas"],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "kuantitas": {
+                                                "type": "number",
+                                                "minimum": 0.001
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Transfer draft berhasil dibuat.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": { "$ref": "#/components/schemas/StockTransfer" },
+                                    "message": { "type": "string", "example": "Transfer stok berhasil dibuat (draft). Lakukan finalize untuk mengirim." },
+                                    "status": { "type": "string", "example": "success" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden (no manage_stock_transfers permission)." },
+                "422": {
+                    "description": "Validasi gagal (destination = source, cabang ↔ cabang, produk jasa, dst)."
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "get": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Show stock transfer detail",
+            "description": "Detail transfer stok beserta items, source/destination store, dan source/destination user. Permission: view_stock_transfers atau manage_stock_transfers.",
+            "responses": {
+                "200": {
+                    "description": "Detail transfer.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": { "$ref": "#/components/schemas/StockTransfer" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden." },
+                "404": { "description": "Transfer tidak ditemukan." }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/finalize": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Finalize (kirim) stock transfer",
+            "description": "Commit OUT — decrement stok source, buat transfer_out movements, set status in_transit. Hanya bisa untuk transfer status draft. Store aktif (X-Store-UID) harus = source store. Stok source harus cukup. Permission: manage_stock_transfers.",
+            "responses": {
+                "200": {
+                    "description": "Transfer dikirim (in_transit).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": { "$ref": "#/components/schemas/StockTransfer" },
+                                    "message": { "type": "string", "example": "Transfer stok berhasil dikirim. Menunggu konfirmasi toko tujuan." },
+                                    "status": { "type": "string", "example": "success" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden (store aktif bukan source, atau no permission)." },
+                "422": { "description": "Status bukan draft, atau stok tidak cukup." },
+                "404": { "description": "Transfer tidak ditemukan." }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/receive": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Receive (terima) stock transfer",
+            "description": "Confirm IN — increment stok destination, buat transfer_in movements, set status received. Hanya bisa untuk transfer status in_transit. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source (harga_beli_avg, harga_jual, harga_beli, margin). Permission: manage_stock_transfers.",
+            "responses": {
+                "200": {
+                    "description": "Transfer diterima.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": { "$ref": "#/components/schemas/StockTransfer" },
+                                    "message": { "type": "string", "example": "Transfer stok berhasil diterima." },
+                                    "status": { "type": "string", "example": "success" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden (store aktif bukan destination, atau no permission)." },
+                "422": { "description": "Status bukan in_transit." },
+                "404": { "description": "Transfer tidak ditemukan." }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/cancel": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Cancel stock transfer",
+            "description": "Batalkan transfer yang in_transit. Stok source dikembalikan. Hanya bisa untuk status in_transit (sebelum diterima). Store aktif (X-Store-UID) harus = source store. Permission: manage_stock_transfers.",
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "alasan": {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "nullable": true,
+                                    "description": "Alasan pembatalan (opsional)."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Transfer dibatalkan, stok source dikembalikan.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": { "$ref": "#/components/schemas/StockTransfer" },
+                                    "message": { "type": "string", "example": "Transfer stok berhasil dibatalkan. Stok asal telah dikembalikan." },
+                                    "status": { "type": "string", "example": "success" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden (store aktif bukan source, atau no permission)." },
+                "422": { "description": "Status bukan in_transit." },
+                "404": { "description": "Transfer tidak ditemukan." }
+            }
+        }
+    }
+}

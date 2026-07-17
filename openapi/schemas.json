@@ -3033,5 +3033,108 @@
                 "default": true
             }
         }
+    },
+    "StockTransfer": {
+        "type": "object",
+        "properties": {
+            "uid": {
+                "type": "string",
+                "format": "uuid",
+                "example": "a24400e3-f83c-44c0-9385-84b917e1e0c7"
+            },
+            "store_uid_source": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Toko asal (pengirim)."
+            },
+            "store_uid_destination": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Toko tujuan (penerima)."
+            },
+            "nomor_transfer": {
+                "type": "string",
+                "example": "TRF-20260716-AB12"
+            },
+            "status": {
+                "type": "string",
+                "enum": ["draft", "in_transit", "received", "cancelled"],
+                "example": "draft"
+            },
+            "user_uid_source": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+            },
+            "user_uid_destination": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+            },
+            "catatan": {
+                "type": "string",
+                "nullable": true,
+                "maxLength": 500
+            },
+            "tanggal_kirim": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+            },
+            "tanggal_terima": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+            },
+            "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+            },
+            "source_store": {
+                "$ref": "#/components/schemas/Store"
+            },
+            "destination_store": {
+                "$ref": "#/components/schemas/Store"
+            },
+            "source_user": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                    "uid": { "type": "string", "format": "uuid" },
+                    "nama": { "type": "string" }
+                }
+            },
+            "destination_user": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                    "uid": { "type": "string", "format": "uuid" },
+                    "nama": { "type": "string" }
+                }
+            },
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "uid": { "type": "string", "format": "uuid" },
+                        "product_uid": { "type": "string", "format": "uuid" },
+                        "kuantitas": { "type": "number", "example": 10 },
+                        "harga_beli_avg": { "type": "number", "nullable": true },
+                        "stok_sebelum_source": { "type": "number", "nullable": true },
+                        "stok_sesudah_source": { "type": "number", "nullable": true },
+                        "stok_sebelum_dest": { "type": "number", "nullable": true },
+                        "stok_sesudah_dest": { "type": "number", "nullable": true },
+                        "product": { "$ref": "#/components/schemas/Product" }
+                    }
+                }
+            }
+        }
     }
 }

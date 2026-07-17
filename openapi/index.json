@@ -91,6 +91,10 @@
         {
             "name": "Chart of Accounts",
             "description": "Endpoints for managing Chart of Accounts (CoA)"
+        },
+        {
+            "name": "Stock Transfers",
+            "description": "Inter-store stock transfer (draft, finalize, receive, cancel). Pusat ↔ cabang only."
         }
     ],
     "components": {
