@@ -154,10 +154,12 @@ class StockTransferService
     }
 
     /**
-     * Receive: destination confirms IN — increment destination stock, create transfer_in movements.
+     * Receive: destination confirms IN — increment destination stock by ACTUAL received qty, create transfer_in movements.
      * StoreContext::uid() = destination store (user at destination sends X-Store-UID=destination).
+     * Body opsional: items: [{ product_uid, kuantitas_diterima?, keterangan? }]. Default kuantitas_diterima = kuantitas.
+     * Gap (kuantitas - diterima) = discrepancy (barang hilang/rusak di jalan), tercatat di item, tidak auto-return.
      */
-    public function receive(StockTransfer $transfer): JsonResponse
+    public function receive(StockTransfer $transfer, array $received = []): JsonResponse
     {
         if ($transfer->status !== 'in_transit') {
             throw ValidationException::withMessages([
@@ -170,7 +172,13 @@ class StockTransferService
             abort(403, 'Anda tidak memiliki akses ke toko tujuan transfer ini.');
         }
 
-        $transfer = DB::transaction(function () use ($transfer, $destUid) {
+        // Map product_uid -> { kuantitas_diterima, keterangan } dari body.
+        $receivedMap = [];
+        foreach ($received['items'] ?? [] as $r) {
+            $receivedMap[$r['product_uid']] = $r;
+        }
+
+        $transfer = DB::transaction(function () use ($transfer, $destUid, $receivedMap) {
             $transfer->load('items');
 
             foreach ($transfer->items as $item) {
@@ -178,6 +186,12 @@ class StockTransferService
                 if (!$product || $product->is_jasa) {
                     continue;
                 }
+
+                $req = $receivedMap[$item->product_uid] ?? [];
+                $diterima = isset($req['kuantitas_diterima'])
+                    ? (float) $req['kuantitas_diterima']
+                    : (float) $item->kuantitas;
+                $diterima = max($diterima, 0);
 
                 // ponytail: seed pivot tujuan dari harga store asal (bukan master), supaya
                 // toko tujuan dapat harga_beli_avg/harga_jual/margin yang sama dengan pusat saat itu.
@@ -190,13 +204,14 @@ class StockTransferService
                     $rec->margin = $sourceRec->margin;
                 }
                 $stokSebelum = (float) $rec->stok;
-                $kuantitas = (float) $item->kuantitas;
-                $stokSesudah = $stokSebelum + $kuantitas;
+                $stokSesudah = $stokSebelum + $diterima;
 
                 $rec->stok = $stokSesudah;
                 $rec->save();
 
                 $item->update([
+                    'kuantitas_diterima' => $diterima,
+                    'keterangan' => $req['keterangan'] ?? null,
                     'stok_sebelum_dest' => $stokSebelum,
                     'stok_sesudah_dest' => $stokSesudah,
                 ]);
@@ -205,7 +220,7 @@ class StockTransferService
                     'store_uid' => $destUid,
                     'product_uid' => $product->uid,
                     'tipe' => 'transfer_in',
-                    'kuantitas' => $kuantitas,
+                    'kuantitas' => $diterima,
                     'stok_sebelum' => $stokSebelum,
                     'stok_sesudah' => $stokSesudah,
                     'referensi_uid' => $transfer->uid,

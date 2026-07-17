@@ -16,6 +16,8 @@ class StockTransferItem extends Model
         'stock_transfer_uid',
         'product_uid',
         'kuantitas',
+        'kuantitas_diterima',
+        'keterangan',
         'stok_sebelum_source',
         'stok_sesudah_source',
         'stok_sebelum_dest',
@@ -25,6 +27,7 @@ class StockTransferItem extends Model
 
     protected $casts = [
         'kuantitas' => 'decimal:3',
+        'kuantitas_diterima' => 'decimal:3',
         'stok_sebelum_source' => 'decimal:3',
         'stok_sesudah_source' => 'decimal:3',
         'stok_sebelum_dest' => 'decimal:3',

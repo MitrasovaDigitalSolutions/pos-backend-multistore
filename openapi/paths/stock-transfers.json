@@ -212,7 +212,44 @@
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
             "summary": "Receive (terima) stock transfer",
-            "description": "Confirm IN — increment stok destination, buat transfer_in movements, set status received. Hanya bisa untuk transfer status in_transit. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source (harga_beli_avg, harga_jual, harga_beli, margin). Permission: manage_stock_transfers.",
+            "description": "Confirm IN — increment stok destination sebesar kuantitas aktual yang diterima, buat transfer_in movements, set status received. Hanya bisa untuk transfer status in_transit. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source (harga_beli_avg, harga_jual, harga_beli, margin). Permission: manage_stock_transfers. Body opsional: isi items kalau ada barang yang tidak sampai (hilang/rusak di jalan). Gap (kuantitas - kuantitas_diterima) tercatat sebagai discrepancy, tidak auto-return ke source.",
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "description": "Isi hanya kalau ada kuantitas aktual yang berbeda dari permintaan. Kalau dikosongkan, semua diterima penuh.",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["product_uid"],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "kuantitas_diterima": {
+                                                "type": "number",
+                                                "minimum": 0,
+                                                "description": "Kuantitas aktual yang sampai. Default = kuantitas permintaan (terima penuh)."
+                                            },
+                                            "keterangan": {
+                                                "type": "string",
+                                                "maxLength": 500,
+                                                "nullable": true,
+                                                "description": "Keterangan discrepancy (mis. 'rusak di jalan', 'hilang 2')."
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "responses": {
                 "200": {
                     "description": "Transfer diterima.",

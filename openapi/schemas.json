@@ -3126,6 +3126,8 @@
                         "uid": { "type": "string", "format": "uuid" },
                         "product_uid": { "type": "string", "format": "uuid" },
                         "kuantitas": { "type": "number", "example": 10 },
+                        "kuantitas_diterima": { "type": "number", "nullable": true, "example": 8, "description": "Kuantitas aktual yang sampai. Null = belum receive. Gap = discrepancy." },
+                        "keterangan": { "type": "string", "nullable": true, "description": "Keterangan discrepancy per item (mis. rusak/hilang di jalan)." },
                         "harga_beli_avg": { "type": "number", "nullable": true },
                         "stok_sebelum_source": { "type": "number", "nullable": true },
                         "stok_sesudah_source": { "type": "number", "nullable": true },
