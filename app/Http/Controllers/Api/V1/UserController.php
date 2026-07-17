@@ -95,7 +95,7 @@ class UserController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = User::query()->with(['roles', 'permissions']);
+        $query = User::query()->with(['roles', 'permissions', 'stores']);
 
         // Scope to active store in multistore mode (unless explicitly bypassed)
         if (StoreContext::enabled() && StoreContext::uid() && !$request->boolean('all_stores')) {
@@ -181,7 +181,7 @@ class UserController extends Controller
      */
     public function show(User $user_uid): JsonResponse
     {
-        $user_uid->load(['roles', 'permissions']);
+        $user_uid->load(['roles', 'permissions', 'stores']);
         return $this->responseSuccess(new UserResource($user_uid), 'Detail user berhasil dimuat.');
     }
 
