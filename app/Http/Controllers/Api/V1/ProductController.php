@@ -208,12 +208,13 @@ class ProductController extends Controller
         $threshold = (float) $request->input('threshold', 0.8);
         $limit = (int) $request->input('limit', 3);
 
-        // ponytail: similarity() trigram handle kata teracak lebih baik ketimbang similar_text.
+        // ponytail: word_similarity() bandingkan trigram query vs substring kontigu terbaik di target,
+        //   jadi "indomi goreng" cocok ke "Indomie Goreng" di "Indomie Goreng Spesial 85g" (0.81 vs similarity 0.46).
+        //   similarity() mentrimentum kata tambahan; word_similarity nggak. Ambil max keduanya buat aman.
         //   Upgrade path: kalau perlu phonetic Indonesia lebih akurat, ganti soundex -> metaphone.
-        //   soundex English-oriented, cuma buat narow phonetic candidate.
         $matches = Product::query()
             ->select('uid', 'nama', 'barcode')
-            ->selectRaw('similarity(nama, ?) AS sim', [$nama])
+            ->selectRaw('GREATEST(similarity(nama, ?), word_similarity(?, nama)) AS sim', [$nama, $nama])
             ->whereRaw('nama % ?', [$nama])
             ->orWhereRaw('soundex(nama) = soundex(?)', [$nama])
             ->orderByDesc('sim')
