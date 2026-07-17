@@ -177,7 +177,11 @@
                                                 "uid": { "type": "string", "format": "uuid", "example": "a24400e3-f83c-44c0-9385-84b917e1e0c7" },
                                                 "nama": { "type": "string", "example": "Indomie Goreng Spesial 85g" },
                                                 "barcode": { "type": "string", "nullable": true, "example": "8991002101059" },
-                                                "similarity": { "type": "number", "example": 0.875 }
+                                                "harga_jual": { "type": "integer", "example": 3500 },
+                                                "harga_beli": { "type": "integer", "example": 2800 },
+                                                "category": { "type": "string", "nullable": true, "example": "Mie Instan" },
+                                                "brand": { "type": "string", "nullable": true, "example": "Indomie" },
+                                                "similarity": { "type": "number", "example": 0.812 }
                                             }
                                         }
                                     }

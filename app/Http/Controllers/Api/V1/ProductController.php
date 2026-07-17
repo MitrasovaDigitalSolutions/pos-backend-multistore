@@ -213,8 +213,9 @@ class ProductController extends Controller
         //   similarity() mentrimentum kata tambahan; word_similarity nggak. Ambil max keduanya buat aman.
         //   Upgrade path: kalau perlu phonetic Indonesia lebih akurat, ganti soundex -> metaphone.
         $matches = Product::query()
-            ->select('uid', 'nama', 'barcode')
+            ->select('uid', 'nama', 'barcode', 'harga_jual', 'harga_beli', 'category_uid', 'brand_uid')
             ->selectRaw('GREATEST(similarity(nama, ?), word_similarity(?, nama)) AS sim', [$nama, $nama])
+            ->with(['category:uid,nama', 'brand:uid,nama'])
             ->whereRaw('nama % ?', [$nama])
             ->orWhereRaw('soundex(nama) = soundex(?)', [$nama])
             ->orderByDesc('sim')
@@ -225,6 +226,10 @@ class ProductController extends Controller
                 'uid' => $p->uid,
                 'nama' => $p->nama,
                 'barcode' => $p->barcode,
+                'harga_jual' => $p->harga_jual,
+                'harga_beli' => $p->harga_beli,
+                'category' => $p->category?->nama,
+                'brand' => $p->brand?->nama,
                 'similarity' => round((float) $p->sim, 4),
             ])
             ->values();
