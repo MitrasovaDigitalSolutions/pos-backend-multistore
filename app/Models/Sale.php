@@ -112,9 +112,9 @@ class Sale extends Model
             // When a sale is voided
             if ($oldStatus !== 'void' && $newStatus === 'void') {
                 // Create reversal entries instead of deleting
-                $originalSession = CashDrawerSession::find($sale->cash_drawer_session_uid);
+                $originalSession = CashDrawerSession::withoutGlobalScopes()->find($sale->cash_drawer_session_uid);
                 
-                CashLedger::where('sale_uid', $sale->uid)->get()->each(function ($ledger) use ($sale, $originalSession) {
+                CashLedger::withoutGlobalScopes()->where('sale_uid', $sale->uid)->get()->each(function ($ledger) use ($sale, $originalSession) {
                     $isPhysicalCash = $ledger->cash_account_uid === AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_REGISTER_UID);
                     $targetAccountUid = $ledger->cash_account_uid;
                     
@@ -141,8 +141,9 @@ class Sale extends Model
                     if (!$product || $product->is_jasa) {
                         continue;
                     }
-                    $stokSebelum = $product->stok;
-                    $product->increment('stok', $item->kuantitas);
+                    $rec = $product->stockPriceRecord($sale->store_uid);
+                    $stokSebelum = (float) $rec->stok;
+                    $rec->increment('stok', $item->kuantitas);
 
                     StockMovement::create([
                         'store_uid' => $sale->store_uid,
@@ -160,7 +161,7 @@ class Sale extends Model
                 
                 // Handle Member debt
                 if ($sale->member_uid && $sale->debt_amount > 0) {
-                    $member = Member::where('uid', $sale->member_uid)->first();
+                    $member = Member::withoutGlobalScopes()->where('uid', $sale->member_uid)->first();
                     if ($member) {
                         $member->decrement('hutang', $sale->debt_amount);
                     }
@@ -169,7 +170,11 @@ class Sale extends Model
                 // Handle CashDrawer
                 $cashPayment = (int) $sale->cash_amount;
                 if ($cashPayment > 0 && $originalSession && $originalSession->status === 'open') {
-                    $activeShift = CashDrawerSession::where('user_uid', $sale->user_uid)->where('status', 'open')->first();
+                    $activeShift = CashDrawerSession::withoutGlobalScopes()
+                        ->where('user_uid', $sale->user_uid)
+                        ->where('store_uid', $sale->store_uid)
+                        ->where('status', 'open')
+                        ->first();
                     if ($activeShift) {
                         CashDrawerMovement::create([
                             'cash_drawer_session_uid' => $activeShift->uid,

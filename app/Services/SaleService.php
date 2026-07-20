@@ -8,6 +8,7 @@ use App\Models\Member;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,8 +25,9 @@ class SaleService
     public function createSale(Request $request): JsonResponse
     {
         // Idempotency check for offline sync retries
+        // ponytail: bypass BelongsToStore scope — a retry may arrive under a different header store.
         if ($request->filled('uid')) {
-            $existingSale = Sale::with(['items.product', 'user'])->find($request->input('uid'));
+            $existingSale = Sale::withoutGlobalScopes()->with(['items.product', 'user'])->find($request->input('uid'));
             if ($existingSale) {
                 return $this->responseSuccess($existingSale, 'Transaksi sudah disinkronisasi sebelumnya.', 200);
             }
@@ -107,7 +109,7 @@ class SaleService
 
             $transaction = new Sale([
                 'uid' => $validated['uid'] ?? (string) Str::uuid(),
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid() ?? $request->user()->store_uid,
                 'user_uid' => $request->user()->uid,
                 'nomor_transaksi' => $nomorTransaksi,
                 'nama_transaksi' => $validated['nama_transaksi'] ?? null,
@@ -157,7 +159,7 @@ class SaleService
                     ]);
                 }
 
-                $storeUid = $request->user()->store_uid;
+                $storeUid = $transaction->store_uid;
                 $ps = $product->storeRecord($storeUid);
 
                 $hargaSatuan = ($product->is_jasa && isset($itemData['harga_satuan']))
@@ -520,7 +522,7 @@ class SaleService
             ]);
         }
 
-        $storeUid = $user->store_uid;
+        $storeUid = $transaction->store_uid;
 
         foreach ($transaction->items as $item) {
             $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
