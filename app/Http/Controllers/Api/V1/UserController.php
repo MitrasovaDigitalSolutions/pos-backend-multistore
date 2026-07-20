@@ -99,11 +99,17 @@ class UserController extends Controller
 
         // Scope to active store in multistore mode.
         // Admin may fetch all users when no store header is sent; a store header still scopes them.
+        // Non-admin must send X-Store-UID; without it we refuse instead of guessing.
         $storeUid = StoreContext::uid();
         $isAdmin = $request->user()?->hasRole('admin') ?? false;
-        if (StoreContext::enabled() && $storeUid && !$request->boolean('all_stores')) {
-            if (!$isAdmin || $request->header('X-Store-UID')) {
-                $query->whereHas('stores', fn($q) => $q->where('store_uid', $storeUid));
+        if (StoreContext::enabled()) {
+            if (!$isAdmin && !$storeUid) {
+                abort(400, 'Header X-Store-UID wajib diisi untuk mengambil daftar user.');
+            }
+            if ($storeUid && !$request->boolean('all_stores')) {
+                if (!$isAdmin || $request->header('X-Store-UID')) {
+                    $query->whereHas('stores', fn($q) => $q->where('store_uid', $storeUid));
+                }
             }
         }
 
