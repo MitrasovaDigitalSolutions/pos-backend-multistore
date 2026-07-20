@@ -19,12 +19,14 @@ class UserResource extends JsonResource
         $stores = $this->whenLoaded('stores', function () {
             if ($this->hasRole('admin')) {
                 return Store::where('is_active', true)->get()->map(fn ($s) => [
+                    'uid' => $s->uid,
                     'nama' => $s->nama,
                     'is_central' => $s->is_central ?? false,
                 ]);
             }
 
             return $this->stores->map(fn ($s) => [
+                'uid' => $s->uid,
                 'nama' => $s->nama,
                 'is_central' => $s->is_central ?? false,
             ]);
