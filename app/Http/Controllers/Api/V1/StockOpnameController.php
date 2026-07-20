@@ -183,7 +183,7 @@ class StockOpnameController extends Controller
                 $product = Product::where('uid', $itemData['product_uid'])->first();
 
                 if ($product) {
-                    $stokSistem = $product->stok;
+                    $stokSistem = (float) $product->stockPriceRecord(StoreContext::uid())->stok;
                     $stokFisik = $itemData['stok_fisik'];
                     $selisih = $stokFisik - $stokSistem;
 

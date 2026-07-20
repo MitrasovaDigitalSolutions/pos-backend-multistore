@@ -534,12 +534,13 @@ class ProductController extends Controller
         $svg = BarcodeGenerator::getSvg($barcodeText, 40, 2);
         
         $labels = [];
+        $hargaJual = (int) $product->stockPriceRecord(StoreContext::uid())->harga_jual;
         for ($i = 0; $i < $qty; $i++) {
             $labels[] = [
                 'nama' => $product->nama,
                 'barcode' => $barcodeText,
                 'svg' => $svg,
-                'harga' => $product->harga,
+                'harga' => $hargaJual,
                 'brand' => $product->brand?->nama ?: $product->merek ?: 'MSG POS',
             ];
         }
@@ -581,13 +582,14 @@ class ProductController extends Controller
             }
 
             $svg = BarcodeGenerator::getSvg($barcodeText, 40, 2);
+            $hargaJual = (int) $product->stockPriceRecord(StoreContext::uid())->harga_jual;
 
             for ($i = 0; $i < $qty; $i++) {
                 $labels[] = [
                     'nama' => $product->nama,
                     'barcode' => $barcodeText,
                     'svg' => $svg,
-                    'harga' => $product->harga,
+                    'harga' => $hargaJual,
                     'brand' => $product->brand?->nama ?: $product->merek ?: 'MSG POS',
                 ];
             }

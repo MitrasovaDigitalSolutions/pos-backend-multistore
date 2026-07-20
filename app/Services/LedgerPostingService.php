@@ -353,7 +353,8 @@ class LedgerPostingService
             return $lines;
         }
 
-        $hargaPokok = (float) ($product->harga_beli_avg ?: $product->harga_beli ?: 0);
+        $stockRecord = $product->stockPriceRecord($movement->store_uid);
+        $hargaPokok = (float) ($stockRecord->harga_beli_avg ?: $stockRecord->harga_beli ?: 0);
         if ($hargaPokok <= 0) {
             return $lines;
         }

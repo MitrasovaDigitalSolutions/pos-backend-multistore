@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Product;
+use App\Support\StoreContext;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -30,6 +31,7 @@ class ProductExport implements FromQuery, WithHeadings, WithMapping
                 'is_jasa',
                 'created_at',
             ])
+            ->with(['productStores' => fn ($q) => $q->where('store_uid', StoreContext::uid())])
             ->orderBy('nama', 'asc');
     }
 
@@ -55,6 +57,8 @@ class ProductExport implements FromQuery, WithHeadings, WithMapping
 
     public function map($product): array
     {
+        $ps = $product->productStores->first();
+
         return [
             $product->uid,
             $product->category_uid,
@@ -62,10 +66,10 @@ class ProductExport implements FromQuery, WithHeadings, WithMapping
             $product->nama,
             $product->merek,
             $product->barcode,
-            (int) $product->stok,
-            (int) $product->harga_beli,
-            (int) $product->harga_jual,
-            (float) $product->margin,
+            $ps ? (int) $ps->stok : (int) $product->stok,
+            $ps ? (int) $ps->harga_beli : (int) $product->harga_beli,
+            $ps ? (int) $ps->harga_jual : (int) $product->harga_jual,
+            $ps ? (float) $ps->margin : (float) $product->margin,
             $product->status,
             $product->image_url,
             $product->is_jasa ? 'Jasa' : 'Produk',
