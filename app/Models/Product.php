@@ -210,21 +210,17 @@ class Product extends Model
      */
     public function storeRecordOrCreate(string $storeUid): ProductStore
     {
-        $ps = $this->storeRecord($storeUid);
-
-        if ($ps) {
-            return $ps;
-        }
-
-        return $this->productStores()->create([
-            'store_uid' => $storeUid,
-            'stok' => $this->stok ?? 0,
-            'harga_beli' => $this->harga_beli ?? 0,
-            'harga_jual' => $this->harga_jual ?? 0,
-            'harga_beli_avg' => $this->harga_beli_avg,
-            'margin' => $this->margin ?? 0,
-            'status' => 'active',
-        ]);
+        return $this->productStores()->firstOrCreate(
+            ['store_uid' => $storeUid],
+            [
+                'stok' => $this->stok ?? 0,
+                'harga_beli' => $this->harga_beli ?? 0,
+                'harga_jual' => $this->harga_jual ?? 0,
+                'harga_beli_avg' => $this->harga_beli_avg,
+                'margin' => $this->margin ?? 0,
+                'status' => 'active',
+            ]
+        );
     }
 
     /**
