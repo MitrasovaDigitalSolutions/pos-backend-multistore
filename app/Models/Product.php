@@ -210,17 +210,23 @@ class Product extends Model
      */
     public function storeRecordOrCreate(string $storeUid): ProductStore
     {
-        return $this->productStores()->firstOrCreate(
-            ['store_uid' => $storeUid],
-            [
-                'stok' => $this->stok ?? 0,
-                'harga_beli' => $this->harga_beli ?? 0,
-                'harga_jual' => $this->harga_jual ?? 0,
-                'harga_beli_avg' => $this->harga_beli_avg,
-                'margin' => $this->margin ?? 0,
-                'status' => 'active',
-            ]
-        );
+        try {
+            return $this->productStores()->firstOrCreate(
+                ['store_uid' => $storeUid],
+                [
+                    'stok' => $this->stok ?? 0,
+                    'harga_beli' => $this->harga_beli ?? 0,
+                    'harga_jual' => $this->harga_jual ?? 0,
+                    'harga_beli_avg' => $this->harga_beli_avg,
+                    'margin' => $this->margin ?? 0,
+                    'status' => 'active',
+                ]
+            );
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // If another concurrent request just created it between our SELECT and INSERT,
+            // the INSERT throws UniqueConstraintViolationException. Catch it and just fetch.
+            return $this->productStores()->where('store_uid', $storeUid)->first();
+        }
     }
 
     /**
