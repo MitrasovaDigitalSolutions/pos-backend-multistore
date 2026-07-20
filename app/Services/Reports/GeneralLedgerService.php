@@ -60,6 +60,7 @@ class GeneralLedgerService
 
         $mj = DB::table('manual_journal_lines')
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+            ->when($storeUid, fn($q) => $q->where('manual_journals.store_uid', $storeUid))
             ->select(
                 'manual_journal_lines.uid',
                 DB::raw('NULL as transaction_coa_mapping_uid'),
