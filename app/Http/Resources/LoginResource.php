@@ -17,6 +17,13 @@ class LoginResource extends JsonResource
             'store_uid' => $this->store_uid,
             'status' => $this->status,
             'roles' => $this->roles->pluck('name'),
+            'stores' => $this->whenLoaded('stores', function () {
+                return $this->stores->map(fn ($s) => [
+                    'uid' => $s->uid,
+                    'nama' => $s->nama,
+                    'is_central' => $s->is_central ?? false,
+                ]);
+            }),
         ];
     }
 }

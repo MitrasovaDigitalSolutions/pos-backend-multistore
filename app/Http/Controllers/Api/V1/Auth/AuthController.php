@@ -23,7 +23,7 @@ class AuthController extends Controller
     {
         $credentials = $request->only('username', 'password');
 
-        $user = User::where('username', $credentials['username'])->first();
+        $user = User::where('username', $credentials['username'])->with('stores')->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
             ActivityLog::create([
