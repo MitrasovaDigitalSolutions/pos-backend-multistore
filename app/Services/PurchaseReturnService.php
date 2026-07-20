@@ -45,7 +45,7 @@ class PurchaseReturnService
             $nomorRetur = $this->generateNomorRetur();
 
             $return = PurchaseReturn::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'nomor_retur' => $nomorRetur,
                 'stock_receiving_uid' => $stockReceivingId,
                 'supplier_uid' => $validated['supplier_uid'],
@@ -99,7 +99,7 @@ class PurchaseReturnService
 
             // Create draft return
             $return = PurchaseReturn::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'nomor_retur' => $nomorRetur,
                 'stock_receiving_uid' => $stockReceivingId,
                 'supplier_uid' => $validated['supplier_uid'],
@@ -161,7 +161,7 @@ class PurchaseReturnService
                 }
             }
 
-            $storeUid = $request->user()->store_uid;
+            $storeUid = StoreContext::uid();
 
             foreach ($return->items as $item) {
                 $product = $products->get($item->product_uid);
@@ -207,7 +207,7 @@ class PurchaseReturnService
 
                 if ($cashRefund > 0) {
                     PurchaseReturnSettlement::create([
-                        'store_uid' => $request->user()->store_uid,
+                        'store_uid' => StoreContext::uid(),
                         'purchase_return_uid' => $return->uid,
                         'resolution_type' => 'refund',
                         'amount' => $cashRefund,
@@ -219,7 +219,7 @@ class PurchaseReturnService
 
                 if ($creditRemainder > 0) {
                     PurchaseReturnSettlement::create([
-                        'store_uid' => $request->user()->store_uid,
+                        'store_uid' => StoreContext::uid(),
                         'purchase_return_uid' => $return->uid,
                         'resolution_type' => 'credit',
                         'amount' => $creditRemainder,
@@ -230,7 +230,7 @@ class PurchaseReturnService
                 }
             } elseif ($resolutionType === 'credit') {
                 PurchaseReturnSettlement::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'purchase_return_uid' => $return->uid,
                     'resolution_type' => 'credit',
                     'amount' => $return->total_nominal,
@@ -240,7 +240,7 @@ class PurchaseReturnService
                 ]);
             } elseif ($resolutionType === 'credit_note') {
                 SupplierCredit::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'supplier_uid' => $return->supplier_uid,
                     'amount' => $return->total_nominal,
                     'catatan' => $validated['catatan_penyelesaian'] ?? "Credit note dari retur {$return->nomor_retur}",
@@ -252,7 +252,7 @@ class PurchaseReturnService
                 }
 
                 $newReceiving = StockReceiving::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'purchase_order_uid' => $receiving->purchase_order_uid ?? null,
                     'nomor_penerimaan' => $exchNo,
                     'supplier_uid' => $return->supplier_uid,
@@ -378,7 +378,7 @@ class PurchaseReturnService
                 }
             }
 
-            $storeUid = $request->user()->store_uid;
+            $storeUid = StoreContext::uid();
 
             foreach ($return->items as $item) {
                 $product = $products->get($item->product_uid);
@@ -429,7 +429,7 @@ class PurchaseReturnService
 
                 if ($cashRefund > 0) {
                     PurchaseReturnSettlement::create([
-                        'store_uid' => $request->user()->store_uid,
+                        'store_uid' => StoreContext::uid(),
                         'purchase_return_uid' => $return->uid,
                         'resolution_type' => 'refund',
                         'amount' => $cashRefund,
@@ -441,7 +441,7 @@ class PurchaseReturnService
 
                 if ($creditRemainder > 0) {
                     PurchaseReturnSettlement::create([
-                        'store_uid' => $request->user()->store_uid,
+                        'store_uid' => StoreContext::uid(),
                         'purchase_return_uid' => $return->uid,
                         'resolution_type' => 'credit',
                         'amount' => $creditRemainder,
@@ -455,7 +455,7 @@ class PurchaseReturnService
                 $receivingId = $validated['stock_receiving_uid'] ?? $return->stock_receiving_uid;
                 
                 PurchaseReturnSettlement::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'purchase_return_uid' => $return->uid,
                     'resolution_type' => 'credit',
                     'amount' => $return->total_nominal,
@@ -466,7 +466,7 @@ class PurchaseReturnService
             } elseif ($resolutionType === 'credit_note') {
                 // Adds supplier credit balance record
                 SupplierCredit::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'supplier_uid' => $return->supplier_uid,
                     'amount' => $return->total_nominal,
                     'catatan' => $validated['catatan_penyelesaian'] ?? "Credit note dari retur {$return->nomor_retur}",
@@ -479,7 +479,7 @@ class PurchaseReturnService
                 }
 
                 $newReceiving = StockReceiving::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'purchase_order_uid' => $return->stockReceiving?->purchase_order_uid ?? null,
                     'nomor_penerimaan' => $exchNo,
                     'supplier_uid' => $return->supplier_uid,

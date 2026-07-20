@@ -290,10 +290,11 @@ class StockReceivingController extends Controller
                 continue;
             }
 
-            $hargaBeliLama = (int) $product->harga_beli;
+            $rec = $product->stockPriceRecord(StoreContext::uid());
+            $hargaBeliLama = (int) $rec->harga_beli;
             $hargaBeliBaru = (int) $itemData['harga_beli'];
-            $hargaJualLama = (int) $product->harga_jual;
-            $marginLama = (float) $product->margin;
+            $hargaJualLama = (int) $rec->harga_jual;
+            $marginLama = (float) $rec->margin;
 
             if ($marginLama > 0) {
                 $hargaJualSaran = (int) round($hargaBeliBaru * (1 + $marginLama / 100));
@@ -362,8 +363,8 @@ class StockReceivingController extends Controller
                 'uid' => $product->uid,
                 'nama' => $product->nama,
                 'barcode' => $product->barcode,
-                'harga_beli_terakhir' => $product->harga_beli,
-                'harga_jual' => $product->harga_jual,
+                'harga_beli_terakhir' => $product->stockPriceRecord(StoreContext::uid())->harga_beli,
+                'harga_jual' => $product->stockPriceRecord(StoreContext::uid())->harga_jual,
             ],
             'po_item' => $poItemInfo,
         ]);

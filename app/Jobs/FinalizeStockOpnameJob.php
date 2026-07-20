@@ -101,7 +101,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
                 $product = $products->get($item->product_uid);
 
                 if ($product && !$product->is_jasa) {
-                    $stokSistem = $product->stok;
+                    $stokSistem = (float) $product->stockPriceRecord($this->storeId)->stok;
                     $stokFisik  = $item->stok_fisik;
                     $selisih    = $stokFisik - $stokSistem;
 
@@ -143,7 +143,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
                         continue;
                     }
 
-                    $stokSistem = $product->stok; // authoritative value under lock
+                    $stokSistem = (float) $product->stockPriceRecord($this->storeId)->stok; // authoritative value under lock
                     $stokFisik  = $change['stok_fisik'];
                     $selisih    = $stokFisik - $stokSistem;
 
@@ -156,8 +156,9 @@ class FinalizeStockOpnameJob implements ShouldQueue
                     }
 
                     if ($selisih !== 0) {
-                        $product->stok = $stokFisik;
-                        $product->save();
+                        $rec = $product->stockPriceRecord($this->storeId);
+                        $rec->stok = $stokFisik;
+                        $rec->save();
 
                         StockMovement::create([
                             'store_uid'      => $this->storeId,

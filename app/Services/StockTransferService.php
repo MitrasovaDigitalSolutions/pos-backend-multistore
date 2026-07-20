@@ -58,10 +58,11 @@ class StockTransferService
                     ]);
                 }
 
+                $recTransfer = $product->stockPriceRecord(StoreContext::uid());
                 $transfer->items()->create([
                     'product_uid' => $item['product_uid'],
                     'kuantitas' => $item['kuantitas'],
-                    'harga_beli_avg' => $product->harga_beli_avg ?? $product->harga_beli ?? 0,
+                    'harga_beli_avg' => $recTransfer->harga_beli_avg ?? $recTransfer->harga_beli ?? 0,
                 ]);
             }
 

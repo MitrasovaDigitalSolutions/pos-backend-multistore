@@ -34,7 +34,7 @@ class StockReceivingService
                 $nomorPenerimaan = $this->generateNomorPenerimaan();
 
                 $receiving = StockReceiving::create([
-                    'store_uid' => $request->user()->store_uid,
+                    'store_uid' => StoreContext::uid(),
                     'purchase_order_uid' => $validated['purchase_order_uid'] ?? null,
                     'nomor_penerimaan' => $nomorPenerimaan,
                     'supplier_uid' => $supplierUid,
@@ -122,7 +122,7 @@ class StockReceivingService
             $nomorPenerimaan = $this->generateNomorPenerimaan();
 
             $receiving = StockReceiving::create([
-                'store_uid' => $request->user()->store_uid,
+                'store_uid' => StoreContext::uid(),
                 'purchase_order_uid' => $poId,
                 'nomor_penerimaan' => $nomorPenerimaan,
                 'supplier_uid' => $supplierUid,
@@ -361,7 +361,7 @@ class StockReceivingService
         }
 
         // Guard: linked payments / returns have their own GL & cash effects.
-        $linkedPayments = SupplierPayment::where('stock_receiving_uid', $receiving->uid)
+        $linkedPayments = SupplierPayment::withoutGlobalScopes()->where('stock_receiving_uid', $receiving->uid)
             ->where('status', '!=', 'void')
             ->exists();
         if ($linkedPayments) {
@@ -370,7 +370,7 @@ class StockReceivingService
             ], 422);
         }
 
-        $linkedReturns = PurchaseReturn::where('stock_receiving_uid', $receiving->uid)
+        $linkedReturns = PurchaseReturn::withoutGlobalScopes()->where('stock_receiving_uid', $receiving->uid)
             ->where('status', 'completed')
             ->exists();
         if ($linkedReturns) {
@@ -379,7 +379,7 @@ class StockReceivingService
             ], 422);
         }
 
-        $storeUid = $request->user()->store_uid;
+        $storeUid = $receiving->store_uid;
         $userUid = $request->user()->uid;
 
         DB::transaction(function () use ($receiving, $storeUid, $userUid) {
@@ -501,7 +501,7 @@ class StockReceivingService
                     ->keyBy('product_uid');
             }
 
-            $storeUid = $request->user()->store_uid;
+            $storeUid = StoreContext::uid();
 
             foreach ($receiving->items as $item) {
                 // Adjust stock and log movement
