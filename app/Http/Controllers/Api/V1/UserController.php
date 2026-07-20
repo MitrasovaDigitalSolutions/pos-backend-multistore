@@ -106,10 +106,8 @@ class UserController extends Controller
             if (!$isAdmin && !$storeUid) {
                 abort(400, 'Header X-Store-UID wajib diisi untuk mengambil daftar user.');
             }
-            if ($storeUid && !$request->boolean('all_stores')) {
-                if (!$isAdmin || $request->header('X-Store-UID')) {
-                    $query->whereHas('stores', fn($q) => $q->where('store_uid', $storeUid));
-                }
+            if ($storeUid && (!$isAdmin || $request->header('X-Store-UID'))) {
+                $query->whereHas('stores', fn($q) => $q->where('store_uid', $storeUid));
             }
         }
 
