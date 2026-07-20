@@ -4,6 +4,7 @@ namespace App\Services\Reports;
 
 use App\Models\Expense;
 use App\Models\Sale;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,10 +49,18 @@ class LabaRugiService
             ->map(function ($s) use ($dateExpression, $interval) {
                 // Fetch COGS of transactions completed on this date block
                 $salesCreatedDateExpression = str_replace('created_at', 'sales.created_at', $dateExpression);
-                $cogs = DB::table('sale_items')
+                $cogsQuery = DB::table('sale_items')
                     ->join('sales', 'sale_items.sale_uid', '=', 'sales.uid')
                     ->where('sales.status', 'completed')
-                    ->where(DB::raw($salesCreatedDateExpression), $s->date)
+                    ->where(DB::raw($salesCreatedDateExpression), $s->date);
+
+                // ponytail: scope COGS to the active store (sales Eloquent query is
+                // already scoped via BelongsToStore, but this raw DB query is not).
+                if ($storeUid = StoreContext::uid()) {
+                    $cogsQuery->where('sales.store_uid', $storeUid);
+                }
+
+                $cogs = $cogsQuery
                     ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as total_cogs')
                     ->value('total_cogs') ?: 0;
 
