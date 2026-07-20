@@ -50,6 +50,11 @@ class StoreSeeder extends Seeder
             $meta = collect($definition)->except('default')->all();
             AppSetting::setValue($key, $definition['default'] ?? null, $meta);
         }
+
+        // Override with actual store info so APP_NAME/ADDRESS/PHONE match
+        AppSetting::setValue(AppSetting::APP_NAME, $store->nama);
+        AppSetting::setValue(AppSetting::APP_ADDRESS, $store->alamat);
+        AppSetting::setValue(AppSetting::APP_PHONE, $store->telepon);
     }
 
     /**
