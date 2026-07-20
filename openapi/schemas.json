@@ -1646,10 +1646,6 @@
                 "type": "string",
                 "example": "Makanan Ringan"
             },
-            "store_uid": {
-                "type": "string",
-                "example": "1"
-            },
             "created_at": {
                 "type": "string",
                 "format": "date-time",
@@ -1677,10 +1673,6 @@
             "nama": {
                 "type": "string",
                 "example": "Indofood"
-            },
-            "store_uid": {
-                "type": "string",
-                "example": "1"
             },
             "created_at": {
                 "type": "string",
