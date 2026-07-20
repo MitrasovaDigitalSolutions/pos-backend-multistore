@@ -50,6 +50,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '4-1200', 'nama' => 'Pendapatan Lain-lain', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '4-1300', 'nama' => 'Diskon Penjualan', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '4-1400', 'nama' => 'Pendapatan Selisih Persediaan', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_uid' => null],
+            ['kode' => '4-1500', 'nama' => 'Pendapatan Selisih Kas', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_uid' => null],
 
             // BEBAN (Expense)
             ['kode' => '5-0000', 'nama' => 'BEBAN', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_uid' => null],
@@ -63,6 +64,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '5-1700', 'nama' => 'Beban Lain-lain', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '5-1800', 'nama' => 'Beban Pembelian', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '5-1900', 'nama' => 'Beban Selisih Persediaan', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_uid' => null],
+            ['kode' => '5-2000', 'nama' => 'Beban Kekurangan Kas', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_uid' => null],
         ];
 
         foreach ($accounts as $account) {

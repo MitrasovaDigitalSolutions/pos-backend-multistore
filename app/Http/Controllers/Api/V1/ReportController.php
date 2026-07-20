@@ -43,6 +43,11 @@ class ReportController extends Controller
         return $this->generalLedgerService->ledger($request);
     }
 
+    public function generalLedgerUnbalanced(Request $request): JsonResponse
+    {
+        return $this->generalLedgerService->ledgerUnbalanced($request);
+    }
+
     public function daily(Request $request): JsonResponse
     {
         return $this->summaryService->daily($request);

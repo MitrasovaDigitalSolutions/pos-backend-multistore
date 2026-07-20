@@ -22,6 +22,7 @@ class GeneralLedger extends Model
     protected $fillable = [
         'chart_of_account_uid',
         'transaction_coa_mapping_uid',
+        'balance_reference_uid',
         'transaction_date',
         'debit',
         'credit',
@@ -42,6 +43,11 @@ class GeneralLedger extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
+    }
+
+    public function balanceReference(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'balance_reference_uid', 'uid');
     }
 }
 

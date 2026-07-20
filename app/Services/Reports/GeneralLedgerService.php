@@ -6,6 +6,7 @@ use App\Models\ChartOfAccount;
 use App\Models\GeneralLedger;
 use App\Models\ManualJournalLine;
 use App\Models\TransactionCoaMapping;
+use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,8 @@ class GeneralLedgerService
 
         // ponytail: operational rows reference their mapping; resolve the CURRENT CoA at read time via
         // COALESCE(mapping CoA, direct CoA). No SQL JOIN — the ~20-row mapping map is resolved in PHP.
+        $storeUid = StoreContext::uid();
+
         $gl = DB::table('general_ledger')
             ->select(
                 'general_ledger.uid',
@@ -47,6 +50,8 @@ class GeneralLedgerService
                 'general_ledger.created_at',
                 DB::raw("'gl' as source"),
             )
+            ->when($storeUid, fn($q) => $q->where('general_ledger.store_uid', $storeUid))
+            ->whereNotNull('general_ledger.balance_reference_uid')
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
             ->whereDate('transaction_date', '<=', $endDate)
             ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) = ?', [$accountUid]))
@@ -130,6 +135,34 @@ class GeneralLedgerService
                 'last_page' => $paginated->lastPage(),
             ],
             'message' => 'Buku besar berhasil diambil.',
+            'status' => 'success',
+        ], 200);
+    }
+
+    /**
+     * List unbalanced GL entries (balance_reference_uid IS NULL).
+     * MULTISTORE: filter by store_uid from X-Store-UID header.
+     */
+    public function ledgerUnbalanced(Request $request): JsonResponse
+    {
+        $perPage = min((int) $request->query('per_page', 50), 200);
+        $storeUid = StoreContext::uid();
+
+        $rows = DB::table('general_ledger')
+            ->whereNull('balance_reference_uid')
+            ->when($storeUid, fn($q) => $q->where('store_uid', $storeUid))
+            ->orderBy('created_at')
+            ->paginate($perPage);
+
+        return response()->json([
+            'data' => $rows->items(),
+            'meta' => [
+                'current_page' => $rows->currentPage(),
+                'per_page' => $rows->perPage(),
+                'total' => $rows->total(),
+                'last_page' => $rows->lastPage(),
+            ],
+            'message' => 'Data dengan balance_reference_uid null berhasil diambil.',
             'status' => 'success',
         ], 200);
     }

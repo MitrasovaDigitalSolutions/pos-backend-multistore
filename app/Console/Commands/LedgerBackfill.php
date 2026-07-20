@@ -163,8 +163,11 @@ class LedgerBackfill extends Command
 
         $ledger->insertLines($openingLines);
 
+        $this->info('Linking balanced entries...');
+        $linked = $ledger->linkPending();
+
         $count = GeneralLedger::count();
-        $this->info("Done. general_ledger rows: {$count}");
+        $this->info("Done. {$count} general_ledger rows, {$linked} linked.");
         $this->info("Opening date: {$openingDate}, profit: {$profit}, modal: {$modal}");
 
         return self::SUCCESS;

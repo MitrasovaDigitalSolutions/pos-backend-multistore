@@ -14,6 +14,7 @@ use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
 use App\Models\TransactionCoaMapping;
+use App\Support\StoreContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -327,6 +328,14 @@ class LedgerPostingService
         $credit = $amount < 0 ? -$amount : 0;
         $this->addLine($lines, $coa, $date, $debit, $credit, 'cash_ledger', $l->uid, 'Kas (' . $l->kategori . ')', $this->mappingUidForSlot('cash_ledger', $cashSlot));
 
+        // ponytail: cash drawer shortage/overage get their own GL lines
+        // so the drawer shortfall/surplus is tracked as expense/revenue, not just a cash delta.
+        if ($l->kategori === 'shortage') {
+            $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_shortage', '5-2000'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Kekurangan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_shortage'));
+        } elseif ($l->kategori === 'overage') {
+            $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_overage', '4-1500'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Kelebihan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_overage'));
+        }
+
         return $lines;
     }
 
@@ -422,5 +431,134 @@ class LedgerPostingService
         }
 
         $this->insertLines($lines);
+        $this->linkReferenceGroup($refType, $model->uid);
+    }
+
+    // ponytail: link a group of GL rows that share a reference (e.g. a sale creates
+    // matching debit+credit). Sets balance_reference_uid = first row's uid
+    // on all rows in the group, marking them as "balanced together".
+    // BelongsToStore auto-scopes the Eloquent query — safe for multistore.
+    public function linkReferenceGroup(string $refType, ?string $refUid = null): void
+    {
+        $rows = GeneralLedger::where('reference_type', $refType)
+            ->whereNull('balance_reference_uid')
+            ->when($refUid !== null, fn($q) => $q->where('reference_uid', $refUid))
+            ->when($refUid === null, fn($q) => $q->whereNull('reference_uid'))
+            ->get(['uid', 'debit', 'credit']);
+
+        if ($rows->count() < 2 || round((float) $rows->sum('debit'), 2) !== round((float) $rows->sum('credit'), 2)) {
+            return;
+        }
+
+        DB::table('general_ledger')
+            ->whereIn('uid', $rows->pluck('uid'))
+            ->update(['balance_reference_uid' => $rows->first()->uid]);
+    }
+
+    // ponytail: bulk-link unlinked general_ledger rows by reference group.
+    // Called from artisan backfill + ledger:link-pending.
+    // MULTISTORE: when StoreContext is bound (HTTP), filter by store_uid.
+    // In CLI (no StoreContext), link globally (backfill runs for all stores).
+    public function linkPending(int $maxGroups = 0): int
+    {
+        $linked = 0;
+        $storeUid = \Illuminate\Support\Facades\App::bound(StoreContext::class) && StoreContext::enabled()
+            ? app(StoreContext::class)->uid()
+            : null;
+
+        $query = DB::table('general_ledger')
+            ->whereNull('balance_reference_uid')
+            ->when($storeUid, fn($q) => $q->where('store_uid', $storeUid))
+            ->select('reference_type', 'reference_uid')
+            ->selectRaw('COUNT(*) as cnt')
+            ->groupBy('reference_type', 'reference_uid')
+            ->orderBy('reference_type')
+            ->orderBy('reference_uid');
+
+        if ($maxGroups > 0) {
+            $query->limit($maxGroups);
+        }
+
+        $groups = $query->get();
+
+        foreach ($groups as $group) {
+            $query = GeneralLedger::where('reference_type', $group->reference_type)
+                ->when($group->reference_uid !== null, fn($q) => $q->where('reference_uid', $group->reference_uid))
+                ->when($group->reference_uid === null, fn($q) => $q->whereNull('reference_uid'))
+                ->whereNull('balance_reference_uid');
+
+            if ($storeUid) {
+                $query->where('store_uid', $storeUid);
+            }
+
+            $uids = $query->pluck('uid')->toArray();
+
+            if (!empty($uids)) {
+                $first = $uids[0];
+                DB::table('general_ledger')
+                    ->whereIn('uid', $uids)
+                    ->update(['balance_reference_uid' => $first]);
+                $linked += count($uids);
+            }
+        }
+
+        return $linked;
+    }
+
+    // ponytail: create balancing entries to offset an unbalanced general_ledger row.
+    // Accepts flat (single COA) or split (allocations array) mode via controller.
+    // MULTISTORE: copy store_uid from original entry to new balancing rows
+    // so they belong to the same store (DB::table insert bypasses BelongsToStore creating event).
+    public function balanceEntry(string $unbalancedUid, array $allocations): array
+    {
+        $original = GeneralLedger::where('uid', $unbalancedUid)->lockForUpdate()->firstOrFail();
+
+        if ($original->balance_reference_uid !== null) {
+            throw new \RuntimeException('Entry sudah memiliki balance_reference_uid.');
+        }
+
+        $target = (string) ((float) $original->debit > 0 ? $original->debit : $original->credit);
+        if (count($allocations) === 1 && !isset($allocations[0]['amount'])) {
+            $allocations[0]['amount'] = $target;
+        }
+
+        $toCents = static fn ($amount): int => (int) round((float) $amount * 100);
+        if (array_sum(array_map(fn ($allocation) => $toCents($allocation['amount'] ?? 0), $allocations)) !== $toCents($target)) {
+            throw new \RuntimeException('Total alokasi harus sama dengan nominal entry unbalanced.');
+        }
+
+        $coaNames = ChartOfAccount::whereIn('uid', array_column($allocations, 'chart_of_account_uid'))->pluck('nama', 'uid');
+        $now = now();
+        $rows = array_map(function ($allocation) use ($original, $unbalancedUid, $coaNames, $now) {
+            $uid = (string) Str::uuid();
+            $amount = $allocation['amount'];
+
+            return [
+                'uid' => $uid,
+                'chart_of_account_uid' => $allocation['chart_of_account_uid'],
+                'transaction_coa_mapping_uid' => $original->transaction_coa_mapping_uid,
+                'balance_reference_uid' => $unbalancedUid,
+                'transaction_date' => $original->transaction_date,
+                'debit' => (float) $original->credit > 0 ? $amount : 0,
+                'credit' => (float) $original->debit > 0 ? $amount : 0,
+                'reference_type' => $original->reference_type,
+                'reference_uid' => $original->reference_uid,
+                'description' => $coaNames[$allocation['chart_of_account_uid']],
+                'store_uid' => $original->store_uid, // MULTISTORE: copy from original
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }, $allocations);
+
+        DB::table('general_ledger')->insert($rows);
+        DB::table('general_ledger')->where('uid', $unbalancedUid)->update(['balance_reference_uid' => $unbalancedUid]);
+
+        return [
+            'original_uid' => $unbalancedUid,
+            'balancing_uid' => $rows[0]['uid'],
+            'balancing_uids' => array_column($rows, 'uid'),
+            'debit' => array_sum(array_column($rows, 'debit')),
+            'credit' => array_sum(array_column($rows, 'credit')),
+        ];
     }
 }
