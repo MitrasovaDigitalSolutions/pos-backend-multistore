@@ -12,6 +12,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // ponytail: Postgres-only; SQLite/SQL Server skip silently
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
         DB::statement('CREATE EXTENSION IF NOT EXISTS pg_trgm');
         DB::statement('CREATE EXTENSION IF NOT EXISTS fuzzystrmatch');
 
@@ -23,6 +28,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
         DB::statement('DROP INDEX IF EXISTS products_nama_trgm_idx');
         // ponytail: extension nggak di-drop karena mungkin dipakai tempat lain; drop manual kalau yakin.
     }
