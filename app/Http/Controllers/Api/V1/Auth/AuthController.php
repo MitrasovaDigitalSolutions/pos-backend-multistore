@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
+use App\Http\Resources\LoginResource;
 use App\Models\User;
 use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +23,7 @@ class AuthController extends Controller
     {
         $credentials = $request->only('username', 'password');
 
-        $user = User::where('username', $credentials['username'])->with('stores')->first();
+        $user = User::where('username', $credentials['username'])->first();
 
         if (!$user || !Hash::check($credentials['password'], $user->password)) {
             ActivityLog::create([
@@ -65,7 +66,7 @@ class AuthController extends Controller
             'data' => [
                 'access_token' => $token,
                 'token_type' => 'Bearer',
-                'user' => new UserResource($user),
+                'user' => new LoginResource($user),
             ],
             'status' => 'success'
         ]);
@@ -99,7 +100,7 @@ class AuthController extends Controller
 
         return response()->json([
             'data' => [
-                'user' => new UserResource($user),
+                'user' => new LoginResource($user),
             ],
             'message' => 'Profil berhasil dimuat.',
             'status' => 'success'
