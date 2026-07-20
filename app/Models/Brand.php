@@ -3,19 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 class Brand extends Model
 {
-    use BelongsToStore;
     use HasUuids;
 
     protected $primaryKey = 'uid';
 
-    protected $fillable = ['nama', 'store_uid'];
+    protected $fillable = ['nama'];
 
     public function products(): HasMany
     {

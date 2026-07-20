@@ -52,7 +52,6 @@ class BrandController extends Controller
 
         $brand = Brand::create([
             'nama' => $validated['nama'],
-            'store_uid' => StoreContext::uid(),
         ]);
 
         ActivityLog::log(
@@ -67,15 +66,11 @@ class BrandController extends Controller
 
     public function show(Brand $brand_uid): JsonResponse
     {
-        StoreContext::assertOwns($brand_uid);
-
         return $this->responseSuccess($brand_uid, 'Detail merek berhasil dimuat.');
     }
 
     public function update(Request $request, Brand $brand_uid): JsonResponse
     {
-        StoreContext::assertOwns($brand_uid);
-
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:255', Rule::unique('brands', 'nama')->ignore($brand_uid->uid, 'uid')],
         ]);
@@ -95,8 +90,6 @@ class BrandController extends Controller
 
     public function destroy(Brand $brand_uid): JsonResponse
     {
-        StoreContext::assertOwns($brand_uid);
-
         $brandName = $brand_uid->nama;
         $oldData = $brand_uid->toArray();
 

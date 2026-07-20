@@ -52,7 +52,6 @@ class CategoryController extends Controller
 
         $category = Category::create([
             'nama' => $validated['nama'],
-            'store_uid' => StoreContext::uid(),
         ]);
 
         ActivityLog::log(
@@ -67,15 +66,11 @@ class CategoryController extends Controller
 
     public function show(Category $category_uid): JsonResponse
     {
-        StoreContext::assertOwns($category_uid);
-
         return $this->responseSuccess($category_uid, 'Detail kategori berhasil dimuat.');
     }
 
     public function update(Request $request, Category $category_uid): JsonResponse
     {
-        StoreContext::assertOwns($category_uid);
-
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:255', Rule::unique('categories', 'nama')->ignore($category_uid->uid, 'uid')],
         ]);
@@ -95,8 +90,6 @@ class CategoryController extends Controller
 
     public function destroy(Category $category_uid): JsonResponse
     {
-        StoreContext::assertOwns($category_uid);
-
         $categoryName = $category_uid->nama;
         $oldData = $category_uid->toArray();
 
