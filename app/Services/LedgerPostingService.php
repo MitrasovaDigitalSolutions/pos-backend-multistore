@@ -208,7 +208,8 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $receiving->tanggal_terima->toDateString();
+        // ponytail: tanggal_terima is nullable; use now() as fallback for tests/edge cases
+        $date = $receiving->tanggal_terima ? $receiving->tanggal_terima->toDateString() : now()->toDateString();
         $nilai = (float) $receiving->nilai_faktur;
 
         if ($nilai > 0) {

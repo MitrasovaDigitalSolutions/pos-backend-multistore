@@ -59,7 +59,7 @@ class PurchaseReturnBulkTest extends TestCase
         ]);
 
         $payload = [
-            'stock_receiving_uid' => $receiving->uid,
+            'receiving_uid' => $receiving->uid,
             'supplier_uid' => $supplier->uid,
             'tanggal_retur' => now()->toDateString(),
             'catatan' => 'Test bulk return',

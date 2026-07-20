@@ -209,7 +209,7 @@ class VoidOperationalModulesTest extends TestCase
         // Attach a supplier payment to this receiving.
         $sp = $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receivingUid,
+                'receiving_uid' => $receivingUid,
                 'nominal' => 50000,
                 'tanggal_bayar' => now()->toDateString(),
                 'cash_account_uid' => $this->cashAccount->uid,

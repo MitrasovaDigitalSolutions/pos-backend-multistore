@@ -153,7 +153,7 @@ class OperationalVoidGlTest extends TestCase
 
         $createResponse = $this->actingAs($this->adminUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'nominal' => 100000,
                 'tanggal_bayar' => '2026-07-14',
                 'cash_account_uid' => $this->cashAccount->uid,

@@ -175,7 +175,7 @@ class GeneralLedgerTest extends TestCase
 
         $response->assertStatus(200);
         $mappings = $response->json('data');
-        $this->assertCount(24, $mappings); // seeder defines 24 mappings (21 original + 3 stock_movement added)
+        $this->assertCount(26, $mappings); // seeder defines 26 mappings (21 original + 3 stock_movement + 2 cash_ledger shortage/overage)
 
         $first = $mappings[0];
         $this->assertArrayHasKey('transaction_type', $first);

@@ -256,7 +256,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 2. Pay Partially (Rp 200.000)
         $response1 = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'nominal' => 200000,
                 'tanggal_bayar' => '2026-06-10',
                 'cash_account_uid' => $this->cashAccount->uid,
@@ -292,7 +292,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 4. Pay remaining (Rp 200.000)
         $response2 = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'nominal' => 200000,
                 'tanggal_bayar' => '2026-06-10',
                 'cash_account_uid' => $this->cashAccount->uid,
@@ -356,7 +356,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 1. Create Return Draft
         $responseReturn = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/return', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'supplier_uid' => $this->supplier->uid,
                 'tanggal_retur' => '2026-06-10',
                 'catatan' => 'Minyak bocor',
@@ -449,7 +449,7 @@ class PurchaseMenuFlowTest extends TestCase
         $responseFinalize = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson("/api/v1/purchase/return/{$return->uid}/finalize", [
                 'impact_type' => 'credit',
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
             ]);
 
         $responseFinalize->assertStatus(200);
@@ -825,7 +825,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 5. Test pay exceeding sisa_hutang should fail
         $payFailResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'nominal' => 350000, // exceeds 300k
                 'tanggal_bayar' => '2026-06-11',
                 'cash_account_uid' => $this->cashAccount->uid,
@@ -836,7 +836,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 6. Pay partially
         $payResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'nominal' => 100000,
                 'tanggal_bayar' => '2026-06-11',
                 'cash_account_uid' => $this->cashAccount->uid,
@@ -863,7 +863,7 @@ class PurchaseMenuFlowTest extends TestCase
         $scanReturnResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/return/scan', [
                 'barcode' => '8999999999999',
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
             ]);
         $scanReturnResponse->assertStatus(200)
             ->assertJsonPath('product.uid', $this->product->uid)
@@ -1207,7 +1207,7 @@ class PurchaseMenuFlowTest extends TestCase
         $finalizeResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson("/api/v1/purchase/return/{$return->uid}/finalize", [
                 'resolution_type' => 'credit',
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
             ]);
         $finalizeResponse->assertStatus(200);
 
@@ -1230,7 +1230,7 @@ class PurchaseMenuFlowTest extends TestCase
         // 4. Pay the remaining net debt of 864.800
         $payResponse = $this->actingAs($this->managerUser, 'sanctum')
             ->postJson('/api/v1/purchase/payment', [
-                'stock_receiving_uid' => $receiving->uid,
+                'receiving_uid' => $receiving->uid,
                 'nominal' => 864800,
                 'tanggal_bayar' => '2026-06-19',
                 'cash_account_uid' => $this->cashAccount->uid,
