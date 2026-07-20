@@ -97,9 +97,14 @@ class UserController extends Controller
     {
         $query = User::query()->with(['roles', 'permissions', 'stores']);
 
-        // Scope to active store in multistore mode (unless explicitly bypassed)
-        if (StoreContext::enabled() && StoreContext::uid() && !$request->boolean('all_stores')) {
-            $query->whereHas('stores', fn($q) => $q->where('store_uid', StoreContext::uid()));
+        // Scope to active store in multistore mode.
+        // Admin may fetch all users when no store header is sent; a store header still scopes them.
+        $storeUid = StoreContext::uid();
+        $isAdmin = $request->user()?->hasRole('admin') ?? false;
+        if (StoreContext::enabled() && $storeUid && !$request->boolean('all_stores')) {
+            if (!$isAdmin || $request->header('X-Store-UID')) {
+                $query->whereHas('stores', fn($q) => $q->where('store_uid', $storeUid));
+            }
         }
 
         // Search by name, username, or email
