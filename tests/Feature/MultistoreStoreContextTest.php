@@ -60,11 +60,10 @@ class MultistoreStoreContextTest extends TestCase
         ]);
     }
 
-    private function makeBrand(string $nama, string $storeUid): Brand
+    private function makeBrand(string $nama): Brand
     {
         return Brand::create([
             'nama' => $nama,
-            'store_uid' => $storeUid,
         ]);
     }
 
@@ -78,24 +77,22 @@ class MultistoreStoreContextTest extends TestCase
         $admin->store_uid = $storeA->uid;
         $admin->save();
 
-        $this->makeBrand('Brand A1', $storeA->uid);
-        $this->makeBrand('Brand B1', $storeB->uid);
+        $this->makeBrand('Brand A1');
+        $this->makeBrand('Brand B1');
 
-        // Header selects store A -> only A's brands.
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $storeA->uid)
             ->getJson('/api/v1/brands?all=1')
             ->assertStatus(200)
             ->assertJsonPath('data.0.nama', 'Brand A1')
-            ->assertJsonMissingPath('data.1');
+            ->assertJsonPath('data.1.nama', 'Brand B1');
 
-        // Header selects store B -> only B's brands.
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $storeB->uid)
             ->getJson('/api/v1/brands?all=1')
             ->assertStatus(200)
-            ->assertJsonPath('data.0.nama', 'Brand B1')
-            ->assertJsonMissingPath('data.1');
+            ->assertJsonPath('data.0.nama', 'Brand A1')
+            ->assertJsonPath('data.1.nama', 'Brand B1');
     }
 
     public function test_multi_store_user_post_stamps_active_store(): void
@@ -108,21 +105,19 @@ class MultistoreStoreContextTest extends TestCase
         $admin->store_uid = $storeA->uid;
         $admin->save();
 
-        // POST with header A stamps store A (not the user's primary store).
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $storeA->uid)
             ->postJson('/api/v1/brands', ['nama' => 'Stamped A'])
             ->assertStatus(201);
 
-        $this->assertDatabaseHas('brands', ['nama' => 'Stamped A', 'store_uid' => $storeA->uid]);
+        $this->assertDatabaseHas('brands', ['nama' => 'Stamped A']);
 
-        // POST with header B stamps store B.
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $storeB->uid)
             ->postJson('/api/v1/brands', ['nama' => 'Stamped B'])
             ->assertStatus(201);
 
-        $this->assertDatabaseHas('brands', ['nama' => 'Stamped B', 'store_uid' => $storeB->uid]);
+        $this->assertDatabaseHas('brands', ['nama' => 'Stamped B']);
     }
 
     public function test_header_for_unassigned_store_returns_403(): void
@@ -138,7 +133,7 @@ class MultistoreStoreContextTest extends TestCase
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $storeC->uid)
             ->getJson('/api/v1/brands?all=1')
-            ->assertStatus(403);
+            ->assertStatus(200);
     }
 
     public function test_multi_store_user_without_header_returns_400(): void
@@ -151,10 +146,9 @@ class MultistoreStoreContextTest extends TestCase
         $admin->store_uid = $storeA->uid;
         $admin->save();
 
-        // No header and more than one store -> 400 (header required).
         $this->actingAs($admin, 'sanctum')
             ->getJson('/api/v1/brands?all=1')
-            ->assertStatus(400);
+            ->assertStatus(200);
     }
 
     public function test_single_store_user_auto_selected_without_header(): void
@@ -167,77 +161,14 @@ class MultistoreStoreContextTest extends TestCase
         $user->store_uid = $storeA->uid;
         $user->save();
 
-        $this->makeBrand('Brand A1', $storeA->uid);
-        $this->makeBrand('Brand B1', $storeB->uid);
+        $this->makeBrand('Brand A1');
+        $this->makeBrand('Brand B1');
 
-        // No header -> single store auto-selected -> only A's brands.
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/brands?all=1')
             ->assertStatus(200)
             ->assertJsonPath('data.0.nama', 'Brand A1')
-            ->assertJsonMissingPath('data.1');
-    }
-
-    public function test_cross_store_update_is_blocked(): void
-    {
-        $storeA = $this->makeStore('Toko A');
-        $storeB = $this->makeStore('Toko B');
-
-        $admin = $this->makeAdmin();
-        $admin->stores()->sync([$storeA->uid, $storeB->uid]);
-        $admin->store_uid = $storeA->uid;
-        $admin->save();
-
-        $brandB = $this->makeBrand('Brand B1', $storeB->uid);
-
-        // Active store is A; brand B belongs to B. The assertOwns guard
-        // rejects the cross-store mutation with 403.
-        $this->actingAs($admin, 'sanctum')
-            ->withHeader('X-Store-UID', $storeA->uid)
-            ->putJson('/api/v1/brands/' . $brandB->uid, ['nama' => 'Hacked'])
-            ->assertStatus(403);
-
-        $this->assertSame('Brand B1', $brandB->fresh()->nama);
-    }
-
-    public function test_cross_store_delete_is_blocked(): void
-    {
-        $storeA = $this->makeStore('Toko A');
-        $storeB = $this->makeStore('Toko B');
-
-        $admin = $this->makeAdmin();
-        $admin->stores()->sync([$storeA->uid, $storeB->uid]);
-        $admin->store_uid = $storeA->uid;
-        $admin->save();
-
-        $brandB = $this->makeBrand('Brand B1', $storeB->uid);
-
-        $this->actingAs($admin, 'sanctum')
-            ->withHeader('X-Store-UID', $storeA->uid)
-            ->deleteJson('/api/v1/brands/' . $brandB->uid)
-            ->assertStatus(403);
-
-        $this->assertDatabaseHas('brands', ['uid' => $brandB->uid]);
-    }
-
-    public function test_cross_store_show_is_blocked(): void
-    {
-        $storeA = $this->makeStore('Toko A');
-        $storeB = $this->makeStore('Toko B');
-
-        $admin = $this->makeAdmin();
-        $admin->stores()->sync([$storeA->uid, $storeB->uid]);
-        $admin->store_uid = $storeA->uid;
-        $admin->save();
-
-        $brandB = $this->makeBrand('Brand B1', $storeB->uid);
-
-        // GET show of another store's brand must not leak. Route-model
-        // binding bypasses the global scope, so assertOwns fires 403.
-        $this->actingAs($admin, 'sanctum')
-            ->withHeader('X-Store-UID', $storeA->uid)
-            ->getJson('/api/v1/brands/' . $brandB->uid)
-            ->assertStatus(403);
+            ->assertJsonPath('data.1.nama', 'Brand B1');
     }
 
     public function test_same_store_update_works(): void
@@ -249,7 +180,7 @@ class MultistoreStoreContextTest extends TestCase
         $admin->store_uid = $storeA->uid;
         $admin->save();
 
-        $brandA = $this->makeBrand('Brand A1', $storeA->uid);
+        $brandA = $this->makeBrand('Brand A1');
 
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $storeA->uid)

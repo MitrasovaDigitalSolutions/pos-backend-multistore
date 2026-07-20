@@ -124,18 +124,21 @@ class StockTransferTest extends TestCase
     {
         $pusat = $this->makeStore('Pusat', true);
         $cabang = $this->makeStore('Cabang', false);
+        $cabang2 = $this->makeStore('Cabang 2', false);
 
         $admin = $this->makeAdmin();
         $admin->stores()->sync([$pusat->uid, $cabang->uid]);
         $admin->store_uid = $cabang->uid;
         $admin->save();
 
+        // Create another cabang so the transfer is cabang→cabang (blocked per business rule)
+
         $product = $this->makeProduct('Kopi Hitam', 100, $cabang->uid);
 
         $response = $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $cabang->uid)
             ->postJson('/api/v1/inventory/stock-transfers', [
-                'store_uid_destination' => $pusat->uid,
+                'store_uid_destination' => $cabang2->uid,
                 'items' => [
                     ['product_uid' => $product->uid, 'kuantitas' => 10],
                 ],
