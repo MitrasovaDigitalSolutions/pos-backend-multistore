@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use App\Models\AppSetting;
 use App\Models\Store;
 use App\Models\User;
 use App\Support\StoreContext;
@@ -148,7 +149,27 @@ class StoreController extends Controller
         }
 
         $store->update($validated);
-        
+
+        // Sync AppSettings when store info changes
+        $prev = App::bound(StoreContext::class) ? App::make(StoreContext::class) : null;
+        App::instance(StoreContext::class, new StoreContext($store));
+
+        if (array_key_exists('nama', $validated)) {
+            AppSetting::setValue(AppSetting::APP_NAME, $validated['nama']);
+        }
+        if (array_key_exists('alamat', $validated)) {
+            AppSetting::setValue(AppSetting::APP_ADDRESS, $validated['alamat']);
+        }
+        if (array_key_exists('telepon', $validated)) {
+            AppSetting::setValue(AppSetting::APP_PHONE, $validated['telepon']);
+        }
+
+        if ($prev) {
+            App::instance(StoreContext::class, $prev);
+        } else {
+            App::forgetInstance(StoreContext::class);
+        }
+
         return response()->json($store);
     }
 
