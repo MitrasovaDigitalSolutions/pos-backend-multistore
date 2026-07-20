@@ -170,24 +170,19 @@ class Sale extends Model
                 // Handle CashDrawer
                 $cashPayment = (int) $sale->cash_amount;
                 if ($cashPayment > 0 && $originalSession && $originalSession->status === 'open') {
-                    $activeShift = CashDrawerSession::withoutGlobalScopes()
-                        ->where('user_uid', $sale->user_uid)
-                        ->where('store_uid', $sale->store_uid)
-                        ->where('status', 'open')
-                        ->first();
-                    if ($activeShift) {
-                        CashDrawerMovement::create([
-                            'cash_drawer_session_uid' => $activeShift->uid,
-                            'type' => 'cash_out',
-                            'amount' => $cashPayment,
-                            'balance_before' => $activeShift->expected_cash,
-                            'balance_after' => $activeShift->expected_cash - $cashPayment,
-                            'note' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
-                            'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
-                        ]);
-                        $activeShift->decrement('expected_cash', $cashPayment);
-                        $activeShift->decrement('cash_sales_total', $cashPayment);
-                    }
+                    // ponytail: use the original session directly — it's already open per the guard above.
+                    // A separate lookup by user_uid+store_uid would miss sessions with non-standard store_uid.
+                    CashDrawerMovement::create([
+                        'cash_drawer_session_uid' => $originalSession->uid,
+                        'type' => 'cash_out',
+                        'amount' => $cashPayment,
+                        'balance_before' => $originalSession->expected_cash,
+                        'balance_after' => $originalSession->expected_cash - $cashPayment,
+                        'note' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
+                        'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
+                    ]);
+                    $originalSession->decrement('expected_cash', $cashPayment);
+                    $originalSession->decrement('cash_sales_total', $cashPayment);
                 }
             }
         });
