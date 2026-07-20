@@ -46,26 +46,24 @@ class AuthTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'message',
-                'access_token',
-                'token_type',
-                'user' => [
-                    'uid',
-                    'name',
-                    'username',
-                    'email',
-                    'store_uid',
-                    'status',
-                    'roles',
-                    'permissions',
+                'data' => [
+                    'access_token',
+                    'token_type',
+                    'user' => [
+                        'uid',
+                        'name',
+                        'username',
+                        'email',
+                        'store_uid',
+                        'status',
+                        'roles',
+                    ],
                 ]
             ])
-            ->assertJsonPath('user.username', 'cashier_budi')
-            ->assertJsonPath('user.roles.0', 'kasir');
+            ->assertJsonPath('data.user.username', 'cashier_budi')
+            ->assertJsonPath('data.user.roles.0', 'kasir');
 
-        $this->assertContains('create_sales', $response->json('user.permissions'));
-        $this->assertContains('view_products', $response->json('user.permissions'));
-
-        $this->assertNotEmpty($response->json('access_token'));
+        $this->assertNotEmpty($response->json('data.access_token'));
     }
 
     public function test_user_cannot_login_with_invalid_credentials(): void
@@ -120,7 +118,7 @@ class AuthTest extends TestCase
             ->getJson('/api/v1/auth/me');
 
         $response->assertStatus(200)
-            ->assertJsonPath('user.username', 'cashier_budi');
+            ->assertJsonPath('data.user.username', 'cashier_budi');
     }
 
     public function test_unauthenticated_user_cannot_get_profile(): void

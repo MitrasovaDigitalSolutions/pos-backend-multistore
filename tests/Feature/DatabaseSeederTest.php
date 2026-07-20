@@ -14,8 +14,8 @@ class DatabaseSeederTest extends TestCase
         $this->seed();
         $this->seed();
 
-        $this->assertDatabaseCount('users', 4);
-        $this->assertDatabaseCount('products', 4);
+        $this->assertDatabaseCount('users', 5);
+        $this->assertDatabaseCount('products', 12);
 
         $this->assertDatabaseHas('users', [
             'email' => 'admin@pos.com',

@@ -41,7 +41,7 @@ class StoreManagementTest extends TestCase
         $this->actingAs($admin, 'sanctum')
             ->getJson('/api/v1/stores')
             ->assertStatus(200)
-            ->assertJsonStructure(['*' => ['uid', 'nama', 'is_active']]);
+            ->assertJsonStructure(['data' => ['*' => ['uid', 'nama', 'is_active']]]);
     }
 
     public function test_admin_can_create_store_and_it_is_provisioned(): void
