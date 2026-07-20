@@ -14,7 +14,7 @@ class PurchaseReturnBulkRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'stock_receiving_uid' => 'required|string|exists:stock_receivings,uid',
+            'receiving_uid' => 'required|string|exists:stock_receivings,uid',
             'supplier_uid' => 'required|string',
             'tanggal_retur' => 'required|date',
             'catatan' => 'nullable|string',

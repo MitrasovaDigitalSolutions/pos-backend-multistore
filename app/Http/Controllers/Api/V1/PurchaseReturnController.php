@@ -109,7 +109,7 @@ class PurchaseReturnController extends Controller
         }
 
         $validated = $request->validated();
-        $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'] ?? $return->stock_receiving_uid;
+        $stockReceivingId = $validated['receiving_uid'] ?? $return->stock_receiving_uid;
 
         if ($stockReceivingId) {
             $receiving = StockReceiving::find($stockReceivingId);
@@ -191,8 +191,7 @@ class PurchaseReturnController extends Controller
     {
         $validated = $request->validate([
             'barcode' => 'required|string',
-            'stock_receiving_uid' => 'required_without:receiving_uid|string|exists:stock_receivings,uid',
-            'receiving_uid' => 'required_without:stock_receiving_uid|string|exists:stock_receivings,uid',
+            'receiving_uid' => 'required|string|exists:stock_receivings,uid',
         ]);
 
         $product = Product::where('barcode', $validated['barcode'])
@@ -202,7 +201,7 @@ class PurchaseReturnController extends Controller
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
-        $receivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'];
+        $receivingId = $validated['receiving_uid'];
         
         $receivingItem = StockReceivingItem::where('stock_receiving_uid', $receivingId)
             ->where('product_uid', $product->uid)

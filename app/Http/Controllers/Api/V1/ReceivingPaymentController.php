@@ -57,7 +57,7 @@ class ReceivingPaymentController extends Controller
     public function store(ReceivingPaymentRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'];
+        $stockReceivingId = $validated['receiving_uid'];
         $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
         $account = CashAccount::find($validated['cash_account_uid']);

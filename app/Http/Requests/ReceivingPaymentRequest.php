@@ -20,8 +20,7 @@ class ReceivingPaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'stock_receiving_uid' => 'required_without:receiving_uid|exists:stock_receivings,uid',
-            'receiving_uid' => 'required_without:stock_receiving_uid|exists:stock_receivings,uid',
+            'receiving_uid' => 'required|exists:stock_receivings,uid',
             'nominal' => 'required_without:jumlah_bayar|integer|min:1',
             'jumlah_bayar' => 'required_without:nominal|integer|min:1',
             'tanggal_bayar' => 'required|date',

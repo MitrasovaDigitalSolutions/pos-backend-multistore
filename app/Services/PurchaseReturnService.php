@@ -29,7 +29,7 @@ class PurchaseReturnService
      */
     public function createReturn(array $validated, Request $request): JsonResponse
     {
-        $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'] ?? null;
+        $stockReceivingId = $validated['receiving_uid'] ?? null;
 
         if ($stockReceivingId) {
             $receiving = \App\Models\StockReceiving::find($stockReceivingId);
@@ -81,7 +81,7 @@ class PurchaseReturnService
      */
     public function bulkCreateReturns(array $validated, Request $request): JsonResponse
     {
-        $stockReceivingId = $validated['stock_receiving_uid'];
+        $stockReceivingId = $validated['receiving_uid'];
 
         $receiving = StockReceiving::with('items')->find($stockReceivingId);
         if (!$receiving || !in_array($receiving->status, ['completed', 'partial'])) {
@@ -323,7 +323,7 @@ class PurchaseReturnService
             'impact_type' => 'required_without:resolution_type|string|in:refund,credit,credit_note,exchange',
             'resolution_type' => 'required_without:impact_type|string|in:refund,credit,credit_note,exchange',
             'cash_account_uid' => 'required_if:impact_type,refund|required_if:resolution_type,refund|nullable|string|exists:cash_accounts,uid',
-            'stock_receiving_uid' => 'required_if:impact_type,credit|nullable|string|exists:stock_receivings,uid',
+            'receiving_uid' => 'required_if:impact_type,credit|nullable|string|exists:stock_receivings,uid',
             'catatan_penyelesaian' => 'nullable|string',
         ]);
 
@@ -507,7 +507,7 @@ class PurchaseReturnService
                 'status' => 'completed',
                 'resolution_type' => $resolutionType,
                 'catatan_penyelesaian' => $validated['catatan_penyelesaian'] ?? null,
-                'stock_receiving_uid' => $validated['stock_receiving_uid'] ?? $return->stock_receiving_uid,
+                'stock_receiving_uid' => $validated['receiving_uid'] ?? $return->stock_receiving_uid,
             ]);
 
             return $return;
