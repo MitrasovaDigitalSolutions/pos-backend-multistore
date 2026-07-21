@@ -254,7 +254,8 @@ return new class extends Migration
             DB::statement("UPDATE sales SET user_uid = (SELECT uid FROM users WHERE users.id = sales.user_id) WHERE user_id IS NOT NULL");
             DB::statement("UPDATE sales SET cash_drawer_session_uid = (SELECT uid FROM cash_drawer_sessions WHERE cash_drawer_sessions.id = sales.cash_drawer_session_id) WHERE cash_drawer_session_id IS NOT NULL");
             DB::statement("UPDATE sales SET void_by_uid = (SELECT uid FROM users WHERE users.id = sales.void_by) WHERE void_by IS NOT NULL");
-            DB::statement("UPDATE sales SET member_uid = (SELECT uid FROM members WHERE members.uid = sales.member_id) WHERE member_id IS NOT NULL");
+            // ponytail: sales.member_id already UUID from 2026_06_23 migration, copy directly
+            DB::statement("UPDATE sales SET member_uid = member_id WHERE member_id IS NOT NULL");
             DB::statement("UPDATE product_import_jobs SET user_uid = (SELECT uid FROM users WHERE users.id = product_import_jobs.user_id) WHERE user_id IS NOT NULL");
 
             // Populate store_uid by casting store_id to string

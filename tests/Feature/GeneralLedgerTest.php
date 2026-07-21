@@ -281,9 +281,9 @@ class GeneralLedgerTest extends TestCase
         // Run the queued job synchronously to verify it rebuilds the ledger.
         (new RunLedgerBackfill())->handle();
 
-        // Backfill rebuilds from source transactions. Cash lines are seeded as opening balance
-        // (withCash=false), so only the non-cash operational line is re-posted: 1 row.
-        $this->assertSame(1, GeneralLedger::where('reference_type', 'expense')->count());
+        // Backfill rebuilds from source transactions. Cash lines are now included
+        // (withCash=true), so both the expense account and the cash credit line are re-posted: 2 rows.
+        $this->assertSame(2, GeneralLedger::where('reference_type', 'expense')->count());
     }
 
     /** Voided manual journals must NOT appear in buku besar or neraca. */

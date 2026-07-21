@@ -260,9 +260,9 @@ class LedgerPostingService
         return $lines;
     }
 
-    // ponytail: member payment reduces AR (1-1200). Cash side is posted by the CashLedger observer
-    // (kategori 'debt_payment'), so no cash line here.
-    public function memberPaymentLines(MemberPayment $payment): array
+    // ponytail: member payment reduces AR (1-1200). 
+    // Cash side handles Debit Kas using the selected cash_account_uid.
+    public function memberPaymentLines(MemberPayment $payment, bool $withCash = true): array
     {
         $lines = [];
 
@@ -274,14 +274,18 @@ class LedgerPostingService
         $reduction = (float) $payment->hutang_sebelum - (float) $payment->hutang_sesudah;
         if ($reduction > 0) {
             $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1200'), $date, 0, $reduction, 'member_payment', $payment->uid, 'Piutang usaha', $this->mappingUidForSlot('member_payment', 'memberpayment_receivable'));
+            if ($withCash) {
+                $cashSlot = $this->cashSlot('memberpayment', $payment->cash_account_uid);
+                $this->addLine($lines, $this->coaUidForSlot('member_payment', $cashSlot, $this->cashCoaUid($payment->cash_account_uid)), $date, $reduction, 0, 'member_payment', $payment->uid, 'Kas', $this->mappingUidForSlot('member_payment', $cashSlot));
+            }
         }
 
         return $lines;
     }
 
     // ponytail: purchase return reduces AP (2-1000); non-refund settlements also return inventory (1-1300).
-    // Refund cash is posted by the CashLedger observer (kategori 'purchase_return_refund').
-    public function purchaseReturnLines(PurchaseReturn $return): array
+    // Refund settlements use the settlement's cash_account_uid for Debit Kas.
+    public function purchaseReturnLines(PurchaseReturn $return, bool $withCash = true): array
     {
         $lines = [];
 
@@ -301,19 +305,23 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('purchase_return', 'return_ap', '2-1000'), $date, $amount, 0, 'purchase_return', $return->uid, 'Hutang usaha', $this->mappingUidForSlot('purchase_return', 'return_ap'));
             if ($settlement->resolution_type !== 'refund') {
                 $this->addLine($lines, $this->coaUidForSlot('purchase_return', 'return_inventory', '1-1300'), $date, 0, $amount, 'purchase_return', $return->uid, 'Persediaan', $this->mappingUidForSlot('purchase_return', 'return_inventory'));
+            } elseif ($withCash) {
+                $cashSlot = $this->cashSlot('return', $settlement->cash_account_uid);
+                $this->addLine($lines, $this->coaUidForSlot('purchase_return', $cashSlot, $this->cashCoaUid($settlement->cash_account_uid)), $date, 0, $amount, 'purchase_return', $return->uid, 'Kas (refund)', $this->mappingUidForSlot('purchase_return', $cashSlot));
             }
         }
 
         return $lines;
     }
 
-    // ponytail: cash side of a CashLedger row. Skips 'sales'/'supplier_payment' (their transaction
-    // observers already post cash). Used by the observer for transfers + manual cash adjustments.
+    // ponytail: cash side of a CashLedger row. Skips 'sales'/'supplier_payment'/'debt_payment'/'purchase_return_refund' (their transaction
+    // observers already post cash) and 'cash_drawer_open'/'cash_drawer_close' (session lifecycle entries).
+    // Used by the observer for transfers + manual cash adjustments.
     public function cashLedgerLines(CashLedger $l): array
     {
         $lines = [];
 
-        if (in_array($l->kategori, ['sales', 'supplier_payment'], true)) {
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'cash_drawer_open', 'cash_drawer_close'], true)) {
             return $lines;
         }
 
@@ -458,14 +466,21 @@ class LedgerPostingService
 
     // ponytail: bulk-link unlinked general_ledger rows by reference group.
     // Called from artisan backfill + ledger:link-pending.
+    // Uses single-pass PostgreSQL UPDATE on production; falls back to PHP loop on SQLite.
     // MULTISTORE: when StoreContext is bound (HTTP), filter by store_uid.
     // In CLI (no StoreContext), link globally (backfill runs for all stores).
     public function linkPending(int $maxGroups = 0): int
     {
-        $linked = 0;
         $storeUid = \Illuminate\Support\Facades\App::bound(StoreContext::class) && StoreContext::enabled()
             ? app(StoreContext::class)->uid()
             : null;
+
+        if (DB::getDriverName() === 'pgsql') {
+            return $this->linkPendingPostgres($maxGroups, $storeUid);
+        }
+
+        // ponytail: PHP fallback for SQLite (tests) and MySQL.
+        $linked = 0;
 
         $query = DB::table('general_ledger')
             ->whereNull('balance_reference_uid')
@@ -483,27 +498,74 @@ class LedgerPostingService
         $groups = $query->get();
 
         foreach ($groups as $group) {
-            $query = GeneralLedger::where('reference_type', $group->reference_type)
+            $uids = GeneralLedger::where('reference_type', $group->reference_type)
                 ->when($group->reference_uid !== null, fn($q) => $q->where('reference_uid', $group->reference_uid))
                 ->when($group->reference_uid === null, fn($q) => $q->whereNull('reference_uid'))
-                ->whereNull('balance_reference_uid');
+                ->whereNull('balance_reference_uid')
+                ->when($storeUid, fn($q) => $q->where('store_uid', $storeUid))
+                ->pluck('uid')
+                ->toArray();
 
-            if ($storeUid) {
-                $query->where('store_uid', $storeUid);
-            }
-
-            $uids = $query->pluck('uid')->toArray();
-
-            if (!empty($uids)) {
-                $first = $uids[0];
-                DB::table('general_ledger')
-                    ->whereIn('uid', $uids)
-                    ->update(['balance_reference_uid' => $first]);
-                $linked += count($uids);
+            if (count($uids) >= 2) {
+                $rows = GeneralLedger::whereIn('uid', $uids)->get(['uid', 'debit', 'credit']);
+                if (round((float) $rows->sum('debit'), 2) === round((float) $rows->sum('credit'), 2)) {
+                    $first = $uids[0];
+                    DB::table('general_ledger')
+                        ->whereIn('uid', $uids)
+                        ->update(['balance_reference_uid' => $first]);
+                    $linked += count($uids);
+                }
             }
         }
 
         return $linked;
+    }
+
+    private function linkPendingPostgres(int $maxGroups, ?string $storeUid): int
+    {
+        $limitClause = $maxGroups > 0 ? "LIMIT {$maxGroups}" : '';
+        $storeFilter = $storeUid ? "AND store_uid = '" . $storeUid . "'" : '';
+
+        $countSql = <<<SQL
+            SELECT COUNT(*) as group_count FROM (
+                SELECT 1
+                FROM general_ledger
+                WHERE balance_reference_uid IS NULL {$storeFilter}
+                GROUP BY reference_type, reference_uid
+                HAVING COUNT(*) >= 2 
+                   AND ROUND(SUM(debit)::numeric, 2) = ROUND(SUM(credit)::numeric, 2)
+                {$limitClause}
+            ) as t
+        SQL;
+
+        $groupsCount = (int) DB::selectOne($countSql)->group_count;
+
+        if ($groupsCount > 0) {
+            $updateStoreFilter = $storeUid ? " AND general_ledger.store_uid = '" . $storeUid . "'" : '';
+
+            $sql = <<<SQL
+                UPDATE general_ledger 
+                SET balance_reference_uid = sub.first_uid
+                FROM (
+                    SELECT reference_type, reference_uid,
+                           (array_agg(uid ORDER BY uid))[1] as first_uid
+                    FROM general_ledger
+                    WHERE balance_reference_uid IS NULL {$storeFilter}
+                    GROUP BY reference_type, reference_uid
+                    HAVING COUNT(*) >= 2 
+                       AND ROUND(SUM(debit)::numeric, 2) = ROUND(SUM(credit)::numeric, 2)
+                    {$limitClause}
+                ) AS sub
+                WHERE general_ledger.reference_type = sub.reference_type
+                  AND general_ledger.reference_uid IS NOT DISTINCT FROM sub.reference_uid
+                  AND general_ledger.balance_reference_uid IS NULL
+                  {$updateStoreFilter}
+            SQL;
+
+            DB::update($sql);
+        }
+
+        return $groupsCount;
     }
 
     // ponytail: create balancing entries to offset an unbalanced general_ledger row.

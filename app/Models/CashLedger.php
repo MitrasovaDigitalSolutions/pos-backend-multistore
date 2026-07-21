@@ -34,6 +34,7 @@ class CashLedger extends Model
         'cash_drawer_movement_uid',
         'expense_uid',
         'chart_of_account_uid',
+        'user_uid',
     ];
 
     protected function casts(): array
@@ -49,6 +50,7 @@ class CashLedger extends Model
             'cash_drawer_session_uid' => 'string',
             'cash_drawer_movement_uid' => 'string',
             'expense_uid' => 'string',
+            'user_uid' => 'string',
         ];
     }
 

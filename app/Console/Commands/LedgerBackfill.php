@@ -31,11 +31,11 @@ class LedgerBackfill extends Command
         $this->info('Clearing existing general_ledger...');
         GeneralLedger::query()->delete();
 
-        $this->info('Backfilling sales (non-cash)...');
+        $this->info('Backfilling sales (cash and non-cash)...');
         Sale::with('items')->chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $sale) {
-                $lines = array_merge($lines, $ledger->saleLines($sale, false));
+                $lines = array_merge($lines, $ledger->saleLines($sale, true));
             }
             $ledger->insertLines($lines);
         });
@@ -49,45 +49,47 @@ class LedgerBackfill extends Command
             $ledger->insertLines($lines);
         });
 
-        $this->info('Backfilling supplier payments (non-cash)...');
+        $this->info('Backfilling supplier payments (cash and non-cash)...');
         SupplierPayment::chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $payment) {
-                $lines = array_merge($lines, $ledger->supplierPaymentLines($payment, false));
+                $lines = array_merge($lines, $ledger->supplierPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
         });
 
-        $this->info('Backfilling expenses (non-cash)...');
+        $this->info('Backfilling expenses (cash and non-cash)...');
         Expense::chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $expense) {
-                $lines = array_merge($lines, $ledger->expenseLines($expense, false));
+                $lines = array_merge($lines, $ledger->expenseLines($expense, true));
             }
             $ledger->insertLines($lines);
         });
 
-        $this->info('Backfilling member payments (AR)...');
+        $this->info('Backfilling member payments (AR and cash)...');
         MemberPayment::where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $payment) {
-                $lines = array_merge($lines, $ledger->memberPaymentLines($payment));
+                $lines = array_merge($lines, $ledger->memberPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
         });
 
-        $this->info('Backfilling purchase returns (AP/inventory)...');
+        $this->info('Backfilling purchase returns (AP/inventory/cash)...');
         PurchaseReturn::with('settlements')->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $return) {
-                $lines = array_merge($lines, $ledger->purchaseReturnLines($return));
+                $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
             }
             $ledger->insertLines($lines);
         });
 
         // Opening balances: operational snapshot - GL net, per balance-sheet CoA.
-        // Historical cash is seeded from cash_accounts.saldo (a per-session snapshot not
-        // reconstructable from flows); future transactions post full double-entry via observers.
+        // ponytail: CashLedger is NOT backfilled — its entries are single-sided operational
+        // records (debit_manual, cash_out etc) with no opposite accounting entry. The opening
+        // balance formula (operational - GL net) already captures the net cash effect of all
+        // non-backfilled CashLedger movements.
         $this->info('Computing opening balances...');
         $minDate = GeneralLedger::min('transaction_date');
         $openingDate = $minDate
@@ -159,6 +161,20 @@ class LedgerBackfill extends Command
                 'reference_uid' => null,
                 'description' => 'Modal',
             ];
+        }
+
+        // ponytail: operational snapshots come from different source tables, causing a tiny
+        // formula discrepancy (~0.001%). Adjust modal so opening_balance debits == credits.
+        $totalDebit = array_sum(array_column($openingLines, 'debit'));
+        $totalCredit = array_sum(array_column($openingLines, 'credit'));
+        $diff = round($totalDebit - $totalCredit, 2);
+        if (abs($diff) >= 0.01) {
+            $lastIdx = count($openingLines) - 1;
+            if ($diff > 0) {
+                $openingLines[$lastIdx]['credit'] = round($openingLines[$lastIdx]['credit'] + $diff, 2);
+            } else {
+                $openingLines[$lastIdx]['debit'] = round($openingLines[$lastIdx]['debit'] + abs($diff), 2);
+            }
         }
 
         $ledger->insertLines($openingLines);

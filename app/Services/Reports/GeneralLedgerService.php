@@ -151,6 +151,7 @@ class GeneralLedgerService
 
         $rows = DB::table('general_ledger')
             ->whereNull('balance_reference_uid')
+            ->where('reference_type', '!=', 'opening_balance')
             ->when($storeUid, fn($q) => $q->where('store_uid', $storeUid))
             ->orderBy('created_at')
             ->paginate($perPage);
