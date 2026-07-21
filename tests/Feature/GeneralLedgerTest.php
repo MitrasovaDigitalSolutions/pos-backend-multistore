@@ -573,4 +573,92 @@ class GeneralLedgerTest extends TestCase
         // The stored transaction_date must include a time component, not just YYYY-MM-DD.
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $response['transaction_date']);
     }
+
+    public function test_link_reference_group_keeps_single_or_unbalanced_rows_pending(): void
+    {
+        $account = ChartOfAccount::first();
+        $single = GeneralLedger::create([
+            'chart_of_account_uid' => $account->uid,
+            'transaction_date' => now(),
+            'debit' => 0,
+            'credit' => 20000000,
+            'reference_type' => 'cash_ledger',
+            'reference_uid' => 'pending-cash-entry',
+        ]);
+
+        app(LedgerPostingService::class)->linkReferenceGroup('cash_ledger', 'pending-cash-entry');
+
+        $this->assertNull($single->fresh()->balance_reference_uid);
+    }
+
+    public function test_balance_entry_supports_split_allocations_and_legacy_flat_payload(): void
+    {
+        $accounts = ChartOfAccount::limit(3)->get();
+        $original = GeneralLedger::create([
+            'chart_of_account_uid' => $accounts[0]->uid,
+            'transaction_date' => now(),
+            'debit' => 20000000,
+            'credit' => 0,
+            'reference_type' => 'manual_balance',
+        ]);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/reports/general-ledger/balance-entry', [
+                'unbalanced_uid' => $original->uid,
+                'allocations' => [
+                    ['chart_of_account_uid' => $accounts[1]->uid, 'amount' => 10000000],
+                    ['chart_of_account_uid' => $accounts[2]->uid, 'amount' => 10000000],
+                ],
+            ])
+            ->assertStatus(201)
+            ->assertJsonCount(2, 'data.0.balancing_uids');
+
+        $this->assertSame(2, GeneralLedger::where('balance_reference_uid', $original->uid)->where('uid', '!=', $original->uid)->count());
+        $this->assertEquals(20000000, GeneralLedger::where('balance_reference_uid', $original->uid)->where('uid', '!=', $original->uid)->sum('credit'));
+
+        $legacy = GeneralLedger::create([
+            'chart_of_account_uid' => $accounts[0]->uid,
+            'transaction_date' => now(),
+            'debit' => 5000,
+            'credit' => 0,
+            'reference_type' => 'manual_balance',
+        ]);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/reports/general-ledger/balance-entry', [
+                'unbalanced_uid' => $legacy->uid,
+                'chart_of_account_uid' => $accounts[1]->uid,
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('general_ledger', [
+            'balance_reference_uid' => $legacy->uid,
+            'credit' => 5000,
+        ]);
+    }
+
+    public function test_balance_entry_rejects_incorrect_split_total_atomically(): void
+    {
+        $accounts = ChartOfAccount::limit(3)->get();
+        $original = GeneralLedger::create([
+            'chart_of_account_uid' => $accounts[0]->uid,
+            'transaction_date' => now(),
+            'debit' => 20000000,
+            'credit' => 0,
+            'reference_type' => 'manual_balance',
+        ]);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/reports/general-ledger/balance-entry', [
+                'unbalanced_uid' => $original->uid,
+                'allocations' => [
+                    ['chart_of_account_uid' => $accounts[1]->uid, 'amount' => 10000000],
+                    ['chart_of_account_uid' => $accounts[2]->uid, 'amount' => 9000000],
+                ],
+            ])
+            ->assertStatus(400);
+
+        $this->assertNull($original->fresh()->balance_reference_uid);
+        $this->assertSame(1, GeneralLedger::where('reference_type', 'manual_balance')->count());
+    }
 }
