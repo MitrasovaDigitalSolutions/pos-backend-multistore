@@ -191,9 +191,11 @@ class ExpenseManagementTest extends TestCase
         // Balance restored back to 1,000,000
         $this->assertEquals(1000000, $this->cashAccount->fresh()->saldo);
 
-        // Ledger is deleted
-        $this->assertDatabaseMissing('cash_ledger', [
+        $this->assertDatabaseHas('cash_ledger', [
             'expense_uid' => $expense->uid,
+            'amount' => 300000,
+            'tipe' => 'inflow',
+            'kategori' => 'expense_void'
         ]);
     }
 

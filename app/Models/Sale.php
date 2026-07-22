@@ -126,7 +126,7 @@ class Sale extends Model
                         'cash_account_uid' => $targetAccountUid,
                         'amount' => -$ledger->amount,
                         'tipe' => $ledger->tipe === 'inflow' ? 'outflow' : 'inflow',
-                        'kategori' => $ledger->kategori,
+                        'kategori' => 'sale_void',
                         'sale_uid' => $ledger->sale_uid,
                         'cash_drawer_session_uid' => $ledger->cash_drawer_session_uid,
                         'created_at' => $sale->voided_at, // Use the time the transaction was voided

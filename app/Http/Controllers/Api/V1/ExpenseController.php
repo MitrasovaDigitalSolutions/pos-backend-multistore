@@ -148,7 +148,7 @@ class ExpenseController extends Controller
         return response()->json(['data' => $expense->load('category')]);
     }
 
-    public function destroy(string $expense_uid): JsonResponse
+    public function destroy(Request $request, string $expense_uid): JsonResponse
     {
         $expense = Expense::find($expense_uid);
         if (!$expense) {
@@ -157,16 +157,29 @@ class ExpenseController extends Controller
 
         StoreContext::assertOwns($expense);
 
-        DB::transaction(function () use ($expense) {
-            $expense->delete();
+        if ($expense->status === 'void') {
+            return response()->json(['message' => 'Pengeluaran sudah dalam status batal (void).'], 422);
+        }
+
+        $oldData = $expense->toArray();
+
+        DB::transaction(function () use ($expense, $request) {
+            $expense->update([
+                'status' => 'void',
+                'catatan_void' => $request->input('alasan') ?? 'Voided by user',
+                'void_by_uid' => $request->user()->uid,
+                'voided_at' => now(),
+            ]);
         });
 
         ActivityLog::log(
-            'delete_expense',
-            "Deleted expense '{$expense->nomor_pengeluaran}'"
+            'void_expense',
+            "Expense '{$expense->nama}' was voided.",
+            $expense,
+            ['old' => $oldData, 'new' => $expense->toArray()]
         );
 
-        return response()->json(['message' => 'Data pengeluaran berhasil dihapus.']);
+        return response()->json(['data' => $expense->load('category'), 'message' => 'Pengeluaran berhasil dibatalkan (void).']);
     }
 
     public function upcomingDues(): JsonResponse

@@ -82,7 +82,9 @@ class OperationalVoidGlTest extends TestCase
             ->deleteJson("/api/v1/expenses/{$expenseUid}")
             ->assertStatus(200);
 
-        $this->assertEquals(0, GeneralLedger::where('reference_type', 'expense')->where('reference_uid', $expenseUid)->count());
+        // ponytail: expense GL rows are kept (originals) + reversal cash_ledger rows are added
+        $this->assertEquals(2, GeneralLedger::where('reference_type', 'expense')->where('reference_uid', $expenseUid)->count());
+        $this->assertGreaterThan(0, GeneralLedger::where('reference_type', 'cash_ledger')->where('reference_uid', CashLedger::where('expense_uid', $expenseUid)->where('kategori', 'expense_void')->first()->uid ?? 'dummy')->count());
     }
 
     public function test_void_sale_removes_gl_rows(): void
@@ -122,7 +124,9 @@ class OperationalVoidGlTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $this->assertEquals(0, GeneralLedger::where('reference_type', 'sale')->where('reference_uid', $saleUid)->count());
+        // ponytail: sale GL rows are kept (originals) + reversal cash_ledger rows are added
+        $this->assertEquals(2, GeneralLedger::where('reference_type', 'sale')->where('reference_uid', $saleUid)->count());
+        $this->assertGreaterThan(0, GeneralLedger::where('reference_type', 'cash_ledger')->where('reference_uid', CashLedger::where('sale_uid', $saleUid)->where('kategori', 'sale_void')->first()->uid ?? 'dummy')->count());
     }
 
     public function test_void_stock_receiving_removes_gl_rows(): void

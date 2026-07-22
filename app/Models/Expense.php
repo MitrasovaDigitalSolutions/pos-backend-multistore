@@ -10,6 +10,7 @@ use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use App\Models\CashLedger;
 
 class Expense extends Model
 {
@@ -29,6 +30,10 @@ class Expense extends Model
         'catatan',
         'tanggal',
         'user_uid',
+        'status',
+        'catatan_void',
+        'void_by_uid',
+        'voided_at',
     ];
 
     protected $casts = [
@@ -37,6 +42,9 @@ class Expense extends Model
         'expense_category_uid' => 'string',
         'cash_account_uid' => 'string',
         'user_uid' => 'string',
+        'status' => 'string',
+        'void_by_uid' => 'string',
+        'voided_at' => 'datetime',
     ];
 
     public function category(): BelongsTo
@@ -59,6 +67,11 @@ class Expense extends Model
         return $this->hasOne(CashLedger::class, 'expense_uid', 'uid');
     }
 
+    public function voidBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'void_by_uid', 'uid');
+    }
+
     protected static function booted()
     {
         static::creating(function (Expense $expense) {
@@ -79,15 +92,29 @@ class Expense extends Model
         });
 
         static::created(function (Expense $expense) {
-            $expense->ledger()->create([
+            CashLedger::create([
                 'cash_account_uid' => $expense->cash_account_uid,
                 'amount' => -$expense->amount, // Credit outflow (negative)
                 'tipe' => 'credit',
                 'kategori' => 'expense',
+                'expense_uid' => $expense->uid,
             ]);
         });
 
         static::updating(function (Expense $expense) {
+            $oldStatus = $expense->getOriginal('status');
+            if ($oldStatus !== 'void' && $expense->status === 'void') {
+                // ponytail: expense void = create reversal CashLedger for GL entry
+                CashLedger::create([
+                    'cash_account_uid' => $expense->cash_account_uid,
+                    'amount' => $expense->amount,
+                    'tipe' => 'inflow',
+                    'kategori' => 'expense_void',
+                    'expense_uid' => $expense->uid,
+                ]);
+                return;
+            }
+
             if ($expense->isDirty(['cash_account_uid', 'amount'])) {
                 $ledger = $expense->ledger;
                 if ($ledger) {
@@ -99,11 +126,10 @@ class Expense extends Model
             }
         });
 
+        // ponytail: expense soft delete
+        // no deleting hook needed since it's soft voided now. Keep deleted hook just in case hard delete happens.
         static::deleting(function (Expense $expense) {
-            $ledger = $expense->ledger;
-            if ($ledger) {
-                $ledger->delete();
-            }
+            CashLedger::where('expense_uid', $expense->uid)->get()->each->delete();
         });
     }
 }
