@@ -129,7 +129,7 @@ class LedgerPostingService
             $line['uid'] = (string) Str::uuid();
             $line['created_at'] = $now;
             $line['updated_at'] = $now;
-            if ($storeUid !== null) { 
+            if ($storeUid !== null && !array_key_exists('store_uid', $line)) { 
                 $line['store_uid'] = $storeUid; 
             }
         }
@@ -197,6 +197,8 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_inventory', '1-1300'), $date, 0, $cogs, 'sale', $sale->uid, 'Persediaan', $this->mappingUidForSlot('sale', 'sale_inventory'));
         }
 
+        // ponytail: stamp store_uid from source model for CLI backfill
+        foreach ($lines as &$ln) $ln['store_uid'] = $sale->store_uid;
         return $lines;
     }
 
@@ -217,6 +219,7 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('stock_receiving', 'receiving_ap', '2-1000'), $date, 0, $nilai, 'stock_receiving', $receiving->uid, 'Hutang usaha', $this->mappingUidForSlot('stock_receiving', 'receiving_ap'));
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $receiving->store_uid;
         return $lines;
     }
 
@@ -239,6 +242,7 @@ class LedgerPostingService
             }
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $payment->store_uid;
         return $lines;
     }
 
@@ -257,6 +261,7 @@ class LedgerPostingService
             }
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $expense->store_uid;
         return $lines;
     }
 
@@ -280,6 +285,7 @@ class LedgerPostingService
             }
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $payment->store_uid;
         return $lines;
     }
 
@@ -311,6 +317,7 @@ class LedgerPostingService
             }
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $return->store_uid;
         return $lines;
     }
 
@@ -351,6 +358,7 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1000'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Hutang usaha (void)', $this->mappingUidForSlot('supplier_payment', 'payment_ap'));
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $l->store_uid;
         return $lines;
     }
 
@@ -395,6 +403,7 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300'), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, 'Persediaan', $this->mappingUidForSlot('stock_movement', 'movement_inventory'));
         }
 
+        foreach ($lines as &$ln) $ln['store_uid'] = $movement->store_uid;
         return $lines;
     }
 
