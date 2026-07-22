@@ -7,6 +7,7 @@ use App\Models\ExpenseCategory;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ExpenseCategoryController extends Controller
 {
@@ -28,7 +29,7 @@ class ExpenseCategoryController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', 'unique:expense_categories,nama'],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('expense_categories', 'nama')->where('store_uid', StoreContext::uid())],
             'keterangan' => ['nullable', 'string'],
             'is_recurring' => ['nullable', 'boolean'],
             'hari_jatuh_tempo' => ['nullable', 'integer', 'min:1', 'max:31'],
@@ -48,7 +49,7 @@ class ExpenseCategoryController extends Controller
         StoreContext::assertOwns($category);
 
         $validated = $request->validate([
-            'nama' => ['sometimes', 'required', 'string', 'max:255', "unique:expense_categories,nama,{$expense_category_uid},uid"],
+            'nama' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('expense_categories', 'nama')->where('store_uid', StoreContext::uid())->ignore($expense_category_uid, 'uid')],
             'keterangan' => ['nullable', 'string'],
             'is_recurring' => ['nullable', 'boolean'],
             'hari_jatuh_tempo' => ['nullable', 'integer', 'min:1', 'max:31'],
