@@ -95,6 +95,10 @@
         {
             "name": "Chart of Accounts",
             "description": "Endpoints for managing Chart of Accounts (CoA)"
+        },
+        {
+            "name": "Stores",
+            "description": "Multi-store management — store CRUD, user assignment, product-to-store assignment"
         }
     ],
     "paths": {
@@ -10932,6 +10936,248 @@
                     "401": {
                         "description": "Unauthenticated"
                     }
+                }
+            }
+        },
+        "/api/v1/stores": {
+            "get": {
+                "tags": ["Stores"],
+                "summary": "List all stores",
+                "security": [{"BearerAuth": []}],
+                "parameters": [
+                    {"name": "search", "in": "query", "required": false, "schema": {"type": "string"}, "description": "Search by nama, alamat, telepon"},
+                    {"name": "is_active", "in": "query", "required": false, "schema": {"type": "boolean"}, "description": "Filter by active status"},
+                    {"name": "per_page", "in": "query", "required": false, "schema": {"type": "integer", "default": 15}}
+                ],
+                "responses": {
+                    "200": {"description": "Paginated list of stores"}
+                }
+            },
+            "post": {
+                "tags": ["Stores"],
+                "summary": "Create a new store",
+                "security": [{"BearerAuth": []}],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["nama"],
+                                "properties": {
+                                    "nama": {"type": "string", "example": "Toko Cabang A"},
+                                    "kode": {"type": "string", "example": "TCA"},
+                                    "alamat": {"type": "string"},
+                                    "telepon": {"type": "string"},
+                                    "is_active": {"type": "boolean", "default": true},
+                                    "is_central": {"type": "boolean", "default": false}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {"description": "Store created"},
+                    "422": {"description": "Validation error"}
+                }
+            }
+        },
+        "/api/v1/stores/{store_uid}": {
+            "get": {
+                "tags": ["Stores"],
+                "summary": "Get store details",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "responses": {
+                    "200": {"description": "Store details"}
+                }
+            },
+            "patch": {
+                "tags": ["Stores"],
+                "summary": "Update a store",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nama": {"type": "string"},
+                                    "kode": {"type": "string"},
+                                    "alamat": {"type": "string"},
+                                    "telepon": {"type": "string"},
+                                    "is_active": {"type": "boolean"},
+                                    "is_central": {"type": "boolean"}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {"description": "Store updated"},
+                    "422": {"description": "Validation error"}
+                }
+            }
+        },
+        "/api/v1/stores/{store_uid}/users": {
+            "get": {
+                "tags": ["Stores"],
+                "summary": "List users in a store",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "responses": {
+                    "200": {"description": "List of users assigned to store"}
+                }
+            },
+            "post": {
+                "tags": ["Stores"],
+                "summary": "Assign users to a store",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["user_uids"],
+                                "properties": {
+                                    "user_uids": {"type": "array", "items": {"type": "string", "format": "uuid"}}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {"description": "Users assigned"},
+                    "422": {"description": "Validation error"}
+                }
+            }
+        },
+        "/api/v1/stores/{store_uid}/users/{user_uid}": {
+            "delete": {
+                "tags": ["Stores"],
+                "summary": "Remove user from store",
+                "security": [{"BearerAuth": []}],
+                "parameters": [
+                    {"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+                    {"name": "user_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+                ],
+                "responses": {
+                    "200": {"description": "User removed from store"},
+                    "404": {"description": "Store or user not found"}
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/stores": {
+            "get": {
+                "tags": ["Stores"],
+                "summary": "List stores assigned to a product",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "product_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "responses": {
+                    "200": {"description": "List of product-store assignments with pricing and stock"}
+                }
+            },
+            "post": {
+                "tags": ["Stores"],
+                "summary": "Assign product to a store",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "product_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["store_uid"],
+                                "properties": {
+                                    "store_uid": {"type": "string", "format": "uuid"},
+                                    "harga_jual": {"type": "number"},
+                                    "margin": {"type": "number"},
+                                    "stok": {"type": "number"},
+                                    "stok_minimum": {"type": "number"}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {"description": "Product assigned to store"},
+                    "422": {"description": "Validation error"}
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/stores/bulk": {
+            "post": {
+                "tags": ["Stores"],
+                "summary": "Bulk assign product to multiple stores",
+                "security": [{"BearerAuth": []}],
+                "parameters": [{"name": "product_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["store_uids"],
+                                "properties": {
+                                    "store_uids": {"type": "array", "items": {"type": "string", "format": "uuid"}},
+                                    "harga_jual": {"type": "number"},
+                                    "margin": {"type": "number"}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {"description": "Product assigned to stores"},
+                    "422": {"description": "Validation error"}
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/stores/{store_uid}": {
+            "patch": {
+                "tags": ["Stores"],
+                "summary": "Update product-store settings",
+                "security": [{"BearerAuth": []}],
+                "parameters": [
+                    {"name": "product_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+                    {"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "harga_jual": {"type": "number"},
+                                    "margin": {"type": "number"},
+                                    "stok": {"type": "number"},
+                                    "stok_minimum": {"type": "number"}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {"description": "Product-store updated"},
+                    "422": {"description": "Validation error"}
+                }
+            },
+            "delete": {
+                "tags": ["Stores"],
+                "summary": "Remove product from store",
+                "security": [{"BearerAuth": []}],
+                "parameters": [
+                    {"name": "product_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+                    {"name": "store_uid", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+                ],
+                "responses": {
+                    "200": {"description": "Product removed from store"},
+                    "404": {"description": "Assignment not found"}
                 }
             }
         }
