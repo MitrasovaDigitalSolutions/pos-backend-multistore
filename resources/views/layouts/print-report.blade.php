@@ -170,7 +170,7 @@
             border-top: 1px solid #a7f3d0;
             border-bottom: 2px solid #059669;
             border-right: 1px solid #a7f3d0;
-            padding: 5px 8px;
+            padding: 2px 6px;
             font-weight: 700;
             color: #064e3b;
             text-align: left;
@@ -186,7 +186,7 @@
         .report-table td {
             border-bottom: 1px solid #a7f3d0;
             border-right: 1px solid #a7f3d0;
-            padding: 5px 8px;
+            padding: 2px 6px;
             vertical-align: middle;
             color: #061c11;
             font-size: 9.5px;
@@ -208,7 +208,7 @@
             font-weight: 700;
             background-color: #d1fae5;
             color: #064e3b;
-            padding: 6px 8px;
+            padding: 3px 6px;
             font-size: 10px;
         }
         .report-table tr.total-row td:first-child {
