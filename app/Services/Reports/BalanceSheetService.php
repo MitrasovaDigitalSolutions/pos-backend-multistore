@@ -12,6 +12,237 @@ use Illuminate\Support\Facades\DB;
 
 class BalanceSheetService
 {
+    public function getBalanceSheetData(Request $request): array
+    {
+        $asOfDate = $request->filled('as_of_date')
+            ? $request->date('as_of_date')->toDateString()
+            : now()->toDateString();
+        $previousMonthEnd = \Carbon\Carbon::parse($asOfDate)->subMonthNoOverflow()->endOfMonth()->toDateString();
+
+        $curr = $this->computeBalances($asOfDate);
+        $prev = $this->computeBalances($previousMonthEnd);
+
+        $currShu = $curr['total_revenue'] - $curr['total_expense'];
+        $prevShu = $prev['total_revenue'] - $prev['total_expense'];
+
+        $assets = [];
+        $allAssetCoas = array_unique(array_merge(array_column($prev['assets'], 'kode'), array_column($curr['assets'], 'kode')));
+        $prevAssetsByKode = array_column($prev['assets'], null, 'kode');
+        $currAssetsByKode = array_column($curr['assets'], null, 'kode');
+
+        foreach ($allAssetCoas as $kode) {
+            $p = $prevAssetsByKode[$kode] ?? ['nama' => $currAssetsByKode[$kode]['nama'], 'amount' => 0];
+            $c = $currAssetsByKode[$kode] ?? ['nama' => $prevAssetsByKode[$kode]['nama'], 'amount' => 0];
+            
+            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $assets[] = [
+                    'kode' => $kode,
+                    'nama' => $c['nama'],
+                    'prev' => (int) round($p['amount']),
+                    'curr' => (int) round($c['amount']),
+                ];
+            }
+        }
+        
+        // sort by kode
+        usort($assets, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+
+        $pasiva = [];
+        
+        // 1. Liabilities
+        $allLiabCoas = array_unique(array_merge(array_column($prev['liabilities'], 'kode'), array_column($curr['liabilities'], 'kode')));
+        $prevLiabByKode = array_column($prev['liabilities'], null, 'kode');
+        $currLiabByKode = array_column($curr['liabilities'], null, 'kode');
+        $liabilitiesItems = [];
+        foreach ($allLiabCoas as $kode) {
+            $p = $prevLiabByKode[$kode] ?? ['nama' => $currLiabByKode[$kode]['nama'], 'amount' => 0];
+            $c = $currLiabByKode[$kode] ?? ['nama' => $prevLiabByKode[$kode]['nama'], 'amount' => 0];
+            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $liabilitiesItems[] = [
+                    'kode' => $kode,
+                    'nama' => $c['nama'],
+                    'prev' => (int) round($p['amount']),
+                    'curr' => (int) round($c['amount']),
+                ];
+            }
+        }
+        usort($liabilitiesItems, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+        foreach ($liabilitiesItems as $item) $pasiva[] = $item;
+
+        // 2. Equity
+        $allEquityCoas = array_unique(array_merge(array_column($prev['equity'], 'kode'), array_column($curr['equity'], 'kode')));
+        $prevEqByKode = array_column($prev['equity'], null, 'kode');
+        $currEqByKode = array_column($curr['equity'], null, 'kode');
+        $equityItems = [];
+        foreach ($allEquityCoas as $kode) {
+            $p = $prevEqByKode[$kode] ?? ['nama' => $currEqByKode[$kode]['nama'], 'amount' => 0];
+            $c = $currEqByKode[$kode] ?? ['nama' => $prevEqByKode[$kode]['nama'], 'amount' => 0];
+            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $equityItems[] = [
+                    'kode' => $kode,
+                    'nama' => $c['nama'],
+                    'prev' => (int) round($p['amount']),
+                    'curr' => (int) round($c['amount']),
+                    'is_shu_lalu' => $kode === '3-1200',
+                ];
+            }
+        }
+        usort($equityItems, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+        foreach ($equityItems as $item) $pasiva[] = $item;
+
+        // 3. SHU Tahun Berjalan
+        $pasiva[] = [
+            'kode' => '',
+            'nama' => 'SHU Tahun Berjalan',
+            'prev' => (int) round($prevShu),
+            'curr' => (int) round($currShu),
+            'is_shu' => true,
+        ];
+        
+        $revenue = [];
+        $allRevCoas = array_unique(array_merge(array_column($prev['revenue'], 'kode'), array_column($curr['revenue'], 'kode')));
+        $prevRevByKode = array_column($prev['revenue'], null, 'kode');
+        $currRevByKode = array_column($curr['revenue'], null, 'kode');
+        foreach ($allRevCoas as $kode) {
+            $p = $prevRevByKode[$kode] ?? ['nama' => $currRevByKode[$kode]['nama'], 'amount' => 0];
+            $c = $currRevByKode[$kode] ?? ['nama' => $prevRevByKode[$kode]['nama'], 'amount' => 0];
+            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $revenue[] = [
+                    'kode' => $kode,
+                    'nama' => $c['nama'],
+                    'prev' => (int) round($p['amount']),
+                    'curr' => (int) round($c['amount']),
+                ];
+            }
+        }
+        usort($revenue, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+
+        $expense = [];
+        $allExpCoas = array_unique(array_merge(array_column($prev['expense'], 'kode'), array_column($curr['expense'], 'kode')));
+        $prevExpByKode = array_column($prev['expense'], null, 'kode');
+        $currExpByKode = array_column($curr['expense'], null, 'kode');
+        foreach ($allExpCoas as $kode) {
+            $p = $prevExpByKode[$kode] ?? ['nama' => $currExpByKode[$kode]['nama'], 'amount' => 0];
+            $c = $currExpByKode[$kode] ?? ['nama' => $prevExpByKode[$kode]['nama'], 'amount' => 0];
+            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $expense[] = [
+                    'kode' => $kode,
+                    'nama' => $c['nama'],
+                    'prev' => (int) round($p['amount']),
+                    'curr' => (int) round($c['amount']),
+                ];
+            }
+        }
+        usort($expense, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+
+        $storeName = \App\Models\AppSetting::where('key', 'app_name')->value('value') ?? 'Tumbas POS';
+
+        return [
+            'store_name' => $storeName,
+            'as_of_date' => \Carbon\Carbon::parse($asOfDate)->translatedFormat('d F Y'),
+            'prev_label' => \Carbon\Carbon::parse($previousMonthEnd)->format('M-y'),
+            'curr_label' => \Carbon\Carbon::parse($asOfDate)->format('M-y'),
+            'assets' => $assets,
+            'total_assets' => [
+                'prev' => (int) round($prev['total_assets']),
+                'curr' => (int) round($curr['total_assets']),
+            ],
+            'pasiva' => $pasiva,
+            'total_pasiva' => [
+                'prev' => (int) round($prev['total_liabilities'] + $prev['total_equity'] + $prevShu),
+                'curr' => (int) round($curr['total_liabilities'] + $curr['total_equity'] + $currShu),
+            ],
+            'revenue' => $revenue,
+            'total_revenue' => [
+                'prev' => (int) round($prev['total_revenue']),
+                'curr' => (int) round($curr['total_revenue']),
+            ],
+            'expense' => $expense,
+            'total_expense' => [
+                'prev' => (int) round($prev['total_expense']),
+                'curr' => (int) round($curr['total_expense']),
+            ],
+            'shu' => [
+                'prev' => (int) round($prevShu),
+                'curr' => (int) round($currShu),
+            ],
+        ];
+    }
+
+    private function computeBalances(string $asOfDate): array
+    {
+        $gl = GeneralLedger::select(
+                DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) as coa_key'),
+                DB::raw('SUM(debit) as d'),
+                DB::raw('SUM(credit) as c')
+            )
+            ->whereDate('transaction_date', '<=', $asOfDate)
+            ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
+            ->get();
+
+        $mj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
+            ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+            ->whereDate('manual_journals.transaction_date', '<=', $asOfDate)
+            ->where('manual_journals.status', 'posted')
+            ->groupBy('manual_journal_lines.chart_of_account_uid')
+            ->get()
+            ->keyBy('chart_of_account_uid');
+
+        $mappingMap = TransactionCoaMapping::pluck('chart_of_account_uid', 'uid')->toArray();
+
+        $glByCoa = [];
+        foreach ($gl as $row) {
+            $coaUid = $mappingMap[$row->coa_key] ?? $row->coa_key;
+            if (!isset($glByCoa[$coaUid])) {
+                $glByCoa[$coaUid] = ['d' => 0, 'c' => 0];
+            }
+            $glByCoa[$coaUid]['d'] += (float) $row->d;
+            $glByCoa[$coaUid]['c'] += (float) $row->c;
+        }
+
+        $coas = ChartOfAccount::all();
+        $assets = []; $liabilities = []; $equity = []; $revenue = []; $expense = [];
+        $totalAssets = 0; $totalLiabilities = 0; $totalEquity = 0; $totalRevenue = 0; $totalExpense = 0;
+
+        foreach ($coas as $coa) {
+            $d = (float) ($glByCoa[$coa->uid]['d'] ?? 0) + (float) ($mj[$coa->uid]->d ?? 0);
+            $c = (float) ($glByCoa[$coa->uid]['c'] ?? 0) + (float) ($mj[$coa->uid]->c ?? 0);
+            $amount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
+            
+            $item = ['kode' => $coa->kode, 'nama' => $coa->nama, 'amount' => $amount];
+
+            if ($coa->tipe === 'asset') {
+                $assets[] = $item;
+                $totalAssets += $amount;
+            } elseif ($coa->tipe === 'liability') {
+                $liabilities[] = $item;
+                $totalLiabilities += $amount;
+            } elseif ($coa->tipe === 'equity') {
+                $equity[] = $item;
+                $totalEquity += $amount;
+            } elseif ($coa->tipe === 'revenue') {
+                $revenue[] = $item;
+                $totalRevenue += $amount;
+            } elseif ($coa->tipe === 'expense') {
+                $expense[] = $item;
+                $totalExpense += $amount;
+            }
+        }
+
+        return [
+            'assets' => $assets,
+            'liabilities' => $liabilities,
+            'equity' => $equity,
+            'revenue' => $revenue,
+            'expense' => $expense,
+            'total_assets' => $totalAssets,
+            'total_liabilities' => $totalLiabilities,
+            'total_equity' => $totalEquity,
+            'total_revenue' => $totalRevenue,
+            'total_expense' => $totalExpense,
+        ];
+    }
+
     public function balanceSheet(Request $request): JsonResponse
     {
         $endDate = $request->filled('as_of_date')

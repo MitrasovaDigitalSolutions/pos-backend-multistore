@@ -343,6 +343,12 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_shortage', '5-2000'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Kekurangan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_shortage'));
         } elseif ($l->kategori === 'overage') {
             $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_overage', '4-1500'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Kelebihan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_overage'));
+        } elseif ($l->kategori === 'debt_payment_void') {
+            // ponytail: member payment void = cash refund (credit), restore AR (debit 1-1200)
+            $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1200'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Piutang usaha (void)', $this->mappingUidForSlot('member_payment', 'memberpayment_receivable'));
+        } elseif ($l->kategori === 'supplier_payment_void') {
+            // ponytail: supplier payment void = cash returned (debit), restore AP (credit 2-1000)
+            $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1000'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Hutang usaha (void)', $this->mappingUidForSlot('supplier_payment', 'payment_ap'));
         }
 
         return $lines;

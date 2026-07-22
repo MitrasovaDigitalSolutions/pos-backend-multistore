@@ -259,6 +259,7 @@ Route::prefix('v1')->group(function () {
             
             // Print layouts
             Route::get('print/laba-rugi', [ReportController::class, 'printLabaRugi']);
+            Route::get('print/balance-sheet', [ReportController::class, 'printBalanceSheet']);
             Route::get('print/pengeluaran', [ReportController::class, 'printPengeluaran']);
             Route::get('print/pembelian', [ReportController::class, 'printPembelian']);
             Route::get('print/penjualan', [ReportController::class, 'printPenjualan']);

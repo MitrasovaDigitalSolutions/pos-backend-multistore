@@ -10,11 +10,32 @@ use Illuminate\Http\Request;
 class PrintService
 {
     public function __construct(
+        protected BalanceSheetService $balanceSheetService,
         protected LabaRugiService $labaRugiService,
         protected PengeluaranService $pengeluaranService,
         protected PembelianService $pembelianService,
         protected PenjualanService $penjualanService,
     ) {}
+
+    public function printBalanceSheet(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        $orientation = $request->input('orientation', 'portrait');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->balanceSheetService->getBalanceSheetData($request);
+        $data['orientation'] = $orientation;
+
+        $pdf = Pdf::loadView('balance-sheet-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-neraca.pdf');
+    }
 
     public function printLabaRugi(Request $request)
     {

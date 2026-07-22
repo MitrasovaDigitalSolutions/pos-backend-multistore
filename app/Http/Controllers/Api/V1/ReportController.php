@@ -38,6 +38,11 @@ class ReportController extends Controller
         return $this->balanceSheetService->balanceSheet($request);
     }
 
+    public function printBalanceSheet(Request $request)
+    {
+        return $this->printService->printBalanceSheet($request);
+    }
+
     public function generalLedger(Request $request): JsonResponse
     {
         return $this->generalLedgerService->ledger($request);
