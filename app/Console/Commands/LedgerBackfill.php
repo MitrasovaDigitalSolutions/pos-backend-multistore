@@ -28,189 +28,204 @@ class LedgerBackfill extends Command
 
     protected $description = 'Backfill general_ledger from historical operational transactions';
 
-    private array $stores = [];
-
-    // ponytail: bind StoreContext to the given store so COA/mapping lookups resolve
-    // in the correct per-store scope during CLI backfill. Without this, lookups use
-    // 'global' key and stamp COA UIDs from whichever store's COA was cached first.
-    private function scopeToStore(?string $storeUid): void
-    {
-        if ($storeUid && isset($this->stores[$storeUid])) {
-            app()->instance(StoreContext::class, new StoreContext($this->stores[$storeUid]));
-        }
-    }
-
     public function handle(LedgerPostingService $ledger): int
     {
         // ponytail: enable multistore scope so COA/mapping lookups resolve per-store.
+        // Save/restore original config so tests and caller state are not contaminated.
+        $origMultistore = config('multistore.enabled', false);
         config(['multistore.enabled' => true]);
-        $this->stores = Store::all()->keyBy('uid')->all();
+
+        // ponytail: preload all stores; bind StoreContext per-source-model so
+        // COA/mapping resolution uses the correct store scope, but model queries
+        // still return all rows (including null store_uid legacy/test data).
+        $stores = Store::all()->keyBy('uid');
 
         $this->info('Clearing existing general_ledger...');
         GeneralLedger::query()->delete();
 
         $this->info('Backfilling sales (cash and non-cash)...');
-        Sale::with('items')->chunkById(500, function ($rows) use ($ledger) {
+        Sale::with('items')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $sale) {
-                $this->scopeToStore($sale->store_uid);
+                $this->scopeToStore($sale->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->saleLines($sale, true));
             }
             $ledger->insertLines($lines);
         });
 
         $this->info('Backfilling stock receivings...');
-        StockReceiving::chunkById(500, function ($rows) use ($ledger) {
+        StockReceiving::chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $receiving) {
-                $this->scopeToStore($receiving->store_uid);
+                $this->scopeToStore($receiving->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->stockReceivingLines($receiving));
             }
             $ledger->insertLines($lines);
         });
 
         $this->info('Backfilling supplier payments (cash and non-cash)...');
-        SupplierPayment::chunkById(500, function ($rows) use ($ledger) {
+        SupplierPayment::chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $payment) {
-                $this->scopeToStore($payment->store_uid);
+                $this->scopeToStore($payment->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->supplierPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
         });
 
         $this->info('Backfilling expenses (cash and non-cash)...');
-        Expense::chunkById(500, function ($rows) use ($ledger) {
+        Expense::chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $expense) {
-                $this->scopeToStore($expense->store_uid);
+                $this->scopeToStore($expense->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->expenseLines($expense, true));
             }
             $ledger->insertLines($lines);
         });
 
         $this->info('Backfilling member payments (AR and cash)...');
-        MemberPayment::where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger) {
+        MemberPayment::where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $payment) {
-                $this->scopeToStore($payment->store_uid);
+                $this->scopeToStore($payment->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->memberPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
         });
 
         $this->info('Backfilling purchase returns (AP/inventory/cash)...');
-        PurchaseReturn::with('settlements')->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger) {
+        PurchaseReturn::with('settlements')->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $return) {
-                $this->scopeToStore($return->store_uid);
+                $this->scopeToStore($return->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
             }
             $ledger->insertLines($lines);
         });
 
-        // Opening balances: operational snapshot - GL net, per balance-sheet CoA.
+        // Opening balances: computed per-store so each store gets its own.
         // ponytail: CashLedger is NOT backfilled — its entries are single-sided operational
         // records (debit_manual, cash_out etc) with no opposite accounting entry. The opening
         // balance formula (operational - GL net) already captures the net cash effect of all
         // non-backfilled CashLedger movements.
-        $this->info('Computing opening balances...');
-        $minDate = GeneralLedger::min('transaction_date');
-        $openingDate = $minDate
-            ? \Carbon\Carbon::parse($minDate)->subDay()->toDateString()
-            : now()->subDay()->toDateString();
+        $totalLinked = 0;
+        foreach ($stores as $store) {
+            app()->instance(StoreContext::class, new StoreContext($store));
+            $this->info("  Opening balances: {$store->nama} ({$store->uid})");
 
-        $op = $this->operationalSnapshots();
-        $glNet = GeneralLedger::select('chart_of_account_uid', DB::raw('SUM(debit) as d'), DB::raw('SUM(credit) as c'))
-            ->groupBy('chart_of_account_uid')
-            ->get()
-            ->keyBy('chart_of_account_uid');
+            $minDate = GeneralLedger::min('transaction_date');
+            $openingDate = $minDate
+                ? \Carbon\Carbon::parse($minDate)->subDay()->toDateString()
+                : now()->subDay()->toDateString();
 
-        $coas = ChartOfAccount::all()->keyBy('uid');
-        $openingLines = [];
-        $assetsOp = 0;
-        $liabilitiesOp = 0;
+            $op = $this->operationalSnapshots();
+            $glNet = GeneralLedger::select('chart_of_account_uid', DB::raw('SUM(debit) as d'), DB::raw('SUM(credit) as c'))
+                ->groupBy('chart_of_account_uid')
+                ->get()
+                ->keyBy('chart_of_account_uid');
 
-        foreach ($coas as $coa) {
-            if (!array_key_exists($coa->kode, $op)) {
-                continue;
+            $coas = ChartOfAccount::all()->keyBy('uid');
+            $openingLines = [];
+            $assetsOp = 0;
+            $liabilitiesOp = 0;
+
+            foreach ($coas as $coa) {
+                if (!array_key_exists($coa->kode, $op)) {
+                    continue;
+                }
+                $operational = (float) $op[$coa->kode];
+                $g = $glNet[$coa->uid] ?? null;
+                $glNetAmt = $g
+                    ? ($coa->saldo_normal === 'debit' ? ((float) $g->d - (float) $g->c) : ((float) $g->c - (float) $g->d))
+                    : 0.0;
+                $opening = $operational - $glNetAmt;
+
+                if ($coa->tipe === 'asset') {
+                    $assetsOp += $operational;
+                } elseif ($coa->tipe === 'liability') {
+                    $liabilitiesOp += $operational;
+                }
+
+                if (abs($opening) < 0.01) {
+                    continue;
+                }
+
+                if ($coa->saldo_normal === 'debit') {
+                    $debit = $opening > 0 ? $opening : 0;
+                    $credit = $opening < 0 ? -$opening : 0;
+                } else {
+                    $credit = $opening > 0 ? $opening : 0;
+                    $debit = $opening < 0 ? -$opening : 0;
+                }
+
+                $openingLines[] = [
+                    'chart_of_account_uid' => $coa->uid,
+                    'transaction_date' => $openingDate,
+                    'debit' => $debit,
+                    'credit' => $credit,
+                    'reference_type' => 'opening_balance',
+                    'reference_uid' => null,
+                    'description' => 'Saldo awal',
+                ];
             }
-            $operational = (float) $op[$coa->kode];
-            $g = $glNet[$coa->uid] ?? null;
-            $glNetAmt = $g
-                ? ($coa->saldo_normal === 'debit' ? ((float) $g->d - (float) $g->c) : ((float) $g->c - (float) $g->d))
-                : 0.0;
-            $opening = $operational - $glNetAmt;
 
-            if ($coa->tipe === 'asset') {
-                $assetsOp += $operational;
-            } elseif ($coa->tipe === 'liability') {
-                $liabilitiesOp += $operational;
+            // Modal = A - L - profit (the beginning capital the old sheet omitted).
+            $profit = $this->computeProfit();
+            $modal = $assetsOp - $liabilitiesOp - $profit;
+            if (abs($modal) >= 0.01) {
+                $modalCoa = ChartOfAccount::where('kode', '3-1000')->firstOrFail();
+                $openingLines[] = [
+                    'chart_of_account_uid' => $modalCoa->uid,
+                    'transaction_date' => $openingDate,
+                    'debit' => $modal < 0 ? -$modal : 0,
+                    'credit' => $modal > 0 ? $modal : 0,
+                    'reference_type' => 'opening_balance',
+                    'reference_uid' => null,
+                    'description' => 'Modal',
+                ];
             }
 
-            if (abs($opening) < 0.01) {
-                continue;
+            // ponytail: operational snapshots come from different source tables, causing a tiny
+            // formula discrepancy (~0.001%). Adjust modal so opening_balance debits == credits.
+            $totalDebit = array_sum(array_column($openingLines, 'debit'));
+            $totalCredit = array_sum(array_column($openingLines, 'credit'));
+            $diff = round($totalDebit - $totalCredit, 2);
+            if (abs($diff) >= 0.01) {
+                $lastIdx = count($openingLines) - 1;
+                if ($diff > 0) {
+                    $openingLines[$lastIdx]['credit'] = round($openingLines[$lastIdx]['credit'] + $diff, 2);
+                } else {
+                    $openingLines[$lastIdx]['debit'] = round($openingLines[$lastIdx]['debit'] + abs($diff), 2);
+                }
             }
 
-            if ($coa->saldo_normal === 'debit') {
-                $debit = $opening > 0 ? $opening : 0;
-                $credit = $opening < 0 ? -$opening : 0;
-            } else {
-                $credit = $opening > 0 ? $opening : 0;
-                $debit = $opening < 0 ? -$opening : 0;
-            }
+            $ledger->insertLines($openingLines);
 
-            $openingLines[] = [
-                'chart_of_account_uid' => $coa->uid,
-                'transaction_date' => $openingDate,
-                'debit' => $debit,
-                'credit' => $credit,
-                'reference_type' => 'opening_balance',
-                'reference_uid' => null,
-                'description' => 'Saldo awal',
-            ];
+            $linked = $ledger->linkPending();
+            $totalLinked += $linked;
+            $this->info("    Opening: {$openingDate}, profit: {$profit}, modal: {$modal}, linked: {$linked}");
         }
-
-        // Modal = A - L - profit (the beginning capital the old sheet omitted).
-        $profit = $this->computeProfit();
-        $modal = $assetsOp - $liabilitiesOp - $profit;
-        if (abs($modal) >= 0.01) {
-            $modalCoa = ChartOfAccount::where('kode', '3-1000')->firstOrFail();
-            $openingLines[] = [
-                'chart_of_account_uid' => $modalCoa->uid,
-                'transaction_date' => $openingDate,
-                'debit' => $modal < 0 ? -$modal : 0,
-                'credit' => $modal > 0 ? $modal : 0,
-                'reference_type' => 'opening_balance',
-                'reference_uid' => null,
-                'description' => 'Modal',
-            ];
-        }
-
-        // ponytail: operational snapshots come from different source tables, causing a tiny
-        // formula discrepancy (~0.001%). Adjust modal so opening_balance debits == credits.
-        $totalDebit = array_sum(array_column($openingLines, 'debit'));
-        $totalCredit = array_sum(array_column($openingLines, 'credit'));
-        $diff = round($totalDebit - $totalCredit, 2);
-        if (abs($diff) >= 0.01) {
-            $lastIdx = count($openingLines) - 1;
-            if ($diff > 0) {
-                $openingLines[$lastIdx]['credit'] = round($openingLines[$lastIdx]['credit'] + $diff, 2);
-            } else {
-                $openingLines[$lastIdx]['debit'] = round($openingLines[$lastIdx]['debit'] + abs($diff), 2);
-            }
-        }
-
-        $ledger->insertLines($openingLines);
-
-        $this->info('Linking balanced entries...');
-        $linked = $ledger->linkPending();
 
         $count = GeneralLedger::count();
-        $this->info("Done. {$count} general_ledger rows, {$linked} linked.");
-        $this->info("Opening date: {$openingDate}, profit: {$profit}, modal: {$modal}");
+        $this->info("Done. {$count} general_ledger rows, {$totalLinked} total linked.");
+
+        // ponytail: restore original state so tests and callers are not contaminated
+        config(['multistore.enabled' => $origMultistore]);
+        app()->forgetInstance(StoreContext::class);
 
         return self::SUCCESS;
+    }
+
+    // ponytail: bind StoreContext to the given store for COA/mapping lookups during
+    // line generation. Falls back to unbinding if store_uid is null (legacy/test data
+    // without a store assignment will use 'global' resolution).
+    private function scopeToStore(?string $storeUid, $stores): void
+    {
+        if ($storeUid && isset($stores[$storeUid])) {
+            app()->instance(StoreContext::class, new StoreContext($stores[$storeUid]));
+        } else {
+            app()->forgetInstance(StoreContext::class);
+        }
     }
 
     // ponytail: mirror the original BalanceSheetService operational formulas exactly
