@@ -359,7 +359,7 @@ class LedgerPostingService
         } elseif ($l->kategori === 'expense_void') {
             // ponytail: expense void = cash returned (debit), reverse expense (credit 5-xxxx)
             $coaBeban = $l->coa_uid ?? $this->coaUidForSlot('expense', 'expense_beban', '5-1500');
-            $this->addLine($lines, $coaBeban, $date, 0, $credit, 'cash_ledger', $l->uid, 'Beban (void)', $this->mappingUidForSlot('expense', 'expense_beban'));
+            $this->addLine($lines, $coaBeban, $date, 0, $debit, 'cash_ledger', $l->uid, 'Beban (void)', $this->mappingUidForSlot('expense', 'expense_beban'));
         } elseif ($l->kategori === 'sale_void') {
             // ponytail: sale void = cash refund (credit), reverse revenue (debit 4-1000)
             $coaPenjualan = $this->coaUidForSlot('sale', 'sale_revenue', '4-1000');
