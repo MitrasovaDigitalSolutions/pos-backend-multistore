@@ -14,8 +14,10 @@ use App\Models\PurchaseReturnSettlement;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\StockReceiving;
+use App\Models\Store;
 use App\Models\SupplierPayment;
 use App\Services\LedgerPostingService;
+use App\Support\StoreContext;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -26,8 +28,24 @@ class LedgerBackfill extends Command
 
     protected $description = 'Backfill general_ledger from historical operational transactions';
 
+    private array $stores = [];
+
+    // ponytail: bind StoreContext to the given store so COA/mapping lookups resolve
+    // in the correct per-store scope during CLI backfill. Without this, lookups use
+    // 'global' key and stamp COA UIDs from whichever store's COA was cached first.
+    private function scopeToStore(?string $storeUid): void
+    {
+        if ($storeUid && isset($this->stores[$storeUid])) {
+            app()->instance(StoreContext::class, new StoreContext($this->stores[$storeUid]));
+        }
+    }
+
     public function handle(LedgerPostingService $ledger): int
     {
+        // ponytail: enable multistore scope so COA/mapping lookups resolve per-store.
+        config(['multistore.enabled' => true]);
+        $this->stores = Store::all()->keyBy('uid')->all();
+
         $this->info('Clearing existing general_ledger...');
         GeneralLedger::query()->delete();
 
@@ -35,6 +53,7 @@ class LedgerBackfill extends Command
         Sale::with('items')->chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $sale) {
+                $this->scopeToStore($sale->store_uid);
                 $lines = array_merge($lines, $ledger->saleLines($sale, true));
             }
             $ledger->insertLines($lines);
@@ -44,6 +63,7 @@ class LedgerBackfill extends Command
         StockReceiving::chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $receiving) {
+                $this->scopeToStore($receiving->store_uid);
                 $lines = array_merge($lines, $ledger->stockReceivingLines($receiving));
             }
             $ledger->insertLines($lines);
@@ -53,6 +73,7 @@ class LedgerBackfill extends Command
         SupplierPayment::chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $payment) {
+                $this->scopeToStore($payment->store_uid);
                 $lines = array_merge($lines, $ledger->supplierPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
@@ -62,6 +83,7 @@ class LedgerBackfill extends Command
         Expense::chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $expense) {
+                $this->scopeToStore($expense->store_uid);
                 $lines = array_merge($lines, $ledger->expenseLines($expense, true));
             }
             $ledger->insertLines($lines);
@@ -71,6 +93,7 @@ class LedgerBackfill extends Command
         MemberPayment::where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $payment) {
+                $this->scopeToStore($payment->store_uid);
                 $lines = array_merge($lines, $ledger->memberPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
@@ -80,6 +103,7 @@ class LedgerBackfill extends Command
         PurchaseReturn::with('settlements')->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger) {
             $lines = [];
             foreach ($rows as $return) {
+                $this->scopeToStore($return->store_uid);
                 $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
             }
             $ledger->insertLines($lines);
