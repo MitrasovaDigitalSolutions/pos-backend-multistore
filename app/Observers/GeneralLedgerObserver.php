@@ -26,6 +26,17 @@ class GeneralLedgerObserver
 
     public function updated(Model $model): void
     {
+        // ponytail: models with void CashLedger reversal (member_payment → debt_payment_void,
+        // supplier_payment → supplier_payment_void) skip re-post on void transition.
+        // The CashLedger's own created event handles the reversal GL lines;
+        // clearing the originals would lose the audit trail.
+        if (($model instanceof MemberPayment || $model instanceof SupplierPayment)
+            && $model->getAttribute('status') === 'void'
+            && $model->getOriginal('status') !== 'void'
+        ) {
+            return;
+        }
+
         $this->dispatch($model);
     }
 

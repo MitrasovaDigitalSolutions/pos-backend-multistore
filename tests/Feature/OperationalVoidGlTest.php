@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\ExpenseCategory;
 use App\Models\GeneralLedger;
 use App\Models\Member;
@@ -170,7 +171,9 @@ class OperationalVoidGlTest extends TestCase
             ])
             ->assertStatus(200);
 
-        $this->assertEquals(0, GeneralLedger::where('reference_type', 'supplier_payment')->where('reference_uid', $paymentUid)->count());
+        // ponytail: original supplier_payment GL rows stay (audit trail); void reversal is in cash_ledger rows
+        $this->assertEquals(2, GeneralLedger::where('reference_type', 'supplier_payment')->where('reference_uid', $paymentUid)->count());
+        $this->assertGreaterThan(0, GeneralLedger::where('reference_type', 'cash_ledger')->where('reference_uid', CashLedger::where('supplier_payment_uid', $paymentUid)->where('kategori', 'supplier_payment_void')->first()->uid)->count());
     }
 
     public function test_void_purchase_return_removes_gl_rows(): void

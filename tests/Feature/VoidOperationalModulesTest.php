@@ -97,10 +97,12 @@ class VoidOperationalModulesTest extends TestCase
             ->postJson("/api/v1/members/{$member->uid}/debt/{$paymentUid}/void", ['alasan' => 'salah']);
         $void->assertStatus(200);
 
-        // Debt restored + reversing cash ledger + GL cleared.
+        // Debt restored + reversing cash ledger + GL originals preserved (void reversal is separate).
         $this->assertEquals(100000, Member::find($member->uid)->hutang);
         $this->assertGreaterThan(0, CashLedger::where('member_payment_uid', $paymentUid)->where('kategori', 'debt_payment_void')->count());
-        $this->assertEquals(0, GeneralLedger::where('reference_type', 'member_payment')->where('reference_uid', $paymentUid)->count());
+        // ponytail: original member_payment GL rows stay (audit trail); void reversal is in cash_ledger rows
+        $this->assertEquals(2, GeneralLedger::where('reference_type', 'member_payment')->where('reference_uid', $paymentUid)->count());
+        $this->assertEquals(2, GeneralLedger::where('reference_type', 'cash_ledger')->where('reference_uid', CashLedger::where('member_payment_uid', $paymentUid)->where('kategori', 'debt_payment_void')->first()->uid)->count());
     }
 
     public function test_stock_receiving_void_reverses_stock_and_clears_gl(): void
