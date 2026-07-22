@@ -95,6 +95,10 @@
         {
             "name": "Stock Transfers",
             "description": "Inter-store stock transfer (draft, finalize, receive, cancel). Pusat ↔ cabang only."
+        },
+        {
+            "name": "Stores",
+            "description": "Multi-store management — store CRUD, user assignment, product-to-store assignment"
         }
     ],
     "components": {

@@ -2328,5 +2328,79 @@
                 }
             ]
         }
+    },
+    "/api/v1/reports/print/balance-sheet": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Reports"
+            ],
+            "summary": "Print balance sheet",
+            "description": "Streams a generated PDF file of the Balance Sheet (Neraca) report.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "as_of_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Optional as of date (YYYY-MM-DD)"
+                },
+                {
+                    "name": "paper_size",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "A4",
+                            "F4",
+                            "Letter"
+                        ],
+                        "default": "A4"
+                    }
+                },
+                {
+                    "name": "orientation",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "portrait",
+                            "landscape"
+                        ],
+                        "default": "portrait"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "PDF file",
+                    "content": {
+                        "application/pdf": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated"
+                }
+            }
+        }
     }
 }
