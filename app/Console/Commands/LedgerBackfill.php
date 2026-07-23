@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
 use App\Models\Expense;
 use App\Models\GeneralLedger;
@@ -99,6 +100,21 @@ class LedgerBackfill extends Command
             foreach ($rows as $return) {
                 $this->scopeToStore($return->store_uid, $stores);
                 $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
+            }
+            $ledger->insertLines($lines);
+        });
+
+        // ponytail: backfill CashLedger void reversal entries only. The regular
+        // cash side is handled by *Lines() methods with $withCash=true above.
+        // Void CashLedger rows (sale_void, supplier_payment_void, etc.) produce
+        // reversal GL entries that balance out the original transaction rows.
+        $voidCategories = ['sale_void', 'supplier_payment_void', 'expense_void', 'debt_payment_void'];
+        $this->info('Backfilling void reversal lines (CashLedger)...');
+        CashLedger::whereIn('kategori', $voidCategories)->chunkById(500, function ($rows) use ($ledger, $stores) {
+            $lines = [];
+            foreach ($rows as $cash) {
+                $this->scopeToStore($cash->store_uid, $stores);
+                $lines = array_merge($lines, $ledger->cashLedgerLines($cash));
             }
             $ledger->insertLines($lines);
         });

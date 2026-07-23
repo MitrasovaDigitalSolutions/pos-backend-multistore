@@ -250,6 +250,10 @@ class LedgerPostingService
     {
         $lines = [];
 
+        if ($expense->status === 'void') {
+            return $lines;
+        }
+
         $date = $expense->tanggal->toDateString();
         $amount = (float) $expense->amount;
 
