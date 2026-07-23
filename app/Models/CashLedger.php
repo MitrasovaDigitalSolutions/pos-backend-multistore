@@ -124,6 +124,11 @@ class CashLedger extends Model
         return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
     }
 
+    public function memberPayment(): BelongsTo
+    {
+        return $this->belongsTo(MemberPayment::class, 'member_payment_uid', 'uid');
+    }
+
     public function chartOfAccount(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
