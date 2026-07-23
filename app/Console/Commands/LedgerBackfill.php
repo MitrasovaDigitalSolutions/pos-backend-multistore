@@ -42,7 +42,14 @@ class LedgerBackfill extends Command
         $stores = Store::all()->keyBy('uid');
 
         $this->info('Clearing existing general_ledger...');
-        GeneralLedger::query()->delete();
+        // ponytail: DELETE can hang indefinitely if another session holds a row lock.
+        // TRUNCATE acquires ACCESS EXCLUSIVE lock — if another transaction holds even
+        // a ROW EXCLUSIVE lock on this table, the TRUNCATE will error after 5s instead
+        // of hanging forever. This surfaces the real problem (stale lock) vs silent hang.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("SET lock_timeout = '5s'");
+        }
+        DB::table('general_ledger')->truncate();
 
         $this->info('Backfilling sales (cash and non-cash)...');
         Sale::with('items')->chunkById(500, function ($rows) use ($ledger, $stores) {
@@ -52,6 +59,10 @@ class LedgerBackfill extends Command
                 $lines = array_merge($lines, $ledger->saleLines($sale, true));
             }
             $ledger->insertLines($lines);
+            foreach ($rows as $sale) {
+                $this->scopeToStore($sale->store_uid, $stores);
+                $ledger->linkReferenceGroup('sale', $sale->uid);
+            }
         });
 
         $this->info('Backfilling stock receivings...');
@@ -62,6 +73,10 @@ class LedgerBackfill extends Command
                 $lines = array_merge($lines, $ledger->stockReceivingLines($receiving));
             }
             $ledger->insertLines($lines);
+            foreach ($rows as $receiving) {
+                $this->scopeToStore($receiving->store_uid, $stores);
+                $ledger->linkReferenceGroup('stock_receiving', $receiving->uid);
+            }
         });
 
         $this->info('Backfilling supplier payments (cash and non-cash)...');
@@ -72,6 +87,10 @@ class LedgerBackfill extends Command
                 $lines = array_merge($lines, $ledger->supplierPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
+            foreach ($rows as $payment) {
+                $this->scopeToStore($payment->store_uid, $stores);
+                $ledger->linkReferenceGroup('supplier_payment', $payment->uid);
+            }
         });
 
         $this->info('Backfilling expenses (cash and non-cash)...');
@@ -82,6 +101,10 @@ class LedgerBackfill extends Command
                 $lines = array_merge($lines, $ledger->expenseLines($expense, true));
             }
             $ledger->insertLines($lines);
+            foreach ($rows as $expense) {
+                $this->scopeToStore($expense->store_uid, $stores);
+                $ledger->linkReferenceGroup('expense', $expense->uid);
+            }
         });
 
         $this->info('Backfilling member payments (AR and cash)...');
@@ -92,6 +115,10 @@ class LedgerBackfill extends Command
                 $lines = array_merge($lines, $ledger->memberPaymentLines($payment, true));
             }
             $ledger->insertLines($lines);
+            foreach ($rows as $payment) {
+                $this->scopeToStore($payment->store_uid, $stores);
+                $ledger->linkReferenceGroup('member_payment', $payment->uid);
+            }
         });
 
         $this->info('Backfilling purchase returns (AP/inventory/cash)...');
@@ -102,6 +129,10 @@ class LedgerBackfill extends Command
                 $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
             }
             $ledger->insertLines($lines);
+            foreach ($rows as $return) {
+                $this->scopeToStore($return->store_uid, $stores);
+                $ledger->linkReferenceGroup('purchase_return', $return->uid);
+            }
         });
 
         // ponytail: backfill CashLedger void reversal entries only. The regular
@@ -219,12 +250,9 @@ class LedgerBackfill extends Command
 
             $ledger->insertLines($openingLines);
 
-            $batch = 2000;
-            $storeLinked = 0;
-            while (($n = $ledger->linkPending($batch)) > 0) {
-                $storeLinked += $n;
-                $this->info("    Linked batch: {$n} groups, total: {$storeLinked}");
-            }
+            // ponytail: most groups already linked per-chunk above. This pass catches only
+            // opening_balance (reference_uid=NULL) and cash_ledger void rows.
+            $storeLinked = $ledger->linkPending();
             $totalLinked += $storeLinked;
             $this->info("    Opening: {$openingDate}, profit: {$profit}, modal: {$modal}, linked: {$storeLinked}");
         }
