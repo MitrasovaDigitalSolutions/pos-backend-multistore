@@ -357,18 +357,22 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_overage', '4-1500'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Kelebihan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_overage'));
         } elseif ($l->kategori === 'debt_payment_void') {
             // ponytail: member payment void = cash refund (credit), restore AR (debit 1-1200)
-            $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1200'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Piutang usaha (void)', $this->mappingUidForSlot('member_payment', 'memberpayment_receivable'));
+            $pfx = $l->memberPayment?->nomor_pembayaran ? $l->memberPayment->nomor_pembayaran . ' — ' : '';
+            $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1200'), $date, $credit, 0, 'cash_ledger', $l->uid, $pfx . 'Piutang usaha (void)', $this->mappingUidForSlot('member_payment', 'memberpayment_receivable'));
         } elseif ($l->kategori === 'supplier_payment_void') {
             // ponytail: supplier payment void = cash returned (debit), restore AP (credit 2-1000)
-            $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1000'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Hutang usaha (void)', $this->mappingUidForSlot('supplier_payment', 'payment_ap'));
+            $pfx = $l->supplierPayment?->nomor_pembayaran ? $l->supplierPayment->nomor_pembayaran . ' — ' : '';
+            $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1000'), $date, 0, $debit, 'cash_ledger', $l->uid, $pfx . 'Hutang usaha (void)', $this->mappingUidForSlot('supplier_payment', 'payment_ap'));
         } elseif ($l->kategori === 'expense_void') {
             // ponytail: expense void = cash returned (debit), reverse expense (credit 5-xxxx)
+            $pfx = $l->expense?->nomor_pengeluaran ? $l->expense->nomor_pengeluaran . ' — ' : '';
             $coaBeban = $l->coa_uid ?? $this->coaUidForSlot('expense', 'expense_beban', '5-1500');
-            $this->addLine($lines, $coaBeban, $date, 0, $debit, 'cash_ledger', $l->uid, 'Beban (void)', $this->mappingUidForSlot('expense', 'expense_beban'));
+            $this->addLine($lines, $coaBeban, $date, 0, $debit, 'cash_ledger', $l->uid, $pfx . 'Beban (void)', $this->mappingUidForSlot('expense', 'expense_beban'));
         } elseif ($l->kategori === 'sale_void') {
             // ponytail: sale void = cash refund (credit), reverse revenue (debit 4-1000)
+            $pfx = $l->sale?->nomor_transaksi ? $l->sale->nomor_transaksi . ' — ' : '';
             $coaPenjualan = $this->coaUidForSlot('sale', 'sale_revenue', '4-1000');
-            $this->addLine($lines, $coaPenjualan, $date, $credit, 0, 'cash_ledger', $l->uid, 'Pendapatan (void)', $this->mappingUidForSlot('sale', 'sale_revenue'));
+            $this->addLine($lines, $coaPenjualan, $date, $credit, 0, 'cash_ledger', $l->uid, $pfx . 'Pendapatan (void)', $this->mappingUidForSlot('sale', 'sale_revenue'));
         }
 
         foreach ($lines as &$ln) $ln['store_uid'] = $l->store_uid;

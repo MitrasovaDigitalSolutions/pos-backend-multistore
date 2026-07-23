@@ -110,7 +110,9 @@ class LedgerBackfill extends Command
         // reversal GL entries that balance out the original transaction rows.
         $voidCategories = ['sale_void', 'supplier_payment_void', 'expense_void', 'debt_payment_void'];
         $this->info('Backfilling void reversal lines (CashLedger)...');
-        CashLedger::whereIn('kategori', $voidCategories)->chunkById(500, function ($rows) use ($ledger, $stores) {
+        CashLedger::whereIn('kategori', $voidCategories)
+            ->with(['sale', 'supplierPayment', 'expense', 'memberPayment'])
+            ->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $cash) {
                 $this->scopeToStore($cash->store_uid, $stores);
@@ -259,6 +261,43 @@ class LedgerBackfill extends Command
                 }
             }
             $this->info("  {$m['ref']}: {$updated} rows");
+        }
+
+        // ponytail: backfill void GL descriptions — cash_ledger rows are a 2-hop join:
+        // general_ledger → cash_ledger → source transaction table.
+        $voidMappings = [
+            ['kategori' => 'sale_void',             'sourceTable' => 'sales',                'sourceCol' => 'nomor_transaksi',   'cashCol' => 'sale_uid'],
+            ['kategori' => 'supplier_payment_void',  'sourceTable' => 'supplier_payments',    'sourceCol' => 'nomor_pembayaran',   'cashCol' => 'supplier_payment_uid'],
+            ['kategori' => 'expense_void',           'sourceTable' => 'expenses',             'sourceCol' => 'nomor_pengeluaran',  'cashCol' => 'expense_uid'],
+            ['kategori' => 'debt_payment_void',      'sourceTable' => 'member_payments',      'sourceCol' => 'nomor_pembayaran',   'cashCol' => 'member_payment_uid'],
+        ];
+
+        foreach ($voidMappings as $m) {
+            $ids = DB::table('general_ledger AS g')
+                ->join('cash_ledger AS c', 'g.reference_uid', '=', 'c.uid')
+                ->join($m['sourceTable'] . ' AS s', 'c.' . $m['cashCol'], '=', 's.uid')
+                ->where('g.reference_type', 'cash_ledger')
+                ->where('c.kategori', $m['kategori'])
+                ->whereNotNull('s.' . $m['sourceCol'])
+                ->where('g.description', 'NOT LIKE', '% — %')
+                ->pluck('g.uid');
+
+            $updated = 0;
+            foreach (array_chunk($ids->toArray(), 500) as $chunk) {
+                $rows = DB::table('general_ledger')->whereIn('uid', $chunk)->get();
+                foreach ($rows as $row) {
+                    $cl = DB::table('cash_ledger')->where('uid', $row->reference_uid)->first();
+                    if (!$cl || !$cl->{$m['cashCol']}) continue;
+                    $source = DB::table($m['sourceTable'])->where('uid', $cl->{$m['cashCol']})->value($m['sourceCol']);
+                    if ($source) {
+                        DB::table('general_ledger')
+                            ->where('uid', $row->uid)
+                            ->update(['description' => $source . ' — ' . $row->description]);
+                        $updated++;
+                    }
+                }
+            }
+            $this->info("  cash_ledger {$m['kategori']}: {$updated} rows");
         }
 
         // ponytail: restore original state so tests and callers are not contaminated
