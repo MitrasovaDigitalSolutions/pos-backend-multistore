@@ -334,7 +334,7 @@ class LedgerPostingService
     {
         $lines = [];
 
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'cash_drawer_open', 'cash_drawer_close'], true)) {
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'cash_drawer_open', 'cash_drawer_close', 'cash_in'], true)) {
             return $lines;
         }
 

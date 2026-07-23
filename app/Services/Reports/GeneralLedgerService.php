@@ -149,11 +149,16 @@ class GeneralLedgerService
         $perPage = min((int) $request->query('per_page', 50), 200);
         $storeUid = StoreContext::uid();
 
-        $rows = DB::table('general_ledger')
-            ->whereNull('balance_reference_uid')
-            ->where('reference_type', '!=', 'opening_balance')
-            ->when($storeUid, fn($q) => $q->where('store_uid', $storeUid))
-            ->orderBy('created_at')
+        $rows = DB::table('general_ledger as gl')
+            ->leftJoin('chart_of_accounts as coa', 'gl.chart_of_account_uid', '=', 'coa.uid')
+            ->select(
+                'gl.*',
+                DB::raw("CONCAT('(',coa.kode,') ', coa.nama) as kode")
+            )
+            ->whereNull('gl.balance_reference_uid')
+            ->where('gl.reference_type', '!=', 'opening_balance')
+            ->when($storeUid, fn($q) => $q->where('gl.store_uid', $storeUid))
+            ->orderBy('gl.created_at')
             ->paginate($perPage);
 
         return response()->json([
