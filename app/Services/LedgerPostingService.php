@@ -213,7 +213,8 @@ class LedgerPostingService
         // ponytail: tanggal_terima is nullable; use now() as fallback for tests/edge cases
         $date = $receiving->tanggal_terima ? $receiving->tanggal_terima->toDateString() : now()->toDateString();
         $nilai = (float) $receiving->nilai_faktur;
-        $prefix = $receiving->nomor_faktur ? $receiving->nomor_faktur . ' — ' : '';
+        $sourceId = $receiving->nomor_faktur ?: $receiving->nomor_penerimaan;
+        $prefix = $sourceId ? $sourceId . ' — ' : '';
 
         if ($nilai > 0) {
             $this->addLine($lines, $this->coaUidForSlot('stock_receiving', 'receiving_inventory', '1-1300'), $date, $nilai, 0, 'stock_receiving', $receiving->uid, $prefix . 'Persediaan', $this->mappingUidForSlot('stock_receiving', 'receiving_inventory'));
@@ -553,6 +554,8 @@ class LedgerPostingService
         return $linked;
     }
 
+    // ponytail: MIN(uid) replaces array_agg for cheaper aggregate; split IS NOT DISTINCT FROM 
+    // so PostgreSQL can use partial index on (balance_reference_uid, reference_type, reference_uid).
     private function linkPendingPostgres(int $maxGroups, ?string $storeUid): int
     {
         $limitClause = $maxGroups > 0 ? "LIMIT {$maxGroups}" : '';
@@ -580,7 +583,7 @@ class LedgerPostingService
                 SET balance_reference_uid = sub.first_uid
                 FROM (
                     SELECT reference_type, reference_uid,
-                           (array_agg(uid ORDER BY uid))[1] as first_uid
+                           MIN(uid::text)::uuid as first_uid
                     FROM general_ledger
                     WHERE balance_reference_uid IS NULL {$storeFilter}
                     GROUP BY reference_type, reference_uid
@@ -589,8 +592,11 @@ class LedgerPostingService
                     {$limitClause}
                 ) AS sub
                 WHERE general_ledger.reference_type = sub.reference_type
-                  AND general_ledger.reference_uid IS NOT DISTINCT FROM sub.reference_uid
                   AND general_ledger.balance_reference_uid IS NULL
+                  AND (
+                      general_ledger.reference_uid = sub.reference_uid
+                      OR (general_ledger.reference_uid IS NULL AND sub.reference_uid IS NULL)
+                  )
                   {$updateStoreFilter}
             SQL;
 

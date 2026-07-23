@@ -219,47 +219,68 @@ class LedgerBackfill extends Command
 
             $ledger->insertLines($openingLines);
 
-            $linked = $ledger->linkPending();
-            $totalLinked += $linked;
-            $this->info("    Opening: {$openingDate}, profit: {$profit}, modal: {$modal}, linked: {$linked}");
+            $batch = 2000;
+            $storeLinked = 0;
+            while (($n = $ledger->linkPending($batch)) > 0) {
+                $storeLinked += $n;
+                $this->info("    Linked batch: {$n} groups, total: {$storeLinked}");
+            }
+            $totalLinked += $storeLinked;
+            $this->info("    Opening: {$openingDate}, profit: {$profit}, modal: {$modal}, linked: {$storeLinked}");
         }
 
-        $count = GeneralLedger::count();
-        $this->info("Done. {$count} general_ledger rows, {$totalLinked} total linked.");
+        $this->info("Done. {$totalLinked} total linked.");
 
         $this->info('Prefixing GL descriptions with source identifiers...');
 
         $descMappings = [
             ['ref' => 'sale',              'table' => 'sales',               'col' => 'nomor_transaksi'],
-            ['ref' => 'stock_receiving',    'table' => 'stock_receivings',    'col' => 'nomor_faktur'],
+            ['ref' => 'stock_receiving',    'table' => 'stock_receivings',    'col' => 'nomor_faktur',   'fallback' => 'nomor_penerimaan'],
             ['ref' => 'supplier_payment',   'table' => 'supplier_payments',   'col' => 'nomor_pembayaran'],
             ['ref' => 'expense',            'table' => 'expenses',            'col' => 'nomor_pengeluaran'],
             ['ref' => 'member_payment',     'table' => 'member_payments',     'col' => 'nomor_pembayaran'],
             ['ref' => 'purchase_return',    'table' => 'purchase_returns',    'col' => 'nomor_retur'],
         ];
 
+        // ponytail: single JOIN-based UPDATE per mapping type instead of N+1 per-row updates.
+        // using sqlite-compatible updates for tests, falling back to fast postgres logic where possible
         foreach ($descMappings as $m) {
-            // Fetch all GL rows that need prefixing
-            $ids = DB::table('general_ledger AS g')
-                ->join($m['table'] . ' AS s', 'g.reference_uid', '=', 's.uid')
-                ->where('g.reference_type', $m['ref'])
-                ->whereNotNull('s.' . $m['col'])
-                ->where('g.description', 'NOT LIKE', '% — %')
-                ->pluck('g.uid');
+            $colExpr = isset($m['fallback'])
+                ? "COALESCE(NULLIF(s.{$m['col']}, ''), s.{$m['fallback']})"
+                : "s.{$m['col']}";
+            $whereExpr = isset($m['fallback'])
+                ? "(s.{$m['col']} IS NOT NULL AND s.{$m['col']} != '' OR s.{$m['fallback']} IS NOT NULL AND s.{$m['fallback']} != '')"
+                : "s.{$m['col']} IS NOT NULL";
 
-            $updated = 0;
-            foreach (array_chunk($ids->toArray(), 500) as $chunk) {
-                $rows = DB::table('general_ledger')->whereIn('uid', $chunk)->get();
-                foreach ($rows as $row) {
-                    $source = DB::table($m['table'])->where('uid', $row->reference_uid)->value($m['col']);
-                    if ($source) {
-                        DB::table('general_ledger')
-                            ->where('uid', $row->uid)
-                            ->update(['description' => $source . ' — ' . $row->description]);
-                        $updated++;
-                    }
-                }
+            if (DB::getDriverName() === 'sqlite') {
+                $updated = DB::update("
+                    UPDATE general_ledger
+                    SET description = (
+                        SELECT {$colExpr} || ' — ' || general_ledger.description
+                        FROM {$m['table']} s
+                        WHERE s.uid = general_ledger.reference_uid
+                    )
+                    WHERE reference_type = ?
+                      AND description NOT LIKE '% — %'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM {$m['table']} s
+                          WHERE s.uid = general_ledger.reference_uid
+                            AND {$whereExpr}
+                      )
+                ", [$m['ref']]);
+            } else {
+                $updated = DB::update("
+                    UPDATE general_ledger g
+                    SET description = {$colExpr} || ' — ' || g.description
+                    FROM {$m['table']} s
+                    WHERE g.reference_type = ?
+                      AND g.reference_uid = s.uid
+                      AND {$whereExpr}
+                      AND g.description NOT LIKE '% — %'
+                ", [$m['ref']]);
             }
+
             $this->info("  {$m['ref']}: {$updated} rows");
         }
 
@@ -273,30 +294,40 @@ class LedgerBackfill extends Command
         ];
 
         foreach ($voidMappings as $m) {
-            $ids = DB::table('general_ledger AS g')
-                ->join('cash_ledger AS c', 'g.reference_uid', '=', 'c.uid')
-                ->join($m['sourceTable'] . ' AS s', 'c.' . $m['cashCol'], '=', 's.uid')
-                ->where('g.reference_type', 'cash_ledger')
-                ->where('c.kategori', $m['kategori'])
-                ->whereNotNull('s.' . $m['sourceCol'])
-                ->where('g.description', 'NOT LIKE', '% — %')
-                ->pluck('g.uid');
-
-            $updated = 0;
-            foreach (array_chunk($ids->toArray(), 500) as $chunk) {
-                $rows = DB::table('general_ledger')->whereIn('uid', $chunk)->get();
-                foreach ($rows as $row) {
-                    $cl = DB::table('cash_ledger')->where('uid', $row->reference_uid)->first();
-                    if (!$cl || !$cl->{$m['cashCol']}) continue;
-                    $source = DB::table($m['sourceTable'])->where('uid', $cl->{$m['cashCol']})->value($m['sourceCol']);
-                    if ($source) {
-                        DB::table('general_ledger')
-                            ->where('uid', $row->uid)
-                            ->update(['description' => $source . ' — ' . $row->description]);
-                        $updated++;
-                    }
-                }
+            if (DB::getDriverName() === 'sqlite') {
+                $updated = DB::update("
+                    UPDATE general_ledger
+                    SET description = (
+                        SELECT s.{$m['sourceCol']} || ' — ' || general_ledger.description
+                        FROM cash_ledger c
+                        JOIN {$m['sourceTable']} s ON c.{$m['cashCol']} = s.uid
+                        WHERE c.uid = general_ledger.reference_uid
+                    )
+                    WHERE reference_type = 'cash_ledger'
+                      AND description NOT LIKE '% — %'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM cash_ledger c
+                          JOIN {$m['sourceTable']} s ON c.{$m['cashCol']} = s.uid
+                          WHERE c.uid = general_ledger.reference_uid
+                            AND c.kategori = ?
+                            AND s.{$m['sourceCol']} IS NOT NULL
+                      )
+                ", [$m['kategori']]);
+            } else {
+                $updated = DB::update("
+                    UPDATE general_ledger g
+                    SET description = s.{$m['sourceCol']} || ' — ' || g.description
+                    FROM cash_ledger c
+                    JOIN {$m['sourceTable']} s ON c.{$m['cashCol']} = s.uid
+                    WHERE g.reference_type = 'cash_ledger'
+                      AND g.reference_uid = c.uid
+                      AND c.kategori = ?
+                      AND s.{$m['sourceCol']} IS NOT NULL
+                      AND g.description NOT LIKE '% — %'
+                ", [$m['kategori']]);
             }
+
             $this->info("  cash_ledger {$m['kategori']}: {$updated} rows");
         }
 
