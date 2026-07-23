@@ -256,7 +256,7 @@ class GeneralLedgerTest extends TestCase
 
         $adjusted = false;
         foreach ($expenseRows as $row) {
-            if ($row['description'] === 'Beban operasional') {
+            if (str_contains($row['description'], 'Beban operasional')) {
                 $this->assertEquals($newCoa->uid, $row['chart_of_account_uid']);
                 $adjusted = true;
             }

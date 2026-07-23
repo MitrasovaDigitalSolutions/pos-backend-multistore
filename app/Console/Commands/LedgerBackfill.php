@@ -225,6 +225,42 @@ class LedgerBackfill extends Command
         $count = GeneralLedger::count();
         $this->info("Done. {$count} general_ledger rows, {$totalLinked} total linked.");
 
+        $this->info('Prefixing GL descriptions with source identifiers...');
+
+        $descMappings = [
+            ['ref' => 'sale',              'table' => 'sales',               'col' => 'nomor_transaksi'],
+            ['ref' => 'stock_receiving',    'table' => 'stock_receivings',    'col' => 'nomor_faktur'],
+            ['ref' => 'supplier_payment',   'table' => 'supplier_payments',   'col' => 'nomor_pembayaran'],
+            ['ref' => 'expense',            'table' => 'expenses',            'col' => 'nomor_pengeluaran'],
+            ['ref' => 'member_payment',     'table' => 'member_payments',     'col' => 'nomor_pembayaran'],
+            ['ref' => 'purchase_return',    'table' => 'purchase_returns',    'col' => 'nomor_retur'],
+        ];
+
+        foreach ($descMappings as $m) {
+            // Fetch all GL rows that need prefixing
+            $ids = DB::table('general_ledger AS g')
+                ->join($m['table'] . ' AS s', 'g.reference_uid', '=', 's.uid')
+                ->where('g.reference_type', $m['ref'])
+                ->whereNotNull('s.' . $m['col'])
+                ->where('g.description', 'NOT LIKE', '% — %')
+                ->pluck('g.uid');
+
+            $updated = 0;
+            foreach (array_chunk($ids->toArray(), 500) as $chunk) {
+                $rows = DB::table('general_ledger')->whereIn('uid', $chunk)->get();
+                foreach ($rows as $row) {
+                    $source = DB::table($m['table'])->where('uid', $row->reference_uid)->value($m['col']);
+                    if ($source) {
+                        DB::table('general_ledger')
+                            ->where('uid', $row->uid)
+                            ->update(['description' => $source . ' — ' . $row->description]);
+                        $updated++;
+                    }
+                }
+            }
+            $this->info("  {$m['ref']}: {$updated} rows");
+        }
+
         // ponytail: restore original state so tests and callers are not contaminated
         config(['multistore.enabled' => $origMultistore]);
         app()->forgetInstance(StoreContext::class);
