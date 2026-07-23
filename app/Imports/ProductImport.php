@@ -62,7 +62,7 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
         }
 
         $barcode = isset($row['barcode']) ? trim((string) $row['barcode']) : null;
-        $namaExcel = isset($row['nama']) ? trim((string) $row['nama']) : null;
+        $namaExcel = isset($row['nama_produk']) ? trim((string) $row['nama_produk']) : (isset($row['nama']) ? trim((string) $row['nama']) : null);
 
         // Skip row jika nama kosong
         if (empty($namaExcel)) {
@@ -90,13 +90,18 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
             // 3. Jika ditemukan, update produk
             if ($existingProduct) {
                 $existingProduct->update([
-                    'nama'       => $namaExcel,
-                    'stok'       => $row['stok'] ?? 0,
-                    'harga_jual' => $row['harga_jual'] ?? 0,
-                    'harga_beli' => $row['harga_beli'] ?? 0,
-                    'status'     => $row['status'] ?? 'active',
-                    'margin'     => 0,
-                    'barcode'    => $existingProduct->barcode,
+                    'category_uid' => $row['category_uid'] ?? $existingProduct->category_uid,
+                    'brand_uid'    => $row['brand_uid'] ?? $existingProduct->brand_uid,
+                    'nama'         => $namaExcel,
+                    'merek'        => $row['merek'] ?? $existingProduct->merek,
+                    'stok'         => (int) ($row['stok'] ?? 0),
+                    'harga_jual'   => (float) ($row['harga_jual'] ?? 0),
+                    'harga_beli'   => (float) ($row['harga_beli'] ?? 0),
+                    'margin'       => (float) ($row['margin'] ?? 0),
+                    'status'       => (string) ($row['status'] ?? 'active'),
+                    'image_path'   => $row['image_url'] ?? $existingProduct->image_path,
+                    'is_jasa'      => isset($row['jenis']) ? ($row['jenis'] === 'Jasa' ? true : ($row['jenis'] === 'Produk' ? false : $existingProduct->is_jasa)) : $existingProduct->is_jasa,
+                    'barcode'      => $existingProduct->barcode,
                 ]);
 
                 if ($this->cachedStatus !== 'failed') {
@@ -111,13 +116,18 @@ class ProductImport implements ToModel, WithHeadingRow, WithChunkReading, Should
             }
 
             Product::create([
-                'nama'       => $namaExcel,
-                'stok'       => $row['stok'] ?? 0,
-                'harga_jual' => $row['harga_jual'] ?? 0,
-                'harga_beli' => $row['harga_beli'] ?? 0,
-                'status'     => $row['status'] ?? 'active',
-                'barcode'    => $barcode,
-                'margin'     => 0,
+                'category_uid' => $row['category_uid'] ?? null,
+                'brand_uid'    => $row['brand_uid'] ?? null,
+                'nama'         => $namaExcel,
+                'merek'        => $row['merek'] ?? null,
+                'stok'         => (int) ($row['stok'] ?? 0),
+                'harga_jual'   => (float) ($row['harga_jual'] ?? 0),
+                'harga_beli'   => (float) ($row['harga_beli'] ?? 0),
+                'margin'       => (float) ($row['margin'] ?? 0),
+                'status'       => (string) ($row['status'] ?? 'active'),
+                'image_path'   => $row['image_url'] ?? null,
+                'is_jasa'      => ($row['jenis'] ?? '') === 'Jasa' ? true : false,
+                'barcode'      => $barcode,
             ]);
 
             if ($this->cachedStatus !== 'failed') {

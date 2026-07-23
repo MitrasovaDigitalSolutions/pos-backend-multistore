@@ -119,6 +119,7 @@ Route::prefix('v1')->group(function () {
             Route::post('products', [ProductController::class, 'store']);
             //Download Template Master Product & Import Master
             Route::get('template-product/export', [ProductController::class, 'exportDataProduct']);
+            Route::get('template-product/download', [ProductController::class, 'templateDataProduct']);
             Route::post('template-product/import', [ProductController::class, 'importTemplate']);
             Route::get('template-product/import/progress/{import}', [ProductController::class, 'progress'])->name('products.import.progress');
 

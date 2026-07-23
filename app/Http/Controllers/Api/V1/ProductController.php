@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 use App\Exports\ProductExport;
+use App\Exports\ProductTemplate;
 use App\Imports\ProductImport;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -657,6 +658,11 @@ class ProductController extends Controller
     public function exportDataProduct()
     {
         return Excel::download(new ProductExport, 'daftar-produk.xlsx');
+    }
+
+    public function templateDataProduct()
+    {
+        return Excel::download(new ProductTemplate, 'template-produk.xlsx');
     }
 
     public function importTemplate(Request $request)
