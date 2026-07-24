@@ -36,6 +36,8 @@ class Product extends Model
         'status',
         'image_path',
         'is_jasa',
+        'created_by_user',
+        'created_by_toko',
     ];
 
     protected $appends = ['image_url', 'harga'];

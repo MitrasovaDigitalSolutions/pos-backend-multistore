@@ -283,7 +283,9 @@ class ProductController extends Controller
                     $item['barcode'] = Product::generateUniqueBarcode();
                 }
             }
-            $products = collect($validated)->map(function (array $p) {
+            $products = collect($validated)->map(function (array $p) use ($request) {
+                $p['created_by_user'] = $request->user()->uid;
+                $p['created_by_toko'] = \App\Support\StoreContext::uid();
                 return Product::create($p);
             })->values();
         } else {
@@ -294,6 +296,8 @@ class ProductController extends Controller
                 $path = $request->file('image')->store('products', 'public');
                 $validated['image_path'] = $path;
             }
+            $validated['created_by_user'] = $request->user()->uid;
+            $validated['created_by_toko'] = \App\Support\StoreContext::uid();
             $products = collect([Product::create($validated)]);
         }
 
