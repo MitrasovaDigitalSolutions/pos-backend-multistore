@@ -217,8 +217,11 @@ class ProductController extends Controller
             ->select('uid', 'nama', 'barcode', 'harga_jual', 'harga_beli', 'category_uid', 'brand_uid')
             ->selectRaw('GREATEST(similarity(nama, ?), word_similarity(?, nama)) AS sim', [$nama, $nama])
             ->with(['category:uid,nama', 'brand:uid,nama'])
-            ->whereRaw('nama % ?', [$nama])
-            ->orWhereRaw('soundex(nama) = soundex(?)', [$nama])
+            ->where('status', '!=', 'archived')
+            ->where(function ($q) use ($nama) {
+                $q->whereRaw('nama % ?', [$nama])
+                  ->orWhereRaw('soundex(nama) = soundex(?)', [$nama]);
+            })
             ->orderByDesc('sim')
             ->limit($limit)
             ->get()
@@ -248,7 +251,7 @@ class ProductController extends Controller
         $isBulk = $payload !== [] && array_is_list($payload);
 
         $validated = $request->validate($isBulk ? [
-            '*.nama' => ['required', 'string', 'max:255'],
+            '*.nama' => ['required', 'string', 'max:255', 'distinct', \Illuminate\Validation\Rule::unique('products', 'nama')->where('status', '!=', 'archived')],
             '*.merek' => ['nullable', 'string', 'max:255'],
             '*.barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             '*.harga' => ['required_without:*.harga_jual', 'nullable', 'integer', 'min:0'],
@@ -260,7 +263,7 @@ class ProductController extends Controller
             '*.brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
             '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
-            'nama' => ['required', 'string', 'max:255'],
+            'nama' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('products', 'nama')->where('status', '!=', 'archived')],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             'harga' => ['required_without:harga_jual', 'nullable', 'integer', 'min:0'],
@@ -333,7 +336,7 @@ class ProductController extends Controller
     {
         \Illuminate\Support\Facades\Log::info('Product update payload keys: ' . implode(', ', array_keys($request->all())));
         $validated = $request->validate([
-            'nama' => ['sometimes', 'required', 'string', 'max:255'],
+            'nama' => ['sometimes', 'required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('products', 'nama')->where('status', '!=', 'archived')->ignore($product_uid->uid, 'uid')],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid, 'uid')],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
