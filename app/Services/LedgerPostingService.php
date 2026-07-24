@@ -334,7 +334,11 @@ class LedgerPostingService
     {
         $lines = [];
 
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'cash_drawer_open', 'cash_drawer_close', 'cash_in'], true)) {
+        // ponytail: skip categories whose GL entries are posted by their own source models
+        // (saleLines, expenseLines, supplierPaymentLines, etc.). cash_out is an Expense
+        // variant whose GL is already posted by expenseLines — including it here would
+        // double-count the cash credit.
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out'], true)) {
             return $lines;
         }
 
