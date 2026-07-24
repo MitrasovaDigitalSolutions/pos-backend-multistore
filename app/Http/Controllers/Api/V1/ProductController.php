@@ -46,7 +46,7 @@ class ProductController extends Controller
         $multistore = StoreContext::enabled();
         $storeUid = $multistore ? StoreContext::uid() : null;
 
-        $query = Product::query()->with(['category', 'brand']);
+        $query = Product::query()->with(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
 
         if ($multistore && $storeUid) {
             $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
@@ -139,7 +139,7 @@ class ProductController extends Controller
     {
         $storeUid = StoreContext::uid();
 
-        $query = Product::query()->with(['category', 'brand']);
+        $query = Product::query()->with(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
 
         // Default: exclude product yang sudah ada di store aktif (header).
         // Pass ?include_assigned=1 untuk lihat semua product master.
@@ -303,7 +303,7 @@ class ProductController extends Controller
 
         foreach ($products as $p) {
             $p->refresh();
-            $p->load(['category', 'brand']);
+            $p->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
             ActivityLog::log('create_product', "Product '{$p->nama}' was created.", $p, ['new' => $p->toArray()]);
         }
 
@@ -333,7 +333,7 @@ class ProductController extends Controller
 
     public function show(Product $product_uid): JsonResponse
     {
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Detail produk berhasil dimuat.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Detail produk berhasil dimuat.');
     }
 
     public function update(Request $request, Product $product_uid): JsonResponse
@@ -378,7 +378,7 @@ class ProductController extends Controller
         }
 
         // Harga per-toko via PUT /products/{uid}/stores/{store_uid}. PATCH ini cuma update master.
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diperbarui.');
     }
 
     public function destroy(Product $product_uid): JsonResponse
@@ -431,7 +431,7 @@ class ProductController extends Controller
             'new' => $product_uid->toArray(),
         ]);
 
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diarsipkan.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diarsipkan.');
     }
 
     public function changeStatus(Request $request, Product $product_uid): JsonResponse
@@ -449,7 +449,7 @@ class ProductController extends Controller
             'new' => ['status' => $validated['status']]
         ]);
 
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Status produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Status produk berhasil diperbarui.');
     }
 
     public function showByBarcode(string $barcode, Request $request): JsonResponse
@@ -460,7 +460,7 @@ class ProductController extends Controller
 
         // Try exact barcode match first. Archived products have barcode nulled,
         // but keep the explicit archived filter for safety/backfilled data.
-        $exactQuery = Product::with(['category', 'brand', 'productStores'])
+        $exactQuery = Product::with(['category', 'brand', 'productStores', 'createdByUser:uid,name', 'createdByToko:uid,nama'])
             ->where('status', '!=', 'archived')
             ->where('barcode', $barcode);
 

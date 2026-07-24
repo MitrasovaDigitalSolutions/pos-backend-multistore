@@ -170,6 +170,16 @@ class Product extends Model
         return $this->hasMany(ProductStore::class, 'product_uid', 'uid');
     }
 
+    public function createdByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user', 'uid');
+    }
+
+    public function createdByToko(): BelongsTo
+    {
+        return $this->belongsTo(Store::class, 'created_by_toko', 'uid');
+    }
+
     /**
      * The store_uid of the currently resolved store context, or null when
      * multistore is disabled or no context is bound (e.g. CLI / queue jobs).
