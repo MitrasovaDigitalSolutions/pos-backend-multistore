@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::table('products', function (Blueprint $table) {
             $table->uuid('created_by_user')->nullable();
             $table->foreign('created_by_user')->references('uid')->on('users')->onDelete('set null');
-            $table->uuid('created_by_toko')->nullable();
+            $table->string('created_by_toko', 36)->nullable();
             $table->foreign('created_by_toko')->references('uid')->on('stores')->onDelete('restrict');
         });
     }
