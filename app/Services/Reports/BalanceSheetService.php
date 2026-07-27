@@ -3,8 +3,10 @@
 namespace App\Services\Reports;
 
 use App\Models\ChartOfAccount;
+use App\Models\Expense;
 use App\Models\GeneralLedger;
 use App\Models\ManualJournalLine;
+use App\Models\SaleItem;
 use App\Models\TransactionCoaMapping;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +23,9 @@ class BalanceSheetService
 
         $curr = $this->computeBalances($asOfDate);
         $prev = $this->computeBalances($previousMonthEnd);
+
+        $currDetail = $this->categoryBreakdown($asOfDate);
+        $prevDetail = $this->categoryBreakdown($previousMonthEnd);
 
         $currShu = $curr['total_revenue'] - $curr['total_expense'];
         $prevShu = $prev['total_revenue'] - $prev['total_expense'];
@@ -107,11 +112,13 @@ class BalanceSheetService
             $p = $prevRevByKode[$kode] ?? ['nama' => $currRevByKode[$kode]['nama'], 'amount' => 0];
             $c = $currRevByKode[$kode] ?? ['nama' => $prevRevByKode[$kode]['nama'], 'amount' => 0];
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $detail = $kode === '4-1000' ? $this->mergeDetailPeriods($prevDetail['revenue'], $currDetail['revenue']) : [];
                 $revenue[] = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
                     'curr' => (int) round($c['amount']),
+                    'detail' => $detail,
                 ];
             }
         }
@@ -125,11 +132,17 @@ class BalanceSheetService
             $p = $prevExpByKode[$kode] ?? ['nama' => $currExpByKode[$kode]['nama'], 'amount' => 0];
             $c = $currExpByKode[$kode] ?? ['nama' => $prevExpByKode[$kode]['nama'], 'amount' => 0];
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
+                $detail = match($kode) {
+                    '5-1000' => $this->mergeDetailPeriods($prevDetail['expense'], $currDetail['expense']),
+                    '5-1800' => $this->mergeDetailPeriods($prevDetail['cogs'], $currDetail['cogs']),
+                    default => [],
+                };
                 $expense[] = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
                     'curr' => (int) round($c['amount']),
+                    'detail' => $detail,
                 ];
             }
         }
@@ -243,6 +256,82 @@ class BalanceSheetService
         ];
     }
 
+    private function categoryBreakdown(string $asOfDate): array
+    {
+        $revenue = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
+            ->join('products', 'products.uid', '=', 'sale_items.product_uid')
+            ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
+            ->where('sales.status', 'completed')
+            ->whereDate('sales.created_at', '<=', $asOfDate)
+            ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
+            ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.subtotal) as amount'))
+            ->get();
+
+        $cogs = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
+            ->join('products', 'products.uid', '=', 'sale_items.product_uid')
+            ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
+            ->where('sales.status', 'completed')
+            ->whereDate('sales.created_at', '<=', $asOfDate)
+            ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
+            ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.harga_beli * sale_items.kuantitas) as amount'))
+            ->get();
+
+        $expense = Expense::join('expense_categories', 'expenses.expense_category_uid', '=', 'expense_categories.uid')
+            ->where('expenses.status', '!=', 'void')
+            ->whereDate('expenses.tanggal', '<=', $asOfDate)
+            ->groupBy('expense_categories.uid', DB::raw('initcap(expense_categories.nama)'))
+            ->select(DB::raw('initcap(expense_categories.nama) as kategori'), DB::raw('SUM(expenses.amount) as amount'))
+            ->get();
+
+        return [
+            'revenue' => $revenue,
+            'cogs' => $cogs,
+            'expense' => $expense,
+        ];
+    }
+
+    private function mergeDetailPeriods($prevRows, $currRows): array
+    {
+        $prevMap = $prevRows->keyBy('kategori');
+        $currMap = $currRows->keyBy('kategori');
+        $allCategories = $prevRows->pluck('kategori')->merge($currRows->pluck('kategori'))->unique();
+
+        $result = [];
+        foreach ($allCategories as $cat) {
+            $result[] = [
+                'kategori' => $cat,
+                'prev' => (int) round($prevMap[$cat]->amount ?? 0),
+                'curr' => (int) round($currMap[$cat]->amount ?? 0),
+            ];
+        }
+
+        usort($result, function($a, $b) {
+            if ($a['kategori'] === 'Tanpa Kategori') return 1;
+            if ($b['kategori'] === 'Tanpa Kategori') return -1;
+            if ($b['curr'] !== $a['curr']) {
+                return $b['curr'] <=> $a['curr'];
+            }
+            return strcmp($a['kategori'], $b['kategori']);
+        });
+
+        return $result;
+    }
+
+    private function formatApiDetail($rows, string $normalBalance): array
+    {
+        $result = [];
+        foreach ($rows as $row) {
+            if (abs($row->amount) < 0.01) continue;
+            $result[] = [
+                'kategori' => $row->kategori,
+                'debit' => $normalBalance === 'debit' ? (float) $row->amount : 0,
+                'credit' => $normalBalance === 'credit' ? (float) $row->amount : 0,
+                'amount' => (float) $row->amount,
+            ];
+        }
+        return $result;
+    }
+
     public function balanceSheet(Request $request): JsonResponse
     {
         $endDate = $request->filled('as_of_date')
@@ -312,6 +401,8 @@ class BalanceSheetService
         $totalRevenue = 0;
         $totalExpense = 0;
 
+        $detailBreakdown = $this->categoryBreakdown($endDate);
+
         foreach ($rows as $r) {
             if ($r['tipe'] === 'asset') {
                 $assets[] = $r;
@@ -323,9 +414,17 @@ class BalanceSheetService
                 $equity[] = $r;
                 $totalEquity += $r['amount'];
             } elseif ($r['tipe'] === 'revenue') {
+                $r['detail'] = $r['kode'] === '4-1000' 
+                    ? $this->formatApiDetail($detailBreakdown['revenue'], 'credit') 
+                    : [];
                 $revenue[] = $r;
                 $totalRevenue += $r['amount'];
             } elseif ($r['tipe'] === 'expense') {
+                $r['detail'] = match($r['kode']) {
+                    '5-1000' => $this->formatApiDetail($detailBreakdown['expense'], 'debit'),
+                    '5-1800' => $this->formatApiDetail($detailBreakdown['cogs'], 'debit'),
+                    default => [],
+                };
                 $expense[] = $r;
                 $totalExpense += $r['amount'];
             }

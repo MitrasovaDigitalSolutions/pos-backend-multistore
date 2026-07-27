@@ -30,6 +30,9 @@ class PrintService
 
         $data = $this->balanceSheetService->getBalanceSheetData($request);
         $data['orientation'] = $orientation;
+        $data['detail_revenue'] = (bool) $request->input('detail_revenue', 0);
+        $data['detail_expense'] = (bool) $request->input('detail_expense', 0);
+        $data['detail_hpp'] = (bool) $request->input('detail_hpp', 0);
 
         $pdf = Pdf::loadView('balance-sheet-print', $data);
         $pdf->setPaper($resolvedPaper, $orientation);
