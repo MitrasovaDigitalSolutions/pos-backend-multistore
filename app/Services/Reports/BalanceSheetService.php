@@ -24,11 +24,29 @@ class BalanceSheetService
         $curr = $this->computeBalances($asOfDate);
         $prev = $this->computeBalances($previousMonthEnd);
 
-        $currDetail = $this->categoryBreakdown($asOfDate);
-        $prevDetail = $this->categoryBreakdown($previousMonthEnd);
+        // ponytail: fiscal-year boundary for SHU split — prior years end at Dec 31 of previous year
+        $currLastYearEnd = \Carbon\Carbon::parse($asOfDate)->startOfYear()->subDay()->toDateString();
+        $currPrior = $this->computeBalances($currLastYearEnd);
+
+        $prevLastYearEnd = \Carbon\Carbon::parse($previousMonthEnd)->startOfYear()->subDay()->toDateString();
+        $prevPrior = $this->computeBalances($prevLastYearEnd);
+
+        $currFyStart = \Carbon\Carbon::parse($asOfDate)->startOfYear()->toDateString();
+        $prevFyStart = \Carbon\Carbon::parse($previousMonthEnd)->startOfYear()->toDateString();
+        $currDetail = $this->categoryBreakdown($asOfDate, $currFyStart);
+        $prevDetail = $this->categoryBreakdown($previousMonthEnd, $prevFyStart);
 
         $currShu = $curr['total_revenue'] - $curr['total_expense'];
         $prevShu = $prev['total_revenue'] - $prev['total_expense'];
+
+        // ponytail: split SHU into prior-years and current-fiscal-year
+        $currShuLalu = $currPrior['total_revenue'] - $currPrior['total_expense'];
+        $currShuBerjalan = $currShu - $currShuLalu;
+
+        $prevShuLalu = $prevPrior['total_revenue'] - $prevPrior['total_expense'];
+        $prevShuBerjalan = $prevShu - $prevShuLalu;
+
+        $priorYear = \Carbon\Carbon::parse($asOfDate)->subYear()->year;
 
         $assets = [];
         $allAssetCoas = array_unique(array_merge(array_column($prev['assets'], 'kode'), array_column($curr['assets'], 'kode')));
@@ -95,12 +113,21 @@ class BalanceSheetService
         usort($equityItems, fn($a, $b) => strcmp($a['kode'], $b['kode']));
         foreach ($equityItems as $item) $pasiva[] = $item;
 
-        // 3. SHU Tahun Berjalan
+        // 3. SHU Tahun Lalu (accumulated from prior fiscal years)
+        $pasiva[] = [
+            'kode' => '',
+            'nama' => "SHU Tahun Lalu (Tahun {$priorYear} & sebelumnya)",
+            'prev' => (int) round($prevShuLalu),
+            'curr' => (int) round($currShuLalu),
+            'is_shu_lalu' => true,
+        ];
+
+        // 4. SHU Tahun Berjalan (current fiscal year)
         $pasiva[] = [
             'kode' => '',
             'nama' => 'SHU Tahun Berjalan',
-            'prev' => (int) round($prevShu),
-            'curr' => (int) round($currShu),
+            'prev' => (int) round($prevShuBerjalan),
+            'curr' => (int) round($currShuBerjalan),
             'is_shu' => true,
         ];
         
@@ -178,6 +205,11 @@ class BalanceSheetService
             'shu' => [
                 'prev' => (int) round($prevShu),
                 'curr' => (int) round($currShu),
+                'prev_lalu' => (int) round($prevShuLalu),
+                'curr_lalu' => (int) round($currShuLalu),
+                'prev_berjalan' => (int) round($prevShuBerjalan),
+                'curr_berjalan' => (int) round($currShuBerjalan),
+                'prior_year_label' => "Tahun {$priorYear} & sebelumnya",
             ],
         ];
     }
@@ -256,13 +288,14 @@ class BalanceSheetService
         ];
     }
 
-    private function categoryBreakdown(string $asOfDate): array
+    private function categoryBreakdown(string $asOfDate, ?string $fromDate = null): array
     {
         $revenue = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
             ->join('products', 'products.uid', '=', 'sale_items.product_uid')
             ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
             ->where('sales.status', 'completed')
             ->whereDate('sales.created_at', '<=', $asOfDate)
+            ->when($fromDate, fn($q) => $q->whereDate('sales.created_at', '>=', $fromDate))
             ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
             ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.subtotal) as amount'))
             ->get();
@@ -272,6 +305,7 @@ class BalanceSheetService
             ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
             ->where('sales.status', 'completed')
             ->whereDate('sales.created_at', '<=', $asOfDate)
+            ->when($fromDate, fn($q) => $q->whereDate('sales.created_at', '>=', $fromDate))
             ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
             ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.harga_beli * sale_items.kuantitas) as amount'))
             ->get();
@@ -279,6 +313,7 @@ class BalanceSheetService
         $expense = Expense::join('expense_categories', 'expenses.expense_category_uid', '=', 'expense_categories.uid')
             ->where('expenses.status', '!=', 'void')
             ->whereDate('expenses.tanggal', '<=', $asOfDate)
+            ->when($fromDate, fn($q) => $q->whereDate('expenses.tanggal', '>=', $fromDate))
             ->groupBy('expense_categories.uid', DB::raw('initcap(expense_categories.nama)'))
             ->select(DB::raw('initcap(expense_categories.nama) as kategori'), DB::raw('SUM(expenses.amount) as amount'))
             ->get();
@@ -401,7 +436,8 @@ class BalanceSheetService
         $totalRevenue = 0;
         $totalExpense = 0;
 
-        $detailBreakdown = $this->categoryBreakdown($endDate);
+        $fyStart = \Carbon\Carbon::parse($endDate)->startOfYear()->toDateString();
+        $detailBreakdown = $this->categoryBreakdown($endDate, $fyStart);
 
         foreach ($rows as $r) {
             if ($r['tipe'] === 'asset') {
@@ -433,6 +469,16 @@ class BalanceSheetService
         // ponytail: extended equation A + B = K + E + R (assets + expenses = liabilities + equity + revenue)
         $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity + $totalRevenue;
 
+        // ponytail: fiscal-year SHU split — prior years end at Dec 31 of previous year
+        $fyYear = (int) \Carbon\Carbon::parse($endDate)->year;
+        $lastYearEnd = \Carbon\Carbon::parse($endDate)->startOfYear()->subDay()->toDateString();
+        
+        // Compute prior-years SHU (everything up to Dec 31 of last year)
+        $priorBalances = $this->computeBalances($lastYearEnd);
+        $shuLalu = ($priorBalances['total_revenue'] ?? 0) - ($priorBalances['total_expense'] ?? 0);
+        $shuTotal = $totalRevenue - $totalExpense;
+        $shuBerjalan = $shuTotal - $shuLalu;
+
         return response()->json([
             'data' => [
                 'as_of_date' => $endDate,
@@ -455,6 +501,12 @@ class BalanceSheetService
                 'expense' => [
                     'items' => $expense,
                     'total_expense' => $totalExpense,
+                ],
+                'shu' => [
+                    'total' => (float) $shuTotal,
+                    'berjalan' => (float) $shuBerjalan,
+                    'lalu' => (float) $shuLalu,
+                    'lalu_label' => "Tahun " . ($fyYear - 1) . " & sebelumnya",
                 ],
                 'is_balanced' => abs(($totalAssets + $totalExpense) - $totalLiabilitiesAndEquity) < 0.01,
             ],

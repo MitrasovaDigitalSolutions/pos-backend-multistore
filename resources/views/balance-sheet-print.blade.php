@@ -36,6 +36,8 @@
     $halfHpp = (int) ceil(count($hppDetail) / 2);
     $totalPrevHpp = array_sum(array_column($hppDetail, 'prev'));
     $totalCurrHpp = array_sum(array_column($hppDetail, 'curr'));
+
+    $detailYear = \Carbon\Carbon::parse($as_of_date)->year;
 @endphp
 
 <style>
@@ -180,7 +182,7 @@
 
 @if($detail_revenue && !empty($revenueDetail))
 <div style="page-break-before: always;">
-    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL PENDAPATAN PENJUALAN</h2>
+    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL PENDAPATAN PENJUALAN<br>TAHUN {{ $detailYear }}</h2>
     <table style="width:100%; border-collapse: collapse;">
         <tr>
             <td style="width:50%; vertical-align: top; padding-right: 6px;">
@@ -240,7 +242,7 @@
 
 @if($detail_expense && !empty($expenseOperationalDetail))
 <div style="page-break-before: always;">
-    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL BEBAN OPERASIONAL</h2>
+    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL BEBAN OPERASIONAL<br>TAHUN {{ $detailYear }}</h2>
     <table style="width:100%; border-collapse: collapse;">
         <tr>
             <td style="width:50%; vertical-align: top; padding-right: 6px;">
@@ -300,7 +302,7 @@
 
 @if($detail_hpp && !empty($hppDetail))
 <div style="page-break-before: always;">
-    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL BEBAN PEMBELIAN</h2>
+    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL BEBAN PEMBELIAN<br>TAHUN {{ $detailYear }}</h2>
     <table style="width:100%; border-collapse: collapse;">
         <tr>
             <td style="width:50%; vertical-align: top; padding-right: 6px;">
