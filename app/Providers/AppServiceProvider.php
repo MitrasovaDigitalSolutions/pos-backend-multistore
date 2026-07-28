@@ -65,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole() && isset($_SERVER['argv']) && in_array('backup:run', $_SERVER['argv'])) {
+            ini_set('memory_limit', '512M');
             try {
                 $appName = AppSetting::getValue(AppSetting::APP_NAME, 'Laravel');
             } catch (\Exception $e) {
