@@ -81,7 +81,7 @@ class PurchaseReturnService
      */
     public function bulkCreateReturns(array $validated, Request $request): JsonResponse
     {
-        $stockReceivingId = $validated['receiving_uid'];
+        $stockReceivingId = $validated['receiving_uid'] ?? $validated['stock_receiving_uid'] ?? null;
 
         $receiving = StockReceiving::with('items')->find($stockReceivingId);
         if (!$receiving || !in_array($receiving->status, ['completed', 'partial'])) {
@@ -229,15 +229,42 @@ class PurchaseReturnService
                     ]);
                 }
             } elseif ($resolutionType === 'credit') {
-                PurchaseReturnSettlement::create([
-                    'store_uid' => StoreContext::uid(),
-                    'purchase_return_uid' => $return->uid,
-                    'resolution_type' => 'credit',
-                    'amount' => $return->total_nominal,
-                    'target_receiving_uid' => $stockReceivingId,
-                    'nomor_transaksi' => $nomorTransaksi,
-                    'status' => 'completed',
-                ]);
+                // ponytail: min(return, sisa_hutang) → credit; sisanya → refund. Mirror of refund's split logic.
+                $sisaHutang = (int) max(0, ($receiving->nilai_faktur ?? 0)
+                    - PurchaseReturn::where('stock_receiving_uid', $stockReceivingId)
+                        ->where('status', 'completed')->sum('total_nominal')
+                    - (int) SupplierPayment::where('stock_receiving_uid', $stockReceivingId)
+                        ->where('status', '!=', 'void')->sum('jumlah_bayar')
+                    + (int) PurchaseReturnSettlement::whereHas('purchaseReturn', fn ($q) =>
+                        $q->where('stock_receiving_uid', $stockReceivingId))
+                        ->where('resolution_type', 'refund')->where('status', '!=', 'void')->sum('amount'));
+
+                $creditAmount = min((int) $return->total_nominal, $sisaHutang);
+                $refundAmount = (int) $return->total_nominal - $creditAmount;
+
+                if ($creditAmount > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => StoreContext::uid(),
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'credit',
+                        'amount' => $creditAmount,
+                        'target_receiving_uid' => $stockReceivingId,
+                        'nomor_transaksi' => $nomorTransaksi,
+                        'status' => 'completed',
+                    ]);
+                }
+
+                if ($refundAmount > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => StoreContext::uid(),
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'refund',
+                        'amount' => $refundAmount,
+                        'cash_account_uid' => $validated['cash_account_uid'],
+                        'nomor_transaksi' => 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+                        'status' => 'completed',
+                    ]);
+                }
             } elseif ($resolutionType === 'credit_note') {
                 SupplierCredit::create([
                     'store_uid' => StoreContext::uid(),
@@ -451,18 +478,38 @@ class PurchaseReturnService
                     ]);
                 }
             } elseif ($resolutionType === 'credit') {
-                // credit reduces outstanding invoice debt directly
+                // ponytail: min(return, sisa_hutang) → credit; sisanya → refund. Mirror of refund's split logic.
                 $receivingId = $validated['stock_receiving_uid'] ?? $return->stock_receiving_uid;
-                
-                PurchaseReturnSettlement::create([
-                    'store_uid' => StoreContext::uid(),
-                    'purchase_return_uid' => $return->uid,
-                    'resolution_type' => 'credit',
-                    'amount' => $return->total_nominal,
-                    'target_receiving_uid' => $receivingId,
-                    'nomor_transaksi' => $nomorTransaksi,
-                    'status' => 'completed',
-                ]);
+
+                $receiving = StockReceiving::find($receivingId);
+                $sisaHutang = $receiving ? (int) $receiving->sisa_hutang : 0;
+
+                $creditAmount = min((int) $return->total_nominal, $sisaHutang);
+                $refundAmount = (int) $return->total_nominal - $creditAmount;
+
+                if ($creditAmount > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => StoreContext::uid(),
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'credit',
+                        'amount' => $creditAmount,
+                        'target_receiving_uid' => $receivingId,
+                        'nomor_transaksi' => $nomorTransaksi,
+                        'status' => 'completed',
+                    ]);
+                }
+
+                if ($refundAmount > 0) {
+                    PurchaseReturnSettlement::create([
+                        'store_uid' => StoreContext::uid(),
+                        'purchase_return_uid' => $return->uid,
+                        'resolution_type' => 'refund',
+                        'amount' => $refundAmount,
+                        'cash_account_uid' => $validated['cash_account_uid'],
+                        'nomor_transaksi' => 'TX-RET-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+                        'status' => 'completed',
+                    ]);
+                }
             } elseif ($resolutionType === 'credit_note') {
                 // Adds supplier credit balance record
                 SupplierCredit::create([

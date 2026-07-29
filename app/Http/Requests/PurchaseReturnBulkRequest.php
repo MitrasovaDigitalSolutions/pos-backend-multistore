@@ -26,7 +26,7 @@ class PurchaseReturnBulkRequest extends FormRequest
             'items.*.alasan' => 'nullable|string',
             
             'resolution_type' => 'required|string|in:refund,credit,credit_note,exchange',
-            'cash_account_uid' => 'required_if:resolution_type,refund|nullable|string',
+            'cash_account_uid' => 'required_if:resolution_type,refund,credit|nullable|string',
             'catatan_penyelesaian' => 'nullable|string',
         ];
     }
