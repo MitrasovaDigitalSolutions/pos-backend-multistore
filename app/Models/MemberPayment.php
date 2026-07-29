@@ -14,11 +14,11 @@ class MemberPayment extends Model
     use BelongsToStore;
     use HasUuids;
     use HasFactory;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
     protected $fillable = [
+        'uid',
         'store_uid',
         'member_uid',
         'user_uid',

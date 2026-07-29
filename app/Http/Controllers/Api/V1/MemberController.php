@@ -358,6 +358,7 @@ class MemberController extends Controller
             'referensi_edc' => ['nullable', 'string', 'max:50'],
             
             'catatan' => ['nullable', 'string', 'max:500'],
+            'tanggal_bayar' => ['nullable', 'date', 'before_or_equal:today'],
         ]);
 
         return DB::transaction(function () use ($validated, $request, $member_uid) {
@@ -402,7 +403,7 @@ class MemberController extends Controller
                 'metode_pembayaran' => $metode,
                 'hutang_sebelum' => $hutangSebelum,
                 'hutang_sesudah' => $hutangSesudah,
-                'tanggal_bayar' => now()->toDateString(),
+                'tanggal_bayar' => $request->input('tanggal_bayar', now()->toDateString()),
                 'catatan' => $validated['catatan'] ?? null,
                 'status' => 'completed',
             ];
