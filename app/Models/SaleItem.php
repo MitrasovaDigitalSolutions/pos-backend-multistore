@@ -13,7 +13,6 @@ class SaleItem extends Model
 {
     use BelongsToStore;
     use HasFactory, HasUuids;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 

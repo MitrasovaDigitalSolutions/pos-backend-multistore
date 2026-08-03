@@ -166,7 +166,22 @@ class SaleService
                     ? (int) $itemData['harga_satuan']
                     : ($ps?->harga_jual ?? $product->harga_jual);
 
-                $subtotal = $hargaSatuan * $itemData['quantity'];
+                $qty = (float) $itemData['quantity'];
+                $subtotal = $hargaSatuan * $qty;
+
+                // Harga campuran grosir: qty >= min_qty_grosir → min_qty_grosir pcs
+                // dihitung harga_grosir, sisanya harga normal. Qty == ambang → semua grosir.
+                // Dijaga agar grosir hanya dipakai kalau benar-benar lebih murah.
+                if (!$product->is_jasa) {
+                    $minQtyGrosir = (int) ($ps?->min_qty_grosir ?? $product->min_qty_grosir);
+                    $hargaGrosir = (int) ($ps?->harga_grosir ?? $product->harga_grosir);
+                    if ($minQtyGrosir >= 2 && $qty >= $minQtyGrosir && $hargaGrosir > 0 && $hargaGrosir < $hargaSatuan) {
+                        $subtotal = (int) ($hargaGrosir * $minQtyGrosir + $hargaSatuan * ($qty - $minQtyGrosir));
+                        // harga_satuan tersimpan = rata-rata gabungan (informatif, pembulatan
+                        // boleh menyimpang beberapa rupiah dari subtotal; subtotal tetap exact).
+                        $hargaSatuan = (int) round($subtotal / $qty);
+                    }
+                }
 
                 $transaction->items()->create([
                     'product_uid' => $product->uid,

@@ -257,6 +257,8 @@ class ProductController extends Controller
             '*.harga' => ['required_without:*.harga_jual', 'nullable', 'integer', 'min:0'],
             '*.harga_jual' => ['required_without:*.harga', 'nullable', 'integer', 'min:0'],
             '*.harga_beli' => ['nullable', 'integer', 'min:0'],
+            '*.harga_grosir' => ['nullable', 'integer', 'min:0'],
+            '*.min_qty_grosir' => ['nullable', 'integer', 'min:0'],
             '*.margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             '*.status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             '*.category_uid' => ['nullable', 'string', 'exists:categories,uid'],
@@ -269,6 +271,8 @@ class ProductController extends Controller
             'harga' => ['required_without:harga_jual', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['required_without:harga', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['nullable', 'integer', 'min:0'],
+            'harga_grosir' => ['nullable', 'integer', 'min:0'],
+            'min_qty_grosir' => ['nullable', 'integer', 'min:0'],
             'margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['nullable', 'string', 'exists:categories,uid'],
@@ -307,23 +311,6 @@ class ProductController extends Controller
             ActivityLog::log('create_product', "Product '{$p->nama}' was created.", $p, ['new' => $p->toArray()]);
         }
 
-        if (StoreContext::enabled()) {
-            $storeUid = StoreContext::uid();
-            foreach ($products as $p) {
-                $p->productStores()->firstOrCreate(
-                    ['store_uid' => $storeUid],
-                    [
-                        'stok' => 0,
-                        'harga_beli' => $p->harga_beli ?? 0,
-                        'harga_jual' => $p->harga_jual ?? 0,
-                        'harga_beli_avg' => $p->harga_beli_avg,
-                        'margin' => $p->margin ?? 0,
-                        'status' => 'active',
-                    ]
-                );
-            }
-        }
-
         return $this->responseSuccess(
             $isBulk ? $products : $products->first(),
             'Produk berhasil ditambahkan.',
@@ -346,6 +333,8 @@ class ProductController extends Controller
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'harga_grosir' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'min_qty_grosir' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'margin' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['sometimes', 'required', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['sometimes', 'nullable', 'string', 'exists:categories,uid'],
