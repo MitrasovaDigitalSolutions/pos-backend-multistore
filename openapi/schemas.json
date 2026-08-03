@@ -76,6 +76,18 @@
                 "minimum": 0,
                 "example": 4000
             },
+            "harga_grosir": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 4800
+            },
+            "min_qty_grosir": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 12
+            },
             "margin": {
                 "type": "number",
                 "example": 25
@@ -149,6 +161,18 @@
                 "minimum": 0,
                 "example": 4000
             },
+            "harga_grosir": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 4800
+            },
+            "min_qty_grosir": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 12
+            },
             "margin": {
                 "type": "number",
                 "example": 25
@@ -205,6 +229,18 @@
                 "type": "integer",
                 "minimum": 0,
                 "example": 4000
+            },
+            "harga_grosir": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 4800
+            },
+            "min_qty_grosir": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 12
             },
             "margin": {
                 "type": "number",
