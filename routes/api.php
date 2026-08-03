@@ -217,6 +217,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('sessions/{session_uid}/cash-in', [CashDrawerController::class, 'cashIn']);
                 Route::post('sessions/{session_uid}/cash-out', [CashDrawerController::class, 'cashOut']);
                 Route::post('sessions/{session_uid}/close', [CashDrawerController::class, 'close']);
+                Route::get('sessions/{session_uid}/struk-setoran', [CashDrawerController::class, 'printStrukSetoranKasir']);
             });
 
             Route::middleware(['permission:operate_cash_drawer|view_cash_drawer'])->group(function () {

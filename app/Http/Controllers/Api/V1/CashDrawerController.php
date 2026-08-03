@@ -56,7 +56,7 @@ class CashDrawerController extends Controller
     {
         $session = CashDrawerSession::query()
             ->with([
-                'movements' => fn ($query) => $query->latest()->limit(25), 
+                'movements' => fn ($query) => $query->latest()->limit(25),
                 'user',
                 'transactions' => fn ($query) => $query->whereIn('metode_pembayaran', ['card', 'debt', 'split'])->latest()
             ])
@@ -395,6 +395,23 @@ class CashDrawerController extends Controller
         ]);
 
         return $this->responseSuccess($session, 'Cash drawer berhasil ditutup.');
+    }
+    public function printStrukSetoranKasir(Request $request, CashDrawerSession $session_uid)
+    {
+        StoreContext::assertOwns($session_uid);
+        $this->authorizeView($session_uid, $request->user());
+
+        $session = $session_uid->load('user');
+
+        $appSetting = AppSetting::query()
+            ->whereIn('key', ['app_name', 'app_address', 'app_phone'])
+            ->pluck('value', 'key');
+
+        return [
+            'session' => $session,
+            'waktu' => now(),
+            'app_setting' => $appSetting,
+        ];
     }
 
     private function lockOpenSession(CashDrawerSession $session): CashDrawerSession
