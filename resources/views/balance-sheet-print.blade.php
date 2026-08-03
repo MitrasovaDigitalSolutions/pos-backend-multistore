@@ -5,39 +5,13 @@
     $formatCurrency = static fn ($amount) => ($amount < 0 ? '(' : '') . 'Rp ' . number_format(abs((int) $amount), 0, ',', '.') . ($amount < 0 ? ')' : '');
     $formatNum = static fn ($amount) => $amount == 0 ? '-' : $formatCurrency($amount);
 
-    // ponytail: extract detail arrays for separate detail pages
-    $revenueDetail = [];
-    $expenseOperationalDetail = [];
-    $hppDetail = [];
-    foreach ($revenue as $row) {
-        if ($row['kode'] === '4-1000' && !empty($row['detail'])) {
-            $revenueDetail = $row['detail'];
-            break;
-        }
-    }
-    foreach ($expense as $row) {
-        if ($row['kode'] === '5-1000' && !empty($row['detail'])) {
-            $expenseOperationalDetail = $row['detail'];
-        }
-        if ($row['kode'] === '5-1800' && !empty($row['detail'])) {
-            $hppDetail = $row['detail'];
-        }
-    }
-
-    // ponytail: 2-column layout — split detail in half
-    $halfRev = (int) ceil(count($revenueDetail) / 2);
-    $totalPrevRev = array_sum(array_column($revenueDetail, 'prev'));
-    $totalCurrRev = array_sum(array_column($revenueDetail, 'curr'));
-
-    $halfExp = (int) ceil(count($expenseOperationalDetail) / 2);
-    $totalPrevExp = array_sum(array_column($expenseOperationalDetail, 'prev'));
-    $totalCurrExp = array_sum(array_column($expenseOperationalDetail, 'curr'));
-
-    $halfHpp = (int) ceil(count($hppDetail) / 2);
-    $totalPrevHpp = array_sum(array_column($hppDetail, 'prev'));
-    $totalCurrHpp = array_sum(array_column($hppDetail, 'curr'));
-
-    $detailYear = \Carbon\Carbon::parse($as_of_date)->year;
+    // ponytail: landscape lite — cap Beban Operasional sub-rows to keep report on 1 page.
+    // Estimate usable height (pt) from paper, subtract header + base laba rugi rows,
+    // reserve one row for the "Lainnya" aggregate. Constants are conservative.
+    $paperHeightPt = ($paper_size ?? 'A4') === 'F4' ? 936 : 595;
+    $capAvailablePt = $paperHeightPt - 85 - 62; // margins 30mm + report header
+    $baseRowsPt = 5 * 17 + (count($revenue) + count($expense)) * 14;
+    $landscapeCap = $orientation === 'landscape' ? max(0, floor(($capAvailablePt - $baseRowsPt - 17) / 14)) : PHP_INT_MAX;
 @endphp
 
 <style>
@@ -103,9 +77,24 @@
             <tr>
                 <td>{{ $row['kode'] }}</td>
                 <td style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $row['nama'] }}</td>
-                <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['prev']) }}</td>
-                <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['curr']) }}</td>
+                @if($orientation === 'portrait' && !empty($row['is_shu_lalu']) && !empty($shu_lalu_detail))
+                    <td></td>
+                    <td></td>
+                @else
+                    <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['curr']) }}</td>
+                @endif
             </tr>
+            @if($orientation === 'portrait' && !empty($row['is_shu_lalu']) && !empty($shu_lalu_detail))
+                @foreach($shu_lalu_detail as $y)
+                <tr>
+                    <td></td>
+                    <td style="padding-left:20px;">Tahun {{ $y['tahun'] }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($y['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($y['curr']) }}</td>
+                </tr>
+                @endforeach
+            @endif
         @endforeach
         <tr class="total-row" style="border-bottom: 3px double #059669 !important;">
             <td colspan="2" class="text-right">JUMLAH PASIVA</td>
@@ -137,9 +126,24 @@
             <tr>
                 <td>{{ $row['kode'] }}</td>
                 <td>{{ $row['nama'] }}</td>
-                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
-                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                @if($orientation === 'portrait' && !empty($row['detail']))
+                    <td></td>
+                    <td></td>
+                @else
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                @endif
             </tr>
+            @if($orientation === 'portrait' && !empty($row['detail']))
+                @foreach($row['detail'] as $d)
+                <tr>
+                    <td></td>
+                    <td style="padding-left:20px;">Penjualan {{ $d['kategori'] }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
+                </tr>
+                @endforeach
+            @endif
         @endforeach
         <tr class="total-row">
             <td colspan="2" class="text-right">JUMLAH PENDAPATAN</td>
@@ -151,12 +155,43 @@
             <td colspan="4">BIAYA-BIAYA</td>
         </tr>
         @foreach($expense as $row)
+            @php
+                // ponytail: landscape lite shows sub-rows only for Beban Operasional
+                $showDetail = !empty($row['detail']) && ($orientation === 'portrait' || ($orientation === 'landscape' && $row['kode'] === '5-1000'));
+                $subRows = $showDetail ? array_slice($row['detail'], 0, $landscapeCap) : [];
+                $sisaRows = $showDetail ? array_slice($row['detail'], $landscapeCap) : [];
+                $sisaPrev = (int) array_sum(array_column($sisaRows, 'prev'));
+                $sisaCurr = (int) array_sum(array_column($sisaRows, 'curr'));
+            @endphp
             <tr>
                 <td>{{ $row['kode'] }}</td>
                 <td>{{ $row['nama'] }}</td>
-                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
-                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                @if($showDetail)
+                    <td></td>
+                    <td></td>
+                @else
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                @endif
             </tr>
+            @if($showDetail)
+                @foreach($subRows as $d)
+                <tr>
+                    <td></td>
+                    <td style="padding-left:20px;">{{ $row['kode'] === '5-1800' ? 'Pembelian ' . $d['kategori'] : $d['kategori'] }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
+                </tr>
+                @endforeach
+                @if($sisaRows)
+                <tr>
+                    <td></td>
+                    <td style="padding-left:20px;">Lainnya (+{{ count($sisaRows) }} kategori)</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaPrev) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaCurr) }}</td>
+                </tr>
+                @endif
+            @endif
         @endforeach
         <tr class="total-row">
             <td colspan="2" class="text-right">JUMLAH BIAYA-BIAYA</td>
@@ -166,8 +201,8 @@
 
         <tr class="total-row" style="border-bottom: 3px double #059669 !important;">
             <td colspan="2" class="text-right">S.H.U TAHUN BERJALAN</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['prev']) }}</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['curr']) }}</td>
+            <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['prev_berjalan']) }}</td>
+            <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['curr_berjalan']) }}</td>
         </tr>
     </tbody>
 </table>
@@ -176,188 +211,6 @@
         </td>
     </tr>
 </table>
-@endif
-
-{{-- ===== DETAIL PAGES ===== --}}
-
-@if($detail_revenue && !empty($revenueDetail))
-<div style="page-break-before: always;">
-    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL PENDAPATAN PENJUALAN<br>TAHUN {{ $detailYear }}</h2>
-    <table style="width:100%; border-collapse: collapse;">
-        <tr>
-            <td style="width:50%; vertical-align: top; padding-right: 6px;">
-                <table class="report-table report-table-striped" style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th width="55%">KATEGORI</th>
-                            <th width="22%" class="text-right">{{ $prev_label }}</th>
-                            <th width="23%" class="text-right">{{ $curr_label }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach(array_slice($revenueDetail, 0, $halfRev) as $d)
-                        <tr>
-                            <td>{{ $d['kategori'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </td>
-            <td style="width:50%; vertical-align: top; padding-left: 6px;">
-                <table class="report-table report-table-striped" style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th width="55%">KATEGORI</th>
-                            <th width="22%" class="text-right">{{ $prev_label }}</th>
-                            <th width="23%" class="text-right">{{ $curr_label }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach(array_slice($revenueDetail, $halfRev) as $d)
-                        <tr>
-                            <td>{{ $d['kategori'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </td>
-        </tr>
-    </table>
-    <table class="report-table" style="width:100%; margin-top:2px;">
-        <tbody>
-            <tr class="total-row" style="border-top: 2px solid #059669;">
-                <td style="width:50%;"></td>
-                <td style="width:20%;" class="text-right">TOTAL</td>
-                <td style="width:15%;" class="text-right tabular-nums nowrap">{{ $formatNum($totalPrevRev) }}</td>
-                <td style="width:15%;" class="text-right tabular-nums nowrap">{{ $formatNum($totalCurrRev) }}</td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-@endif
-
-@if($detail_expense && !empty($expenseOperationalDetail))
-<div style="page-break-before: always;">
-    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL BEBAN OPERASIONAL<br>TAHUN {{ $detailYear }}</h2>
-    <table style="width:100%; border-collapse: collapse;">
-        <tr>
-            <td style="width:50%; vertical-align: top; padding-right: 6px;">
-                <table class="report-table report-table-striped" style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th width="55%">KATEGORI</th>
-                            <th width="22%" class="text-right">{{ $prev_label }}</th>
-                            <th width="23%" class="text-right">{{ $curr_label }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach(array_slice($expenseOperationalDetail, 0, $halfExp) as $d)
-                        <tr>
-                            <td>{{ $d['kategori'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </td>
-            <td style="width:50%; vertical-align: top; padding-left: 6px;">
-                <table class="report-table report-table-striped" style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th width="55%">KATEGORI</th>
-                            <th width="22%" class="text-right">{{ $prev_label }}</th>
-                            <th width="23%" class="text-right">{{ $curr_label }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach(array_slice($expenseOperationalDetail, $halfExp) as $d)
-                        <tr>
-                            <td>{{ $d['kategori'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </td>
-        </tr>
-    </table>
-    <table class="report-table" style="width:100%; margin-top:2px;">
-        <tbody>
-            <tr class="total-row" style="border-top: 2px solid #059669;">
-                <td style="width:50%;"></td>
-                <td style="width:20%;" class="text-right">TOTAL</td>
-                <td style="width:15%;" class="text-right tabular-nums nowrap">{{ $formatNum($totalPrevExp) }}</td>
-                <td style="width:15%;" class="text-right tabular-nums nowrap">{{ $formatNum($totalCurrExp) }}</td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-@endif
-
-@if($detail_hpp && !empty($hppDetail))
-<div style="page-break-before: always;">
-    <h2 style="text-align:center; margin-bottom:12px; font-size:14px; font-weight:800; color:#059669; text-transform:uppercase; letter-spacing:-0.025em;">DETAIL BEBAN PEMBELIAN<br>TAHUN {{ $detailYear }}</h2>
-    <table style="width:100%; border-collapse: collapse;">
-        <tr>
-            <td style="width:50%; vertical-align: top; padding-right: 6px;">
-                <table class="report-table report-table-striped" style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th width="55%">KATEGORI</th>
-                            <th width="22%" class="text-right">{{ $prev_label }}</th>
-                            <th width="23%" class="text-right">{{ $curr_label }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach(array_slice($hppDetail, 0, $halfHpp) as $d)
-                        <tr>
-                            <td>{{ $d['kategori'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </td>
-            <td style="width:50%; vertical-align: top; padding-left: 6px;">
-                <table class="report-table report-table-striped" style="width:100%;">
-                    <thead>
-                        <tr>
-                            <th width="55%">KATEGORI</th>
-                            <th width="22%" class="text-right">{{ $prev_label }}</th>
-                            <th width="23%" class="text-right">{{ $curr_label }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach(array_slice($hppDetail, $halfHpp) as $d)
-                        <tr>
-                            <td>{{ $d['kategori'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </td>
-        </tr>
-    </table>
-    <table class="report-table" style="width:100%; margin-top:2px;">
-        <tbody>
-            <tr class="total-row" style="border-top: 2px solid #059669;">
-                <td style="width:50%;"></td>
-                <td style="width:20%;" class="text-right">TOTAL</td>
-                <td style="width:15%;" class="text-right tabular-nums nowrap">{{ $formatNum($totalPrevHpp) }}</td>
-                <td style="width:15%;" class="text-right tabular-nums nowrap">{{ $formatNum($totalCurrHpp) }}</td>
-            </tr>
-        </tbody>
-    </table>
-</div>
 @endif
 
 @endsection

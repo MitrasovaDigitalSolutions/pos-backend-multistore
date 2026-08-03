@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
+use App\Services\LedgerPostingService;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -139,7 +140,7 @@ class CashAccountController extends Controller
             }
 
             // Outflow from source account
-            CashLedger::create([
+            $fromLedger = CashLedger::create([
                 'cash_account_uid' => $fromAccount->uid,
                 'amount' => -$amount,
                 'tipe' => 'transfer',
@@ -153,6 +154,7 @@ class CashAccountController extends Controller
                 'tipe' => 'transfer',
                 'kategori' => 'transfer_manual',
             ]);
+            app(LedgerPostingService::class)->postTransfer($fromAccount, $toAccount, $amount, $fromLedger->uid);
 
             ActivityLog::log(
                 'transfer_cash',

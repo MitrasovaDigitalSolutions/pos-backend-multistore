@@ -15,7 +15,6 @@ class Sale extends Model
 {
     use BelongsToStore;
     use HasFactory, HasUuids;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 

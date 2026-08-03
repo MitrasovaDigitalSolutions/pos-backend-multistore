@@ -25,18 +25,20 @@ class GeneralLedgerService
         // sort is applied in SQL on the wrapped UNION subquery (deterministic pagination) using the
         // whitelisted $sortBy/$sortOrder plus a created_at tiebreaker. Default sort = transaction_date
         // (business date; manual_journals.transaction_date is now datetime so same-day entries order by time).
-        $allowedSort = ['created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
+        $allowedSort = ['kode', 'source', 'created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
         $sortBy = $request->input('sort_by', 'transaction_date');
         $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'transaction_date';
         $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         $referenceType = $request->filled('reference_type') ? $request->string('reference_type')->toString() : null;
         $search = $request->filled('search') ? $request->string('search')->toString() : null;
 
-        // ponytail: operational rows reference their mapping; resolve the CURRENT CoA at read time via
-        // COALESCE(mapping CoA, direct CoA). No SQL JOIN — the ~20-row mapping map is resolved in PHP.
+        // ponytail: join transaction_coa_mappings so the COA filter resolves through
+        // tcm.chart_of_account_uid instead of comparing transaction_coa_mapping_uid (a mapping PK)
+        // against chart_of_accounts.uid (a different table's PK). Display resolution still in PHP.
         $storeUid = StoreContext::uid();
 
         $gl = DB::table('general_ledger')
+            ->leftJoin('transaction_coa_mappings as tcm', 'general_ledger.transaction_coa_mapping_uid', '=', 'tcm.uid')
             ->select(
                 'general_ledger.uid',
                 'general_ledger.transaction_coa_mapping_uid',
@@ -54,7 +56,7 @@ class GeneralLedgerService
             ->whereNotNull('general_ledger.balance_reference_uid')
             ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
             ->whereDate('transaction_date', '<=', $endDate)
-            ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) = ?', [$accountUid]))
+            ->when($accountUid, fn($q) => $q->whereRaw('COALESCE(tcm.chart_of_account_uid, general_ledger.chart_of_account_uid) = ?', [$accountUid]))
             ->when($referenceType, fn($q) => $q->where('reference_type', $referenceType))
             ->when($search, fn($q) => $q->where('description', 'like', '%' . $search . '%'));
 
@@ -147,6 +149,10 @@ class GeneralLedgerService
     public function ledgerUnbalanced(Request $request): JsonResponse
     {
         $perPage = min((int) $request->query('per_page', 50), 200);
+        $allowedSort = ['created_at', 'transaction_date', 'debit', 'credit', 'description', 'reference_type', 'chart_of_account_uid'];
+        $sortBy = $request->input('sort_by', 'created_at');
+        $sortBy = in_array($sortBy, $allowedSort) ? $sortBy : 'created_at';
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
         $storeUid = StoreContext::uid();
 
         $rows = DB::table('general_ledger as gl')
@@ -158,7 +164,7 @@ class GeneralLedgerService
             ->whereNull('gl.balance_reference_uid')
             ->where('gl.reference_type', '!=', 'opening_balance')
             ->when($storeUid, fn($q) => $q->where('gl.store_uid', $storeUid))
-            ->orderBy('gl.created_at')
+            ->orderBy($sortBy, $sortOrder)
             ->paginate($perPage);
 
         return response()->json([

@@ -338,7 +338,7 @@ class LedgerPostingService
         // (saleLines, expenseLines, supplierPaymentLines, etc.). cash_out is an Expense
         // variant whose GL is already posted by expenseLines — including it here would
         // double-count the cash credit.
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out'], true)) {
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out'], true)) {
             return $lines;
         }
 
@@ -478,6 +478,33 @@ class LedgerPostingService
 
         $this->insertLines($lines);
         $this->linkReferenceGroup($refType, $model->uid);
+    }
+
+    public function postTransfer(CashAccount $from, CashAccount $to, int $amount, string $groupUid): void
+    {
+        $refType = 'cash_ledger';
+
+        GeneralLedger::where('reference_type', $refType)
+            ->where('reference_uid', $groupUid)
+            ->delete();
+
+        $this->insertLines($this->transferLines($from, $to, $amount, $groupUid));
+        $this->linkReferenceGroup($refType, $groupUid);
+    }
+
+    private function transferLines(CashAccount $from, CashAccount $to, int $amount, string $groupUid): array
+    {
+        $lines = [];
+        $date = now()->toDateString();
+        $desc = "Transfer: {$from->nama} → {$to->nama}";
+
+        $fromSlot = $this->cashSlot('cashledger', $from->uid);
+        $toSlot = $this->cashSlot('cashledger', $to->uid);
+
+        $this->addLine($lines, $this->coaUidForSlot('cash_ledger', $toSlot, $this->cashCoaUid($to->uid)), $date, $amount, 0, 'cash_ledger', $groupUid, $desc, $this->mappingUidForSlot('cash_ledger', $toSlot));
+        $this->addLine($lines, $this->coaUidForSlot('cash_ledger', $fromSlot, $this->cashCoaUid($from->uid)), $date, 0, $amount, 'cash_ledger', $groupUid, $desc, $this->mappingUidForSlot('cash_ledger', $fromSlot));
+
+        return $lines;
     }
 
     // ponytail: link a group of GL rows that share a reference (e.g. a sale creates

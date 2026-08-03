@@ -33,6 +33,11 @@ class BalanceSheetService
 
         $currFyStart = \Carbon\Carbon::parse($asOfDate)->startOfYear()->toDateString();
         $prevFyStart = \Carbon\Carbon::parse($previousMonthEnd)->startOfYear()->toDateString();
+
+        // ponytail: laba rugi section = current fiscal year only (matches detail pages)
+        $currFy = $this->computeBalances($asOfDate, $currFyStart);
+        $prevFy = $this->computeBalances($previousMonthEnd, $prevFyStart);
+
         $currDetail = $this->categoryBreakdown($asOfDate, $currFyStart);
         $prevDetail = $this->categoryBreakdown($previousMonthEnd, $prevFyStart);
 
@@ -116,11 +121,35 @@ class BalanceSheetService
         // 3. SHU Tahun Lalu (accumulated from prior fiscal years)
         $pasiva[] = [
             'kode' => '',
-            'nama' => "SHU Tahun Lalu (Tahun {$priorYear} & sebelumnya)",
+            'nama' => 'SHU Tahun Lalu',
             'prev' => (int) round($prevShuLalu),
             'curr' => (int) round($currShuLalu),
             'is_shu_lalu' => true,
         ];
+
+        // ponytail: yearly SHU breakdown goes in a separate detail table, not sub-rows
+        // inside the balance sheet. Yearly SHU is a fixed historical fact, so both
+        // columns show the same value unless the year doesn't exist in the prev
+        // period's set (January edge case).
+        $prevShuLaluDetail = $this->computeShuByYear($previousMonthEnd);
+        $currShuLaluDetail = $this->computeShuByYear($asOfDate);
+        $shuLaluByYear = [];
+        foreach ($prevShuLaluDetail as $item) {
+            $shuLaluByYear[$item['tahun']] = ['prev' => $item['amount'], 'curr' => 0];
+        }
+        foreach ($currShuLaluDetail as $item) {
+            $shuLaluByYear[$item['tahun']]['curr'] = $item['amount'];
+        }
+        krsort($shuLaluByYear); // newest first
+
+        $shuLaluDetail = [];
+        foreach ($shuLaluByYear as $tahun => $v) {
+            $shuLaluDetail[] = [
+                'tahun' => $tahun,
+                'prev' => (int) round($v['prev']),
+                'curr' => (int) round($v['curr']),
+            ];
+        }
 
         // 4. SHU Tahun Berjalan (current fiscal year)
         $pasiva[] = [
@@ -132,9 +161,9 @@ class BalanceSheetService
         ];
         
         $revenue = [];
-        $allRevCoas = array_unique(array_merge(array_column($prev['revenue'], 'kode'), array_column($curr['revenue'], 'kode')));
-        $prevRevByKode = array_column($prev['revenue'], null, 'kode');
-        $currRevByKode = array_column($curr['revenue'], null, 'kode');
+        $allRevCoas = array_unique(array_merge(array_column($prevFy['revenue'], 'kode'), array_column($currFy['revenue'], 'kode')));
+        $prevRevByKode = array_column($prevFy['revenue'], null, 'kode');
+        $currRevByKode = array_column($currFy['revenue'], null, 'kode');
         foreach ($allRevCoas as $kode) {
             $p = $prevRevByKode[$kode] ?? ['nama' => $currRevByKode[$kode]['nama'], 'amount' => 0];
             $c = $currRevByKode[$kode] ?? ['nama' => $prevRevByKode[$kode]['nama'], 'amount' => 0];
@@ -152,9 +181,9 @@ class BalanceSheetService
         usort($revenue, fn($a, $b) => strcmp($a['kode'], $b['kode']));
 
         $expense = [];
-        $allExpCoas = array_unique(array_merge(array_column($prev['expense'], 'kode'), array_column($curr['expense'], 'kode')));
-        $prevExpByKode = array_column($prev['expense'], null, 'kode');
-        $currExpByKode = array_column($curr['expense'], null, 'kode');
+        $allExpCoas = array_unique(array_merge(array_column($prevFy['expense'], 'kode'), array_column($currFy['expense'], 'kode')));
+        $prevExpByKode = array_column($prevFy['expense'], null, 'kode');
+        $currExpByKode = array_column($currFy['expense'], null, 'kode');
         foreach ($allExpCoas as $kode) {
             $p = $prevExpByKode[$kode] ?? ['nama' => $currExpByKode[$kode]['nama'], 'amount' => 0];
             $c = $currExpByKode[$kode] ?? ['nama' => $prevExpByKode[$kode]['nama'], 'amount' => 0];
@@ -188,19 +217,20 @@ class BalanceSheetService
                 'curr' => (int) round($curr['total_assets']),
             ],
             'pasiva' => $pasiva,
+            'shu_lalu_detail' => $shuLaluDetail,
             'total_pasiva' => [
                 'prev' => (int) round($prev['total_liabilities'] + $prev['total_equity'] + $prevShu),
                 'curr' => (int) round($curr['total_liabilities'] + $curr['total_equity'] + $currShu),
             ],
             'revenue' => $revenue,
             'total_revenue' => [
-                'prev' => (int) round($prev['total_revenue']),
-                'curr' => (int) round($curr['total_revenue']),
+                'prev' => (int) round($prevFy['total_revenue']),
+                'curr' => (int) round($currFy['total_revenue']),
             ],
             'expense' => $expense,
             'total_expense' => [
-                'prev' => (int) round($prev['total_expense']),
-                'curr' => (int) round($curr['total_expense']),
+                'prev' => (int) round($prevFy['total_expense']),
+                'curr' => (int) round($currFy['total_expense']),
             ],
             'shu' => [
                 'prev' => (int) round($prevShu),
@@ -214,19 +244,21 @@ class BalanceSheetService
         ];
     }
 
-    private function computeBalances(string $asOfDate): array
+    private function computeBalances(string $asOfDate, ?string $fromDate = null): array
     {
         $gl = GeneralLedger::select(
                 DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) as coa_key'),
                 DB::raw('SUM(debit) as d'),
                 DB::raw('SUM(credit) as c')
             )
+            ->when($fromDate, fn($q) => $q->whereDate('transaction_date', '>=', $fromDate))
             ->whereDate('transaction_date', '<=', $asOfDate)
             ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
             ->get();
 
         $mj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+            ->when($fromDate, fn($q) => $q->whereDate('manual_journals.transaction_date', '>=', $fromDate))
             ->whereDate('manual_journals.transaction_date', '<=', $asOfDate)
             ->where('manual_journals.status', 'posted')
             ->groupBy('manual_journal_lines.chart_of_account_uid')
@@ -286,6 +318,61 @@ class BalanceSheetService
             'total_revenue' => $totalRevenue,
             'total_expense' => $totalExpense,
         ];
+    }
+
+    // ponytail: yearly SHU for prior fiscal years. 2 GROUP BY queries (GL + manual
+    // journals) instead of N computeBalances() calls; revenue - expense per year.
+    private function computeShuByYear(string $asOfDate): array
+    {
+        $fyYear = (int) \Carbon\Carbon::parse($asOfDate)->year;
+
+        $gl = GeneralLedger::join('transaction_coa_mappings as tcm', 'tcm.uid', '=', 'general_ledger.transaction_coa_mapping_uid', 'left')
+            ->join('chart_of_accounts as coa', DB::raw('coa.uid'), '=', DB::raw('COALESCE(tcm.chart_of_account_uid, general_ledger.chart_of_account_uid)'))
+            ->whereIn('coa.tipe', ['revenue', 'expense'])
+            ->whereYear('general_ledger.transaction_date', '<', $fyYear)
+            ->groupBy(DB::raw('EXTRACT(YEAR FROM general_ledger.transaction_date)'), 'coa.tipe')
+            ->select(
+                DB::raw('EXTRACT(YEAR FROM general_ledger.transaction_date)::int as tahun'),
+                'coa.tipe',
+                DB::raw('SUM(general_ledger.debit) as d'),
+                DB::raw('SUM(general_ledger.credit) as c')
+            )
+            ->get();
+
+        $mj = ManualJournalLine::join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+            ->join('chart_of_accounts as coa', 'coa.uid', '=', 'manual_journal_lines.chart_of_account_uid')
+            ->where('manual_journals.status', 'posted')
+            ->whereIn('coa.tipe', ['revenue', 'expense'])
+            ->whereYear('manual_journals.transaction_date', '<', $fyYear)
+            ->groupBy(DB::raw('EXTRACT(YEAR FROM manual_journals.transaction_date)'), 'coa.tipe')
+            ->select(
+                DB::raw('EXTRACT(YEAR FROM manual_journals.transaction_date)::int as tahun'),
+                'coa.tipe',
+                DB::raw('SUM(manual_journal_lines.debit) as d'),
+                DB::raw('SUM(manual_journal_lines.credit) as c')
+            )
+            ->get();
+
+        $byYear = [];
+        // ponytail: concat, NOT merge — Eloquent merge() rekeys by primary key,
+        // collapsing all aggregate rows (uid=null) into one.
+        foreach ($gl->concat($mj) as $row) {
+            $tahun = (int) $row->tahun;
+            $byYear[$tahun]['revenue'] = ($byYear[$tahun]['revenue'] ?? 0) + ($row->tipe === 'revenue' ? (float) $row->c - (float) $row->d : 0);
+            $byYear[$tahun]['expense'] = ($byYear[$tahun]['expense'] ?? 0) + ($row->tipe === 'expense' ? (float) $row->d - (float) $row->c : 0);
+        }
+
+        ksort($byYear);
+        $result = [];
+        foreach ($byYear as $tahun => $v) {
+            $amount = $v['revenue'] - $v['expense'];
+            if (abs($amount) < 0.5) {
+                continue;
+            }
+            $result[] = ['tahun' => $tahun, 'amount' => (int) round($amount)];
+        }
+
+        return $result;
     }
 
     private function categoryBreakdown(string $asOfDate, ?string $fromDate = null): array
@@ -507,6 +594,7 @@ class BalanceSheetService
                     'berjalan' => (float) $shuBerjalan,
                     'lalu' => (float) $shuLalu,
                     'lalu_label' => "Tahun " . ($fyYear - 1) . " & sebelumnya",
+                    'lalu_detail' => $this->computeShuByYear($endDate),
                 ],
                 'is_balanced' => abs(($totalAssets + $totalExpense) - $totalLiabilitiesAndEquity) < 0.01,
             ],
