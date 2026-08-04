@@ -295,6 +295,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_stock_transfers|manage_stock_transfers'])->group(function () {
             Route::get('stock-transfers', [StockTransferController::class, 'index']);
             Route::get('stock-transfers/{stock_transfer}', [StockTransferController::class, 'show']);
+            Route::get('stock-transfers/{stock_transfer}/print-surat-jalan', [StockTransferController::class, 'printSuratJalan']);
         });
 
         // Stock Transfers Write/Modify
@@ -303,6 +304,7 @@ Route::prefix('v1')->group(function () {
             Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
             Route::post('stock-transfers/{stock_transfer}/receive', [StockTransferController::class, 'receive']);
             Route::post('stock-transfers/{stock_transfer}/cancel', [StockTransferController::class, 'cancel']);
+            Route::post('stock-transfers/{stock_transfer}/reviewed', [StockTransferController::class, 'reviewed']);
         });
 
         // Suppliers Read-Only

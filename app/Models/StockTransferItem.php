@@ -18,6 +18,8 @@ class StockTransferItem extends Model
         'kuantitas',
         'kuantitas_diterima',
         'keterangan',
+        'status',
+        'jenis_selisih',
         'stok_sebelum_source',
         'stok_sesudah_source',
         'stok_sebelum_dest',

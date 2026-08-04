@@ -46,7 +46,7 @@ class LabaRugiService
         $sales = Sale::where('status', 'completed')
             ->whereBetween('created_at', [$from, $to])
             ->select(DB::raw("{$dateExpression} as date"))
-            ->selectRaw('SUM(subtotal) as subtotal')
+            ->selectRaw('SUM(subtotal - diskon_grosir) as subtotal')
             ->selectRaw('SUM(diskon) as diskon')
             ->groupBy('date')
             ->get()

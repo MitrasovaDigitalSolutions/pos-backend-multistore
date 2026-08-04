@@ -33,12 +33,14 @@ class StockTransferService
             ]);
         }
 
-        // ponytail: hanya pusat ↔ cabang yang boleh. Cabang ↔ cabang dilarang.
-        if (!$source->is_central && !$dest->is_central) {
+        /* 
+        // ponytail: removed restriction, allow branch-to-branch transfers
+        if (!$sourceStore->is_central && !$destinationStore->is_central) {
             throw ValidationException::withMessages([
-                'store_uid_source' => ['Transfer hanya boleh antara toko Pusat dan cabang. Cabang ke cabang tidak diizinkan.'],
+                'destination_store_uid' => ['Mutasi stok hanya dapat dilakukan antara Pusat dan Cabang.'],
             ]);
         }
+        */
 
         $transfer = DB::transaction(function () use ($validated, $sourceUid, $destUid) {
             $transfer = StockTransfer::create([
@@ -173,13 +175,15 @@ class StockTransferService
             abort(403, 'Anda tidak memiliki akses ke toko tujuan transfer ini.');
         }
 
-        // Map product_uid -> { kuantitas_diterima, keterangan } dari body.
+        // Map product_uid -> items data dari body.
         $receivedMap = [];
         foreach ($received['items'] ?? [] as $r) {
             $receivedMap[$r['product_uid']] = $r;
         }
 
-        $transfer = DB::transaction(function () use ($transfer, $destUid, $receivedMap) {
+        $anyRejected = false;
+
+        $transfer = DB::transaction(function () use ($transfer, $destUid, $receivedMap, &$anyRejected) {
             $transfer->load('items');
 
             foreach ($transfer->items as $item) {
@@ -189,6 +193,59 @@ class StockTransferService
                 }
 
                 $req = $receivedMap[$item->product_uid] ?? [];
+                
+                $status = $req['status'] ?? 'received';
+                $keterangan = $req['keterangan'] ?? null;
+                $jenisSelisih = $req['jenis_selisih'] ?? null;
+                
+                if ($status === 'rejected') {
+                    $anyRejected = true;
+                    if (!in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
+                        throw ValidationException::withMessages([
+                            "items.{$item->product_uid}.jenis_selisih" => ['Jenis selisih wajib diisi (salah_input, rusak, hilang) jika status rejected.'],
+                        ]);
+                    }
+
+                    $diterima = 0;
+                    
+                    // Update item
+                    $item->update([
+                        'status' => 'rejected',
+                        'jenis_selisih' => $jenisSelisih,
+                        'kuantitas_diterima' => $diterima,
+                        'keterangan' => $keterangan,
+                    ]);
+
+                    $transfer->perlu_review = true;
+                    
+                    if ($jenisSelisih === 'salah_input') {
+                        // Restore qty back to source store
+                        $sourceRec = $product->storeRecordOrCreate($transfer->store_uid_source);
+                        $stokSebelumSource = (float) $sourceRec->stok;
+                        $stokSesudahSource = $stokSebelumSource + (float) $item->kuantitas;
+                        
+                        $sourceRec->stok = $stokSesudahSource;
+                        $sourceRec->save();
+                        
+                        StockMovement::create([
+                            'store_uid' => $transfer->store_uid_source,
+                            'product_uid' => $product->uid,
+                            'tipe' => 'transfer_out',
+                            'kuantitas' => (float) $item->kuantitas, // positive for restitution
+                            'stok_sebelum' => $stokSebelumSource,
+                            'stok_sesudah' => $stokSesudahSource,
+                            'referensi_uid' => $transfer->uid,
+                            'referensi_tipe' => 'stock_transfer',
+                            'alasan' => "Koreksi salah input mutasi {$transfer->nomor_transfer}",
+                            'user_uid' => auth()->id(),
+                        ]);
+                    }
+                    
+                    // No stock movement on destination for rejected
+                    continue;
+                }
+
+                // Accepted / 'received'
                 $diterima = isset($req['kuantitas_diterima'])
                     ? (float) $req['kuantitas_diterima']
                     : (float) $item->kuantitas;
@@ -211,8 +268,9 @@ class StockTransferService
                 $rec->save();
 
                 $item->update([
+                    'status' => 'received',
                     'kuantitas_diterima' => $diterima,
-                    'keterangan' => $req['keterangan'] ?? null,
+                    'keterangan' => $keterangan,
                     'stok_sebelum_dest' => $stokSebelum,
                     'stok_sesudah_dest' => $stokSesudah,
                 ]);
@@ -231,16 +289,18 @@ class StockTransferService
                 ]);
             }
 
-            $transfer->update([
-                'status' => 'received',
-                'tanggal_terima' => now()->toDateString(),
-                'user_uid_destination' => auth()->id(),
-            ]);
+            $transfer->status = 'received';
+            $transfer->tanggal_terima = now()->toDateString();
+            $transfer->user_uid_destination = auth()->id();
+            $transfer->save();
 
             return $transfer->fresh()->load('items.product');
         });
 
         ActivityLog::log('receive_stock_transfer', "Transfer stok {$transfer->nomor_transfer} diterima.", $transfer, ['new' => $transfer->toArray()]);
+        if ($anyRejected) {
+             ActivityLog::log('reject_stock_transfer_items', "Sebagian barang pada mutasi {$transfer->nomor_transfer} ditolak.", $transfer);
+        }
 
         return response()->json([
             'data' => $transfer,

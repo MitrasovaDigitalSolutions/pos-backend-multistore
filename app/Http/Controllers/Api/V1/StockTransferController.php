@@ -38,6 +38,10 @@ class StockTransferController extends Controller
             $query->where('status', $request->input('status'));
         }
 
+        if ($request->has('perlu_review') && $request->boolean('perlu_review')) {
+            $query->where('perlu_review', true);
+        }
+
         $transfers = $query->latest()->paginate($request->input('per_page', 15));
 
         return $this->responsePaginated($transfers);
@@ -64,6 +68,8 @@ class StockTransferController extends Controller
         $validated = $request->validate([
             'items' => ['nullable', 'array'],
             'items.*.product_uid' => ['required_with:items', 'string', 'uuid'],
+            'items.*.status' => ['nullable', 'in:received,rejected'],
+            'items.*.jenis_selisih' => ['nullable', 'in:salah_input,rusak,hilang'],
             'items.*.kuantitas_diterima' => ['nullable', 'numeric', 'min:0'],
             'items.*.keterangan' => ['nullable', 'string', 'max:500'],
         ]);
@@ -75,5 +81,30 @@ class StockTransferController extends Controller
     {
         $request->validate(['alasan' => ['nullable', 'string', 'max:500']]);
         return $this->service->cancel($stock_transfer, $request->input('alasan'));
+    }
+
+    public function printSuratJalan(StockTransfer $stock_transfer)
+    {
+        $printService = app(\App\Services\Reports\PrintService::class);
+        return $printService->printSuratJalan($stock_transfer);
+    }
+
+    public function reviewed(StockTransfer $stock_transfer): JsonResponse
+    {
+        $storeUid = StoreContext::uid();
+        $store = \App\Models\Store::where('uid', $storeUid)->first();
+
+        if (!$store || !$store->is_central) {
+            abort(403, 'Hanya pusat yang dapat melakukan review.');
+        }
+
+        $stock_transfer->update([
+            'perlu_review' => false,
+            'direview_at' => now(),
+        ]);
+
+        \App\Models\ActivityLog::log('review_stock_transfer', "Review mutasi stok {$stock_transfer->nomor_transfer} telah diselesaikan.", $stock_transfer);
+
+        return $this->responseSuccess(null, 'Status perlu review berhasil diselesaikan.');
     }
 }
