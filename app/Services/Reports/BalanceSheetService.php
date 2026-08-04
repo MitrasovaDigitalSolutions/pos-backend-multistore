@@ -384,7 +384,7 @@ class BalanceSheetService
             ->whereDate('sales.created_at', '<=', $asOfDate)
             ->when($fromDate, fn($q) => $q->whereDate('sales.created_at', '>=', $fromDate))
             ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
-            ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.subtotal) as amount'))
+            ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.subtotal - sale_items.diskon_item) as amount'))
             ->get();
 
         $cogs = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')

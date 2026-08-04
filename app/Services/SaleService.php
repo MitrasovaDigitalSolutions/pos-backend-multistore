@@ -130,6 +130,7 @@ class SaleService
             $transaction->save();
 
             // Add items
+            $debugItems = [];
             foreach ($validated['items'] as $itemData) {
                 $product = null;
                 if (!empty($itemData['product_uid'])) {
@@ -169,17 +170,21 @@ class SaleService
                 $qty = (float) $itemData['quantity'];
                 $subtotal = $hargaSatuan * $qty;
 
-                // Harga campuran grosir: qty >= min_qty_grosir → min_qty_grosir pcs
-                // dihitung harga_grosir, sisanya harga normal. Qty == ambang → semua grosir.
+                // Harga campuran grosir PER KELIPATAN: setiap kelipatan penuh min_qty_grosir
+                // dihitung harga_grosir, sisa pecahannya harga normal.
+                // Qty 25 dengan ambang 10 → 20 pcs grosir + 5 pcs normal.
                 // Dijaga agar grosir hanya dipakai kalau benar-benar lebih murah.
+                $minQtyGrosir = 0;
+                $hargaGrosir = 0;
+                $grosirAktif = false;
                 if (!$product->is_jasa) {
                     $minQtyGrosir = (int) ($ps?->min_qty_grosir ?? $product->min_qty_grosir);
                     $hargaGrosir = (int) ($ps?->harga_grosir ?? $product->harga_grosir);
                     if ($minQtyGrosir >= 2 && $qty >= $minQtyGrosir && $hargaGrosir > 0 && $hargaGrosir < $hargaSatuan) {
-                        $subtotal = (int) ($hargaGrosir * $minQtyGrosir + $hargaSatuan * ($qty - $minQtyGrosir));
-                        // harga_satuan tersimpan = rata-rata gabungan (informatif, pembulatan
-                        // boleh menyimpang beberapa rupiah dari subtotal; subtotal tetap exact).
-                        $hargaSatuan = (int) round($subtotal / $qty);
+                        $grosirAktif = true;
+                        $qtyGrosir = (int) (floor($qty / $minQtyGrosir) * $minQtyGrosir);
+                        $subtotalGrosir = (int) ($hargaGrosir * $qtyGrosir + $hargaSatuan * ($qty - $qtyGrosir));
+                        $diskonItem = $subtotal - $subtotalGrosir;
                     }
                 }
 
@@ -192,8 +197,20 @@ class SaleService
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
                     'is_taxable' => true,
-                    'diskon_item' => 0,
+                    'diskon_item' => $diskonItem ?? 0,
                 ]);
+
+                // Debug: rincian per barang (untuk error nominal bayar kurang)
+                $debugItems[] = [
+                    'produk'       => $product->nama,
+                    'qty'          => $qty,
+                    'harga_satuan' => $hargaSatuan,
+                    'subtotal'     => $subtotal,
+                    'min_qty_grosir' => $minQtyGrosir,
+                    'harga_grosir'   => $hargaGrosir,
+                    'grosir_aktif'   => $grosirAktif,
+                    'diskon_item'    => $diskonItem ?? 0,
+                ];
             }
 
             // Calculate totals
@@ -201,9 +218,9 @@ class SaleService
             $transaction->refresh(); // reload calculated fields
 
             // Discount may not exceed the server-computed subtotal (prevents zeroing the total)
-            if ($transaction->diskon > $transaction->subtotal) {
+            if (($transaction->diskon + $transaction->diskon_grosir) > $transaction->subtotal) {
                 throw ValidationException::withMessages([
-                    'diskon' => ['Diskon tidak boleh melebihi subtotal transaksi.'],
+                    'diskon' => ['Total diskon tidak boleh melebihi subtotal transaksi.'],
                 ]);
             }
 
@@ -230,6 +247,14 @@ class SaleService
                 if ($cashReceived < $total) {
                     throw ValidationException::withMessages([
                         'cash_received' => ['Nominal bayar kurang dari total transaksi.'],
+                        'debug' => [
+                            'total'      => $total,
+                            'subtotal'   => $transaction->subtotal,
+                            'pajak'      => $transaction->pajak,
+                            'diskon'     => $transaction->diskon,
+                            'nominal_dibayar' => $cashReceived,
+                            'items'      => $debugItems,
+                        ],
                     ]);
                 }
 
@@ -518,8 +543,7 @@ class SaleService
     private function getActiveSessionId($user): ?string
     {
         /** @var \App\Models\User|null $user */
-        /** @var \App\Models\User|null $authUser */
-        $authUser = auth()->user();
+        $authUser = request()->user();
         $userUid = $user ? $user->uid : ($authUser ? $authUser->uid : null);
         $session = CashDrawerSession::query()
             ->open()
@@ -637,8 +661,10 @@ class SaleService
     private function recalculateTotals(Sale $transaction, ?int $customTax = null, ?int $customDiscount = null): void
     {
         $subtotal = 0;
+        $diskonGrosir = 0;
         foreach ($transaction->items as $item) {
             $subtotal += $item->subtotal;
+            $diskonGrosir += $item->diskon_item;
         }
 
         $discount = $customDiscount !== null ? $customDiscount : $transaction->diskon;
@@ -647,8 +673,9 @@ class SaleService
         $transaction->update([
             'subtotal' => $subtotal,
             'diskon' => $discount,
+            'diskon_grosir' => $diskonGrosir,
             'pajak' => $tax,
-            'total' => max(0, $subtotal - $discount + $tax),
+            'total' => max(0, $subtotal - $discount - $diskonGrosir + $tax),
         ]);
     }
 
