@@ -214,9 +214,6 @@ class StockTransferService
                         'kuantitas_diterima' => 0,
                         'keterangan' => $keterangan,
                     ]);
-
-                    $transfer->perlu_review = true;
-                    $transfer->save();
                     
                     if ($jenisSelisih === 'salah_input') {
                         $sourceRec = $product->storeRecordOrCreate($transfer->store_uid_source);
@@ -287,9 +284,15 @@ class StockTransferService
 
             // Check if all items are processed
             $transfer->load('items');
-            $allProcessed = $transfer->items->every(fn($i) => in_array($i->status, ['received', 'rejected']));
+            $allReceived = $transfer->items->every(fn($i) => $i->status === 'received');
+            $allRejected = $transfer->items->every(fn($i) => $i->status === 'rejected');
 
-            if ($allProcessed) {
+            if ($allRejected) {
+                $transfer->status = 'rejected';
+                $transfer->tanggal_terima = now()->toDateString();
+                $transfer->user_uid_destination = auth()->id();
+                $transfer->save();
+            } elseif ($allReceived) {
                 $transfer->status = 'received';
                 $transfer->tanggal_terima = now()->toDateString();
                 $transfer->user_uid_destination = auth()->id();

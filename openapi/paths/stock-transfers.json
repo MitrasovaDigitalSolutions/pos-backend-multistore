@@ -20,7 +20,7 @@
                     "in": "query",
                     "required": false,
                     "description": "Filter berdasarkan status transfer.",
-                    "schema": { "type": "string", "enum": ["draft", "in_transit", "partially_received", "received", "cancelled"] }
+                    "schema": { "type": "string", "enum": ["draft", "in_transit", "partially_received", "received", "rejected", "cancelled"] }
                 },
                 {
                     "name": "per_page",
@@ -218,7 +218,7 @@
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
             "summary": "Receive (terima) stock transfer per item",
-            "description": "Confirm IN per item. Hanya bisa untuk transfer status in_transit atau partially_received. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, set perlu_review=true; bila jenis_selisih='salah_input', stok asal akan dikembalikan tanpa menambah stok tujuan. Jika semua item sudah diproses (received/rejected), status header otomatis menjadi received; jika baru sebagian, header menjadi partially_received. Permission: manage_stock_transfers.",
+            "description": "Confirm IN per item. Hanya bisa untuk transfer status in_transit atau partially_received. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, stok tujuan tidak bertambah; bila jenis_selisih='salah_input', stok asal akan dikembalikan. Jika semua item rejected, status header otomatis menjadi rejected; jika semua received menjadi received; jika campuran menjadi partially_received. Permission: manage_stock_transfers.",
             "requestBody": {
                 "required": true,
                 "content": {
@@ -349,28 +349,6 @@
                 "200": {
                     "description": "PDF stream."
                 }
-            }
-        }
-    },
-    "/api/v1/inventory/stock-transfers/{stock_transfer}/reviewed": {
-        "parameters": [
-            { "$ref": "#/components/parameters/XStoreUID" },
-            {
-                "name": "stock_transfer",
-                "in": "path",
-                "required": true,
-                "schema": { "type": "string", "format": "uuid" }
-            }
-        ],
-        "post": {
-            "tags": ["Inventory", "Stock Transfers"],
-            "summary": "Mark stock transfer as reviewed",
-            "description": "Selesaikan review pada mutasi stok yang mengalami discrepancy (rejected item). Hanya Pusat yang dapat memanggil ini.",
-            "responses": {
-                "200": {
-                    "description": "Berhasil direview."
-                },
-                "403": { "description": "Forbidden (store bukan pusat)." }
             }
         }
     }
