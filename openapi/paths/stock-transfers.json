@@ -62,7 +62,7 @@
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
             "summary": "Create a draft stock transfer",
-            "description": "Buat transfer stok draft (belum mutasi stok). Source store = store aktif dari header X-Store-UID. Policy: hanya pusat ↔ cabang yang boleh; cabang ↔ cabang dilarang. Destination tidak boleh sama dengan source. Produk jasa tidak bisa di-transfer. Permission: manage_stock_transfers.",
+            "description": "Buat transfer stok draft (belum mutasi stok). Source store = store aktif dari header X-Store-UID. Destination tidak boleh sama dengan source. Produk jasa tidak bisa di-transfer. Permission: manage_stock_transfers.",
             "requestBody": {
                 "required": true,
                 "content": {
@@ -212,7 +212,7 @@
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
             "summary": "Receive (terima) stock transfer",
-            "description": "Confirm IN — increment stok destination sebesar kuantitas aktual yang diterima, buat transfer_in movements, set status received. Hanya bisa untuk transfer status in_transit. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source (harga_beli_avg, harga_jual, harga_beli, margin). Permission: manage_stock_transfers. Body opsional: isi items kalau ada barang yang tidak sampai (hilang/rusak di jalan). Gap (kuantitas - kuantitas_diterima) tercatat sebagai discrepancy, tidak auto-return ke source.",
+            "description": "Confirm IN — increment stok destination sebesar kuantitas aktual yang diterima, buat transfer_in movements, set status received. Hanya bisa untuk transfer status in_transit. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source (harga_beli_avg, harga_jual, harga_beli, margin). Permission: manage_stock_transfers. Body opsional: bisa set status per item (received/rejected). Jika ada rejected, akan set perlu_review=true. Jika rejected dan jenis_selisih='salah_input', stok asal akan dikembalikan.",
             "requestBody": {
                 "required": false,
                 "content": {
@@ -222,7 +222,7 @@
                             "properties": {
                                 "items": {
                                     "type": "array",
-                                    "description": "Isi hanya kalau ada kuantitas aktual yang berbeda dari permintaan. Kalau dikosongkan, semua diterima penuh.",
+                                    "description": "Isi hanya kalau ada status/kuantitas aktual yang berbeda dari permintaan. Kalau dikosongkan, semua diterima penuh.",
                                     "items": {
                                         "type": "object",
                                         "required": ["product_uid"],
@@ -230,6 +230,16 @@
                                             "product_uid": {
                                                 "type": "string",
                                                 "format": "uuid"
+                                            },
+                                            "status": {
+                                                "type": "string",
+                                                "enum": ["received", "rejected"],
+                                                "description": "Status penerimaan item ini."
+                                            },
+                                            "jenis_selisih": {
+                                                "type": "string",
+                                                "enum": ["salah_input", "rusak", "hilang"],
+                                                "description": "Wajib diisi jika status=rejected."
                                             },
                                             "kuantitas_diterima": {
                                                 "type": "number",
@@ -240,7 +250,7 @@
                                                 "type": "string",
                                                 "maxLength": 500,
                                                 "nullable": true,
-                                                "description": "Keterangan discrepancy (mis. 'rusak di jalan', 'hilang 2')."
+                                                "description": "Keterangan selisih."
                                             }
                                         }
                                     }
@@ -325,6 +335,49 @@
                 "403": { "description": "Forbidden (store aktif bukan source, atau no permission)." },
                 "422": { "description": "Status bukan in_transit." },
                 "404": { "description": "Transfer tidak ditemukan." }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/print-surat-jalan": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "get": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Print Surat Jalan",
+            "description": "Cetak dokumen PDF surat jalan mutasi. Permission: view_stock_transfers atau manage_stock_transfers.",
+            "responses": {
+                "200": {
+                    "description": "PDF stream."
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/reviewed": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Mark stock transfer as reviewed",
+            "description": "Selesaikan review pada mutasi stok yang mengalami discrepancy (rejected item). Hanya Pusat yang dapat memanggil ini.",
+            "responses": {
+                "200": {
+                    "description": "Berhasil direview."
+                },
+                "403": { "description": "Forbidden (store bukan pusat)." }
             }
         }
     }

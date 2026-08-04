@@ -24,11 +24,15 @@ class StockTransfer extends Model
         'catatan',
         'tanggal_kirim',
         'tanggal_terima',
+        'perlu_review',
+        'direview_at',
     ];
 
     protected $casts = [
         'tanggal_kirim' => 'date',
         'tanggal_terima' => 'date',
+        'perlu_review' => 'boolean',
+        'direview_at' => 'datetime',
     ];
 
     public function items(): HasMany

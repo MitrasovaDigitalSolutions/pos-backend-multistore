@@ -131,4 +131,15 @@ class PrintService
             'setting' => $settings
         ]);
     }
+
+    public function printSuratJalan(\App\Models\StockTransfer $transfer)
+    {
+        $transfer->load(['items.product', 'sourceStore', 'destinationStore']);
+
+        $pdf = Pdf::loadView('surat-jalan-print', ['transfer' => $transfer]);
+        $pdf->setPaper('a4', 'portrait');
+        $pdf->setOption('isRemoteEnabled', true);
+        
+        return $pdf->stream('surat-jalan-' . $transfer->nomor_transfer . '.pdf');
+    }
 }
