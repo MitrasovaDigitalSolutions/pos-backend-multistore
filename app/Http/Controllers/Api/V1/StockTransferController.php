@@ -71,6 +71,15 @@ class StockTransferController extends Controller
         return $this->service->receiveItem($stock_transfer, $item, $validated);
     }
 
+    public function returnItem(StockTransfer $stock_transfer, \App\Models\StockTransferItem $item, Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'kuantitas_return' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        return $this->service->returnItem($stock_transfer, $item, $validated);
+    }
+
     public function cancel(Request $request, StockTransfer $stock_transfer): JsonResponse
     {
         $request->validate(['alasan' => ['nullable', 'string', 'max:500']]);

@@ -284,18 +284,14 @@ class StockTransferService
 
             // Check if all items are processed
             $transfer->load('items');
-            $allReceived = $transfer->items->every(fn($i) => $i->status === 'received');
-            $allRejected = $transfer->items->every(fn($i) => $i->status === 'rejected');
-
-            if ($allRejected) {
-                $transfer->status = 'rejected';
-                $transfer->tanggal_terima = now()->toDateString();
-                $transfer->user_uid_destination = auth()->id();
-                $transfer->save();
-            } elseif ($allReceived) {
-                $transfer->status = 'received';
-                $transfer->tanggal_terima = now()->toDateString();
-                $transfer->user_uid_destination = auth()->id();
+            $allProcessed = $transfer->items->every(fn($i) => in_array($i->status, ['received', 'rejected']));
+            if ($allProcessed) {
+                $hasShortfall = $transfer->items->contains(fn($i) => (float) $i->kuantitas_diterima < (float) $i->kuantitas);
+                $transfer->status = $hasShortfall ? 'return_pending' : 'received';
+                if (!$hasShortfall) {
+                    $transfer->tanggal_terima = now();
+                    $transfer->user_uid_destination = auth()->id();
+                }
                 $transfer->save();
             } else {
                 $transfer->status = 'partially_received';
@@ -314,6 +310,97 @@ class StockTransferService
         return response()->json([
             'data' => $transfer,
             'message' => 'Item berhasil diproses.',
+            'status' => 'success',
+        ]);
+    }
+
+    public function returnItem(StockTransfer $transfer, \App\Models\StockTransferItem $item, array $data): JsonResponse
+    {
+        if ($transfer->status !== 'return_pending') {
+            throw ValidationException::withMessages([
+                'status' => ["Transfer tidak dapat divalidasi return (status: {$transfer->status})."],
+            ]);
+        }
+
+        $sourceUid = StoreContext::uid();
+        if ($transfer->store_uid_source !== $sourceUid) {
+            abort(403, 'Anda tidak memiliki akses ke toko asal transfer ini.');
+        }
+
+        if ($item->stock_transfer_uid !== $transfer->uid) {
+            throw ValidationException::withMessages([
+                'item' => ['Item bukan milik transfer ini.'],
+            ]);
+        }
+
+        if ((float)$item->kuantitas_diterima >= (float)$item->kuantitas) {
+            throw ValidationException::withMessages([
+                'item' => ['Item ini tidak memiliki selisih kuantitas untuk direturn.'],
+            ]);
+        }
+
+        if ($item->return_validated_at !== null) {
+            throw ValidationException::withMessages([
+                'item' => ['Item sudah divalidasi.'],
+            ]);
+        }
+
+        $maksReturn = (float)$item->kuantitas - (float)$item->kuantitas_diterima;
+        $kuantitasReturn = isset($data['kuantitas_return']) ? (float)$data['kuantitas_return'] : $maksReturn;
+        $kuantitasReturn = max(0, min($kuantitasReturn, $maksReturn));
+
+        $transfer = DB::transaction(function () use ($transfer, $item, $kuantitasReturn) {
+            $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+            
+            if ($product && !$product->is_jasa) {
+                $sourceRec = $product->storeRecord($transfer->store_uid_source);
+                if ($sourceRec) {
+                    $stokSebelum = (float)$sourceRec->stok;
+                    $stokSesudah = $stokSebelum + $kuantitasReturn;
+                    
+                    $sourceRec->stok = $stokSesudah;
+                    $sourceRec->save();
+
+                    StockMovement::create([
+                        'store_uid' => $transfer->store_uid_source,
+                        'product_uid' => $product->uid,
+                        'tipe' => 'transfer_in',
+                        'kuantitas' => $kuantitasReturn,
+                        'stok_sebelum' => $stokSebelum,
+                        'stok_sesudah' => $stokSesudah,
+                        'referensi_uid' => $transfer->uid,
+                        'referensi_tipe' => 'stock_transfer',
+                        'alasan' => "Return mutasi {$transfer->nomor_transfer}",
+                        'user_uid' => auth()->id(),
+                    ]);
+                }
+            }
+
+            $item->update([
+                'kuantitas_return' => $kuantitasReturn,
+                'return_validated_at' => now(),
+            ]);
+
+            $transfer->load('items');
+            $allValidated = $transfer->items
+                ->filter(fn($i) => (float)$i->kuantitas_diterima < (float)$i->kuantitas)
+                ->every(fn($i) => $i->return_validated_at !== null);
+
+            if ($allValidated) {
+                $transfer->status = 'received';
+                $transfer->tanggal_terima = now();
+                $transfer->user_uid_destination = auth()->id();
+                $transfer->save();
+            }
+
+            return $transfer->fresh()->load('items.product');
+        });
+
+        ActivityLog::log('validate_stock_transfer_return', "Return mutasi {$transfer->nomor_transfer} divalidasi (item {$item->product_uid}).", $transfer, ['new' => $transfer->toArray()]);
+
+        return response()->json([
+            'data' => $transfer,
+            'message' => 'Return berhasil divalidasi.',
             'status' => 'success',
         ]);
     }

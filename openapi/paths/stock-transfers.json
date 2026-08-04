@@ -20,7 +20,7 @@
                     "in": "query",
                     "required": false,
                     "description": "Filter berdasarkan status transfer.",
-                    "schema": { "type": "string", "enum": ["draft", "in_transit", "partially_received", "received", "rejected", "cancelled"] }
+                    "schema": { "type": "string", "enum": ["draft", "in_transit", "partially_received", "return_pending", "received", "cancelled"] }
                 },
                 {
                     "name": "per_page",
@@ -218,7 +218,7 @@
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
             "summary": "Receive (terima) stock transfer per item",
-            "description": "Confirm IN per item. Hanya bisa untuk transfer status in_transit atau partially_received. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, stok tujuan tidak bertambah; bila jenis_selisih='salah_input', stok asal akan dikembalikan. Jika semua item rejected, status header otomatis menjadi rejected; jika semua received menjadi received; jika campuran menjadi partially_received. Permission: manage_stock_transfers.",
+            "description": "Confirm IN per item. Hanya bisa untuk transfer status in_transit atau partially_received. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, stok tujuan tidak bertambah. Selisih kuantitas akan divalidasi source via endpoint return. Jika semua item sudah diproses: jika ada item dengan selisih, status header otomatis menjadi return_pending; jika semua diterima penuh menjadi received. Selama masih ada item yang belum diproses, status header menjadi partially_received. Permission: manage_stock_transfers.",
             "requestBody": {
                 "required": true,
                 "content": {
@@ -273,6 +273,67 @@
                 "403": { "description": "Forbidden (store aktif bukan destination, atau no permission)." },
                 "422": { "description": "Status bukan in_transit." },
                 "404": { "description": "Transfer tidak ditemukan." }
+            }
+        }
+    },
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/items/{item}/return": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "stock_transfer",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            },
+            {
+                "name": "item",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Inventory", "Stock Transfers"],
+            "summary": "Validate return of a transfer item by source store",
+            "description": "Validasi pengembalian barang mutasi oleh toko asal (source). Hanya bisa dilakukan pada item yang memiliki selisih kuantitas penerimaan. Akan mengembalikan stok source sebesar kuantitas_return yang di-input.",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "kuantitas_return": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "nullable": true,
+                                    "description": "Kuantitas aktual yang dikembalikan. Default = seluruh selisih."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Item berhasil diproses.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": { "$ref": "#/components/schemas/StockTransfer" },
+                                    "message": { "type": "string", "example": "Return berhasil divalidasi." },
+                                    "status": { "type": "string", "example": "success" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "description": "Unauthenticated." },
+                "403": { "description": "Forbidden (store aktif bukan source)." },
+                "422": { "description": "Transfer belum return_pending atau item tidak punya selisih." },
+                "404": { "description": "Transfer/Item tidak ditemukan." }
             }
         }
     },
