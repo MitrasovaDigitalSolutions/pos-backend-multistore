@@ -11,14 +11,14 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('stock_transfers', function (Blueprint $table) {
-            $table->dateTime('tanggal_kirim')->change();
+            $table->dateTime('tanggal_kirim')->nullable()->change();
         });
     }
 
     public function down(): void
     {
         Schema::table('stock_transfers', function (Blueprint $table) {
-            $table->date('tanggal_kirim')->change();
+            $table->date('tanggal_kirim')->nullable()->change();
         });
     }
 };
