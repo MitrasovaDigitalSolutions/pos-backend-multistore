@@ -302,7 +302,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:manage_stock_transfers'])->group(function () {
             Route::post('stock-transfers', [StockTransferController::class, 'store']);
             Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
-            Route::post('stock-transfers/{stock_transfer}/receive', [StockTransferController::class, 'receive']);
+            Route::post('stock-transfers/{stock_transfer}/items/{item}/receive', [StockTransferController::class, 'receiveItem']);
             Route::post('stock-transfers/{stock_transfer}/cancel', [StockTransferController::class, 'cancel']);
             Route::post('stock-transfers/{stock_transfer}/reviewed', [StockTransferController::class, 'reviewed']);
         });

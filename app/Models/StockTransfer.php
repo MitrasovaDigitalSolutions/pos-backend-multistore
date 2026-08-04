@@ -29,8 +29,8 @@ class StockTransfer extends Model
     ];
 
     protected $casts = [
-        'tanggal_kirim' => 'date',
-        'tanggal_terima' => 'date',
+        'tanggal_kirim' => 'datetime',
+        'tanggal_terima' => 'datetime',
         'perlu_review' => 'boolean',
         'direview_at' => 'datetime',
     ];

@@ -44,22 +44,6 @@
     .clear { clear: both; }
 </style>
 
-<div class="sj-header">
-    <table class="report-header-table">
-        <tr>
-            <td class="company-info-cell">
-                <h2 class="company-name">{{ $storeName }}</h2>
-                @if($storeAddress)
-                    <div class="company-address">{{ $storeAddress }}</div>
-                @endif
-                @if($storePhone)
-                    <div class="company-address">Telp: {{ $storePhone }}</div>
-                @endif
-            </td>
-        </tr>
-    </table>
-</div>
-
 <div class="sj-title">SURAT JALAN</div>
 
 <table class="sj-meta">
@@ -67,7 +51,7 @@
         <td class="label">Nomor Surat</td>
         <td>: {{ $transfer->nomor_transfer }}</td>
         <td class="label">Tanggal</td>
-        <td>: {{ $transfer->tanggal_kirim ? \Carbon\Carbon::parse($transfer->tanggal_kirim)->translatedFormat('d M Y') : '-' }}</td>
+        <td>: {{ $transfer->tanggal_kirim ? \Carbon\Carbon::parse($transfer->tanggal_kirim)->translatedFormat('d M Y H:i') : '-' }}</td>
     </tr>
     <tr>
         <td class="label">Asal</td>

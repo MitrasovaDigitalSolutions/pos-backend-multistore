@@ -20,7 +20,7 @@
                     "in": "query",
                     "required": false,
                     "description": "Filter berdasarkan status transfer.",
-                    "schema": { "type": "string", "enum": ["draft", "in_transit", "received", "cancelled"] }
+                    "schema": { "type": "string", "enum": ["draft", "in_transit", "partially_received", "received", "cancelled"] }
                 },
                 {
                     "name": "per_page",
@@ -199,7 +199,7 @@
             }
         }
     },
-    "/api/v1/inventory/stock-transfers/{stock_transfer}/receive": {
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/items/{item}/receive": {
         "parameters": [
             { "$ref": "#/components/parameters/XStoreUID" },
             {
@@ -207,53 +207,46 @@
                 "in": "path",
                 "required": true,
                 "schema": { "type": "string", "format": "uuid" }
+            },
+            {
+                "name": "item",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
             }
         ],
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
-            "summary": "Receive (terima) stock transfer",
-            "description": "Confirm IN — increment stok destination sebesar kuantitas aktual yang diterima, buat transfer_in movements, set status received. Hanya bisa untuk transfer status in_transit. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source (harga_beli_avg, harga_jual, harga_beli, margin). Permission: manage_stock_transfers. Body opsional: bisa set status per item (received/rejected). Jika ada rejected, akan set perlu_review=true. Jika rejected dan jenis_selisih='salah_input', stok asal akan dikembalikan.",
+            "summary": "Receive (terima) stock transfer per item",
+            "description": "Confirm IN per item. Hanya bisa untuk transfer status in_transit atau partially_received. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, set perlu_review=true; bila jenis_selisih='salah_input', stok asal akan dikembalikan tanpa menambah stok tujuan. Jika semua item sudah diproses (received/rejected), status header otomatis menjadi received; jika baru sebagian, header menjadi partially_received. Permission: manage_stock_transfers.",
             "requestBody": {
-                "required": false,
+                "required": true,
                 "content": {
                     "application/json": {
                         "schema": {
                             "type": "object",
+                            "required": ["status"],
                             "properties": {
-                                "items": {
-                                    "type": "array",
-                                    "description": "Isi hanya kalau ada status/kuantitas aktual yang berbeda dari permintaan. Kalau dikosongkan, semua diterima penuh.",
-                                    "items": {
-                                        "type": "object",
-                                        "required": ["product_uid"],
-                                        "properties": {
-                                            "product_uid": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "status": {
-                                                "type": "string",
-                                                "enum": ["received", "rejected"],
-                                                "description": "Status penerimaan item ini."
-                                            },
-                                            "jenis_selisih": {
-                                                "type": "string",
-                                                "enum": ["salah_input", "rusak", "hilang"],
-                                                "description": "Wajib diisi jika status=rejected."
-                                            },
-                                            "kuantitas_diterima": {
-                                                "type": "number",
-                                                "minimum": 0,
-                                                "description": "Kuantitas aktual yang sampai. Default = kuantitas permintaan (terima penuh)."
-                                            },
-                                            "keterangan": {
-                                                "type": "string",
-                                                "maxLength": 500,
-                                                "nullable": true,
-                                                "description": "Keterangan selisih."
-                                            }
-                                        }
-                                    }
+                                "status": {
+                                    "type": "string",
+                                    "enum": ["received", "rejected"],
+                                    "description": "Status penerimaan item ini."
+                                },
+                                "jenis_selisih": {
+                                    "type": "string",
+                                    "enum": ["salah_input", "rusak", "hilang"],
+                                    "description": "Wajib diisi jika status=rejected."
+                                },
+                                "kuantitas_diterima": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "Kuantitas aktual yang sampai. Default = kuantitas permintaan (terima penuh)."
+                                },
+                                "keterangan": {
+                                    "type": "string",
+                                    "maxLength": 500,
+                                    "nullable": true,
+                                    "description": "Keterangan selisih."
                                 }
                             }
                         }
@@ -262,14 +255,14 @@
             },
             "responses": {
                 "200": {
-                    "description": "Transfer diterima.",
+                    "description": "Item berhasil diproses.",
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
                                 "properties": {
                                     "data": { "$ref": "#/components/schemas/StockTransfer" },
-                                    "message": { "type": "string", "example": "Transfer stok berhasil diterima." },
+                                    "message": { "type": "string", "example": "Item berhasil diproses." },
                                     "status": { "type": "string", "example": "success" }
                                 }
                             }
