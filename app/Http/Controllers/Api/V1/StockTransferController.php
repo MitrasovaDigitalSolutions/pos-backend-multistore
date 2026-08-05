@@ -33,10 +33,27 @@ class StockTransferController extends Controller
             }
         }
 
+        if ($sourceUid = $request->input('source')) {
+            $query->where('store_uid_source', $sourceUid);
+        }
+        if ($destUid = $request->input('destination')) {
+            $query->where('store_uid_destination', $destUid);
+        }
+        if ($request->filled('created_from')) {
+            $query->whereDate('created_at', '>=', $request->input('created_from'));
+        }
+        if ($request->filled('created_to')) {
+            $query->whereDate('created_at', '<=', $request->input('created_to'));
+        }
+
         if ($status !== null) {
             $query->where('status', $status);
         } elseif ($request->has('status')) {
             $query->where('status', $request->input('status'));
+        }
+
+        if ($request->filled('status_penerimaan')) {
+            $query->where('status_penerimaan', $request->input('status_penerimaan'));
         }
 
         return $query->latest()->paginate($request->input('per_page', 15));
@@ -59,7 +76,7 @@ class StockTransferController extends Controller
 
     public function returns(Request $request): JsonResponse
     {
-        return $this->responsePaginated($this->transferQuery($request, 'outgoing', 'return_pending'));
+        return $this->responsePaginated($this->transferQuery($request, 'outgoing', 'retur'));
     }
 
     public function show(StockTransfer $stock_transfer): JsonResponse

@@ -48,6 +48,7 @@ class StockTransferService
                 'store_uid_destination' => $destUid,
                 'nomor_transfer' => $this->generateNomorTransfer(),
                 'status' => 'draft',
+                'status_penerimaan' => 'pending',
                 'user_uid_source' => auth()->id(),
                 'catatan' => $validated['catatan'] ?? null,
             ]);
@@ -140,14 +141,15 @@ class StockTransferService
             }
 
             $transfer->update([
-                'status' => 'in_transit',
+                'status' => 'sent',
+                'status_penerimaan' => 'pending',
                 'tanggal_kirim' => now(),
             ]);
 
             return $transfer->fresh()->load('items.product');
         });
 
-        ActivityLog::log('finalize_stock_transfer', "Transfer stok {$transfer->nomor_transfer} dikirim (in_transit).", $transfer, ['new' => $transfer->toArray()]);
+        ActivityLog::log('finalize_stock_transfer', "Transfer stok {$transfer->nomor_transfer} dikirim (sent).", $transfer, ['new' => $transfer->toArray()]);
 
         return response()->json([
             'data' => $transfer,
@@ -164,7 +166,7 @@ class StockTransferService
      */
     public function receiveItem(StockTransfer $transfer, \App\Models\StockTransferItem $item, array $data): JsonResponse
     {
-        if (!in_array($transfer->status, ['in_transit', 'partially_received'])) {
+        if (!in_array($transfer->status, ['sent'])) {
             throw ValidationException::withMessages([
                 'status' => ["Transfer tidak dapat diterima (status: {$transfer->status})."],
             ]);
@@ -274,14 +276,25 @@ class StockTransferService
             $allProcessed = $transfer->items->every(fn($i) => in_array($i->status, ['received', 'rejected']));
             if ($allProcessed) {
                 $hasShortfall = $transfer->items->contains(fn($i) => (float) $i->kuantitas_diterima < (float) $i->kuantitas);
-                $transfer->status = $hasShortfall ? 'return_pending' : 'received';
+                $allRejected = $transfer->items->every(fn($i) => $i->status === 'rejected');
                 if (!$hasShortfall) {
+                    // semua diterima penuh
+                    $transfer->status = 'finished';
+                    $transfer->status_penerimaan = 'received';
                     $transfer->tanggal_terima = now();
                     $transfer->user_uid_destination = auth()->id();
+                } elseif ($allRejected) {
+                    $transfer->status = 'retur';
+                    $transfer->status_penerimaan = 'rejected';
+                } else {
+                    $transfer->status = 'retur';
+                    $transfer->status_penerimaan = 'partially_received';
                 }
                 $transfer->save();
             } else {
-                $transfer->status = 'partially_received';
+                // masih ada item belum diproses
+                $transfer->status = 'sent';
+                $transfer->status_penerimaan = 'pending';
                 $transfer->save();
             }
 
@@ -303,7 +316,7 @@ class StockTransferService
 
     public function returnItem(StockTransfer $transfer, \App\Models\StockTransferItem $item, array $data): JsonResponse
     {
-        if ($transfer->status !== 'return_pending') {
+        if ($transfer->status !== 'retur') {
             throw ValidationException::withMessages([
                 'status' => ["Transfer tidak dapat divalidasi return (status: {$transfer->status})."],
             ]);
@@ -374,7 +387,7 @@ class StockTransferService
                 ->every(fn($i) => $i->return_validated_at !== null);
 
             if ($allValidated) {
-                $transfer->status = 'received';
+                $transfer->status = 'finished';
                 $transfer->tanggal_terima = now();
                 $transfer->user_uid_destination = auth()->id();
                 $transfer->save();
@@ -393,14 +406,14 @@ class StockTransferService
     }
 
     /**
-     * Cancel: only if in_transit (before received). Restores source stock.
+     * Cancel: only if draft or sent (before received). Restores source stock.
      * StoreContext::uid() = source store.
      */
     public function cancel(StockTransfer $transfer, ?string $alasan = null): JsonResponse
     {
-        if ($transfer->status !== 'in_transit') {
+        if (!in_array($transfer->status, ['draft', 'sent'])) {
             throw ValidationException::withMessages([
-                'status' => ["Transfer tidak dapat dibatalkan (status: {$transfer->status}). Hanya transfer in_transit yang dapat dibatalkan."],
+                'status' => ["Transfer tidak dapat dibatalkan (status: {$transfer->status}). Hanya transfer draft atau sent yang dapat dibatalkan."],
             ]);
         }
 

@@ -19,6 +19,7 @@ class StockTransfer extends Model
         'store_uid_destination',
         'nomor_transfer',
         'status',
+        'status_penerimaan',
         'user_uid_source',
         'user_uid_destination',
         'catatan',
