@@ -15,7 +15,7 @@ class ParentCategoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = ParentCategory::query()->withCount('categories')->with('categories');
+        $query = ParentCategory::query()->withCount('categories');
 
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
