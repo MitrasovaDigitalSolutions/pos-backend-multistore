@@ -16,10 +16,9 @@ class StockTransferController extends Controller
     {
     }
 
-    public function index(Request $request): JsonResponse
+    private function transferQuery(Request $request, ?string $direction = null, ?string $status = null)
     {
         $storeUid = StoreContext::uid();
-        $direction = $request->input('direction'); // outgoing | incoming
 
         $query = StockTransfer::with(['items.product', 'sourceStore', 'destinationStore']);
 
@@ -34,13 +33,33 @@ class StockTransferController extends Controller
             }
         }
 
-        if ($request->has('status')) {
+        if ($status !== null) {
+            $query->where('status', $status);
+        } elseif ($request->has('status')) {
             $query->where('status', $request->input('status'));
         }
 
-        $transfers = $query->latest()->paginate($request->input('per_page', 15));
+        return $query->latest()->paginate($request->input('per_page', 15));
+    }
 
-        return $this->responsePaginated($transfers);
+    public function index(Request $request): JsonResponse
+    {
+        return $this->responsePaginated($this->transferQuery($request, $request->input('direction'), $request->input('status')));
+    }
+
+    public function outgoing(Request $request): JsonResponse
+    {
+        return $this->responsePaginated($this->transferQuery($request, 'outgoing', $request->input('status')));
+    }
+
+    public function incoming(Request $request): JsonResponse
+    {
+        return $this->responsePaginated($this->transferQuery($request, 'incoming', $request->input('status')));
+    }
+
+    public function returns(Request $request): JsonResponse
+    {
+        return $this->responsePaginated($this->transferQuery($request, 'outgoing', 'return_pending'));
     }
 
     public function show(StockTransfer $stock_transfer): JsonResponse
@@ -63,7 +82,7 @@ class StockTransferController extends Controller
     {
         $validated = $request->validate([
             'status' => ['required', 'in:received,rejected'],
-            'jenis_selisih' => ['required_if:status,rejected', 'in:salah_input,rusak,hilang'],
+            'jenis_selisih' => ['nullable', 'in:salah_input,rusak,hilang'],
             'kuantitas_diterima' => ['nullable', 'numeric', 'min:0'],
             'keterangan' => ['nullable', 'string', 'max:500'],
         ]);

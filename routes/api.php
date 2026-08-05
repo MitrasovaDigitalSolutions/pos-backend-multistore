@@ -294,6 +294,9 @@ Route::prefix('v1')->group(function () {
         // Stock Transfers Read-Only
         Route::middleware(['permission:view_stock_transfers|manage_stock_transfers'])->group(function () {
             Route::get('stock-transfers', [StockTransferController::class, 'index']);
+            Route::get('stock-transfers/outgoing', [StockTransferController::class, 'outgoing']);
+            Route::get('stock-transfers/incoming', [StockTransferController::class, 'incoming']);
+            Route::get('stock-transfers/returns', [StockTransferController::class, 'returns']);
             Route::get('stock-transfers/{stock_transfer}', [StockTransferController::class, 'show']);
             Route::get('stock-transfers/{stock_transfer}/print-surat-jalan', [StockTransferController::class, 'printSuratJalan']);
         });
