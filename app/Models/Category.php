@@ -12,7 +12,12 @@ class Category extends Model
 
     protected $primaryKey = 'uid';
 
-    protected $fillable = ['nama'];
+    protected $fillable = ['nama', 'parent_category_uid'];
+
+    public function parentCategory(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ParentCategory::class, 'parent_category_uid', 'uid');
+    }
 
     public function products(): HasMany
     {

@@ -14,6 +14,11 @@ use Illuminate\Support\Facades\DB;
 
 class BalanceSheetService
 {
+    private function filterExpenseDetail($rows): \Illuminate\Support\Collection
+    {
+        return collect($rows)->filter(fn($r) => ($r->coa_kode ?? '5-1000') === '5-1000');
+    }
+
     public function getBalanceSheetData(Request $request): array
     {
         $asOfDate = $request->filled('as_of_date')
@@ -189,7 +194,7 @@ class BalanceSheetService
             $c = $currExpByKode[$kode] ?? ['nama' => $prevExpByKode[$kode]['nama'], 'amount' => 0];
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
                 $detail = match($kode) {
-                    '5-1000' => $this->mergeDetailPeriods($prevDetail['expense'], $currDetail['expense']),
+                    '5-1000' => $this->mergeDetailPeriods($this->filterExpenseDetail($prevDetail['expense']), $this->filterExpenseDetail($currDetail['expense'])),
                     '5-1800' => $this->mergeDetailPeriods($prevDetail['cogs'], $currDetail['cogs']),
                     default => [],
                 };
@@ -377,32 +382,45 @@ class BalanceSheetService
 
     private function categoryBreakdown(string $asOfDate, ?string $fromDate = null): array
     {
+        $kategori = "CASE WHEN categories.uid IS NULL THEN 'Tanpa Kategori' ELSE COALESCE(initcap(parent_categories.nama), 'Lain Lain') END";
+
+        $storeUid = \App\Support\StoreContext::uid();
+
         $revenue = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
             ->join('products', 'products.uid', '=', 'sale_items.product_uid')
             ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
+            ->leftJoin('parent_categories', function($join) use ($storeUid) {
+                $join->on('parent_categories.uid', '=', 'categories.parent_category_uid')
+                     ->where('parent_categories.store_uid', '=', $storeUid);
+            })
             ->where('sales.status', 'completed')
             ->whereDate('sales.created_at', '<=', $asOfDate)
             ->when($fromDate, fn($q) => $q->whereDate('sales.created_at', '>=', $fromDate))
-            ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
-            ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.subtotal - sale_items.diskon_item) as amount'))
+            ->groupBy(DB::raw($kategori))
+            ->select(DB::raw("$kategori as kategori"), DB::raw('SUM(sale_items.subtotal - sale_items.diskon_item) as amount'))
             ->get();
 
         $cogs = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
             ->join('products', 'products.uid', '=', 'sale_items.product_uid')
             ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
+            ->leftJoin('parent_categories', function($join) use ($storeUid) {
+                $join->on('parent_categories.uid', '=', 'categories.parent_category_uid')
+                     ->where('parent_categories.store_uid', '=', $storeUid);
+            })
             ->where('sales.status', 'completed')
             ->whereDate('sales.created_at', '<=', $asOfDate)
             ->when($fromDate, fn($q) => $q->whereDate('sales.created_at', '>=', $fromDate))
-            ->groupBy(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori')"))
-            ->select(DB::raw("COALESCE(initcap(categories.nama), 'Tanpa Kategori') as kategori"), DB::raw('SUM(sale_items.harga_beli * sale_items.kuantitas) as amount'))
+            ->groupBy(DB::raw($kategori))
+            ->select(DB::raw("$kategori as kategori"), DB::raw('SUM(sale_items.harga_beli * sale_items.kuantitas) as amount'))
             ->get();
 
         $expense = Expense::join('expense_categories', 'expenses.expense_category_uid', '=', 'expense_categories.uid')
+            ->leftJoin('chart_of_accounts as exp_coa', 'exp_coa.uid', '=', 'expense_categories.chart_of_account_uid')
             ->where('expenses.status', '!=', 'void')
             ->whereDate('expenses.tanggal', '<=', $asOfDate)
             ->when($fromDate, fn($q) => $q->whereDate('expenses.tanggal', '>=', $fromDate))
-            ->groupBy('expense_categories.uid', DB::raw('initcap(expense_categories.nama)'))
-            ->select(DB::raw('initcap(expense_categories.nama) as kategori'), DB::raw('SUM(expenses.amount) as amount'))
+            ->groupBy('expense_categories.uid', DB::raw('initcap(expense_categories.nama)'), 'exp_coa.kode')
+            ->select(DB::raw('initcap(expense_categories.nama) as kategori'), DB::raw('exp_coa.kode as coa_kode'), DB::raw('SUM(expenses.amount) as amount'))
             ->get();
 
         return [
@@ -544,7 +562,7 @@ class BalanceSheetService
                 $totalRevenue += $r['amount'];
             } elseif ($r['tipe'] === 'expense') {
                 $r['detail'] = match($r['kode']) {
-                    '5-1000' => $this->formatApiDetail($detailBreakdown['expense'], 'debit'),
+                    '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($detailBreakdown['expense']), 'debit'),
                     '5-1800' => $this->formatApiDetail($detailBreakdown['cogs'], 'debit'),
                     default => [],
                 };

@@ -110,6 +110,9 @@ Route::prefix('v1')->group(function () {
             Route::get('categories', [CategoryController::class, 'index']);
             Route::get('categories/{category_uid}', [CategoryController::class, 'show']);
 
+            Route::get('parent-categories', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'index']);
+            Route::get('parent-categories/{parent_category_uid}', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'show']);
+
             Route::get('brands', [BrandController::class, 'index']);
             Route::get('brands/{brand_uid}', [BrandController::class, 'show']); 
         });
@@ -131,6 +134,11 @@ Route::prefix('v1')->group(function () {
             Route::post('categories', [CategoryController::class, 'store']);
             Route::put('categories/{category_uid}', [CategoryController::class, 'update']);
             Route::delete('categories/{category_uid}', [CategoryController::class, 'destroy']);
+
+            Route::post('parent-categories', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'store']);
+            Route::put('parent-categories/{parent_category_uid}', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'update']);
+            Route::delete('parent-categories/{parent_category_uid}', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'destroy']);
+            Route::post('parent-categories/{parent_category_uid}/assign', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'assign']);
 
             Route::post('brands', [BrandController::class, 'store']);
             Route::put('brands/{brand_uid}', [BrandController::class, 'update']);

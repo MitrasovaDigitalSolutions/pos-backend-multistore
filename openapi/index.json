@@ -57,6 +57,10 @@
             "description": "Category master data management"
         },
         {
+            "name": "Parent Categories",
+            "description": "Parent category master data management"
+        },
+        {
             "name": "Brands",
             "description": "Brand master data management"
         },

@@ -16,13 +16,13 @@ class ExpenseCategory extends Model
 
     protected $primaryKey = 'uid';
     use HasFactory;
-    use BelongsToStore;
 
     protected $fillable = [
         'nama',
         'keterangan',
         'is_recurring',
         'hari_jatuh_tempo',
+        'chart_of_account_uid',
     ];
 
     protected $casts = [
@@ -33,6 +33,11 @@ class ExpenseCategory extends Model
     public function expenses(): HasMany
     {
         return $this->hasMany(Expense::class, 'expense_category_uid');
+    }
+
+    public function coa(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
     }
 }
 
