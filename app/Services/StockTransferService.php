@@ -214,34 +214,20 @@ class StockTransferService
                         'kuantitas_diterima' => 0,
                         'keterangan' => $keterangan,
                     ]);
-                    
-                    if ($jenisSelisih === 'salah_input') {
-                        $sourceRec = $product->storeRecordOrCreate($transfer->store_uid_source);
-                        $stokSebelumSource = (float) $sourceRec->stok;
-                        $stokSesudahSource = $stokSebelumSource + (float) $item->kuantitas;
-                        
-                        $sourceRec->stok = $stokSesudahSource;
-                        $sourceRec->save();
-                        
-                        StockMovement::create([
-                            'store_uid' => $transfer->store_uid_source,
-                            'product_uid' => $product->uid,
-                            'tipe' => 'transfer_out',
-                            'kuantitas' => (float) $item->kuantitas, // positive for restitution
-                            'stok_sebelum' => $stokSebelumSource,
-                            'stok_sesudah' => $stokSesudahSource,
-                            'referensi_uid' => $transfer->uid,
-                            'referensi_tipe' => 'stock_transfer',
-                            'alasan' => "Koreksi salah input mutasi {$transfer->nomor_transfer}",
-                            'user_uid' => auth()->id(),
-                        ]);
-                    }
                 } else {
                     // Accepted / 'received'
                     $diterima = isset($data['kuantitas_diterima'])
                         ? (float) $data['kuantitas_diterima']
                         : (float) $item->kuantitas;
                     $diterima = max($diterima, 0);
+
+                    if ($diterima < (float) $item->kuantitas) {
+                        if (!in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
+                            throw ValidationException::withMessages([
+                                "jenis_selisih" => ['Alasan selisih wajib diisi (salah_input, rusak, hilang) jika jumlah diterima kurang dari jumlah dikirim.'],
+                            ]);
+                        }
+                    }
 
                     // Seed pivot tujuan dari harga store asal
                     $sourceRec = $product->storeRecord($transfer->store_uid_source);
@@ -261,6 +247,7 @@ class StockTransferService
 
                     $item->update([
                         'status' => 'received',
+                        'jenis_selisih' => $jenisSelisih,
                         'kuantitas_diterima' => $diterima,
                         'keterangan' => $keterangan,
                         'stok_sebelum_dest' => $stokSebelum,
