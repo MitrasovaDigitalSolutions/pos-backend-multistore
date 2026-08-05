@@ -169,6 +169,7 @@ class SaleService
 
                 $qty = (float) $itemData['quantity'];
                 $subtotal = $hargaSatuan * $qty;
+                $diskonItem = 0; // reset per item; jangan biarkan bocor dari item sebelumnya
 
                 // Harga campuran grosir PER KELIPATAN: setiap kelipatan penuh min_qty_grosir
                 // dihitung harga_grosir, sisa pecahannya harga normal.
