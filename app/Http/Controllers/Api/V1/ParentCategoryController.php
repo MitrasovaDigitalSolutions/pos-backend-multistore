@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\ParentCategory;
-use App\Models\Category;
 use App\Models\ActivityLog;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +15,7 @@ class ParentCategoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = ParentCategory::query()->withCount('categories');
+        $query = ParentCategory::query()->withCount('categories')->with('categories');
 
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {
@@ -124,9 +123,13 @@ class ParentCategoryController extends Controller
         $categoryUids = $validated['category_uid'];
 
         DB::transaction(function () use ($parentCategory, $categoryUids) {
-            Category::where('parent_category_uid', $parentCategory->uid)->update(['parent_category_uid' => null]);
+            DB::table('category_parent_category')->where('parent_category_uid', $parentCategory->uid)->delete();
             if (!empty($categoryUids)) {
-                Category::whereIn('uid', $categoryUids)->update(['parent_category_uid' => $parentCategory->uid]);
+                $rows = array_map(fn ($cuid) => [
+                    'category_uid' => $cuid,
+                    'parent_category_uid' => $parentCategory->uid,
+                ], $categoryUids);
+                DB::table('category_parent_category')->insert($rows);
             }
         });
 

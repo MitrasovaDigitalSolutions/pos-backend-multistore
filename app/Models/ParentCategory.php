@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use App\Models\Concerns\BelongsToStore;
 
 class ParentCategory extends Model
@@ -19,8 +19,8 @@ class ParentCategory extends Model
         'nama',
     ];
 
-    public function categories(): HasMany
+    public function categories(): BelongsToMany
     {
-        return $this->hasMany(Category::class, 'parent_category_uid', 'uid');
+        return $this->belongsToMany(Category::class, 'category_parent_category', 'parent_category_uid', 'category_uid');
     }
 }

@@ -389,8 +389,9 @@ class BalanceSheetService
         $revenue = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
             ->join('products', 'products.uid', '=', 'sale_items.product_uid')
             ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
+            ->leftJoin('category_parent_category', 'category_parent_category.category_uid', '=', 'categories.uid')
             ->leftJoin('parent_categories', function($join) use ($storeUid) {
-                $join->on('parent_categories.uid', '=', 'categories.parent_category_uid')
+                $join->on('parent_categories.uid', '=', 'category_parent_category.parent_category_uid')
                      ->where('parent_categories.store_uid', '=', $storeUid);
             })
             ->where('sales.status', 'completed')
@@ -403,8 +404,9 @@ class BalanceSheetService
         $cogs = SaleItem::join('sales', 'sales.uid', '=', 'sale_items.sale_uid')
             ->join('products', 'products.uid', '=', 'sale_items.product_uid')
             ->leftJoin('categories', 'categories.uid', '=', 'products.category_uid')
+            ->leftJoin('category_parent_category', 'category_parent_category.category_uid', '=', 'categories.uid')
             ->leftJoin('parent_categories', function($join) use ($storeUid) {
-                $join->on('parent_categories.uid', '=', 'categories.parent_category_uid')
+                $join->on('parent_categories.uid', '=', 'category_parent_category.parent_category_uid')
                      ->where('parent_categories.store_uid', '=', $storeUid);
             })
             ->where('sales.status', 'completed')
