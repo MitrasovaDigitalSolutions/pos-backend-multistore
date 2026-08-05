@@ -53,21 +53,7 @@ class StockTransferService
                 'catatan' => $validated['catatan'] ?? null,
             ]);
 
-            foreach ($validated['items'] as $item) {
-                $product = Product::where('uid', $item['product_uid'])->first();
-                if (!$product || $product->is_jasa) {
-                    throw ValidationException::withMessages([
-                        'items' => ["Produk {$item['product_uid']} tidak valid atau merupakan jasa."],
-                    ]);
-                }
-
-                $recTransfer = $product->stockPriceRecord(StoreContext::uid());
-                $transfer->items()->create([
-                    'product_uid' => $item['product_uid'],
-                    'kuantitas' => $item['kuantitas'],
-                    'harga_beli_avg' => $recTransfer->harga_beli_avg ?? $recTransfer->harga_beli ?? 0,
-                ]);
-            }
+            $this->createItemRows($transfer, $validated['items']);
 
             return $transfer->load('items.product');
         });
@@ -79,6 +65,64 @@ class StockTransferService
             'message' => 'Transfer stok berhasil dibuat (draft). Lakukan finalize untuk mengirim.',
             'status' => 'success',
         ], 201);
+    }
+
+    public function update(StockTransfer $transfer, array $validated): JsonResponse
+    {
+        if ($transfer->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'status' => ["Transfer tidak dapat diedit (status: {$transfer->status}). Hanya transfer draft yang dapat diedit."],
+            ]);
+        }
+
+        $sourceUid = StoreContext::uid();
+        if ($transfer->store_uid_source !== $sourceUid) {
+            abort(403, 'Anda tidak memiliki akses ke toko asal transfer ini.');
+        }
+
+        $destUid = $validated['store_uid_destination'];
+        if ($sourceUid === $destUid) {
+            throw ValidationException::withMessages([
+                'store_uid_destination' => ['Toko tujuan tidak boleh sama dengan toko asal.'],
+            ]);
+        }
+
+        $transfer = DB::transaction(function () use ($transfer, $validated, $destUid) {
+            $transfer->update([
+                'store_uid_destination' => $destUid,
+                'catatan' => $validated['catatan'] ?? null,
+            ]);
+            $transfer->items()->delete();
+            $this->createItemRows($transfer, $validated['items']);
+            return $transfer->fresh()->load('items.product');
+        });
+
+        ActivityLog::log('update_stock_transfer', "Transfer stok {$transfer->nomor_transfer} diperbarui (draft).", $transfer, ['new' => $transfer->toArray()]);
+
+        return response()->json([
+            'data' => $transfer,
+            'message' => 'Transfer draft berhasil diperbarui.',
+            'status' => 'success',
+        ]);
+    }
+
+    private function createItemRows(StockTransfer $transfer, array $items): void
+    {
+        foreach ($items as $item) {
+            $product = Product::where('uid', $item['product_uid'])->first();
+            if (!$product || $product->is_jasa) {
+                throw ValidationException::withMessages([
+                    'items' => ["Produk {$item['product_uid']} tidak valid atau merupakan jasa."],
+                ]);
+            }
+
+            $recTransfer = $product->stockPriceRecord(StoreContext::uid());
+            $transfer->items()->create([
+                'product_uid' => $item['product_uid'],
+                'kuantitas' => $item['kuantitas'],
+                'harga_beli_avg' => $recTransfer->harga_beli_avg ?? $recTransfer->harga_beli ?? 0,
+            ]);
+        }
     }
 
     /**

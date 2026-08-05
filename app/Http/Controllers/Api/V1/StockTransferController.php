@@ -90,6 +90,11 @@ class StockTransferController extends Controller
         return $this->service->create($request->validated());
     }
 
+    public function update(StoreStockTransferRequest $request, StockTransfer $stock_transfer): JsonResponse
+    {
+        return $this->service->update($stock_transfer, $request->validated());
+    }
+
     public function finalize(StockTransfer $stock_transfer): JsonResponse
     {
         return $this->service->finalize($stock_transfer);

@@ -304,6 +304,7 @@ Route::prefix('v1')->group(function () {
         // Stock Transfers Write/Modify
         Route::middleware(['permission:manage_stock_transfers'])->group(function () {
             Route::post('stock-transfers', [StockTransferController::class, 'store']);
+            Route::patch('stock-transfers/{stock_transfer}', [StockTransferController::class, 'update']);
             Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
             Route::post('stock-transfers/{stock_transfer}/items/{item}/receive', [StockTransferController::class, 'receiveItem']);
             Route::post('stock-transfers/{stock_transfer}/items/{item}/return', [StockTransferController::class, 'returnItem']);
