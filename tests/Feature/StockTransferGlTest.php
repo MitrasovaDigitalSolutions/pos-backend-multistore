@@ -254,4 +254,41 @@ class StockTransferGlTest extends TestCase
         $this->assertNotNull($persediaan, 'Persediaan must appear in assets');
         $this->assertEquals(70000, $persediaan['curr']);
     }
+
+    /**
+     * Regression: backfill must fetch EVERY store even when StoreContext is bound.
+     * The BelongsToStore global scope keys on the bound context, so without removing it
+     * the transfer_in movements of other stores are never fetched and their 1-1350
+     * GL rows go missing (prod: only Pusat had in-transit rows).
+     */
+    public function test_backfill_posts_transfer_gl_for_all_stores_when_context_bound(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Full transfer A -> B: transfer_out @A, transfer_in @B.
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $transfer = StockTransfer::firstOrFail();
+        $item = $transfer->items()->first();
+        $this->service()->finalize($transfer);
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($transfer, $item, ['status' => 'received']);
+
+        // Run backfill while a store context is bound — exactly the prod condition
+        // where chunk queries after the first leaked the last-bound store scope.
+        $this->bindStore($this->storeA);
+        Artisan::call('ledger:backfill');
+
+        // Both stores must carry their own 1-1350 GL rows after the backfill.
+        $intransitUids = DB::table('transaction_coa_mappings')->where('slot', 'movement_intransit')->pluck('uid');
+        foreach ([$this->storeA->uid, $this->storeB->uid] as $storeUid) {
+            $rows = GeneralLedger::whereIn('transaction_coa_mapping_uid', $intransitUids)
+                ->where('store_uid', $storeUid)
+                ->get();
+            $this->assertGreaterThan(0, $rows->count(), "Store {$storeUid} must keep its in-transit GL rows");
+        }
+    }
 }

@@ -55,7 +55,11 @@ class LedgerBackfill extends Command
         DB::table('general_ledger')->truncate();
 
         $this->info('Backfilling sales (cash and non-cash)...');
-        Sale::with('items')->chunkById(500, function ($rows) use ($ledger, $stores) {
+        // ponytail: fetch ALL stores. The BelongsToStore global scope keys on the bound
+        // StoreContext, and scopeToStore() below binds it per row — so without removing the
+        // scope here, every chunk after the first would only fetch the last-bound store.
+        Sale::withoutGlobalScope('store')->with(['items' => fn ($q) => $q->withoutGlobalScope('store')])
+            ->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $sale) {
                 $this->scopeToStore($sale->store_uid, $stores);
@@ -69,7 +73,7 @@ class LedgerBackfill extends Command
         });
 
         $this->info('Backfilling stock receivings...');
-        StockReceiving::chunkById(500, function ($rows) use ($ledger, $stores) {
+        StockReceiving::withoutGlobalScope('store')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $receiving) {
                 $this->scopeToStore($receiving->store_uid, $stores);
@@ -83,7 +87,7 @@ class LedgerBackfill extends Command
         });
 
         $this->info('Backfilling supplier payments (cash and non-cash)...');
-        SupplierPayment::chunkById(500, function ($rows) use ($ledger, $stores) {
+        SupplierPayment::withoutGlobalScope('store')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $payment) {
                 $this->scopeToStore($payment->store_uid, $stores);
@@ -97,7 +101,7 @@ class LedgerBackfill extends Command
         });
 
         $this->info('Backfilling expenses (cash and non-cash)...');
-        Expense::chunkById(500, function ($rows) use ($ledger, $stores) {
+        Expense::withoutGlobalScope('store')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $expense) {
                 $this->scopeToStore($expense->store_uid, $stores);
@@ -111,7 +115,7 @@ class LedgerBackfill extends Command
         });
 
         $this->info('Backfilling member payments (AR and cash)...');
-        MemberPayment::where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger, $stores) {
+        MemberPayment::withoutGlobalScope('store')->where('status', '!=', 'void')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $payment) {
                 $this->scopeToStore($payment->store_uid, $stores);
@@ -125,7 +129,9 @@ class LedgerBackfill extends Command
         });
 
         $this->info('Backfilling purchase returns (AP/inventory/cash)...');
-        PurchaseReturn::with('settlements')->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger, $stores) {
+        PurchaseReturn::withoutGlobalScope('store')
+            ->with(['settlements' => fn ($q) => $q->withoutGlobalScope('store')])
+            ->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $return) {
                 $this->scopeToStore($return->store_uid, $stores);
@@ -148,8 +154,13 @@ class LedgerBackfill extends Command
         // reversal GL entries that balance out the original transaction rows.
         $voidCategories = ['sale_void', 'supplier_payment_void', 'expense_void', 'debt_payment_void'];
         $this->info('Backfilling void reversal lines (CashLedger)...');
-        CashLedger::whereIn('kategori', $voidCategories)
-            ->with(['sale', 'supplierPayment', 'expense', 'memberPayment'])
+        CashLedger::withoutGlobalScope('store')->whereIn('kategori', $voidCategories)
+            ->with([
+                'sale' => fn ($q) => $q->withoutGlobalScope('store'),
+                'supplierPayment' => fn ($q) => $q->withoutGlobalScope('store'),
+                'expense' => fn ($q) => $q->withoutGlobalScope('store'),
+                'memberPayment' => fn ($q) => $q->withoutGlobalScope('store'),
+            ])
             ->chunkById(500, function ($rows) use ($ledger, $stores) {
             $lines = [];
             foreach ($rows as $cash) {
@@ -384,7 +395,7 @@ class LedgerBackfill extends Command
         $stores = Store::all()->keyBy('uid');
 
         $created = 0;
-        StockTransferItem::whereNotNull('return_validated_at')
+        StockTransferItem::withoutGlobalScope('store')->whereNotNull('return_validated_at')
             ->whereColumn('kuantitas_diterima', '<', 'kuantitas')
             ->chunkById(500, function ($items) use (&$created) {
                 foreach ($items as $item) {
@@ -396,7 +407,7 @@ class LedgerBackfill extends Command
                     if (!$transfer) {
                         continue;
                     }
-                    $exists = StockMovement::where('referensi_uid', $transfer->uid)
+                    $exists = StockMovement::withoutGlobalScope('store')->where('referensi_uid', $transfer->uid)
                         ->where('product_uid', $item->product_uid)
                         ->where('tipe', 'transfer_loss')
                         ->exists();
@@ -422,7 +433,7 @@ class LedgerBackfill extends Command
         $this->info("Created {$created} missing transfer_loss movements.");
 
         $posted = 0;
-        StockMovement::whereIn('tipe', ['adjustment', 'opname', 'transfer_out', 'transfer_in', 'transfer_loss'])
+        StockMovement::withoutGlobalScope('store')->whereIn('tipe', ['adjustment', 'opname', 'transfer_out', 'transfer_in', 'transfer_loss'])
             ->with('product')
             ->chunkById(500, function ($rows) use ($ledger, $stores, &$posted) {
                 foreach ($rows as $movement) {
