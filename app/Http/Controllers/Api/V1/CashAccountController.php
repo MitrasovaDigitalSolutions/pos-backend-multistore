@@ -196,6 +196,7 @@ class CashAccountController extends Controller
     {
         $query = CashLedger::query()->with([
             'cashAccount',
+            'user',
             'sale',
             'supplierPayment',
             'purchaseReturnSettlement.purchaseReturn',

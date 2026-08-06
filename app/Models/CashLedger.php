@@ -56,6 +56,12 @@ class CashLedger extends Model
 
     protected static function booted()
     {
+        static::creating(function (CashLedger $ledger) {
+            if (empty($ledger->user_uid) && auth()->check()) {
+                $ledger->user_uid = auth()->id();
+            }
+        });
+
         static::created(function (CashLedger $ledger) {
             CashAccount::where('uid', $ledger->cash_account_uid)->increment('saldo', $ledger->amount);
         });
@@ -132,6 +138,11 @@ class CashLedger extends Model
     public function chartOfAccount(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 }
 
