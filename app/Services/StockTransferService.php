@@ -427,6 +427,24 @@ class StockTransferService
                 'stok_sesudah_source' => $stokSesudah ?? $item->stok_sesudah_source,
             ]);
 
+            // ponytail: goods that never return to source (lost in transit) post a
+            // transfer_loss movement -> GL Dr 5-1900 / Cr 1-1350 via the observer.
+            $loss = (float) $item->kuantitas - (float) $item->kuantitas_diterima - $kuantitasReturn;
+            if ($loss > 0 && $product && !$product->is_jasa) {
+                StockMovement::create([
+                    'store_uid' => $transfer->store_uid_source,
+                    'product_uid' => $product->uid,
+                    'tipe' => 'transfer_loss',
+                    'kuantitas' => -$loss,
+                    'stok_sebelum' => (float) $sourceRec->stok,
+                    'stok_sesudah' => (float) $sourceRec->stok,
+                    'referensi_uid' => $transfer->uid,
+                    'referensi_tipe' => 'stock_transfer',
+                    'alasan' => "Loss selisih mutasi {$transfer->nomor_transfer}",
+                    'user_uid' => auth()->id(),
+                ]);
+            }
+
             $transfer->load('items');
             $allValidated = $transfer->items
                 ->filter(fn($i) => (float)$i->kuantitas_diterima < (float)$i->kuantitas)
@@ -475,10 +493,17 @@ class StockTransferService
             abort(403, 'Anda tidak memiliki akses ke toko asal transfer ini.');
         }
 
-        $transfer = DB::transaction(function () use ($transfer, $sourceUid, $alasan) {
+        // ponytail: only 'sent' transfers already decremented source stock at finalize;
+        // cancelling a draft must not inflate stock that was never taken out.
+        $wasSent = $transfer->status === 'sent';
+
+        $transfer = DB::transaction(function () use ($transfer, $sourceUid, $alasan, $wasSent) {
             $transfer->load('items');
 
             foreach ($transfer->items as $item) {
+                if (!$wasSent) {
+                    continue;
+                }
                 $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
                 if (!$product) {
                     continue;

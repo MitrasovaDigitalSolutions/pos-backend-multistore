@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ChartOfAccount;
+use App\Models\GeneralLedger;
+use App\Models\Product;
+use App\Models\StockMovement;
+use App\Models\StockTransfer;
+use App\Models\Store;
+use App\Models\User;
+use App\Services\LedgerPostingService;
+use App\Services\StockTransferService;
+use App\Support\StoreContext;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\StoreSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class StockTransferGlTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $admin;
+    protected Store $storeA;
+    protected Store $storeB;
+    protected Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolePermissionSeeder::class);
+
+        $this->admin = User::create([
+            'uid' => (string) Str::uuid(),
+            'name' => 'Admin POS',
+            'username' => 'admin_pos',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+        $this->admin->assignRole('admin');
+
+        $this->storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko A', 'is_active' => true]);
+        $this->storeB = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko B', 'is_active' => true]);
+
+        // Per-store COA tree + mappings (incl. movement_intransit) like a fresh production store.
+        // Must run with multistore enabled so the BelongsToStore scope keeps each
+        // store's seed from overwriting the other's store_uid.
+        config(['multistore.enabled' => true]);
+        (new StoreSeeder())->seed($this->storeA);
+        (new StoreSeeder())->seed($this->storeB);
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+        app(LedgerPostingService::class)->clearCaches();
+
+        $this->product = Product::create([
+            'nama' => 'Produk Tes',
+            'harga_beli' => 10000,
+            'harga_jual' => 15000,
+            'harga_beli_avg' => 10000,
+            'stok' => 10,
+        ]);
+
+        foreach ([$this->storeA, $this->storeB] as $store) {
+            $rec = $this->product->storeRecordOrCreate($store->uid);
+            $rec->stok = $store->is($this->storeA) ? 10 : 0;
+            $rec->harga_beli_avg = 10000;
+            $rec->save();
+        }
+    }
+
+    private function bindStore(Store $store): void
+    {
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+    }
+
+    private function service(): StockTransferService
+    {
+        return app(StockTransferService::class);
+    }
+
+    private function coaUid(string $kode): string
+    {
+        return ChartOfAccount::where('kode', $kode)->firstOrFail()->uid;
+    }
+
+    private function assertGlBalanced(string $movementUid, string $storeUid): void
+    {
+        $rows = GeneralLedger::where('reference_type', 'stock_movement')
+            ->where('reference_uid', $movementUid)
+            ->get();
+        $this->assertCount(2, $rows);
+        $this->assertEqualsWithDelta($rows->sum('debit'), $rows->sum('credit'), 0.01);
+        foreach ($rows as $row) {
+            $this->assertEquals($storeUid, $row->store_uid);
+        }
+    }
+
+    /** Full transfer lifecycle posts balanced in-transit + loss GL entries per store. */
+    public function test_transfer_flow_posts_balanced_gl(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Draft (source = store A)
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'catatan' => 'transfer tes',
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+
+        $transfer = StockTransfer::first();
+        $this->assertNotNull($transfer);
+        $item = $transfer->items()->first();
+        $this->assertNotNull($item);
+
+        // 2. Finalize: transfer_out -10 @A -> Dr 1-1350 / Cr 1-1300
+        $this->service()->finalize($transfer);
+        $this->assertEquals(0, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        $out = StockMovement::where('tipe', 'transfer_out')->firstOrFail();
+        $this->assertGlBalanced($out->uid, $this->storeA->uid);
+        $glOut = GeneralLedger::where('reference_type', 'stock_movement')->where('reference_uid', $out->uid)->get();
+        $this->assertEquals(100000, $glOut->sum('debit'));
+        $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1350') && $r->debit > 0));
+        $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1300') && $r->credit > 0));
+
+        // 3. Receive partial (dest B): diterima 8 -> Dr 1-1300 / Cr 1-1350 @B
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($transfer, $item, [
+            'status' => 'received',
+            'kuantitas_diterima' => 8,
+            'jenis_selisih' => 'rusak',
+        ]);
+        $this->assertEquals('retur', $transfer->fresh()->status);
+        $this->assertEquals(8, $this->product->storeRecord($this->storeB->uid)->stok);
+
+        $inB = StockMovement::where('tipe', 'transfer_in')->where('store_uid', $this->storeB->uid)->firstOrFail();
+        $this->assertGlBalanced($inB->uid, $this->storeB->uid);
+        $glIn = GeneralLedger::where('reference_type', 'stock_movement')->where('reference_uid', $inB->uid)->get();
+        $this->assertEquals(80000, $glIn->sum('debit'));
+        $this->assertTrue($glIn->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1300') && $r->debit > 0));
+
+        // 4. Return 1 of 2 missing (source A): transfer_in +1 and transfer_loss -1
+        $this->bindStore($this->storeA);
+        $this->service()->returnItem($transfer, $item, ['kuantitas_return' => 1]);
+        $this->assertEquals('finished', $transfer->fresh()->status);
+        $this->assertEquals(1, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        $inA = StockMovement::where('tipe', 'transfer_in')->where('store_uid', $this->storeA->uid)->firstOrFail();
+        $this->assertGlBalanced($inA->uid, $this->storeA->uid);
+
+        $loss = StockMovement::where('tipe', 'transfer_loss')->firstOrFail();
+        $this->assertEquals(-1, $loss->kuantitas);
+        $this->assertGlBalanced($loss->uid, $this->storeA->uid);
+        $glLoss = GeneralLedger::where('reference_type', 'stock_movement')->where('reference_uid', $loss->uid)->get();
+        $this->assertEquals(10000, $glLoss->sum('debit'));
+        $this->assertTrue($glLoss->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('5-1900') && $r->debit > 0));
+        $this->assertTrue($glLoss->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1350') && $r->credit > 0));
+
+        // 5. Every store's ledger stays balanced overall.
+        foreach ([$this->storeA->uid, $this->storeB->uid] as $uid) {
+            $this->bindStore($uid === $this->storeA->uid ? $this->storeA : $this->storeB);
+            $rows = GeneralLedger::get();
+            $this->assertEqualsWithDelta($rows->sum('credit'), $rows->sum('debit'), 0.01, "store {$uid} balanced");
+        }
+    }
+
+    /** Regression: cancelling a draft must NOT inflate source stock (never decremented). */
+    public function test_cancel_draft_does_not_inflate_stock(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore($this->storeA);
+
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $transfer = StockTransfer::firstOrFail();
+
+        $this->service()->cancel($transfer);
+
+        $this->assertEquals('cancelled', $transfer->fresh()->status);
+        $this->assertEquals(10, $this->product->storeRecord($this->storeA->uid)->stok, 'Draft cancel must not add stock');
+        $this->assertSame(0, StockMovement::count(), 'Draft cancel must not create stock movements');
+    }
+
+    /** Cancelling a sent transfer restores source stock. */
+    public function test_cancel_sent_restores_source_stock(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore($this->storeA);
+
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $transfer = StockTransfer::firstOrFail();
+        $this->service()->finalize($transfer);
+        $this->assertEquals(0, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        $this->service()->cancel($transfer);
+
+        $this->assertEquals(10, $this->product->storeRecord($this->storeA->uid)->stok, 'Sent cancel restores source stock');
+        $out = StockMovement::where('tipe', 'transfer_out')->where('kuantitas', '>', 0)->firstOrFail();
+        $this->assertGreaterThan(0, $out->kuantitas);
+        $this->assertGlBalanced($out->uid, $this->storeA->uid);
+    }
+}

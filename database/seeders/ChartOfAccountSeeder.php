@@ -23,6 +23,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '1-1100', 'nama' => 'Bank', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '1-1200', 'nama' => 'Piutang Usaha', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '1-1300', 'nama' => 'Persediaan', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
+            ['kode' => '1-1350', 'nama' => 'Mutasi Stok Antartoko', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '1-1400', 'nama' => 'Perlengkapan', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '1-1500', 'nama' => 'Peralatan', 'tipe' => 'asset', 'saldo_normal' => 'debit', 'parent_uid' => null],
             ['kode' => '1-1590', 'nama' => 'Akumulasi Penyusutan Peralatan', 'tipe' => 'asset', 'saldo_normal' => 'kredit', 'parent_uid' => null],

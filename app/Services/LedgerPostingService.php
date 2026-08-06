@@ -395,7 +395,7 @@ class LedgerPostingService
     {
         $lines = [];
 
-        if (!in_array($movement->tipe, ['adjustment', 'opname'], true)) {
+        if (!in_array($movement->tipe, ['adjustment', 'opname', 'transfer_out', 'transfer_in', 'transfer_loss'], true)) {
             return $lines;
         }
 
@@ -417,6 +417,40 @@ class LedgerPostingService
 
         $nilai = $kuantitas * $hargaPokok;
         $date = $movement->created_at->toDateString();
+
+        // ponytail: in-transit transfer posting — moving inventory between stores doesn't
+        // create/destroy value, so each side offsets against 1-1350 Mutasi Stok Antartoko
+        // (Dr Persediaan / Cr Mutasi when goods arrive, Dr Mutasi / Cr Persediaan when they
+        // leave; cancel also uses transfer_out with positive qty = goods return).
+        if (in_array($movement->tipe, ['transfer_out', 'transfer_in'], true)) {
+            $mutasi = $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350');
+            $inventory = $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300');
+            $mutasiUid = $this->mappingUidForSlot('stock_movement', 'movement_intransit');
+            $invUid = $this->mappingUidForSlot('stock_movement', 'movement_inventory');
+
+            if ($kuantitas < 0) {
+                $this->addLine($lines, $mutasi, $date, -$nilai, 0, 'stock_movement', $movement->uid, 'Mutasi stok', $mutasiUid);
+                $this->addLine($lines, $inventory, $date, 0, -$nilai, 'stock_movement', $movement->uid, 'Persediaan', $invUid);
+            } else {
+                $this->addLine($lines, $inventory, $date, $nilai, 0, 'stock_movement', $movement->uid, 'Persediaan', $invUid);
+                $this->addLine($lines, $mutasi, $date, 0, $nilai, 'stock_movement', $movement->uid, 'Mutasi stok', $mutasiUid);
+            }
+
+            foreach ($lines as &$ln) $ln['store_uid'] = $movement->store_uid;
+            return $lines;
+        }
+
+        // ponytail: goods lost in transit (rejected/shortfall that never returns to source):
+        // Dr Beban Selisih Persediaan (5-1900) / Cr Mutasi — closes the in-transit balance
+        // that transfer_out opened and never gets received.
+        if ($movement->tipe === 'transfer_loss') {
+            $nilaiAbs = -$nilai; // kuantitas negatif
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_loss', '5-1900'), $date, $nilaiAbs, 0, 'stock_movement', $movement->uid, 'Penyesuaian stok transfer -', $this->mappingUidForSlot('stock_movement', 'movement_loss'));
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350'), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, 'Mutasi stok', $this->mappingUidForSlot('stock_movement', 'movement_intransit'));
+
+            foreach ($lines as &$ln) $ln['store_uid'] = $movement->store_uid;
+            return $lines;
+        }
 
         if ($nilai > 0) {
             $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300'), $date, $nilai, 0, 'stock_movement', $movement->uid, 'Persediaan', $this->mappingUidForSlot('stock_movement', 'movement_inventory'));
