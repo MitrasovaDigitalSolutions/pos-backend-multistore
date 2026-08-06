@@ -46,6 +46,11 @@ class BalanceSheetService
         $currDetail = $this->categoryBreakdown($asOfDate, $currFyStart);
         $prevDetail = $this->categoryBreakdown($previousMonthEnd, $prevFyStart);
 
+        // ponytail: in-transit stock (1-1350) is per store, so its row can drill down
+        // per toko. Full-history balance (no fromDate) so sub-rows sum to the row.
+        $currStokBreakdown = $this->mutasiStokStoreBreakdown($asOfDate);
+        $prevStokBreakdown = $this->mutasiStokStoreBreakdown($previousMonthEnd);
+
         $currShu = $curr['total_revenue'] - $curr['total_expense'];
         $prevShu = $prev['total_revenue'] - $prev['total_expense'];
 
@@ -73,6 +78,7 @@ class BalanceSheetService
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
                     'curr' => (int) round($c['amount']),
+                    'detail' => $kode === '1-1350' ? $this->mergeStorePeriods($prevStokBreakdown, $currStokBreakdown) : [],
                 ];
             }
         }
@@ -331,13 +337,22 @@ class BalanceSheetService
     {
         $fyYear = (int) \Carbon\Carbon::parse($asOfDate)->year;
 
+        // ponytail: portable year expression — EXTRACT on postgres, strftime on sqlite
+        // (tests run on sqlite). Same result, keeps computeShuByYear() runnable in CI.
+        $yearGl = DB::connection()->getDriverName() === 'sqlite'
+            ? "CAST(strftime('%Y', general_ledger.transaction_date) AS INTEGER)"
+            : "EXTRACT(YEAR FROM general_ledger.transaction_date)::int";
+        $yearMj = DB::connection()->getDriverName() === 'sqlite'
+            ? "CAST(strftime('%Y', manual_journals.transaction_date) AS INTEGER)"
+            : "EXTRACT(YEAR FROM manual_journals.transaction_date)::int";
+
         $gl = GeneralLedger::join('transaction_coa_mappings as tcm', 'tcm.uid', '=', 'general_ledger.transaction_coa_mapping_uid', 'left')
             ->join('chart_of_accounts as coa', DB::raw('coa.uid'), '=', DB::raw('COALESCE(tcm.chart_of_account_uid, general_ledger.chart_of_account_uid)'))
             ->whereIn('coa.tipe', ['revenue', 'expense'])
             ->whereYear('general_ledger.transaction_date', '<', $fyYear)
-            ->groupBy(DB::raw('EXTRACT(YEAR FROM general_ledger.transaction_date)'), 'coa.tipe')
+            ->groupBy(DB::raw($yearGl), 'coa.tipe')
             ->select(
-                DB::raw('EXTRACT(YEAR FROM general_ledger.transaction_date)::int as tahun'),
+                DB::raw("$yearGl as tahun"),
                 'coa.tipe',
                 DB::raw('SUM(general_ledger.debit) as d'),
                 DB::raw('SUM(general_ledger.credit) as c')
@@ -349,9 +364,9 @@ class BalanceSheetService
             ->where('manual_journals.status', 'posted')
             ->whereIn('coa.tipe', ['revenue', 'expense'])
             ->whereYear('manual_journals.transaction_date', '<', $fyYear)
-            ->groupBy(DB::raw('EXTRACT(YEAR FROM manual_journals.transaction_date)'), 'coa.tipe')
+            ->groupBy(DB::raw($yearMj), 'coa.tipe')
             ->select(
-                DB::raw('EXTRACT(YEAR FROM manual_journals.transaction_date)::int as tahun'),
+                DB::raw("$yearMj as tahun"),
                 'coa.tipe',
                 DB::raw('SUM(manual_journal_lines.debit) as d'),
                 DB::raw('SUM(manual_journal_lines.credit) as c')
@@ -459,6 +474,71 @@ class BalanceSheetService
         return $result;
     }
 
+    // ponytail: in-transit stock (movement_intransit → 1-1350) is booked per store, so
+    // group GL by store to answer "berapa mutasi antartoko tiap toko". Negative amounts
+    // are stores that received more than they sent (credit side of the transit account).
+    private function mutasiStokStoreBreakdown(string $asOfDate): array
+    {
+        $intransitUids = TransactionCoaMapping::where('slot', 'movement_intransit')->pluck('uid');
+
+        $rows = GeneralLedger::select('general_ledger.store_uid', 'stores.nama', DB::raw('SUM(general_ledger.debit) as d'), DB::raw('SUM(general_ledger.credit) as c'))
+            ->join('stores', 'stores.uid', '=', 'general_ledger.store_uid', 'left')
+            ->whereIn('general_ledger.transaction_coa_mapping_uid', $intransitUids)
+            ->whereDate('general_ledger.transaction_date', '<=', $asOfDate)
+            ->groupBy('general_ledger.store_uid', 'stores.nama')
+            ->get();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $amount = (float) $row->d - (float) $row->c;
+            if (abs($amount) < 0.5) continue;
+            $result[] = [
+                'store_uid' => $row->store_uid,
+                'store_name' => $row->nama ?? 'Tanpa Toko',
+                'amount' => $amount,
+            ];
+        }
+        usort($result, fn($a, $b) => strcmp($a['store_name'], $b['store_name']));
+
+        return $result;
+    }
+
+    private function mergeStorePeriods(array $prevRows, array $currRows): array
+    {
+        $prevMap = collect($prevRows)->keyBy('store_uid');
+        $currMap = collect($currRows)->keyBy('store_uid');
+        $allUids = collect($prevRows)->pluck('store_uid')->merge(collect($currRows)->pluck('store_uid'))->unique();
+
+        $result = [];
+        foreach ($allUids as $uid) {
+            $p = $prevMap[$uid] ?? null;
+            $c = $currMap[$uid] ?? null;
+            $result[] = [
+                'store_name' => $c['store_name'] ?? $p['store_name'] ?? 'Tanpa Toko',
+                'prev' => (int) round($p['amount'] ?? 0),
+                'curr' => (int) round($c['amount'] ?? 0),
+            ];
+        }
+        usort($result, fn($a, $b) => strcmp($a['store_name'], $b['store_name']));
+
+        return $result;
+    }
+
+    private function formatStoreDetail(array $rows): array
+    {
+        $result = [];
+        foreach ($rows as $row) {
+            if (abs($row['amount']) < 0.01) continue;
+            $result[] = [
+                'kategori' => $row['store_name'],
+                'debit' => $row['amount'] > 0 ? (float) $row['amount'] : 0,
+                'credit' => $row['amount'] < 0 ? -1 * (float) $row['amount'] : 0,
+                'amount' => (float) $row['amount'],
+            ];
+        }
+        return $result;
+    }
+
     private function formatApiDetail($rows, string $normalBalance): array
     {
         $result = [];
@@ -548,6 +628,7 @@ class BalanceSheetService
 
         foreach ($rows as $r) {
             if ($r['tipe'] === 'asset') {
+                $r['detail'] = $r['kode'] === '1-1350' ? $this->formatStoreDetail($this->mutasiStokStoreBreakdown($endDate)) : [];
                 $assets[] = $r;
                 $totalAssets += $r['amount'];
             } elseif ($r['tipe'] === 'liability') {

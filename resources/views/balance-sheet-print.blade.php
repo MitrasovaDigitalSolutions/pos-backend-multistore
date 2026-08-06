@@ -56,9 +56,24 @@
             <tr>
                 <td>{{ $row['kode'] }}</td>
                 <td>{{ $row['nama'] }}</td>
-                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
-                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                @if(!empty($row['detail']))
+                    <td></td>
+                    <td></td>
+                @else
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                @endif
             </tr>
+            @if(!empty($row['detail']))
+                @foreach($row['detail'] as $d)
+                <tr>
+                    <td></td>
+                    <td style="padding-left:20px;">{{ $d['store_name'] }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
+                </tr>
+                @endforeach
+            @endif
         @endforeach
         <tr class="total-row">
             <td colspan="2" class="text-right">JUMLAH AKTIVA</td>

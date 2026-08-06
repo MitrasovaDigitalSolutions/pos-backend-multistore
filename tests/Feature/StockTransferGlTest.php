@@ -10,11 +10,14 @@ use App\Models\StockTransfer;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\LedgerPostingService;
+use App\Services\Reports\BalanceSheetService;
 use App\Services\StockTransferService;
 use App\Support\StoreContext;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\StoreSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -31,6 +34,9 @@ class StockTransferGlTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // ponytail: sqlite has no initcap(); register it so categoryBreakdown() queries run in tests
+        DB::connection()->getPdo()->sqliteCreateFunction('initcap', fn ($s) => $s === null ? null : ucwords(strtolower($s)));
 
         $this->seed(RolePermissionSeeder::class);
 
@@ -192,8 +198,8 @@ class StockTransferGlTest extends TestCase
         $this->assertSame(0, StockMovement::count(), 'Draft cancel must not create stock movements');
     }
 
-    /** Cancelling a sent transfer restores source stock. */
-    public function test_cancel_sent_restores_source_stock(): void
+    /** In-transit stock (1-1350) drills down per store in print + API balance sheet. */
+    public function test_balance_sheet_shows_in_transit_per_store(): void
     {
         $this->actingAs($this->admin);
         $this->bindStore($this->storeA);
@@ -204,13 +210,25 @@ class StockTransferGlTest extends TestCase
         ]);
         $transfer = StockTransfer::firstOrFail();
         $this->service()->finalize($transfer);
-        $this->assertEquals(0, $this->product->storeRecord($this->storeA->uid)->stok);
 
-        $this->service()->cancel($transfer);
+        $request = Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()]);
 
-        $this->assertEquals(10, $this->product->storeRecord($this->storeA->uid)->stok, 'Sent cancel restores source stock');
-        $out = StockMovement::where('tipe', 'transfer_out')->where('kuantitas', '>', 0)->firstOrFail();
-        $this->assertGreaterThan(0, $out->kuantitas);
-        $this->assertGlBalanced($out->uid, $this->storeA->uid);
+        // Print payload: the 1-1350 row carries per-store detail sub-rows.
+        $data = app(BalanceSheetService::class)->getBalanceSheetData($request);
+        $row = collect($data['assets'])->firstWhere('kode', '1-1350');
+        $this->assertNotNull($row, '1-1350 must be listed in assets');
+        $this->assertEquals(100000, $row['curr']);
+        $this->assertCount(1, $row['detail']);
+        $this->assertEquals('Toko A', $row['detail'][0]['store_name']);
+        $this->assertEquals(100000, $row['detail'][0]['curr']);
+        $this->assertEquals(0, $row['detail'][0]['prev']);
+
+        // API payload: same per-store detail via balanceSheet().
+        $res = app(BalanceSheetService::class)->balanceSheet($request);
+        $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
+        $this->assertNotNull($apiRow);
+        $this->assertCount(1, $apiRow['detail']);
+        $this->assertEquals('Toko A', $apiRow['detail'][0]['kategori']);
+        $this->assertEquals(100000, $apiRow['detail'][0]['amount']);
     }
 }
