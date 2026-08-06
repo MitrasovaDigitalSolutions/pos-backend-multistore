@@ -10,6 +10,7 @@ use App\Models\GeneralLedger;
 use App\Models\Member;
 use App\Models\MemberPayment;
 use App\Models\Product;
+use App\Models\ProductStore;
 use App\Models\PurchaseReturn;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\Sale;
@@ -454,9 +455,17 @@ class LedgerBackfill extends Command
         $kas = (int) CashAccount::query()->whereIn('tipe', ['cash', 'register'])->sum('saldo');
         $bank = (int) CashAccount::query()->where('tipe', 'bank')->sum('saldo');
         $piutang = (int) Member::query()->sum('hutang');
-        $inventory = (int) Product::query()
+        // ponytail: multistore stock lives per store in product_stores; products.stok stays 0
+        // once multistore is enabled, which zeroed the inventory snapshot (and then the opening
+        // balance) on prod. Fall back to products.stok only when no per-store rows exist (legacy).
+        $inventory = (int) ProductStore::query()
             ->selectRaw('COALESCE(SUM(stok * harga_beli_avg), 0) as total')
             ->value('total');
+        if ($inventory === 0 && ProductStore::query()->count() === 0) {
+            $inventory = (int) Product::query()
+                ->selectRaw('COALESCE(SUM(stok * harga_beli_avg), 0) as total')
+                ->value('total');
+        }
         // AP via aggregates (mirrors getSisaHutangAttribute, avoids N+1 over 1600+ receivings)
         $receivings = StockReceiving::query()->pluck('nilai_faktur', 'uid');
         $paid = SupplierPayment::where('status', '!=', 'void')

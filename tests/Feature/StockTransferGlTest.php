@@ -17,6 +17,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\StoreSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -230,5 +231,27 @@ class StockTransferGlTest extends TestCase
         $this->assertCount(1, $apiRow['detail']);
         $this->assertEquals('Toko A', $apiRow['detail'][0]['kategori']);
         $this->assertEquals(100000, $apiRow['detail'][0]['amount']);
+    }
+
+    /** Backfill opening balance must value inventory from product_stores (multistore), not products.stok (stays 0). */
+    public function test_backfill_opening_balance_uses_product_stores_inventory(): void
+    {
+        $this->actingAs($this->admin);
+
+        // products.stok is a legacy column left at 0 once multistore is on; real stock is per store.
+        $this->product->update(['stok' => 0]);
+        $recA = $this->product->storeRecord($this->storeA->uid);
+        $recA->stok = 7; // 7 x harga_beli_avg 10.000 = 70.000
+        $recA->save();
+
+        Artisan::call('ledger:backfill');
+
+        $this->bindStore($this->storeA);
+        $data = app(BalanceSheetService::class)->getBalanceSheetData(
+            Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()])
+        );
+        $persediaan = collect($data['assets'])->firstWhere('kode', '1-1300');
+        $this->assertNotNull($persediaan, 'Persediaan must appear in assets');
+        $this->assertEquals(70000, $persediaan['curr']);
     }
 }
