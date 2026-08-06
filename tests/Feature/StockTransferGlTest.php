@@ -214,22 +214,22 @@ class StockTransferGlTest extends TestCase
 
         $request = Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()]);
 
-        // Print payload: the 1-1350 row carries per-store detail sub-rows.
+        // Print payload: the 1-1350 row carries per-ROUTE detail sub-rows (source → dest).
         $data = app(BalanceSheetService::class)->getBalanceSheetData($request);
         $row = collect($data['assets'])->firstWhere('kode', '1-1350');
         $this->assertNotNull($row, '1-1350 must be listed in assets');
         $this->assertEquals(100000, $row['curr']);
         $this->assertCount(1, $row['detail']);
-        $this->assertEquals('Toko A', $row['detail'][0]['store_name']);
+        $this->assertEquals('Toko A → Toko B', $row['detail'][0]['store_name']);
         $this->assertEquals(100000, $row['detail'][0]['curr']);
         $this->assertEquals(0, $row['detail'][0]['prev']);
 
-        // API payload: same per-store detail via balanceSheet().
+        // API payload: same per-route detail via balanceSheet().
         $res = app(BalanceSheetService::class)->balanceSheet($request);
         $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
         $this->assertNotNull($apiRow);
         $this->assertCount(1, $apiRow['detail']);
-        $this->assertEquals('Toko A', $apiRow['detail'][0]['kategori']);
+        $this->assertEquals('Toko A → Toko B', $apiRow['detail'][0]['kategori']);
         $this->assertEquals(100000, $apiRow['detail'][0]['amount']);
     }
 

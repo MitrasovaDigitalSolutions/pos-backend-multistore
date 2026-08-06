@@ -475,26 +475,43 @@ class BalanceSheetService
     }
 
     // ponytail: in-transit stock (movement_intransit → 1-1350) is booked per store, so
-    // group GL by store to answer "berapa mutasi antartoko tiap toko". Negative amounts
-    // are stores that received more than they sent (credit side of the transit account).
+    // the row drills down per ROUTE (source → destination) instead of a bare store:
+    // a transfer_out posts Dr 1-1350 at the source ("Pusat → Cabang" debit), a
+    // transfer_in posts Cr 1-1350 at the destination ("Cabang → Pusat" credit).
+    // Route comes from GL reference → stock_movements → stock_transfers.
     private function mutasiStokStoreBreakdown(string $asOfDate): array
     {
         $intransitUids = TransactionCoaMapping::where('slot', 'movement_intransit')->pluck('uid');
 
-        $rows = GeneralLedger::select('general_ledger.store_uid', 'stores.nama', DB::raw('SUM(general_ledger.debit) as d'), DB::raw('SUM(general_ledger.credit) as c'))
-            ->join('stores', 'stores.uid', '=', 'general_ledger.store_uid', 'left')
+        $query = GeneralLedger::select(
+                'st.store_uid_source', 'src.nama as source_nama',
+                'st.store_uid_destination', 'dst.nama as dest_nama',
+                DB::raw('SUM(general_ledger.debit) as d'),
+                DB::raw('SUM(general_ledger.credit) as c')
+            )
+            ->join('stock_movements as sm', 'sm.uid', '=', 'general_ledger.reference_uid')
+            ->join('stock_transfers as st', 'st.uid', '=', 'sm.referensi_uid')
+            ->leftJoin('stores as src', 'src.uid', '=', 'st.store_uid_source')
+            ->leftJoin('stores as dst', 'dst.uid', '=', 'st.store_uid_destination')
             ->whereIn('general_ledger.transaction_coa_mapping_uid', $intransitUids)
-            ->whereDate('general_ledger.transaction_date', '<=', $asOfDate)
-            ->groupBy('general_ledger.store_uid', 'stores.nama')
-            ->get();
+            ->whereDate('general_ledger.transaction_date', '<=', $asOfDate);
+
+        // ponytail: GL carries a BelongsToStore global scope, so a bound StoreContext
+        // already scopes rows to the active store; the explicit filter keeps single-
+        // store/consolidated calls from leaking other stores' routes.
+        if (\App\Support\StoreContext::enabled() && \App\Support\StoreContext::uid()) {
+            $query->where('general_ledger.store_uid', \App\Support\StoreContext::uid());
+        }
+
+        $rows = $query->groupBy('st.store_uid_source', 'src.nama', 'st.store_uid_destination', 'dst.nama')->get();
 
         $result = [];
         foreach ($rows as $row) {
             $amount = (float) $row->d - (float) $row->c;
             if (abs($amount) < 0.5) continue;
             $result[] = [
-                'store_uid' => $row->store_uid,
-                'store_name' => $row->nama ?? 'Tanpa Toko',
+                'store_uid' => $row->store_uid_source . '|' . $row->store_uid_destination,
+                'store_name' => ($row->source_nama ?? 'Tanpa Toko') . ' → ' . ($row->dest_nama ?? 'Tanpa Toko'),
                 'amount' => $amount,
             ];
         }
