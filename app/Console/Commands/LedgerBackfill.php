@@ -14,7 +14,9 @@ use App\Models\PurchaseReturn;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\StockMovement;
 use App\Models\StockReceiving;
+use App\Models\StockTransferItem;
 use App\Models\Store;
 use App\Models\SupplierPayment;
 use App\Services\LedgerPostingService;
@@ -134,6 +136,10 @@ class LedgerBackfill extends Command
                 $ledger->linkReferenceGroup('purchase_return', $return->uid);
             }
         });
+
+        // ponytail: stock movements (adjustment/opname/in-transit transfer + transfer_loss)
+        // must post BEFORE opening balances, which derive from GL net.
+        $this->backfillStockMovements($ledger);
 
         // ponytail: backfill CashLedger void reversal entries only. The regular
         // cash side is handled by *Lines() methods with $withCash=true above.
@@ -364,6 +370,70 @@ class LedgerBackfill extends Command
         app()->forgetInstance(StoreContext::class);
 
         return self::SUCCESS;
+    }
+
+    // ponytail: backfill GL for stock movements (adjustment/opname + in-transit transfer
+    // and transfer_loss). Shared with the standalone stock-transfer:backfill-gl command.
+    // Pass 1 creates missing transfer_loss movements for historical validated shortfalls;
+    // Pass 2 (re)posts GL for every stock movement with the correct store scope.
+    public function backfillStockMovements(LedgerPostingService $ledger): void
+    {
+        $origMultistore = config('multistore.enabled', false);
+        config(['multistore.enabled' => true]);
+        $stores = Store::all()->keyBy('uid');
+
+        $created = 0;
+        StockTransferItem::whereNotNull('return_validated_at')
+            ->whereColumn('kuantitas_diterima', '<', 'kuantitas')
+            ->chunkById(500, function ($items) use (&$created) {
+                foreach ($items as $item) {
+                    $loss = (float) $item->kuantitas - (float) $item->kuantitas_diterima - (float) ($item->kuantitas_return ?? 0);
+                    if ($loss <= 0) {
+                        continue;
+                    }
+                    $transfer = $item->transfer;
+                    if (!$transfer) {
+                        continue;
+                    }
+                    $exists = StockMovement::where('referensi_uid', $transfer->uid)
+                        ->where('product_uid', $item->product_uid)
+                        ->where('tipe', 'transfer_loss')
+                        ->exists();
+                    if ($exists) {
+                        continue;
+                    }
+
+                    StockMovement::withoutEvents(fn () => StockMovement::create([
+                        'store_uid' => $transfer->store_uid_source,
+                        'product_uid' => $item->product_uid,
+                        'tipe' => 'transfer_loss',
+                        'kuantitas' => -$loss,
+                        'stok_sebelum' => $item->stok_sebelum_source ?: 0,
+                        'stok_sesudah' => $item->stok_sebelum_source ?: 0,
+                        'referensi_uid' => $transfer->uid,
+                        'referensi_tipe' => 'stock_transfer',
+                        'alasan' => "Loss selisih mutasi {$transfer->nomor_transfer}",
+                        'user_uid' => null,
+                    ]));
+                    $created++;
+                }
+            });
+        $this->info("Created {$created} missing transfer_loss movements.");
+
+        $posted = 0;
+        StockMovement::whereIn('tipe', ['adjustment', 'opname', 'transfer_out', 'transfer_in', 'transfer_loss'])
+            ->with('product')
+            ->chunkById(500, function ($rows) use ($ledger, $stores, &$posted) {
+                foreach ($rows as $movement) {
+                    $this->scopeToStore($movement->store_uid, $stores);
+                    $ledger->post($movement);
+                    $posted++;
+                }
+            });
+        $this->info("Posted GL for {$posted} stock movements.");
+
+        config(['multistore.enabled' => $origMultistore]);
+        app()->forgetInstance(StoreContext::class);
     }
 
     // ponytail: bind StoreContext to the given store for COA/mapping lookups during
