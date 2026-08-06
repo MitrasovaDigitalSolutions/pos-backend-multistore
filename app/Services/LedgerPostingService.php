@@ -12,6 +12,7 @@ use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
+use App\Models\StockTransfer;
 use App\Models\SupplierPayment;
 use App\Models\TransactionCoaMapping;
 use App\Support\StoreContext;
@@ -23,6 +24,7 @@ class LedgerPostingService
 {
     private array $coaCache = [];
     private array $mappingCache = [];
+    private array $transferNoCache = [];
 
     // ponytail: observer is a shared singleton, so caches persist across requests.
     // Invalidate after a mapping change (or in tests) so new transactions use fresh data.
@@ -30,6 +32,7 @@ class LedgerPostingService
     {
         $this->coaCache = [];
         $this->mappingCache = [];
+        $this->transferNoCache = [];
     }
 
     private function coaUid(string $kode): string
@@ -93,6 +96,21 @@ class LedgerPostingService
     private function cashSlot(string $prefix, ?string $cashAccountUid): string
     {
         return $prefix . ($this->cashCoaUid($cashAccountUid) === '1-1100' ? '_bank' : '_cash');
+    }
+
+    // ponytail: cached lookup of the transfer's nomor_transfer so GL descriptions read
+    // like other sources ("TRF-20260806-XXXX — Mutasi stok"). Falls back to null when the
+    // referenced transfer is missing so posting never fails.
+    private function transferNo(?string $referensiUid): ?string
+    {
+        if (!$referensiUid) {
+            return null;
+        }
+        if (!array_key_exists($referensiUid, $this->transferNoCache)) {
+            $this->transferNoCache[$referensiUid] = StockTransfer::find($referensiUid)?->nomor_transfer;
+        }
+
+        return $this->transferNoCache[$referensiUid];
     }
 
     private function addLine(array &$lines, string $coa, string $date, float $debit, float $credit, string $refType, ?string $refUid, string $desc, ?string $mappingUid = null): void
@@ -427,13 +445,14 @@ class LedgerPostingService
             $inventory = $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300');
             $mutasiUid = $this->mappingUidForSlot('stock_movement', 'movement_intransit');
             $invUid = $this->mappingUidForSlot('stock_movement', 'movement_inventory');
+            $prefix = $this->transferNo($movement->referensi_uid);
 
             if ($kuantitas < 0) {
-                $this->addLine($lines, $mutasi, $date, -$nilai, 0, 'stock_movement', $movement->uid, 'Mutasi stok', $mutasiUid);
-                $this->addLine($lines, $inventory, $date, 0, -$nilai, 'stock_movement', $movement->uid, 'Persediaan', $invUid);
+                $this->addLine($lines, $mutasi, $date, -$nilai, 0, 'stock_movement', $movement->uid, $prefix . 'Mutasi stok', $mutasiUid);
+                $this->addLine($lines, $inventory, $date, 0, -$nilai, 'stock_movement', $movement->uid, $prefix . 'Persediaan', $invUid);
             } else {
-                $this->addLine($lines, $inventory, $date, $nilai, 0, 'stock_movement', $movement->uid, 'Persediaan', $invUid);
-                $this->addLine($lines, $mutasi, $date, 0, $nilai, 'stock_movement', $movement->uid, 'Mutasi stok', $mutasiUid);
+                $this->addLine($lines, $inventory, $date, $nilai, 0, 'stock_movement', $movement->uid, $prefix . 'Persediaan', $invUid);
+                $this->addLine($lines, $mutasi, $date, 0, $nilai, 'stock_movement', $movement->uid, $prefix . 'Mutasi stok', $mutasiUid);
             }
 
             foreach ($lines as &$ln) $ln['store_uid'] = $movement->store_uid;
@@ -445,8 +464,9 @@ class LedgerPostingService
         // that transfer_out opened and never gets received.
         if ($movement->tipe === 'transfer_loss') {
             $nilaiAbs = -$nilai; // kuantitas negatif
-            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_loss', '5-1900'), $date, $nilaiAbs, 0, 'stock_movement', $movement->uid, 'Penyesuaian stok transfer -', $this->mappingUidForSlot('stock_movement', 'movement_loss'));
-            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350'), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, 'Mutasi stok', $this->mappingUidForSlot('stock_movement', 'movement_intransit'));
+            $prefix = $this->transferNo($movement->referensi_uid);
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_loss', '5-1900'), $date, $nilaiAbs, 0, 'stock_movement', $movement->uid, $prefix . 'Penyesuaian stok transfer -', $this->mappingUidForSlot('stock_movement', 'movement_loss'));
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350'), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, $prefix . 'Mutasi stok', $this->mappingUidForSlot('stock_movement', 'movement_intransit'));
 
             foreach ($lines as &$ln) $ln['store_uid'] = $movement->store_uid;
             return $lines;

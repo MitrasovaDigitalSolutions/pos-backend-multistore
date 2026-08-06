@@ -128,6 +128,9 @@ class StockTransferGlTest extends TestCase
         $this->assertEquals(100000, $glOut->sum('debit'));
         $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1350') && $r->debit > 0));
         $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1300') && $r->credit > 0));
+        foreach ($glOut as $row) {
+            $this->assertStringContainsString($transfer->nomor_transfer, $row->description);
+        }
 
         // 3. Receive partial (dest B): diterima 8 -> Dr 1-1300 / Cr 1-1350 @B
         $this->bindStore($this->storeB);
