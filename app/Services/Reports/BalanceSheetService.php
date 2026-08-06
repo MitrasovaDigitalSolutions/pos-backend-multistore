@@ -490,7 +490,7 @@ class BalanceSheetService
                 DB::raw('SUM(general_ledger.credit) as c')
             )
             ->join('stock_movements as sm', 'sm.uid', '=', 'general_ledger.reference_uid')
-            ->join('stock_transfers as st', 'st.uid', '=', 'sm.referensi_uid')
+            ->join('stock_transfers as st', DB::raw('CAST(st.uid AS TEXT)'), '=', 'sm.referensi_uid')
             ->leftJoin('stores as src', 'src.uid', '=', 'st.store_uid_source')
             ->leftJoin('stores as dst', 'dst.uid', '=', 'st.store_uid_destination')
             ->whereIn('general_ledger.transaction_coa_mapping_uid', $intransitUids)
