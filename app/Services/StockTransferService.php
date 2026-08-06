@@ -423,6 +423,8 @@ class StockTransferService
             $item->update([
                 'kuantitas_return' => $kuantitasReturn,
                 'return_validated_at' => now(),
+                'stok_sebelum_source' => $stokSebelum ?? $item->stok_sebelum_source,
+                'stok_sesudah_source' => $stokSesudah ?? $item->stok_sesudah_source,
             ]);
 
             $transfer->load('items');
