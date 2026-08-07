@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\ManualJournalController;
 use App\Http\Controllers\Api\V1\StockTransferController;
 use App\Http\Controllers\Api\V1\StoreController;
 use App\Http\Controllers\Api\V1\ProductStoreController;
+use App\Http\Controllers\Api\V1\CentralReportController;
 use App\Models\Sale;
 
 // API Routes V1
@@ -199,6 +200,16 @@ Route::prefix('v1')->group(function () {
             Route::post('members/{member_uid}/debt/{payment_uid}/void', [MemberController::class, 'voidDebtPayment']);
             Route::get('members/debt-history/{member_uid}', [MemberController::class, 'debtHistory']);
         });
+    });
+
+    // Centralized multi-store reporting (HQ). Aggregates data across ALL branches,
+    // so it deliberately skips store.context — no X-Store-UID header required.
+    Route::middleware(['auth:sanctum', 'permission:view_reports'])->prefix('reports/central')->group(function () {
+        Route::get('overview', [CentralReportController::class, 'overview']);
+        Route::get('stores', [CentralReportController::class, 'stores']);
+        Route::get('sales-trend', [CentralReportController::class, 'salesTrend']);
+        Route::get('inventory', [CentralReportController::class, 'inventory']);
+        Route::get('print/stores', [CentralReportController::class, 'printStores']);
     });
 
     // Transaction & Report Management Routes (V1)

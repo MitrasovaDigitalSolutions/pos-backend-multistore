@@ -15,6 +15,7 @@ class PrintService
         protected PengeluaranService $pengeluaranService,
         protected PembelianService $pembelianService,
         protected PenjualanService $penjualanService,
+        protected CentralReportService $centralReportService,
     ) {}
 
     public function printBalanceSheet(Request $request)
@@ -116,6 +117,28 @@ class PrintService
         $pdf->setPaper($resolvedPaper, $orientation);
         $pdf->setOption('isRemoteEnabled', true);
         return $pdf->stream('laporan-penjualan.pdf');
+    }
+
+    public function printCentralStores(Request $request)
+    {
+        $paperSize = $request->input('paper_size', 'A4');
+        // Wide 10-column comparison table → landscape reads better by default.
+        $orientation = $request->input('orientation', 'landscape');
+
+        if ($paperSize === 'F4') {
+            $resolvedPaper = [0, 0, 612.00, 936.00];
+        } else {
+            $resolvedPaper = strtolower($paperSize);
+        }
+
+        $data = $this->centralReportService->getStoresComparisonData($request);
+        $data['orientation'] = $orientation;
+        $data['paper_size'] = $paperSize;
+
+        $pdf = Pdf::loadView('central-stores-print', $data);
+        $pdf->setPaper($resolvedPaper, $orientation);
+        $pdf->setOption('isRemoteEnabled', true);
+        return $pdf->stream('laporan-terpusat-perbandingan-cabang.pdf');
     }
 
     public function printStrukKasir(Sale $sale_uid)
