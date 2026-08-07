@@ -3,7 +3,7 @@
 @section('content')
 @php
     $formatCurrency = static fn ($amount) => ($amount < 0 ? '-' : '') . 'Rp ' . number_format(abs((int) $amount), 0, ',', '.');
-    $storeName = config('app.store_name', env('STORE_NAME', 'Mitra Buana Motor'));
+    $storeName = config('app.store_name', env('STORE_NAME', 'Mitrasova POS Demo'));
     $storeAddress = config('app.store_address', env('STORE_ADDRESS'));
     $storePhone = config('app.store_phone', env('STORE_PHONE'));
 @endphp
