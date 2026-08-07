@@ -29,6 +29,10 @@
             "description": "Sales summary metrics"
         },
         {
+            "name": "Central Reports",
+            "description": "Centralized multi-store reporting for HQ — aggregates data across all branches (overview KPI, per-store comparison, sales trend, inventory). Requires view_reports; no X-Store-UID header needed."
+        },
+        {
             "name": "Inventory",
             "description": "Stock movements, receiving, adjustment, and opname"
         },
