@@ -86,7 +86,6 @@ class ProductPricingTest extends TestCase
                     [
                         'product_uid' => $this->product->uid,
                         'harga_beli' => 11000, // Cost increased from 10k to 11k
-                        'kuantitas' => 5,
                     ]
                 ]
             ]);
@@ -100,8 +99,8 @@ class ProductPricingTest extends TestCase
             ->assertJsonPath('data.0.harga_jual_saran', 13200) // 11000 * 1.20
             ->assertJsonPath('data.0.selisih_harga_beli', 1000)
             ->assertJsonPath('data.0.perlu_alert', true)
-            ->assertJsonPath('data.0.harga_beli_avg', 11000)
-            ->assertJsonPath('data.0.harga_jual_saran_avg', 13200);
+            ->assertJsonPath('data.0.harga_beli_avg', 10500) // (10000 + 11000) / 2
+            ->assertJsonPath('data.0.harga_jual_saran_avg', 12600); // 10500 * 1.20
     }
 
     public function test_receiving_completion_updates_product_prices(): void

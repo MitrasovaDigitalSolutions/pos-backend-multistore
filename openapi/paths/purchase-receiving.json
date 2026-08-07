@@ -210,17 +210,13 @@
                                         "type": "object",
                                         "required": [
                                             "product_uid",
-                                            "harga_beli",
-                                            "kuantitas"
+                                            "harga_beli"
                                         ],
                                         "properties": {
                                             "product_uid": {
                                                 "type": "string"
                                             },
                                             "harga_beli": {
-                                                "type": "integer"
-                                            },
-                                            "kuantitas": {
                                                 "type": "integer"
                                             }
                                         }
