@@ -23,6 +23,9 @@ class StockReceivingRequest extends FormRequest
             'status' => ['nullable', 'string', 'in:draft,completed'],
             'nilai_faktur' => ['nullable', 'integer', 'min:0'],
             'status_pembayaran' => ['nullable', 'string', 'in:pending,paid'],
+            'metode_transaksi' => ['nullable', 'string', 'in:cash,credit'],
+            'cash_account_uid' => ['nullable', 'string', 'exists:cash_accounts,uid'],
+            'nominal_bayar' => ['nullable', 'integer', 'min:0'],
         ];
     }
 }

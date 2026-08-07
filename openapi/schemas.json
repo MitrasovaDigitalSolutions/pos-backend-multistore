@@ -1458,6 +1458,29 @@
                     "paid"
                 ],
                 "example": "pending"
+            },
+            "metode_transaksi": {
+                "type": "string",
+                "enum": [
+                    "cash",
+                    "credit"
+                ],
+                "example": "credit",
+                "description": "cash = bayar lunas otomatis saat complete; credit = hutang (bisa DP via nominal_bayar)"
+            },
+            "cash_account_uid": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true,
+                "example": "123e4567-e89b-12d3-a456-426614174000",
+                "description": "Akun kas untuk pembayaran otomatis (wajib jika metode_transaksi=cash atau nominal_bayar>0)"
+            },
+            "nominal_bayar": {
+                "type": "integer",
+                "minimum": 0,
+                "nullable": true,
+                "example": 50000,
+                "description": "Nominal dibayar saat terima. Cash: diabaikan (lunas). Credit: DP/pembayaran sebagian otomatis."
             }
         }
     },

@@ -17,7 +17,6 @@ class StockReceiving extends Model
 
     protected $primaryKey = 'uid';
     use HasFactory;
-    use BelongsToStore;
 
     protected $fillable = [
         'store_uid',
@@ -32,6 +31,9 @@ class StockReceiving extends Model
         'status',
         'nilai_faktur',
         'status_pembayaran',
+        'metode_transaksi',
+        'cash_account_uid',
+        'nominal_bayar',
     ];
 
     protected function casts(): array
@@ -42,7 +44,9 @@ class StockReceiving extends Model
             'supplier_uid' => 'string',
             'user_uid' => 'string',
             'nilai_faktur' => 'integer',
+            'nominal_bayar' => 'integer',
             'tanggal_terima' => 'date',
+            'cash_account_uid' => 'string',
         ];
     }
 
