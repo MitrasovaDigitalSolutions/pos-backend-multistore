@@ -31,6 +31,7 @@ class AppSetting extends Model
     public const POINT_RATE = 'point_rate';
     public const POINT_SYSTEM_ENABLED = 'point_system_enabled';
     public const PRINTER_ID = 'printer_id';
+    public const HPP_ADJUSTMENT_METHOD = 'hpp_adjustment_method';
 
     protected $fillable = [
         'key',
@@ -119,6 +120,12 @@ class AppSetting extends Model
                 'description' => 'ID Printer thermal default yang digunakan untuk mencetak struk.',
                 'group_name' => 'general',
                 'default' => '',
+            ],
+            self::HPP_ADJUSTMENT_METHOD => [
+                'label' => 'Metode Penyesuaian HPP',
+                'description' => 'Basis harga beli untuk saran harga jual saat penerimaan barang: latest (harga faktur) atau average (harga rata-rata tertimbang).',
+                'group_name' => 'general',
+                'default' => 'latest',
             ],
         ];
     }

@@ -209,14 +209,18 @@
                                     "items": {
                                         "type": "object",
                                         "required": [
-                                            "product_id",
-                                            "harga_beli"
+                                            "product_uid",
+                                            "harga_beli",
+                                            "kuantitas"
                                         ],
                                         "properties": {
-                                            "product_id": {
-                                                "type": "integer"
+                                            "product_uid": {
+                                                "type": "string"
                                             },
                                             "harga_beli": {
+                                                "type": "integer"
+                                            },
+                                            "kuantitas": {
                                                 "type": "integer"
                                             }
                                         }

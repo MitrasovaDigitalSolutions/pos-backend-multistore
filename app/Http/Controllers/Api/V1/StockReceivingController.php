@@ -277,6 +277,7 @@ class StockReceivingController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
             'items.*.harga_beli' => ['required', 'integer', 'min:0'],
+            'items.*.kuantitas' => ['required', 'integer', 'min:1'],
         ]);
 
         $results = [];
@@ -296,10 +297,23 @@ class StockReceivingController extends Controller
             $hargaJualLama = (int) $rec->harga_jual;
             $marginLama = (float) $rec->margin;
 
+            $stokLama = (float) ($rec->stok ?? 0);
+            $avgLama = (int) ($rec->harga_beli_avg ?? 0);
+            $kuantitas = (float) $itemData['kuantitas'];
+            if ($stokLama <= 0) { 
+                $hargaBeliAvg = $hargaBeliBaru; 
+            } else { 
+                $totalNilai = ($stokLama * $avgLama) + ($kuantitas * $hargaBeliBaru); 
+                $stokBaru = $stokLama + $kuantitas; 
+                $hargaBeliAvg = $stokBaru > 0 ? (int) round($totalNilai / $stokBaru) : $hargaBeliBaru; 
+            }
+
             if ($marginLama > 0) {
                 $hargaJualSaran = (int) round($hargaBeliBaru * (1 + $marginLama / 100));
+                $hargaJualSaranAvg = (int) round($hargaBeliAvg * (1 + $marginLama / 100));
             } else {
                 $hargaJualSaran = $hargaJualLama;
+                $hargaJualSaranAvg = $hargaJualLama;
             }
 
             $selisihHargaBeli = $hargaBeliBaru - $hargaBeliLama;
@@ -315,6 +329,8 @@ class StockReceivingController extends Controller
                 'harga_jual_saran' => $hargaJualSaran,
                 'selisih_harga_beli' => $selisihHargaBeli,
                 'perlu_alert' => $perluAlert,
+                'harga_beli_avg' => $hargaBeliAvg,
+                'harga_jual_saran_avg' => $hargaJualSaranAvg,
             ];
         }
 
