@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\ProductStore;
 use App\Models\StockReceiving;
+use App\Models\Store;
 use App\Models\User;
 use App\Models\Supplier;
+use App\Support\StoreContext;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ProductPricingTest extends TestCase
@@ -201,5 +205,80 @@ class ProductPricingTest extends TestCase
         $this->assertEquals(11000, $productFresh3->harga_beli);
         $this->assertEquals(13500, $productFresh3->harga_jual); // Custom selling price
         $this->assertEquals(22.73, $productFresh3->margin); // ((13500-11000)/11000)*100
+    }
+
+    /**
+     * Regression: multistore receiving with a custom selling price must not set
+     * ProductStore.margin to null (column is NOT NULL, ProductStore has no
+     * saving hook to recompute it). Mixed batch: one item updates price, one does not.
+     */
+    public function test_multistore_receiving_with_custom_selling_price_keeps_margin_non_null(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+
+        // ResolveStoreContext middleware rejects users without a store assignment when multistore is on
+        $this->managerUser->stores()->attach($store->uid);
+
+        $this->product->storeRecordOrCreate($store->uid);
+        $productB = Product::create([
+            'nama' => 'Gula Pasir 1kg',
+            'harga_beli' => 15000,
+            'harga_jual' => 18000,
+            'margin' => 20.00,
+        ]);
+        $productB->storeRecordOrCreate($store->uid);
+
+        $supplier = Supplier::create(['nama' => 'PT Test Supplier']);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/purchase/receiving', [
+                'supplier_uid' => $supplier->uid,
+                'supplier' => 'PT Test Supplier',
+            ]);
+
+        $response->assertStatus(201);
+        $rcvId = $response->json('data.uid');
+
+        // Item A: custom selling price (the trigger for margin=null), Item B: no price update
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/purchase/receiving/{$rcvId}/items", [
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 10,
+                        'harga_beli' => 11000,
+                        'update_harga_jual' => true,
+                        'harga_jual_baru' => 13500,
+                    ],
+                    [
+                        'product_uid' => $productB->uid,
+                        'kuantitas' => 5,
+                        'harga_beli' => 15000,
+                        'update_harga_jual' => false,
+                    ],
+                ]
+            ])->assertStatus(200);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/purchase/receiving/{$rcvId}/complete")
+            ->assertStatus(200);
+
+        $storeRecordA = $this->product->storeRecord($store->uid);
+        $this->assertEquals(13500, $storeRecordA->harga_jual);
+        $this->assertEquals(22.73, (float) $storeRecordA->margin); // NOT NULL, recomputed
+        $this->assertEquals(10, $storeRecordA->stok);
+
+        $storeRecordB = $productB->storeRecord($store->uid);
+        $this->assertEquals(18000, $storeRecordB->harga_jual); // unchanged
+        $this->assertEquals(20.00, (float) $storeRecordB->margin);
+        $this->assertEquals(5, $storeRecordB->stok);
+
+        // ProductStore rows must never hold a null margin
+        $this->assertSame(0, ProductStore::where('store_uid', $store->uid)->whereNull('margin')->count());
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
     }
 }

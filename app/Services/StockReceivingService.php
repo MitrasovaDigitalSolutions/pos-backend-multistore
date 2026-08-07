@@ -556,7 +556,11 @@ class StockReceivingService
                         if ($updateHargaJual) {
                             if (!empty($item->harga_jual_baru)) {
                                 $rec->harga_jual = (int)$item->harga_jual_baru;
-                                $rec->margin = null;
+                                // Recompute margin explicitly: ProductStore.margin is NOT NULL and
+                                // ProductStore has no saving hook (unlike Product) to recompute it.
+                                $rec->margin = $rec->harga_beli > 0
+                                    ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
+                                    : 0.00;
                             } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
                                 $rec->margin = (float)$item->margin_baru;
                                 if ($rec instanceof \App\Models\ProductStore) {
