@@ -90,6 +90,77 @@
             }
         }
     },
+    "/api/v1/purchase/payment/bulk": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Purchase Payments"
+            ],
+            "summary": "Bulk record payments against multiple receiving invoices in full",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "receiving_uids",
+                                "tanggal_bayar",
+                                "cash_account_uid",
+                                "metode_pembayaran"
+                            ],
+                            "properties": {
+                                "receiving_uids": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "example": ["123e4567-e89b-12d3-a456-426614174000"]
+                                },
+                                "tanggal_bayar": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "example": "2026-06-10"
+                                },
+                                "cash_account_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "example": "123e4567-e89b-12d3-a456-426614174000"
+                                },
+                                "metode_pembayaran": {
+                                    "type": "string",
+                                    "example": "cash"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "example": "Pelunasan"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Bulk payments recorded."
+                },
+                "422": {
+                    "description": "Validation error."
+                }
+            }
+        }
+    },
     "/api/v1/purchase/payment/outstanding": {
         "parameters": [
             {

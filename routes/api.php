@@ -416,6 +416,7 @@ Route::prefix('v1')->group(function () {
             // Route::get('payments/{id}', [ReceivingPaymentController::class, 'show']);
         });
         Route::middleware(['permission:manage_purchase'])->group(function () {
+            Route::post('payment/bulk', [ReceivingPaymentController::class, 'bulkStore']);
             Route::post('payment', [ReceivingPaymentController::class, 'store']);
             // Route::post('payments', [ReceivingPaymentController::class, 'store']);
             Route::put('payment/{supplier_payment_uid}', [ReceivingPaymentController::class, 'update']);

@@ -85,6 +85,91 @@ class ReceivingPaymentService
         });
     }
 
+    public function createBulkPayment(array $receivingUids, array $paymentData, Authenticatable $user)
+    {
+        $cashAccountUid = $paymentData['cash_account_uid'];
+        $account = CashAccount::find($cashAccountUid);
+
+        if ($account && $account->tipe === 'register') {
+            $hasOpenSession = CashDrawerSession::where('user_uid', $user->uid)
+                ->where('status', 'open')
+                ->exists();
+            if (!$hasOpenSession) {
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas Kasir membutuhkan sesi kasir yang aktif. Buka kasir terlebih dahulu atau pilih akun kas lain.']
+                ]);
+            }
+        }
+
+        return DB::transaction(function () use ($receivingUids, $paymentData, $user, $cashAccountUid) {
+            $receivings = StockReceiving::whereIn('uid', $receivingUids)->get()->keyBy('uid');
+            
+            $totalSisaHutang = 0;
+            $itemsToPay = [];
+
+            foreach ($receivingUids as $uid) {
+                if (!$receivings->has($uid)) {
+                    throw ValidationException::withMessages([
+                        'receiving_uids' => ["Penerimaan barang dengan UID {$uid} tidak ditemukan."]
+                    ]);
+                }
+
+                $receiving = $receivings->get($uid);
+
+                if ($receiving->status !== 'completed') {
+                    throw ValidationException::withMessages([
+                        'receiving_uids' => ["Penerimaan barang {$receiving->no_faktur} belum selesai."]
+                    ]);
+                }
+
+                $sisaHutang = $receiving->sisa_hutang;
+
+                if ($sisaHutang <= 0) {
+                    throw ValidationException::withMessages([
+                        'receiving_uids' => ["Penerimaan barang {$receiving->no_faktur} tidak memiliki sisa hutang (sudah lunas)."]
+                    ]);
+                }
+
+                $totalSisaHutang += $sisaHutang;
+                $itemsToPay[] = [
+                    'receiving_uid' => $uid,
+                    'sisa_hutang' => $sisaHutang
+                ];
+            }
+
+            $account = CashAccount::where('uid', $cashAccountUid)->lockForUpdate()->firstOrFail();
+            
+            if ($account->saldo < $totalSisaHutang) {
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ["Saldo akun kas tidak mencukupi untuk pembayaran massal (Total tagihan: Rp {$totalSisaHutang})."]
+                ]);
+            }
+
+            $createdPayments = collect();
+
+            foreach ($itemsToPay as $item) {
+                $nomorTransaksi = $this->generateNomorTransaksi();
+                
+                $payment = SupplierPayment::create([
+                    'store_uid' => StoreContext::uid(),
+                    'user_uid' => $user->uid,
+                    'nomor_pembayaran' => $nomorTransaksi,
+                    'stock_receiving_uid' => $item['receiving_uid'],
+                    'jumlah_bayar' => $item['sisa_hutang'],
+                    'metode_pembayaran' => $paymentData['metode_pembayaran'],
+                    'cash_account_uid' => $cashAccountUid,
+                    'tanggal_bayar' => $paymentData['tanggal_bayar'],
+                    'catatan' => $paymentData['catatan'] ?? null,
+                    'status' => 'completed',
+                ]);
+                
+                $createdPayments->push($payment);
+            }
+
+            return collect($createdPayments);
+        });
+    }
+
     private function generateNomorTransaksi(): string
     {
         do {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReceivingPaymentRequest;
+use App\Http\Requests\BulkPaymentRequest;
 use App\Models\SupplierPayment;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\StockReceiving;
@@ -82,6 +83,35 @@ class ReceivingPaymentController extends Controller
             return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
         } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e) {
             return response()->json(['message' => $e->getMessage()], 404);
+        }
+    }
+
+    public function bulkStore(BulkPaymentRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        
+        try {
+            $payments = $this->receivingPaymentService->createBulkPayment(
+                $validated['receiving_uids'],
+                $request->safe()->except('receiving_uids'),
+                $request->user()
+            );
+
+            // Using standard plural structure
+            return $this->responseSuccess(
+                $payments->map(function ($payment) {
+                    return [
+                        'uid' => $payment->uid,
+                        'jumlah_bayar' => $payment->jumlah_bayar,
+                        'receiving_uid' => $payment->stock_receiving_uid,
+                        'status_pembayaran' => StockReceiving::find($payment->stock_receiving_uid)->status_pembayaran,
+                    ];
+                }),
+                'Pembayaran massal berhasil dicatat.',
+                201
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
         }
     }
 
