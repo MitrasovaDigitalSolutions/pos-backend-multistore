@@ -314,6 +314,49 @@ class ProductPricingTest extends TestCase
             ->assertStatus(422);
     }
 
+        /**
+     * Regression: Rule::unique('products','nama')->where('status','!=','archived')
+     * — unique rule drops the 3rd arg (archived), so the operator becomes the
+     * value. Renaming a product to a name held only by an ARCHIVED product
+     * must pass validation (archived names are reusable).
+     */
+    public function test_rename_product_to_archived_product_name_is_allowed(): void
+    {
+        $archived = Product::create([
+            'nama' => 'Air Mineral 600ml',
+            'merek' => 'Umum',
+            'harga_beli' => 3000,
+            'harga_jual' => 4000,
+            'status' => 'archived',
+            'archived_at' => now(),
+            'barcode' => null,
+        ]);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/products/{$this->product->uid}", [
+                'nama' => 'Air Mineral 600ml',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.nama', 'Air Mineral 600ml');
+
+        $this->assertSame('Air Mineral 600ml', $this->product->fresh()->nama);
+    }
+
+    /**
+     * Two ACTIVE products with the same name must still be rejected.
+     */
+    public function test_duplicate_active_product_name_is_rejected(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/products', [
+                'nama' => 'Beras Pandan Wangi 5kg', // same as $this->product
+                'harga_beli' => 10000,
+                'harga_jual' => 12000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('nama');
+    }
+
     /**
      * Regression: PUT /products/{uid} updates master only. In multistore mode
      * the product_stores pivot (per-store price) must NOT be touched.
