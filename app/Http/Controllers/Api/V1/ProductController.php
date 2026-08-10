@@ -359,15 +359,24 @@ class ProductController extends Controller
         $product_uid->update($validated);
 
         $changes = $product_uid->getChanges();
-        if (!empty($changes)) {
-            ActivityLog::log('update_product', "Product '{$product_uid->nama}' was updated.", $product_uid, [
-                'old' => array_intersect_key($oldData, $changes),
-                'new' => $changes
-            ]);
+        if (empty($changes)) {
+            \Illuminate\Support\Facades\Log::info('Product update produced no changes. Validated: ' . json_encode($validated));
+
+            return response()->json([
+                'message' => 'Tidak ada perubahan yang disimpan. Field tidak dikenali atau nilainya sama.',
+                'status' => 'error',
+            ], 422);
         }
 
+        \Illuminate\Support\Facades\Log::info('Product update changes: ' . json_encode($changes));
+
+        ActivityLog::log('update_product', "Product '{$product_uid->nama}' was updated.", $product_uid, [
+            'old' => array_intersect_key($oldData, $changes),
+            'new' => $changes
+        ]);
+
         // Harga per-toko via PUT /products/{uid}/stores/{store_uid}. PATCH ini cuma update master.
-        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->refresh()->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diperbarui.');
     }
 
     public function destroy(Product $product_uid): JsonResponse

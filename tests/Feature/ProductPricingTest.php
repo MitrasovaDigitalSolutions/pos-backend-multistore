@@ -281,4 +281,80 @@ class ProductPricingTest extends TestCase
         config(['multistore.enabled' => false]);
         app()->forgetInstance(StoreContext::class);
     }
+
+    /**
+     * Regression: PUT /products/{uid} is master-only. Payload with fields not
+     * in the update rules (e.g. stok) must NOT silently return 200 "success"
+     * without persisting anything.
+     */
+    public function test_put_product_with_only_unknown_field_returns_422(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/products/{$this->product->uid}", [
+                'stok' => 999, // not an updatable master field
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Tidak ada perubahan yang disimpan. Field tidak dikenali atau nilainya sama.');
+
+        $this->assertSame(0, (int) $this->product->fresh()->stok);
+    }
+
+    /**
+     * Regression: PUT /products/{uid} with identical values must not report
+     * a false success — it is a no-op and should be surfaced as 422.
+     */
+    public function test_put_product_with_unchanged_values_returns_422(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/products/{$this->product->uid}", [
+                'nama' => $this->product->nama,
+                'harga_jual' => $this->product->harga_jual,
+                'harga_beli' => $this->product->harga_beli,
+            ])
+            ->assertStatus(422);
+    }
+
+    /**
+     * Regression: PUT /products/{uid} updates master only. In multistore mode
+     * the product_stores pivot (per-store price) must NOT be touched.
+     */
+    public function test_put_product_is_master_only_and_does_not_touch_pivot(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->managerUser->stores()->attach($store->uid);
+
+        $pivot = $this->product->storeRecordOrCreate($store->uid);
+        $pivotBefore = [
+            'harga_jual' => $pivot->harga_jual,
+            'harga_beli' => $pivot->harga_beli,
+            'margin' => $pivot->margin,
+        ];
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/products/{$this->product->uid}", [
+                'nama' => 'Beras Pandan Wangi 10kg',
+                'harga_jual' => 15000,
+                'harga_beli' => 12500,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.nama', 'Beras Pandan Wangi 10kg')
+            ->assertJsonPath('data.harga_jual', 15000);
+
+        // Master updated
+        $fresh = $this->product->fresh();
+        $this->assertEquals('Beras Pandan Wangi 10kg', $fresh->nama);
+        $this->assertEquals(15000, $fresh->harga_jual);
+        $this->assertEquals(12500, $fresh->harga_beli);
+
+        // Pivot untouched (per-store price stays independent)
+        $pivotAfter = $this->product->storeRecord($store->uid);
+        $this->assertEquals($pivotBefore['harga_jual'], $pivotAfter->harga_jual);
+        $this->assertEquals($pivotBefore['harga_beli'], $pivotAfter->harga_beli);
+        $this->assertEquals($pivotBefore['margin'], $pivotAfter->margin);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
 }
