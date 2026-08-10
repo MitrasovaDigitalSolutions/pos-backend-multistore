@@ -6,12 +6,14 @@ use Throwable;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ActivityLog;
+use App\Models\ProductStore;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseReturnItem;
 use App\Models\SaleItem;
 use App\Models\StockMovement;
 use App\Models\StockOpnameItem;
 use App\Models\StockReceivingItem;
+use App\Models\StockTransferItem;
 use App\Services\BarcodeGenerator;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
@@ -381,10 +383,9 @@ class ProductController extends Controller
 
     public function destroy(Product $product_uid): JsonResponse
     {
-        // Determine whether the product has any historical usage across the
-        // inventory/sales subsystems. Products with no history are hard
-        // deleted; products with history are archived instead so historical
-        // records keep a valid product_uid reference.
+        // Archive instead of deleting: historical records (sales, purchases,
+        // stock movements, stock transfers, opnames) keep a valid product_uid
+        // reference and the archived name stays reusable for new products.
         $usageChecks = [
             'item penjualan' => SaleItem::where('product_uid', $product_uid->uid)->exists(),
             'item purchase order' => PurchaseOrderItem::where('product_uid', $product_uid->uid)->exists(),
@@ -392,27 +393,15 @@ class ProductController extends Controller
             'item retur pembelian' => PurchaseReturnItem::where('product_uid', $product_uid->uid)->exists(),
             'mutasi stok' => StockMovement::where('product_uid', $product_uid->uid)->exists(),
             'item stok opname' => StockOpnameItem::where('product_uid', $product_uid->uid)->exists(),
+            'item transfer stok' => StockTransferItem::where('product_uid', $product_uid->uid)->exists(),
         ];
 
         $usedIn = array_keys(array_filter($usageChecks));
         $productName = $product_uid->nama;
         $oldData = $product_uid->toArray();
 
-        if (empty($usedIn)) {
-            // No history: hard delete as before.
-            if ($product_uid->image_path) {
-                Storage::disk('public')->delete($product_uid->image_path);
-            }
-
-            $product_uid->delete();
-
-            ActivityLog::log('delete_product', "Product '{$productName}' was deleted.", null, ['old' => $oldData]);
-
-            return $this->responseSuccess(null, 'Produk berhasil dihapus.');
-        }
-
-        // Has history: archive instead of deleting. Null the barcode to free
-        // the unique value for reuse, but preserve it in archived_barcode.
+        // Null the barcode to free the unique value for reuse, but preserve
+        // it in archived_barcode.
         $oldBarcode = $product_uid->getOriginal('barcode');
 
         $product_uid->fill([
@@ -422,9 +411,15 @@ class ProductController extends Controller
             'archived_at' => now(),
         ])->save();
 
+        // Archive the per-store pivot rows too, so store assignments keep the
+        // record but no longer surface as active inventory.
+        ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product_uid->uid)
+            ->update(['status' => 'archived']);
+
         $product_uid->refresh();
 
-        ActivityLog::log('archive_product', "Product '{$productName}' was archived because it has history in " . implode(', ', $usedIn) . '.', $product_uid, [
+        ActivityLog::log('archive_product', "Product '{$productName}' was archived." . ($usedIn ? ' Used in: ' . implode(', ', $usedIn) . '.' : ''), $product_uid, [
             'old' => $oldData,
             'new' => $product_uid->toArray(),
         ]);

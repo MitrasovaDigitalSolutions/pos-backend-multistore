@@ -400,4 +400,84 @@ class ProductPricingTest extends TestCase
         config(['multistore.enabled' => false]);
         app()->forgetInstance(StoreContext::class);
     }
+
+    /**
+     * Regression: DELETE /products/{uid} must ALWAYS archive, never hard-delete,
+     * even for products with no transaction history. The row stays in the
+     * table with status=archived so the name/barcode can be reused.
+     */
+    public function test_delete_product_always_archives(): void
+    {
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/products/{$this->product->uid}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'archived');
+
+        $fresh = $this->product->fresh();
+        $this->assertNotNull($fresh, 'product row must still exist');
+        $this->assertSame('archived', $fresh->status);
+        $this->assertNotNull($fresh->archived_at);
+        $this->assertSame($this->product->barcode, $fresh->archived_barcode);
+        $this->assertNull($fresh->barcode);
+    }
+
+    /**
+     * Regression: deleting a product must archive its product_stores pivot
+     * rows too (status=archived), not leave them orphaned or active.
+     */
+    public function test_delete_product_archives_pivot_rows(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->managerUser->stores()->attach($store->uid);
+
+        $pivot = $this->product->storeRecordOrCreate($store->uid);
+        $this->assertSame('active', $pivot->status);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/products/{$this->product->uid}")
+            ->assertStatus(200);
+
+        $pivotAfter = ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $this->product->uid)
+            ->where('store_uid', $store->uid)
+            ->first();
+        $this->assertNotNull($pivotAfter, 'pivot row must still exist');
+        $this->assertSame('archived', $pivotAfter->status);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
+    /**
+     * Regression: deleting a product referenced by a stock transfer item must
+     * archive it (previously the FK RESTRICT on stock_transfer_items made the
+     * hard delete blow up with a constraint error).
+     */
+    public function test_delete_product_with_stock_transfer_archives(): void
+    {
+        $src = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Sumber', 'is_active' => true]);
+        $dst = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Tujuan', 'is_active' => true]);
+        $transfer = \App\Models\StockTransfer::create([
+            'uid' => (string) Str::uuid(),
+            'nomor_transfer' => 'TRF-' . Str::upper(Str::random(6)),
+            'store_uid_source' => $src->uid,
+            'store_uid_destination' => $dst->uid,
+            'status' => 'draft',
+        ]);
+        \App\Models\StockTransferItem::create([
+            'uid' => (string) Str::uuid(),
+            'stock_transfer_uid' => $transfer->uid,
+            'product_uid' => $this->product->uid,
+            'kuantitas' => 1,
+        ]);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/products/{$this->product->uid}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'archived');
+
+        $this->assertSame('archived', $this->product->fresh()->status);
+    }
 }
