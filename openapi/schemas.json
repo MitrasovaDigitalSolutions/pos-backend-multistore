@@ -215,6 +215,12 @@
                 "nullable": true,
                 "example": "Sosro"
             },
+            "barcode": {
+                "type": "string",
+                "maxLength": 50,
+                "nullable": true,
+                "example": "8990000000001"
+            },
             "harga": {
                 "type": "integer",
                 "minimum": 0,
@@ -244,7 +250,17 @@
             },
             "margin": {
                 "type": "number",
+                "minimum": 0,
+                "maximum": 100,
                 "example": 37.5
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "active",
+                    "inactive"
+                ],
+                "example": "active"
             },
             "category_uid": {
                 "type": "string",

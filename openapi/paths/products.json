@@ -542,11 +542,11 @@
             ],
             "description": "Get product details. Access is restricted to users with 'view_products' or 'manage_products' permission."
         },
-        "put": {
+        "post": {
             "tags": [
                 "Products"
             ],
-            "summary": "Replace or update product",
+            "summary": "Update product (multipart/form-data)",
             "parameters": [
                 {
                     "$ref": "#/components/parameters/ProductUid"
@@ -555,17 +555,20 @@
             "requestBody": {
                 "required": true,
                 "content": {
-                    "application/json": {
+                    "multipart/form-data": {
                         "schema": {
                             "$ref": "#/components/schemas/ProductUpdate"
                         },
                         "example": {
                             "nama": "Teh Botol",
                             "merek": "Sosro",
-                            "stok": 20,
+                            "barcode": "8990000000001",
                             "harga_jual": 5500,
+                            "harga_beli": 4000,
                             "harga_grosir": 5200,
-                            "min_qty_grosir": 12
+                            "min_qty_grosir": 12,
+                            "margin": 37.5,
+                            "status": "active"
                         }
                     }
                 }
@@ -586,61 +589,24 @@
                 },
                 "422": {
                     "$ref": "#/components/responses/ValidationError"
-                }
-            },
-            "security": [
-                {
-                    "BearerAuth": []
-                }
-            ],
-            "description": "Update product details. Access is restricted to users with 'manage_products' permission."
-        },
-        "patch": {
-            "tags": [
-                "Products"
-            ],
-            "summary": "Partially update product",
-            "parameters": [
-                {
-                    "$ref": "#/components/parameters/ProductUid"
-                }
-            ],
-            "requestBody": {
-                "required": true,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "$ref": "#/components/schemas/ProductUpdate"
-                        },
-                        "example": {
-                            "stok": 20
-                        }
-                    }
-                }
-            },
-            "responses": {
-                "200": {
-                    "description": "Product updated.",
+                },
+                "422_no_change": {
+                    "description": "Unprocessable: no changes were persisted because the payload contained no recognized fields (e.g. stok) or all values were identical to the current record. Message: 'Tidak ada perubahan yang disimpan. Field tidak dikenali atau nilainya sama.'",
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/Product"
+                                "$ref": "#/components/schemas/ValidationError"
                             }
                         }
                     }
-                },
-                "404": {
-                    "$ref": "#/components/responses/NotFound"
-                },
-                "422": {
-                    "$ref": "#/components/responses/ValidationError"
                 }
             },
             "security": [
                 {
                     "BearerAuth": []
                 }
-            ]
+            ],
+            "description": "Update product master. Sent as POST with multipart/form-data because PHP does not parse multipart bodies for PUT requests. Stok is NOT an updatable master field (it is managed via stock opname / manual stock adjustment); sending it alone yields a 422 no-change response. Per-store prices are managed via POST /api/v1/products/{product_uid}/stores/{store_uid}. Access is restricted to users with 'manage_products' permission."
         },
         "delete": {
             "tags": [
