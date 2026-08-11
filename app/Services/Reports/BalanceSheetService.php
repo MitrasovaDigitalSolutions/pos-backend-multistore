@@ -475,10 +475,10 @@ class BalanceSheetService
     }
 
     // ponytail: in-transit stock (movement_intransit → 1-1350) is booked per store, so
-    // the row drills down per ROUTE (source → destination) instead of a bare store:
+    // the row drills down per store PAIR (net of both directions) instead of a bare store:
     // a transfer_out posts Dr 1-1350 at the source ("Pusat → Cabang" debit), a
-    // transfer_in posts Cr 1-1350 at the destination ("Cabang → Pusat" credit).
-    // Route comes from GL reference → stock_movements → stock_transfers.
+    // transfer_in posts Cr 1-1350 at the destination ("Cabang → Pusat" credit);
+    // opposite routes fold into one "Pusat ↔ Cabang" row carrying the net balance.
     private function mutasiStokStoreBreakdown(string $asOfDate): array
     {
         $intransitUids = TransactionCoaMapping::where('slot', 'movement_intransit')->pluck('uid');
@@ -505,15 +505,25 @@ class BalanceSheetService
 
         $rows = $query->groupBy('st.store_uid_source', 'src.nama', 'st.store_uid_destination', 'dst.nama')->get();
 
+        // ponytail: fold both directions into ONE net row per store pair ("A ↔ B").
+        // Pair key is uid-sorted so prev/curr period merges stay stable; display
+        // names are alphabetized so the label reads "Toko A ↔ Toko B" deterministically.
         $result = [];
+        $index = [];
         foreach ($rows as $row) {
             $amount = (float) $row->d - (float) $row->c;
             if (abs($amount) < 0.5) continue;
-            $result[] = [
-                'store_uid' => $row->store_uid_source . '|' . $row->store_uid_destination,
-                'store_name' => ($row->source_nama ?? 'Tanpa Toko') . ' → ' . ($row->dest_nama ?? 'Tanpa Toko'),
-                'amount' => $amount,
-            ];
+            $a = (string) $row->store_uid_source;
+            $b = (string) $row->store_uid_destination;
+            $key = $a <= $b ? $a . '|' . $b : $b . '|' . $a;
+            $names = [$row->source_nama ?? 'Tanpa Toko', $row->dest_nama ?? 'Tanpa Toko'];
+            sort($names, SORT_STRING);
+            $display = $names[0] . ' ↔ ' . $names[1];
+            if (!isset($index[$key])) {
+                $index[$key] = count($result);
+                $result[] = ['store_uid' => $key, 'store_name' => $display, 'amount' => 0.0];
+            }
+            $result[$index[$key]]['amount'] += $amount;
         }
         usort($result, fn($a, $b) => strcmp($a['store_name'], $b['store_name']));
 

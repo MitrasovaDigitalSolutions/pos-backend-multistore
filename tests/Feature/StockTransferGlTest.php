@@ -214,23 +214,68 @@ class StockTransferGlTest extends TestCase
 
         $request = Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()]);
 
-        // Print payload: the 1-1350 row carries per-ROUTE detail sub-rows (source → dest).
+        // Print payload: the 1-1350 row carries per-PAIR detail sub-rows (source ↔ dest).
         $data = app(BalanceSheetService::class)->getBalanceSheetData($request);
         $row = collect($data['assets'])->firstWhere('kode', '1-1350');
         $this->assertNotNull($row, '1-1350 must be listed in assets');
         $this->assertEquals(100000, $row['curr']);
         $this->assertCount(1, $row['detail']);
-        $this->assertEquals('Toko A → Toko B', $row['detail'][0]['store_name']);
+        $this->assertEquals('Toko A ↔ Toko B', $row['detail'][0]['store_name']);
         $this->assertEquals(100000, $row['detail'][0]['curr']);
         $this->assertEquals(0, $row['detail'][0]['prev']);
 
-        // API payload: same per-route detail via balanceSheet().
+        // API payload: same per-pair detail via balanceSheet().
         $res = app(BalanceSheetService::class)->balanceSheet($request);
         $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
         $this->assertNotNull($apiRow);
         $this->assertCount(1, $apiRow['detail']);
-        $this->assertEquals('Toko A → Toko B', $apiRow['detail'][0]['kategori']);
+        $this->assertEquals('Toko A ↔ Toko B', $apiRow['detail'][0]['kategori']);
         $this->assertEquals(100000, $apiRow['detail'][0]['amount']);
+    }
+
+    /** Opposite directions (A→B and B→A) fold into ONE net pair row. */
+    public function test_balance_sheet_nets_opposite_directions_into_one_pair_row(): void
+    {
+        $this->actingAs($this->admin);
+
+        // A -> B: 10 x 10.000 = 100.000
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $t1 = StockTransfer::where('store_uid_source', $this->storeA->uid)->firstOrFail();
+        $this->service()->finalize($t1);
+
+        // B -> A: receive full at B (stok 10), then send 2 back = 20.000
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($t1, $t1->items()->first(), [
+            'status' => 'received',
+            'kuantitas_diterima' => 10,
+        ]);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeA->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 2]],
+        ]);
+        $t2 = StockTransfer::where('store_uid_source', $this->storeB->uid)->firstOrFail();
+        $this->service()->finalize($t2);
+
+        // Receive at A so the reverse direction posts Cr 1-1350 @A too.
+        $this->bindStore($this->storeA);
+        $this->service()->receiveItem($t2, $t2->items()->first(), [
+            'status' => 'received',
+            'kuantitas_diterima' => 2,
+        ]);
+
+        $request = Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()]);
+
+        $this->bindStore($this->storeA);
+        $data = app(BalanceSheetService::class)->getBalanceSheetData($request);
+        $row = collect($data['assets'])->firstWhere('kode', '1-1350');
+        $this->assertNotNull($row, '1-1350 must be listed in assets');
+        $this->assertCount(1, $row['detail'], 'both directions must fold into one net pair row');
+        $this->assertEquals('Toko A ↔ Toko B', $row['detail'][0]['store_name']);
+        $this->assertEquals(80000, $row['detail'][0]['curr']); // 100.000 - 20.000
     }
 
     /** Backfill opening balance must value inventory from product_stores (multistore), not products.stok (stays 0). */
