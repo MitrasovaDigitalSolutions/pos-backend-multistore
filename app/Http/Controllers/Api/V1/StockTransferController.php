@@ -76,7 +76,7 @@ class StockTransferController extends Controller
 
     public function returns(Request $request): JsonResponse
     {
-        return $this->responsePaginated($this->transferQuery($request, 'outgoing', 'retur'));
+        return $this->responsePaginated($this->transferQuery($request, 'outgoing', 'menunggu_validasi'));
     }
 
     public function show(StockTransfer $stock_transfer): JsonResponse
@@ -112,13 +112,15 @@ class StockTransferController extends Controller
         return $this->service->receiveItem($stock_transfer, $item, $validated);
     }
 
-    public function returnItem(StockTransfer $stock_transfer, \App\Models\StockTransferItem $item, Request $request): JsonResponse
+    public function validateItem(StockTransfer $stock_transfer, \App\Models\StockTransferItem $item, Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'jenis' => ['nullable', 'in:retur,koreksi'],
             'kuantitas_return' => ['nullable', 'numeric', 'min:0'],
+            'setujui' => ['nullable', 'boolean'],
+            'keterangan' => ['nullable', 'string', 'max:500'],
         ]);
-
-        return $this->service->returnItem($stock_transfer, $item, $validated);
+        return $this->service->validateItem($stock_transfer, $item, $validated);
     }
 
     public function cancel(Request $request, StockTransfer $stock_transfer): JsonResponse

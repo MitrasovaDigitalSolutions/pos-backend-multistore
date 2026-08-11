@@ -328,7 +328,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('stock-transfers/{stock_transfer}', [StockTransferController::class, 'update']);
             Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
             Route::post('stock-transfers/{stock_transfer}/items/{item}/receive', [StockTransferController::class, 'receiveItem']);
-            Route::post('stock-transfers/{stock_transfer}/items/{item}/return', [StockTransferController::class, 'returnItem']);
+            Route::post('stock-transfers/{stock_transfer}/items/{item}/validate', [StockTransferController::class, 'validateItem']);
             Route::post('stock-transfers/{stock_transfer}/cancel', [StockTransferController::class, 'cancel']);
         });
 

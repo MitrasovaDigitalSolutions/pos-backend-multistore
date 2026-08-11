@@ -20,7 +20,7 @@
                     "in": "query",
                     "required": false,
                     "description": "Filter berdasarkan status transfer.",
-                    "schema": { "type": "string", "enum": ["draft", "sent", "retur", "finished", "cancelled"] }
+                    "schema": { "type": "string", "enum": ["draft", "sent", "menunggu_validasi", "finished", "cancelled"] }
                 },
                 {
                     "name": "per_page",
@@ -142,7 +142,7 @@
                     "in": "query",
                     "required": false,
                     "description": "Filter berdasarkan status transfer.",
-                    "schema": { "type": "string", "enum": ["draft", "sent", "retur", "finished", "cancelled"] }
+                    "schema": { "type": "string", "enum": ["draft", "sent", "menunggu_validasi", "finished", "cancelled"] }
                 },
                 {
                     "name": "per_page",
@@ -196,7 +196,7 @@
                     "in": "query",
                     "required": false,
                     "description": "Filter berdasarkan status transfer.",
-                    "schema": { "type": "string", "enum": ["draft", "sent", "retur", "finished", "cancelled"] }
+                    "schema": { "type": "string", "enum": ["draft", "sent", "menunggu_validasi", "finished", "cancelled"] }
                 },
                 {
                     "name": "per_page",
@@ -373,7 +373,7 @@
         "post": {
             "tags": ["Inventory", "Stock Transfers"],
             "summary": "Receive (terima) stock transfer per item",
-            "description": "Confirm IN per item. Hanya bisa untuk transfer status sent. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, stok tujuan tidak bertambah. Selisih kuantitas akan divalidasi source via endpoint return. Jika semua item sudah diproses: jika ada item dengan selisih, status header otomatis menjadi retur; jika semua diterima penuh menjadi finished. Selama masih ada item yang belum diproses, status header tetap sent. Permission: manage_stock_transfers.",
+            "description": "Confirm IN per item. Hanya bisa untuk transfer status sent. Store aktif (X-Store-UID) harus = destination store. Pivot destination di-seed dari harga store source. Jika status item received, increment stok tujuan. Jika rejected, stok tujuan tidak bertambah. Selisih kuantitas akan divalidasi source via endpoint validate. Jika semua item sudah diproses: jika ada item dengan selisih, status header otomatis menjadi menunggu_validasi; jika semua diterima penuh menjadi finished. Selama masih ada item yang belum diproses, status header tetap sent. Permission: manage_stock_transfers.",
             "requestBody": {
                 "required": true,
                 "content": {
@@ -390,7 +390,7 @@
                                 "jenis_selisih": {
                                     "type": "string",
                                     "enum": ["salah_input", "rusak", "hilang"],
-                                    "description": "Wajib diisi jika status=rejected."
+                                    "description": "Wajib diisi jika status=rejected atau ada selisih."
                                 },
                                 "kuantitas_diterima": {
                                     "type": "number",
@@ -431,7 +431,7 @@
             }
         }
     },
-    "/api/v1/inventory/stock-transfers/{stock_transfer}/items/{item}/return": {
+    "/api/v1/inventory/stock-transfers/{stock_transfer}/items/{item}/validate": {
         "parameters": [
             { "$ref": "#/components/parameters/XStoreUID" },
             {
@@ -458,11 +458,24 @@
                         "schema": {
                             "type": "object",
                             "properties": {
+                                "jenis": {
+                                    "type": "string",
+                                    "enum": ["retur", "koreksi"],
+                                    "description": "Jenis validasi. Default retur."
+                                },
                                 "kuantitas_return": {
                                     "type": "number",
                                     "minimum": 0,
                                     "nullable": true,
                                     "description": "Kuantitas aktual yang dikembalikan. Default = seluruh selisih."
+                                },
+                                "setujui": {
+                                    "type": "boolean",
+                                    "description": "Setuju atau tolak. Default true."
+                                },
+                                "keterangan": {
+                                    "type": "string",
+                                    "description": "Keterangan validasi."
                                 }
                             }
                         }
@@ -487,7 +500,7 @@
                 },
                 "401": { "description": "Unauthenticated." },
                 "403": { "description": "Forbidden (store aktif bukan source)." },
-                "422": { "description": "Transfer belum retur atau item tidak punya selisih." },
+                "422": { "description": "Transfer belum menunggu validasi atau item tidak punya selisih." },
                 "404": { "description": "Transfer/Item tidak ditemukan." }
             }
         }

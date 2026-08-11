@@ -18,10 +18,12 @@ class StockTransferItem extends Model
         'kuantitas',
         'kuantitas_diterima',
         'kuantitas_return',
+        'kuantitas_koreksi',
         'keterangan',
         'status',
         'jenis_selisih',
-        'return_validated_at',
+        'jenis_validasi',
+        'validated_at',
         'stok_sebelum_source',
         'stok_sesudah_source',
         'stok_sebelum_dest',
@@ -33,12 +35,13 @@ class StockTransferItem extends Model
         'kuantitas' => 'float',
         'kuantitas_diterima' => 'float',
         'kuantitas_return' => 'float',
+        'kuantitas_koreksi' => 'float',
         'stok_sebelum_source' => 'float',
         'stok_sesudah_source' => 'float',
         'stok_sebelum_dest' => 'float',
         'stok_sesudah_dest' => 'float',
         'harga_beli_avg' => 'integer',
-        'return_validated_at' => 'datetime',
+        'validated_at' => 'datetime',
     ];
 
     public function transfer(): BelongsTo

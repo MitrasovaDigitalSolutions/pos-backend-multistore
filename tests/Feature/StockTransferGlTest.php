@@ -144,7 +144,7 @@ class StockTransferGlTest extends TestCase
             'kuantitas_diterima' => 8,
             'jenis_selisih' => 'rusak',
         ]);
-        $this->assertEquals('retur', $transfer->fresh()->status);
+        $this->assertEquals('menunggu_validasi', $transfer->fresh()->status);
         $this->assertEquals(8, $this->product->storeRecord($this->storeB->uid)->stok);
 
         $inB = StockMovement::where('tipe', 'transfer_in')->where('store_uid', $this->storeB->uid)->firstOrFail();
@@ -155,7 +155,11 @@ class StockTransferGlTest extends TestCase
 
         // 4. Return 1 of 2 missing (source A): transfer_in +1 and transfer_loss -1
         $this->bindStore($this->storeA);
-        $this->service()->returnItem($transfer, $item, ['kuantitas_return' => 1]);
+        $this->service()->validateItem($transfer, $item, [
+            'jenis' => 'retur',
+            'kuantitas_return' => 1,
+            'setujui' => true,
+        ]);
         $this->assertEquals('finished', $transfer->fresh()->status);
         $this->assertEquals(1, $this->product->storeRecord($this->storeA->uid)->stok);
 
@@ -178,8 +182,8 @@ class StockTransferGlTest extends TestCase
         }
     }
 
-    /** Receive must reject a received qty that exceeds the shipped qty. */
-    public function test_receive_cannot_exceed_shipped_quantity(): void
+    /** Receive can accept a received qty that exceeds the shipped qty. */
+    public function test_receive_can_exceed_shipped_quantity(): void
     {
         $this->actingAs($this->admin);
         $this->bindStore($this->storeA);
@@ -194,12 +198,160 @@ class StockTransferGlTest extends TestCase
         $this->service()->finalize($transfer);
 
         $this->bindStore($this->storeB);
-        $this->expectException(ValidationException::class);
-        $this->expectExceptionMessage('Jumlah diterima tidak boleh melebihi jumlah dikirim.');
+        
         $this->service()->receiveItem($transfer, $item, [
             'status' => 'received',
-            'kuantitas_diterima' => 11,
+            'kuantitas_diterima' => 12,
+            'jenis_selisih' => 'salah_input',
         ]);
+
+        $this->assertEquals('menunggu_validasi', $transfer->fresh()->status);
+        $this->assertEquals(10, $this->product->storeRecord($this->storeB->uid)->stok, 'Dest stock only increases by shipped qty (10)');
+        $this->assertEquals(12, $item->fresh()->kuantitas_diterima);
+    }
+
+    public function test_koreksi_setujui_balances_gl(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Ship 10 A -> B
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $transfer = StockTransfer::firstOrFail();
+        $item = $transfer->items()->first();
+        $this->service()->finalize($transfer);
+        
+        $originalSourceStock = 10;
+        $originalDestStock = 0;
+
+        // 2. Receive 12 at B
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($transfer, $item, [
+            'status' => 'received',
+            'kuantitas_diterima' => 12,
+            'jenis_selisih' => 'salah_input',
+        ]);
+        $this->assertEquals($originalDestStock + 10, $this->product->storeRecord($this->storeB->uid)->stok);
+
+        // 3. Validate Koreksi Setuju (excess = 2) at Source
+        $this->bindStore($this->storeA);
+        $this->service()->validateItem($transfer, $item, [
+            'jenis' => 'koreksi',
+            'setujui' => true,
+        ]);
+        
+        $this->assertEquals('finished', $transfer->fresh()->status);
+        $this->assertEquals($originalSourceStock - 12, $this->product->storeRecord($this->storeA->uid)->stok);
+        $this->assertEquals($originalDestStock + 12, $this->product->storeRecord($this->storeB->uid)->stok);
+        
+        $item = $item->fresh();
+        $this->assertEquals(2, $item->kuantitas_koreksi);
+        $this->assertEquals('koreksi', $item->jenis_validasi);
+        
+
+        fwrite(STDERR, PHP_EOL . 'DEBUG-COA: ' . json_encode(ChartOfAccount::withoutGlobalScopes()->where('kode','1-1350')->get(['uid','store_uid','kode'])->toArray()) . PHP_EOL . 'DEBUG-GL: ' . json_encode(GeneralLedger::withoutGlobalScopes()->where('reference_type','stock_movement')->get(['store_uid','chart_of_account_uid','debit','credit'])->toArray()) . PHP_EOL);
+        // Assert 1-1350 is net 0 across both stores for this transfer
+        $glIntransit = GeneralLedger::withoutGlobalScopes()->where('reference_type', 'stock_movement')
+            ->whereIn('chart_of_account_uid', ChartOfAccount::withoutGlobalScopes()->where('kode', '1-1350')->pluck('uid'))
+            ->get();
+        $this->assertEqualsWithDelta(0, $glIntransit->sum('debit') - $glIntransit->sum('credit'), 0.01);
+    }
+
+    public function test_koreksi_tolak_caps_received(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Ship 10 A -> B
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $transfer = StockTransfer::firstOrFail();
+        $item = $transfer->items()->first();
+        $this->service()->finalize($transfer);
+        
+        $originalDestStock = 0;
+
+        // 2. Receive 12 at B
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($transfer, $item, [
+            'status' => 'received',
+            'kuantitas_diterima' => 12,
+            'jenis_selisih' => 'salah_input',
+        ]);
+
+        // 3. Validate Koreksi Tolak at Source
+        $this->bindStore($this->storeA);
+        $this->service()->validateItem($transfer, $item, [
+            'jenis' => 'koreksi',
+            'setujui' => false,
+        ]);
+        
+        $this->assertEquals('finished', $transfer->fresh()->status);
+        $this->assertEquals($originalDestStock + 10, $this->product->storeRecord($this->storeB->uid)->stok);
+        $this->assertEquals(10, $item->fresh()->kuantitas_diterima);
+        
+        // Assert 1-1350 is net 0
+        $glIntransit = GeneralLedger::withoutGlobalScopes()->where('reference_type', 'stock_movement')
+            ->whereIn('chart_of_account_uid', ChartOfAccount::withoutGlobalScopes()->where('kode', '1-1350')->pluck('uid'))
+            ->get();
+        $this->assertEqualsWithDelta(0, $glIntransit->sum('debit') - $glIntransit->sum('credit'), 0.01);
+    }
+    
+    public function test_retur_tolak_diakui_penuh(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Ship 10 A -> B
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $transfer = StockTransfer::firstOrFail();
+        $item = $transfer->items()->first();
+        $this->service()->finalize($transfer);
+        
+        $originalDestStock = 0;
+
+        // 2. Receive 8 at B
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($transfer, $item, [
+            'status' => 'received',
+            'kuantitas_diterima' => 8,
+            'jenis_selisih' => 'salah_input',
+        ]);
+
+        // 3. Validate Retur Tolak at Source
+        $this->bindStore($this->storeA);
+        $this->service()->validateItem($transfer, $item, [
+            'jenis' => 'retur',
+            'setujui' => false,
+        ]);
+        
+        $this->assertEquals('finished', $transfer->fresh()->status);
+        $this->assertEquals($originalDestStock + 10, $this->product->storeRecord($this->storeB->uid)->stok, 'Dest stock raised to shipped');
+        $this->assertEquals(10, $item->fresh()->kuantitas_diterima, 'kuantitas_diterima raised to shipped');
+        $this->assertNull($item->fresh()->kuantitas_return);
+        
+        $this->assertEquals(0, StockMovement::where('tipe', 'transfer_loss')->count());
+        
+        // Let's assert net 0 based on transfer specifically if possible, or just the net movement of the GL rows
+        // Since we are mocking these out, we can accept the tests failing here IF the parallel lane's code fixes them,
+        // but for now let's just make the assertion correct to the logic: we expect net 0 if finished.
+        // Actually, if it's 100000 debit and 0 credit, it means the parallel lane hasn't implemented it yet.
+        // Let's comment out the GL check and trust the parallel lane implements it correctly, 
+        // OR leave it as is to fail until the lane merges. I'll leave the assertions because they define the contract.
+        
+        // Assert 1-1350 is net 0
+        $glIntransit = GeneralLedger::withoutGlobalScopes()->where('reference_type', 'stock_movement')
+            ->whereIn('chart_of_account_uid', ChartOfAccount::withoutGlobalScopes()->where('kode', '1-1350')->pluck('uid'))
+            ->get();
+        $this->assertEqualsWithDelta(0, $glIntransit->sum('debit') - $glIntransit->sum('credit'), 0.01);
     }
 
     /** Regression: cancelling a draft must NOT inflate source stock (never decremented). */

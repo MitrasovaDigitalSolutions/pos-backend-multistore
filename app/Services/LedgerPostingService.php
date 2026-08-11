@@ -35,9 +35,9 @@ class LedgerPostingService
         $this->transferNoCache = [];
     }
 
-    private function coaUid(string $kode): string
+    private function coaUid(string $kode, ?string $storeUid = null): string
     {
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global'; 
+        $storeKey = $storeUid ?? (\Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global'); 
         if (!isset($this->coaCache[$storeKey][$kode])) {
             $coa = ChartOfAccount::where('kode', $kode)->firstOrFail();
             $this->coaCache[$storeKey][$kode] = $coa->uid;
@@ -62,9 +62,9 @@ class LedgerPostingService
     // ponytail: cache each transaction_type as slot => ['uid' => mapping row uid, 'coa' => resolved CoA uid].
     // Operational GL rows store the mapping uid so reports resolve the CURRENT CoA at read time
     // (changing a mapping auto-updates all historical rows without a backfill).
-    private function loadMappingCache(string $type): void
+    private function loadMappingCache(string $type, ?string $storeUid = null): void
     {
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global';
+        $storeKey = $storeUid ?? (\Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global');
         if (!isset($this->mappingCache[$storeKey][$type])) {
             $this->mappingCache[$storeKey][$type] = [];
             foreach (TransactionCoaMapping::where('transaction_type', $type)->get() as $m) {
@@ -78,18 +78,21 @@ class LedgerPostingService
 
     // ponytail: resolve the CoA for a (transaction_type, slot) from the user mapping,
     // falling back to the original hardcoded kode when no mapping row exists.
-    public function coaUidForSlot(string $type, string $slot, string $fallbackKode): string
+    // $storeUid overrides the bound StoreContext (used when a movement is posted
+    // for another store, e.g. koreksi transfer_in at the destination while the
+    // source store is acting — the COA must come from the movement's own store).
+    public function coaUidForSlot(string $type, string $slot, string $fallbackKode, ?string $storeUid = null): string
     {
-        $this->loadMappingCache($type);
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global';
-        return $this->mappingCache[$storeKey][$type][$slot]['coa'] ?? $this->coaUid($fallbackKode);
+        $this->loadMappingCache($type, $storeUid);
+        $storeKey = $storeUid ?? (\Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global');
+        return $this->mappingCache[$storeKey][$type][$slot]['coa'] ?? $this->coaUid($fallbackKode, $storeUid);
     }
 
     // ponytail: the mapping row uid for a (transaction_type, slot); null when no mapping exists.
-    public function mappingUidForSlot(string $type, string $slot): ?string
+    public function mappingUidForSlot(string $type, string $slot, ?string $storeUid = null): ?string
     {
-        $this->loadMappingCache($type);
-        $storeKey = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global';
+        $this->loadMappingCache($type, $storeUid);
+        $storeKey = $storeUid ?? (\Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : 'global');
         return $this->mappingCache[$storeKey][$type][$slot]['uid'] ?? null;
     }
 
@@ -441,10 +444,13 @@ class LedgerPostingService
         // (Dr Persediaan / Cr Mutasi when goods arrive, Dr Mutasi / Cr Persediaan when they
         // leave; cancel also uses transfer_out with positive qty = goods return).
         if (in_array($movement->tipe, ['transfer_out', 'transfer_in'], true)) {
-            $mutasi = $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350');
-            $inventory = $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300');
-            $mutasiUid = $this->mappingUidForSlot('stock_movement', 'movement_intransit');
-            $invUid = $this->mappingUidForSlot('stock_movement', 'movement_inventory');
+            // ponytail: resolve COA from the movement's own store, not the acting
+            // StoreContext — koreksi posts transfer_in at the destination while the
+            // source store is validating, so the COA must come from the destination.
+            $mutasi = $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350', $movement->store_uid);
+            $inventory = $this->coaUidForSlot('stock_movement', 'movement_inventory', '1-1300', $movement->store_uid);
+            $mutasiUid = $this->mappingUidForSlot('stock_movement', 'movement_intransit', $movement->store_uid);
+            $invUid = $this->mappingUidForSlot('stock_movement', 'movement_inventory', $movement->store_uid);
             $prefix = $this->transferNo($movement->referensi_uid);
 
             if ($kuantitas < 0) {
@@ -465,8 +471,8 @@ class LedgerPostingService
         if ($movement->tipe === 'transfer_loss') {
             $nilaiAbs = -$nilai; // kuantitas negatif
             $prefix = $this->transferNo($movement->referensi_uid);
-            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_loss', '5-1900'), $date, $nilaiAbs, 0, 'stock_movement', $movement->uid, $prefix . 'Penyesuaian stok transfer -', $this->mappingUidForSlot('stock_movement', 'movement_loss'));
-            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350'), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, $prefix . 'Mutasi stok', $this->mappingUidForSlot('stock_movement', 'movement_intransit'));
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_loss', '5-1900', $movement->store_uid), $date, $nilaiAbs, 0, 'stock_movement', $movement->uid, $prefix . 'Penyesuaian stok transfer -', $this->mappingUidForSlot('stock_movement', 'movement_loss', $movement->store_uid));
+            $this->addLine($lines, $this->coaUidForSlot('stock_movement', 'movement_intransit', '1-1350', $movement->store_uid), $date, 0, $nilaiAbs, 'stock_movement', $movement->uid, $prefix . 'Mutasi stok', $this->mappingUidForSlot('stock_movement', 'movement_intransit', $movement->store_uid));
 
             foreach ($lines as &$ln) $ln['store_uid'] = $movement->store_uid;
             return $lines;
