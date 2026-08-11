@@ -129,6 +129,9 @@ class ProductController extends Controller
                     $product->harga_beli = $ps->harga_beli;
                     $product->harga_beli_avg = $ps->harga_beli_avg;
                     $product->margin = $ps->margin;
+                    $product->is_grosir = $ps->is_grosir;
+                    $product->harga_grosir = $ps->harga_grosir;
+                    $product->min_qty_grosir = $ps->min_qty_grosir;
                 }
             });
         }
@@ -517,6 +520,9 @@ class ProductController extends Controller
                     $product->harga_beli = $ps->harga_beli;
                     $product->harga_beli_avg = $ps->harga_beli_avg;
                     $product->margin = $ps->margin;
+                    $product->is_grosir = $ps->is_grosir;
+                    $product->harga_grosir = $ps->harga_grosir;
+                    $product->min_qty_grosir = $ps->min_qty_grosir;
                 }
             });
         }

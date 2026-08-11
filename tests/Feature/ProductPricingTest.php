@@ -603,4 +603,31 @@ class ProductPricingTest extends TestCase
         $this->assertEquals(100000, $response->json('data.subtotal')); // (10000 * 10) base subtotal per item
         $this->assertEquals(20000, $response->json('data.diskon_grosir')); // (10000 * 10) - 80000
     }
+
+    public function test_product_index_flattens_wholesale_fields_from_pivot(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko 1', 'is_active' => true]);
+        $this->setStoreContext($store);
+
+        $this->product->storeRecordOrCreate($store->uid)->update([
+            'is_grosir' => true,
+            'harga_grosir' => 3500,
+            'min_qty_grosir' => 10,
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/products');
+
+        $response->assertOk();
+
+        $item = collect($response->json('data'))
+            ->firstWhere('uid', $this->product->uid);
+        $this->assertNotNull($item);
+        $this->assertTrue($item['is_grosir']);
+        $this->assertEquals(3500, $item['harga_grosir']);
+        $this->assertEquals(10, $item['min_qty_grosir']);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
 }
