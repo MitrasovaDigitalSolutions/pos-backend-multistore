@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\AppSetting;
 use App\Models\ProductStore;
 use App\Models\StockReceiving;
 use App\Models\Store;
@@ -479,5 +480,71 @@ class ProductPricingTest extends TestCase
             ->assertJsonPath('data.status', 'archived');
 
         $this->assertSame('archived', $this->product->fresh()->status);
+    }
+
+    private function setBranchCreateProductSetting(string $value): void
+    {
+        AppSetting::withoutGlobalScope('store')->updateOrCreate(
+            ['key' => AppSetting::BRANCH_CAN_CREATE_PRODUCT, 'store_uid' => null],
+            ['value' => $value]
+        );
+    }
+
+    private function setStoreContext(Store $store): void
+    {
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->managerUser->stores()->attach($store->uid);
+    }
+
+    public function test_branch_store_cannot_create_product_when_setting_false(): void
+    {
+        $branch = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Cabang', 'is_active' => true]);
+        $this->setStoreContext($branch);
+        $this->setBranchCreateProductSetting('false');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/products', [
+                'nama' => 'Produk Cabang',
+                'harga_jual' => 5000,
+            ])
+            ->assertStatus(403);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
+    public function test_branch_store_can_create_product_when_setting_true(): void
+    {
+        $branch = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Cabang', 'is_active' => true]);
+        $this->setStoreContext($branch);
+        $this->setBranchCreateProductSetting('true');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/products', [
+                'nama' => 'Produk Cabang Boleh',
+                'harga_jual' => 5000,
+            ])
+            ->assertStatus(201);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
+    public function test_central_store_can_create_product_even_when_setting_false(): void
+    {
+        $central = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);
+        $this->setStoreContext($central);
+        $this->setBranchCreateProductSetting('false');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/products', [
+                'nama' => 'Produk Pusat',
+                'harga_jual' => 5000,
+            ])
+            ->assertStatus(201);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
     }
 }

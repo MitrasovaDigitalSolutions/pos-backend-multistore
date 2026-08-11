@@ -26,10 +26,17 @@ class SettingController extends Controller
         }
 
         // Jika bukan admin, hanya kembalikan pengaturan grup 'general'
-        $query = AppSetting::query();
+        $query = AppSetting::query()->withoutGlobalScope('store');
         if (!$request->user() || !$request->user()->hasRole('admin')) {
             $query->where('group_name', 'general');
         }
+
+        $query->where(function ($q) {
+            $q->whereNull('store_uid');
+            if (StoreContext::enabled()) {
+                $q->orWhere('store_uid', StoreContext::uid());
+            }
+        });
 
         $settings = $query
             ->orderBy('group_name')
@@ -59,7 +66,9 @@ class SettingController extends Controller
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        StoreContext::assertOwns($setting);
+        if ($key !== AppSetting::BRANCH_CAN_CREATE_PRODUCT) {
+            StoreContext::assertOwns($setting);
+        }
 
         if ($request->hasFile('value')) {
             abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');
@@ -73,7 +82,7 @@ class SettingController extends Controller
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
-            } elseif ($key === AppSetting::POINT_SYSTEM_ENABLED) {
+            } elseif ($key === AppSetting::POINT_SYSTEM_ENABLED || $key === AppSetting::BRANCH_CAN_CREATE_PRODUCT) {
                 $valueRules[] = \Illuminate\Validation\Rule::in(['true', 'false']);
             }
             $validated = $request->validate([
@@ -103,7 +112,14 @@ class SettingController extends Controller
 
         $definition = $cashAccountSettings[$key] ?? $generalSettings[$key];
 
-        return AppSetting::query()->firstOrCreate(
+        // Setting global (tanpa store_uid) hidup di row store_uid=null,
+        // supaya berlaku untuk semua toko dan bisa dibaca semua user.
+        $query = AppSetting::query()->withoutGlobalScope('store');
+        if ($key === AppSetting::BRANCH_CAN_CREATE_PRODUCT) {
+            $query->whereNull('store_uid');
+        }
+
+        return $query->firstOrCreate(
             ['key' => $key],
             array_merge($definition, [
                 'value_type' => 'string',

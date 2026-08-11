@@ -32,6 +32,7 @@ class AppSetting extends Model
     public const POINT_SYSTEM_ENABLED = 'point_system_enabled';
     public const PRINTER_ID = 'printer_id';
     public const HPP_ADJUSTMENT_METHOD = 'hpp_adjustment_method';
+    public const BRANCH_CAN_CREATE_PRODUCT = 'branch_can_create_product';
 
     protected $fillable = [
         'key',
@@ -126,6 +127,12 @@ class AppSetting extends Model
                 'description' => 'Basis harga beli untuk saran harga jual saat penerimaan barang: latest (harga faktur) atau average (harga rata-rata tertimbang).',
                 'group_name' => 'general',
                 'default' => 'latest',
+            ],
+            self::BRANCH_CAN_CREATE_PRODUCT => [
+                'label' => 'Pembuatan Barang di Toko Cabang',
+                'description' => 'Apakah toko cabang diizinkan membuat master produk baru (true/false). Toko pusat selalu diizinkan.',
+                'group_name' => 'general',
+                'default' => 'true',
             ],
         ];
     }

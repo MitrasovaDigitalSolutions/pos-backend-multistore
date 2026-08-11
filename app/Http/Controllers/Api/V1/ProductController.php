@@ -6,6 +6,7 @@ use Throwable;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\ProductStore;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseReturnItem;
@@ -249,6 +250,13 @@ class ProductController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if (StoreContext::enabled() && !app(StoreContext::class)->store()->is_central) {
+            $allowed = AppSetting::withoutGlobalScope('store')
+                ->where('key', AppSetting::BRANCH_CAN_CREATE_PRODUCT)
+                ->value('value') ?? 'true';
+            abort_unless($allowed === 'true', 403, 'Pembuatan produk di toko cabang tidak diizinkan.');
+        }
+
         $payload = $request->all();
         $isBulk = $payload !== [] && array_is_list($payload);
 
