@@ -20,6 +20,7 @@ class ProductStore extends Model
         'harga_beli_avg',
         'harga_grosir',
         'min_qty_grosir',
+        'is_grosir',
         'margin',
         'status',
     ];
@@ -31,6 +32,7 @@ class ProductStore extends Model
         'harga_beli_avg' => 'integer',
         'harga_grosir' => 'integer',
         'min_qty_grosir' => 'integer',
+        'is_grosir' => 'boolean',
         'margin' => 'decimal:2',
     ];
 

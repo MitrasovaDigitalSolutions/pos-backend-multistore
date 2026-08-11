@@ -34,6 +34,7 @@ class Product extends Model
         'harga_jual',
         'harga_grosir',
         'min_qty_grosir',
+        'is_grosir',
         'margin',
         'status',
         'image_path',
@@ -56,6 +57,7 @@ class Product extends Model
             'harga_jual' => 'integer',
             'harga_grosir' => 'integer',
             'min_qty_grosir' => 'integer',
+            'is_grosir' => 'boolean',
             'margin' => 'float',
             'is_jasa' => 'boolean',
             'archived_at' => 'datetime',
@@ -240,6 +242,7 @@ class Product extends Model
                 'harga_beli_avg' => $this->harga_beli_avg,
                 'harga_grosir' => $this->harga_grosir,
                 'min_qty_grosir' => $this->min_qty_grosir,
+                'is_grosir' => $this->is_grosir ?? true,
                 'margin' => $this->margin ?? 0,
                 'status' => 'active',
             ]

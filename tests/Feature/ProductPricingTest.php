@@ -29,6 +29,14 @@ class ProductPricingTest extends TestCase
 
         $this->seed(RolePermissionSeeder::class);
 
+        \App\Models\CashAccount::create(['uid' => 1, 'nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 2, 'nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['uid' => 3, 'nama' => 'Kas Bank', 'tipe' => 'bank', 'saldo' => 0]);
+        
+        \App\Models\AppSetting::create(['key' => \App\Models\AppSetting::CASH_ACCOUNT_REGISTER_UID, 'value' => 1]);
+        \App\Models\AppSetting::create(['key' => \App\Models\AppSetting::CASH_ACCOUNT_MAIN_UID, 'value' => 2]);
+        \App\Models\AppSetting::create(['key' => \App\Models\AppSetting::CASH_ACCOUNT_BANK_UID, 'value' => 3]);
+
         $this->managerUser = User::create([
             'name' => 'Manager Store',
             'username' => 'manager_store',
@@ -546,5 +554,53 @@ class ProductPricingTest extends TestCase
 
         config(['multistore.enabled' => false]);
         app()->forgetInstance(StoreContext::class);
+    }
+
+    public function test_is_grosir_false_disables_wholesale_discount(): void
+    {
+        $this->product->update([
+            'harga_jual' => 10000,
+            'harga_grosir' => 8000,
+            'min_qty_grosir' => 5,
+            'is_grosir' => false,
+            'stok' => 100
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 100000,
+                'items' => [
+                    ['product_uid' => $this->product->uid, 'quantity' => 10], // 100000
+                ],
+            ]);
+
+        $response->assertCreated();
+        $this->assertEquals(100000, $response->json('data.subtotal'));
+        $this->assertEquals(0, $response->json('data.diskon_grosir'));
+    }
+
+    public function test_is_grosir_true_applies_wholesale_discount(): void
+    {
+        $this->product->update([
+            'harga_jual' => 10000,
+            'harga_grosir' => 8000,
+            'min_qty_grosir' => 5,
+            'is_grosir' => true,
+            'stok' => 100
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/transactions', [
+                'metode_pembayaran' => 'cash',
+                'cash_received' => 80000,
+                'items' => [
+                    ['product_uid' => $this->product->uid, 'quantity' => 10], // 80000
+                ],
+            ]);
+
+        $response->assertCreated();
+        $this->assertEquals(100000, $response->json('data.subtotal')); // (10000 * 10) base subtotal per item
+        $this->assertEquals(20000, $response->json('data.diskon_grosir')); // (10000 * 10) - 80000
     }
 }

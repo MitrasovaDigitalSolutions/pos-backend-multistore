@@ -58,6 +58,7 @@ class ProductObserver
                     'margin' => $product->margin ?? 0,
                     'harga_grosir' => $product->harga_grosir,
                     'min_qty_grosir' => $product->min_qty_grosir,
+                    'is_grosir' => $product->is_grosir ?? true,
                     'status' => 'active',
                 ]
             );
