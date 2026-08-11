@@ -46,4 +46,8 @@ class CentralReportController extends Controller
     {
         return $this->printService->printCentralStores($request);
     }
+    public function printProducts(Request $request)
+    {
+        return $this->printService->printCentralProducts($request);
+    }
 }
