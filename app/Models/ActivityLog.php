@@ -46,6 +46,7 @@ class ActivityLog extends Model
         'Brand' => ['inventori'],
         'StockMovement' => ['inventori'],
         'StockOpname' => ['inventori'],
+        'StockTransfer' => ['transfer','inventori'],
         'Expense' => ['pengeluaran'],
         'CashAccount' => ['kas'],
         'ManualJournal' => ['akuntansi'],
