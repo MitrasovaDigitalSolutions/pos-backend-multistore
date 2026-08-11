@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class StockTransferGlTest extends TestCase
@@ -175,6 +176,30 @@ class StockTransferGlTest extends TestCase
             $rows = GeneralLedger::get();
             $this->assertEqualsWithDelta($rows->sum('credit'), $rows->sum('debit'), 0.01, "store {$uid} balanced");
         }
+    }
+
+    /** Receive must reject a received qty that exceeds the shipped qty. */
+    public function test_receive_cannot_exceed_shipped_quantity(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore($this->storeA);
+
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+
+        $transfer = StockTransfer::first();
+        $item = $transfer->items()->first();
+        $this->service()->finalize($transfer);
+
+        $this->bindStore($this->storeB);
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Jumlah diterima tidak boleh melebihi jumlah dikirim.');
+        $this->service()->receiveItem($transfer, $item, [
+            'status' => 'received',
+            'kuantitas_diterima' => 11,
+        ]);
     }
 
     /** Regression: cancelling a draft must NOT inflate source stock (never decremented). */

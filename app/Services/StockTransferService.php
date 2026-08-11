@@ -267,6 +267,12 @@ class StockTransferService
                         : (float) $item->kuantitas;
                     $diterima = max($diterima, 0);
 
+                    if ($diterima > (float) $item->kuantitas) {
+                        throw ValidationException::withMessages([
+                            "kuantitas_diterima" => ['Jumlah diterima tidak boleh melebihi jumlah dikirim.'],
+                        ]);
+                    }
+
                     if ($diterima < (float) $item->kuantitas) {
                         if (!in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
                             throw ValidationException::withMessages([
