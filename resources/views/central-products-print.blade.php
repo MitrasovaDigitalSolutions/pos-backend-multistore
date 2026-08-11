@@ -109,7 +109,7 @@
                 <td style="width: 13%"></td>
                 <td style="width: 27%" class="text-right">TOTAL SEMUA CABANG</td>
                 <td style="width: 12%"></td>
-                <td style="width: 7%" class="text-center">{{ number_format((int) $totals['sku_count'], 0, ',', '.') }} SKU</td>
+                <td style="width: 7%" class="text-center"></td>
                 <td style="width: 8%" class="text-right tabular-nums">{{ $formatQty($totals['total_qty']) }}</td>
                 <td style="width: 10%"></td>
                 <td style="width: 10%"></td>
