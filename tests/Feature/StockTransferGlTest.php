@@ -36,9 +36,6 @@ class StockTransferGlTest extends TestCase
     {
         parent::setUp();
 
-        // ponytail: sqlite has no initcap(); register it so categoryBreakdown() queries run in tests
-        DB::connection()->getPdo()->sqliteCreateFunction('initcap', fn ($s) => $s === null ? null : ucwords(strtolower($s)));
-
         $this->seed(RolePermissionSeeder::class);
 
         $this->admin = User::create([
