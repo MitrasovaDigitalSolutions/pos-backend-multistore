@@ -33,6 +33,7 @@ class AppSetting extends Model
     public const PRINTER_ID = 'printer_id';
     public const HPP_ADJUSTMENT_METHOD = 'hpp_adjustment_method';
     public const BRANCH_CAN_CREATE_PRODUCT = 'branch_can_create_product';
+    public const CASH_IN_OUT_ENABLED = 'cash_in_out_enabled';
 
     protected $fillable = [
         'key',
@@ -131,6 +132,12 @@ class AppSetting extends Model
             self::BRANCH_CAN_CREATE_PRODUCT => [
                 'label' => 'Pembuatan Barang di Toko Cabang',
                 'description' => 'Apakah toko cabang diizinkan membuat master produk baru (true/false). Toko pusat selalu diizinkan.',
+                'group_name' => 'general',
+                'default' => 'true',
+            ],
+            self::CASH_IN_OUT_ENABLED => [
+                'label' => 'Cash In / Cash Out di Kasir',
+                'description' => 'Apakah kasir dapat mencatat cash in / cash out pada sesi laci kas (true/false).',
                 'group_name' => 'general',
                 'default' => 'true',
             ],

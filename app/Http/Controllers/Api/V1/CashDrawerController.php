@@ -158,6 +158,7 @@ class CashDrawerController extends Controller
     public function cashIn(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
         StoreContext::assertOwns($session_uid);
+        $this->abortUnlessCashInOutAllowed();
 
         $session = $session_uid;
         $validated = $request->validate([
@@ -225,6 +226,7 @@ class CashDrawerController extends Controller
     public function cashOut(Request $request, CashDrawerSession $session_uid): JsonResponse
     {
         StoreContext::assertOwns($session_uid);
+        $this->abortUnlessCashInOutAllowed();
 
         $session = $session_uid;
         $validated = $request->validate([
@@ -446,6 +448,19 @@ class CashDrawerController extends Controller
         }
 
         abort(403, 'Anda tidak memiliki akses ke cash drawer ini.');
+    }
+
+    private function abortUnlessCashInOutAllowed(): void
+    {
+        if (!StoreContext::enabled()) {
+            return;
+        }
+
+        $allowed = AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::CASH_IN_OUT_ENABLED)
+            ->value('value') ?? 'true';
+
+        abort_unless($allowed === 'true', 403, 'Pencatatan cash in / cash out tidak diizinkan.');
     }
 
     private function getRegisterCashAccountUid(): string

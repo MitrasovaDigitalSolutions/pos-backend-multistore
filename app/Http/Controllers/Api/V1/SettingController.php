@@ -66,7 +66,7 @@ class SettingController extends Controller
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        if ($key !== AppSetting::BRANCH_CAN_CREATE_PRODUCT) {
+        if (!in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
             StoreContext::assertOwns($setting);
         }
 
@@ -82,7 +82,7 @@ class SettingController extends Controller
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
-            } elseif ($key === AppSetting::POINT_SYSTEM_ENABLED || $key === AppSetting::BRANCH_CAN_CREATE_PRODUCT) {
+            } elseif (in_array($key, [AppSetting::POINT_SYSTEM_ENABLED, AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
                 $valueRules[] = \Illuminate\Validation\Rule::in(['true', 'false']);
             }
             $validated = $request->validate([
@@ -115,7 +115,7 @@ class SettingController extends Controller
         // Setting global (tanpa store_uid) hidup di row store_uid=null,
         // supaya berlaku untuk semua toko dan bisa dibaca semua user.
         $query = AppSetting::query()->withoutGlobalScope('store');
-        if ($key === AppSetting::BRANCH_CAN_CREATE_PRODUCT) {
+        if (in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
             $query->whereNull('store_uid');
         }
 
