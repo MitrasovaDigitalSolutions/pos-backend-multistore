@@ -24,10 +24,11 @@
             </div>
         </td>
         <td class="report-info-cell">
-            <h1 class="report-title">LAPORAN TERPUSAT</h1>
+            <h1 class="report-title">LAPORAN STOK TERPUSAT</h1>
             <div class="report-meta">
                 <div class="meta-item"><span class="meta-label">Laporan:</span> Produk per Cabang</div>
                 <div class="meta-item"><span class="meta-label">Jumlah Cabang:</span> {{ $totals['stores_count'] }}</div>
+                <div class="meta-item"><span class="meta-label">Jumlah SKU:</span> {{ number_format((int) $totals['sku_count'], 0, ',', '.') }}</div>
                 <div class="meta-item"><span class="meta-label">Tgl Cetak:</span> {{ now()->format('d/m/Y H:i') }}</div>
             </div>
         </td>
@@ -107,7 +108,7 @@
                 <td style="width: 13%"></td>
                 <td style="width: 27%" class="text-right">TOTAL SEMUA CABANG</td>
                 <td style="width: 12%"></td>
-                <td style="width: 7%" class="text-center"></td>
+                <td style="width: 7%" class="text-center">{{ number_format((int) $totals['sku_count'], 0, ',', '.') }} SKU</td>
                 <td style="width: 8%" class="text-right tabular-nums">{{ $formatQty($totals['total_qty']) }}</td>
                 <td style="width: 10%"></td>
                 <td style="width: 10%"></td>
