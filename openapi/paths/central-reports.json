@@ -275,80 +275,6 @@
             }
         }
     },
-    "/api/v1/reports/central/print/stores": {
-        "get": {
-            "tags": [
-                "Central Reports"
-            ],
-            "summary": "Print per-store comparison (PDF)",
-            "description": "Streams a PDF of the per-store comparison table (sales, profit, expenses, inventory) aggregated across all branches. Restricted to view_reports permission. No X-Store-UID header required. Defaults to landscape orientation for the wide comparison table.",
-            "security": [
-                {
-                    "BearerAuth": []
-                }
-            ],
-            "parameters": [
-                {
-                    "$ref": "#/components/parameters/FromDate"
-                },
-                {
-                    "$ref": "#/components/parameters/ToDate"
-                },
-                {
-                    "name": "stores",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                        "type": "string",
-                        "example": "store-a,store-b"
-                    },
-                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
-                },
-                {
-                    "name": "paper_size",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                        "type": "string",
-                        "enum": [
-                            "A4",
-                            "Letter",
-                            "F4"
-                        ],
-                        "default": "A4"
-                    },
-                    "description": "Paper size format."
-                },
-                {
-                    "name": "orientation",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                        "type": "string",
-                        "enum": [
-                            "portrait",
-                            "landscape"
-                        ],
-                        "default": "landscape"
-                    },
-                    "description": "Layout orientation (default landscape for the wide comparison table)."
-                }
-            ],
-            "responses": {
-                "200": {
-                    "description": "PDF document returned.",
-                    "content": {
-                        "application/pdf": {
-                            "schema": {
-                                "type": "string",
-                                "format": "binary"
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    },
     "/api/v1/reports/central/sales-trend": {
         "get": {
             "tags": [
@@ -576,6 +502,148 @@
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/print/stores": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Print per-store comparison (PDF)",
+            "description": "Streams a PDF of the per-store comparison table (sales, profit, expenses, inventory) aggregated across all branches. Restricted to view_reports permission. No X-Store-UID header required. Defaults to landscape orientation for the wide comparison table.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/FromDate"
+                },
+                {
+                    "$ref": "#/components/parameters/ToDate"
+                },
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                },
+                {
+                    "name": "paper_size",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "A4",
+                            "Letter",
+                            "F4"
+                        ],
+                        "default": "A4"
+                    },
+                    "description": "Paper size format."
+                },
+                {
+                    "name": "orientation",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "portrait",
+                            "landscape"
+                        ],
+                        "default": "landscape"
+                    },
+                    "description": "Layout orientation (default landscape for the wide comparison table)."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "PDF document returned.",
+                    "content": {
+                        "application/pdf": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/print/products": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Print all products per store (PDF)",
+            "description": "Streams a PDF listing every product per branch — including zero-stock products — with per-store stock and prices. Restricted to view_reports permission. No X-Store-UID header required. Defaults to landscape orientation for the wide product table.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                },
+                {
+                    "name": "paper_size",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "A4",
+                            "Letter",
+                            "F4"
+                        ],
+                        "default": "A4"
+                    },
+                    "description": "Paper size format."
+                },
+                {
+                    "name": "orientation",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "portrait",
+                            "landscape"
+                        ],
+                        "default": "landscape"
+                    },
+                    "description": "Layout orientation (default landscape for the wide product table)."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "PDF document returned.",
+                    "content": {
+                        "application/pdf": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
                             }
                         }
                     }

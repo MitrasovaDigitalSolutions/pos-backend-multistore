@@ -209,7 +209,9 @@ Route::prefix('v1')->group(function () {
         Route::get('stores', [CentralReportController::class, 'stores']);
         Route::get('sales-trend', [CentralReportController::class, 'salesTrend']);
         Route::get('inventory', [CentralReportController::class, 'inventory']);
+        Route::get('products', [CentralReportController::class, 'products']);
         Route::get('print/stores', [CentralReportController::class, 'printStores']);
+        Route::get('print/products', [CentralReportController::class, 'printProducts']);
     });
 
     // Transaction & Report Management Routes (V1)

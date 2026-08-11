@@ -309,6 +309,90 @@ class CentralReportService
             'status' => 'success',
         ], 200);
     }
+    public function productsPerStore(Request $request): JsonResponse
+    {
+        $data = $this->getProductsPerStoreData($request);
+
+        return response()->json([
+            'data' => [
+                'stores' => $data['stores'],
+                'totals' => $data['totals'],
+            ],
+            'message' => 'Daftar produk per cabang berhasil diambil.',
+            'status' => 'success',
+        ], 200);
+    }
+    public function getProductsPerStoreData(Request $request): array
+    {
+        $stores = $this->resolveStores($request);
+        $storeUids = $stores->pluck('uid')->all();
+
+        // Single query for every branch — no stok > 0 filter, no is_jasa filter.
+        $rows = ProductStore::withoutGlobalScope('store')
+            ->join('products', 'product_stores.product_uid', '=', 'products.uid')
+            ->whereIn('product_stores.store_uid', $storeUids)
+            ->orderBy('products.nama')
+            ->get([
+                'product_stores.store_uid',
+                'product_stores.stok',
+                'product_stores.harga_beli',
+                'product_stores.harga_jual',
+                'product_stores.status',
+                'products.uid as product_uid',
+                'products.nama',
+                'products.barcode',
+                'products.merek',
+                'products.is_jasa',
+            ])
+            ->groupBy('store_uid');
+
+        $storeRows = $stores
+            ->map(function (Store $store) use ($rows) {
+                $items = ($rows->get($store->uid) ?? collect())
+                    ->map(function ($row) {
+                        $stok = (float) $row->stok;
+                        $hargaBeli = (int) $row->harga_beli;
+
+                        return [
+                            'product_uid' => $row->product_uid,
+                            'nama' => $row->nama,
+                            'barcode' => $row->barcode,
+                            'merek' => $row->merek,
+                            'is_jasa' => (bool) $row->is_jasa,
+                            'status' => $row->status,
+                            'stok' => $stok,
+                            'harga_beli' => $hargaBeli,
+                            'harga_jual' => (int) $row->harga_jual,
+                            'nilai_stok' => (int) round($stok * $hargaBeli),
+                        ];
+                    })
+                    ->values();
+
+                return [
+                    'store_uid' => $store->uid,
+                    'store_name' => $store->nama,
+                    'is_central' => (bool) $store->is_central,
+                    'products' => $items,
+                    'totals' => [
+                        'sku_count' => $items->count(),
+                        'total_qty' => (float) $items->sum('stok'),
+                        'stock_value' => (int) $items->sum('nilai_stok'),
+                    ],
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'stores' => $storeRows,
+            'totals' => [
+                'stores_count' => count($storeRows),
+                'sku_count' => (int) collect($storeRows)->sum(fn (array $s) => $s['totals']['sku_count']),
+                'total_qty' => (float) collect($storeRows)->sum(fn (array $s) => $s['totals']['total_qty']),
+                'stock_value' => (int) collect($storeRows)->sum(fn (array $s) => $s['totals']['stock_value']),
+            ],
+        ];
+    }
 
     // ---------------------------------------------------------------------
     // Helpers
