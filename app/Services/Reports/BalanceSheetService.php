@@ -506,15 +506,19 @@ class BalanceSheetService
         $rows = $query->groupBy('st.store_uid_source', 'src.nama', 'st.store_uid_destination', 'dst.nama')->get();
 
         // ponytail: fold both directions into ONE row per store pair ("A ↔ B") but keep
-        // each direction's debit/credit visible: debit = sum of positive net legs,
-        // credit = sum of negative net legs, amount = net balance. Pair key is
-        // uid-sorted so prev/curr period merges stay stable; display names are
+        // each direction's debit/credit visible: debit = total Dr to 1-1350 for the pair
+        // (stock sent), credit = total Cr to 1-1350 (stock received), amount = net balance.
+        // A pair whose transfer was fully sent AND received in the period nets to zero but
+        // must stay visible (debit == credit) so the row total matches the account header.
+        // Pair key is uid-sorted so prev/curr period merges stay stable; display names are
         // alphabetized so the label reads "Toko A ↔ Toko B" deterministically.
         $result = [];
         $index = [];
         foreach ($rows as $row) {
-            $amount = (float) $row->d - (float) $row->c;
-            if (abs($amount) < 0.5) continue;
+            $d = (float) $row->d;
+            $c = (float) $row->c;
+            $amount = $d - $c;
+            if (abs($d) < 0.5 && abs($c) < 0.5) continue;
             $a = (string) $row->store_uid_source;
             $b = (string) $row->store_uid_destination;
             $key = $a <= $b ? $a . '|' . $b : $b . '|' . $a;
@@ -525,8 +529,8 @@ class BalanceSheetService
                 $index[$key] = count($result);
                 $result[] = ['store_uid' => $key, 'store_name' => $display, 'debit' => 0.0, 'credit' => 0.0, 'amount' => 0.0];
             }
-            $result[$index[$key]]['debit'] += max($amount, 0.0);
-            $result[$index[$key]]['credit'] += max(-$amount, 0.0);
+            $result[$index[$key]]['debit'] += $d;
+            $result[$index[$key]]['credit'] += $c;
             $result[$index[$key]]['amount'] += $amount;
         }
         usort($result, fn($a, $b) => strcmp($a['store_name'], $b['store_name']));
@@ -544,10 +548,15 @@ class BalanceSheetService
         foreach ($allUids as $uid) {
             $p = $prevMap[$uid] ?? null;
             $c = $currMap[$uid] ?? null;
+            $prev = (int) round($p['amount'] ?? 0);
+            $curr = (int) round($c['amount'] ?? 0);
+            // ponytail: print only carries balances — a pair whose transfer was fully
+            // sent+received nets to 0 in both periods and has nothing to print.
+            if ($prev === 0 && $curr === 0) continue;
             $result[] = [
                 'store_name' => $c['store_name'] ?? $p['store_name'] ?? 'Tanpa Toko',
-                'prev' => (int) round($p['amount'] ?? 0),
-                'curr' => (int) round($c['amount'] ?? 0),
+                'prev' => $prev,
+                'curr' => $curr,
             ];
         }
         usort($result, fn($a, $b) => strcmp($a['store_name'], $b['store_name']));

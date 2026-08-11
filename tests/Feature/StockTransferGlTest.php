@@ -310,6 +310,63 @@ class StockTransferGlTest extends TestCase
         $this->assertEquals(80000, $apiRow['detail'][0]['amount']);
     }
 
+    /** A pair whose opposite routes have EQUAL value (sent 100.000, received 100.000)
+     *  nets to zero but must stay visible (debit == credit) so the pair detail totals
+     *  match the account header. Regression for the header-vs-detail mismatch report. */
+    public function test_completed_transfer_stays_visible_in_detail(): void
+    {
+        $this->actingAs($this->admin);
+
+        // A -> B: 10 x 10.000 = 100.000
+        $this->bindStore($this->storeA);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeB->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $t1 = StockTransfer::where('store_uid_source', $this->storeA->uid)->firstOrFail();
+        $this->service()->finalize($t1);
+
+        // B -> A: same value 100.000 so the pair nets to exactly 0 from A's books.
+        $this->bindStore($this->storeB);
+        $this->service()->receiveItem($t1, $t1->items()->first(), [
+            'status' => 'received',
+            'kuantitas_diterima' => 10,
+        ]);
+        $this->service()->create([
+            'store_uid_destination' => $this->storeA->uid,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 10]],
+        ]);
+        $t2 = StockTransfer::where('store_uid_source', $this->storeB->uid)->firstOrFail();
+        $this->service()->finalize($t2);
+
+        $this->bindStore($this->storeA);
+        $this->service()->receiveItem($t2, $t2->items()->first(), [
+            'status' => 'received',
+            'kuantitas_diterima' => 10,
+        ]);
+
+        $res = app(BalanceSheetService::class)->balanceSheet(
+            Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()])
+        );
+        $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
+        $this->assertNotNull($apiRow);
+        $this->assertCount(1, $apiRow['detail'], 'fully completed transfer must stay in detail');
+        $this->assertEquals('Toko A ↔ Toko B', $apiRow['detail'][0]['kategori']);
+        $this->assertEquals(100000, $apiRow['detail'][0]['debit']);
+        $this->assertEquals(100000, $apiRow['detail'][0]['credit']);
+        $this->assertEquals(0, $apiRow['detail'][0]['amount']);
+        $this->assertEqualsWithDelta($apiRow['debit'], array_sum(array_column($apiRow['detail'], 'debit')), 0.01);
+        $this->assertEqualsWithDelta($apiRow['credit'], array_sum(array_column($apiRow['detail'], 'credit')), 0.01);
+
+        // Print path: the net-zero pair means 1-1350 has no balance to print, so the
+        // row is omitted entirely (kept clean instead of a 0/0 detail sub-row).
+        $data = app(BalanceSheetService::class)->getBalanceSheetData(
+            Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()])
+        );
+        $printRow = collect($data['assets'])->firstWhere('kode', '1-1350');
+        $this->assertNull($printRow, 'net-zero pair must not clutter the print output');
+    }
+
     /** Backfill opening balance must value inventory from product_stores (multistore), not products.stok (stays 0). */
     public function test_backfill_opening_balance_uses_product_stores_inventory(): void
     {
