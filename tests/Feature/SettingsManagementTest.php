@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\AppSetting;
 use App\Models\CashAccount;
+use App\Models\Store;
 use App\Models\User;
+use App\Support\StoreContext;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SettingsManagementTest extends TestCase
@@ -110,5 +113,76 @@ class SettingsManagementTest extends TestCase
         $this->actingAs($this->cashierUser, 'sanctum')
             ->getJson('/api/v1/settings/' . AppSetting::APP_NAME)
             ->assertOk();
+    }
+
+    public function test_global_setting_legacy_row_is_normalized_and_not_duplicated(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->adminUser->stores()->attach($store->uid);
+
+        // Simulasi row global yang terlanjur tersimpan dengan store_uid terisi
+        // (dulu dibuat oleh creating hook BelongsToStore saat firstOrCreate).
+        AppSetting::withoutGlobalScope('store')->create([
+            'key' => AppSetting::BRANCH_CAN_CREATE_PRODUCT,
+            'store_uid' => $store->uid,
+            'label' => 'Pembuatan Barang di Toko Cabang',
+            'description' => 'desc',
+            'group_name' => 'general',
+            'value_type' => 'string',
+            'value' => 'true',
+        ]);
+
+        // Panggilan ganda (auto-seed di index) tidak boleh duplicate key violation.
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonFragment(['key' => AppSetting::BRANCH_CAN_CREATE_PRODUCT]);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/settings')
+            ->assertOk();
+
+        // Harusnya tersisa 1 row global (store_uid null).
+        $rows = AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::BRANCH_CAN_CREATE_PRODUCT)
+            ->get();
+        $this->assertCount(1, $rows);
+        $this->assertNull($rows->first()->store_uid);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
+    public function test_update_global_setting_when_store_context_enabled(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->adminUser->stores()->attach($store->uid);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->patchJson('/api/v1/settings/' . AppSetting::BRANCH_CAN_CREATE_PRODUCT, [
+                'value' => 'false',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.value', 'false');
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->patchJson('/api/v1/settings/' . AppSetting::BRANCH_CAN_CREATE_PRODUCT, [
+                'value' => 'true',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.value', 'true');
+
+        $rows = AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::BRANCH_CAN_CREATE_PRODUCT)
+            ->get();
+        $this->assertCount(1, $rows);
+        $this->assertNull($rows->first()->store_uid);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
     }
 }

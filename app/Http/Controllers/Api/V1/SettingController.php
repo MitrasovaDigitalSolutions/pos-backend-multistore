@@ -7,6 +7,8 @@ use App\Models\AppSetting;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class SettingController extends Controller
 {
@@ -114,17 +116,48 @@ class SettingController extends Controller
 
         // Setting global (tanpa store_uid) hidup di row store_uid=null,
         // supaya berlaku untuk semua toko dan bisa dibaca semua user.
-        $query = AppSetting::query()->withoutGlobalScope('store');
         if (in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
-            $query->whereNull('store_uid');
+            return $this->findOrCreateGlobalSetting($key, $definition);
         }
 
-        return $query->firstOrCreate(
+        return AppSetting::query()->withoutGlobalScope('store')->firstOrCreate(
             ['key' => $key],
             array_merge($definition, [
                 'value_type' => 'string',
                 'value' => $definition['default'] ?? null,
             ])
         );
+    }
+
+    /**
+     * Ponytail: creating hook BelongsToStore mengisi store_uid dari StoreContext,
+     * sehingga firstOrCreate biasa menyimpan row "global" sebagai (key, store_uid).
+     * Pemanggilan berikutnya (query whereNull tidak ketemu) → duplicate key violation.
+     * Di sini: normalisasi row yang terlanjur terisi store_uid jadi null, atau buat
+     * via saveQuietly supaya creating hook tidak ikut jalan.
+     */
+    private function findOrCreateGlobalSetting(string $key, array $definition): AppSetting
+    {
+        $existing = AppSetting::withoutGlobalScope('store')->where('key', $key)->first();
+
+        if ($existing) {
+            if ($existing->store_uid !== null) {
+                AppSetting::withoutGlobalScope('store')
+                    ->where('uid', $existing->uid)
+                    ->update(['store_uid' => null]);
+            }
+
+            return $existing->fresh();
+        }
+
+        $setting = new AppSetting(array_merge($definition, [
+            'value_type' => 'string',
+            'value' => $definition['default'] ?? null,
+        ]));
+        $setting->key = $key;
+        $setting->store_uid = null;
+        $setting->saveQuietly();
+
+        return $setting;
     }
 }
