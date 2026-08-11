@@ -12,11 +12,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('products', function (Blueprint $table) {
-            $table->boolean('is_grosir')->default(true)->after('min_qty_grosir');
+            $table->boolean('is_grosir')->default(false)->after('min_qty_grosir');
         });
 
         Schema::table('product_stores', function (Blueprint $table) {
-            $table->boolean('is_grosir')->default(true)->after('min_qty_grosir');
+            $table->boolean('is_grosir')->default(false)->after('min_qty_grosir');
         });
     }
 

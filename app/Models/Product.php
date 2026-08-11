@@ -242,7 +242,7 @@ class Product extends Model
                 'harga_beli_avg' => $this->harga_beli_avg,
                 'harga_grosir' => $this->harga_grosir,
                 'min_qty_grosir' => $this->min_qty_grosir,
-                'is_grosir' => $this->is_grosir ?? true,
+                'is_grosir' => $this->is_grosir ?? false,
                 'margin' => $this->margin ?? 0,
                 'status' => 'active',
             ]

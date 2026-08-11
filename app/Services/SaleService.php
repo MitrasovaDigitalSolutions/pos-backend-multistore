@@ -179,7 +179,7 @@ class SaleService
                 $hargaGrosir = 0;
                 $grosirAktif = false;
                 if (!$product->is_jasa) {
-                    $isGrosirEnabled = (bool) ($ps->is_grosir ?? $product->is_grosir ?? true);
+                    $isGrosirEnabled = (bool) ($ps->is_grosir ?? $product->is_grosir ?? false);
                     $minQtyGrosir = (int) ($ps?->min_qty_grosir ?? $product->min_qty_grosir);
                     $hargaGrosir = (int) ($ps?->harga_grosir ?? $product->harga_grosir);
                     if ($isGrosirEnabled && $minQtyGrosir >= 2 && $qty >= $minQtyGrosir && $hargaGrosir > 0 && $hargaGrosir < $hargaSatuan) {
