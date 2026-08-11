@@ -19,22 +19,20 @@
             @if($storePhone)
                 <div class="company-address">Telp: {{ $storePhone }}</div>
             @endif
+            <div style="font-size: 9px; color: #4b6b5d; margin-bottom: 2px;">
+                Daftar seluruh produk per cabang — termasuk produk dengan stok 0 (kondisi stok saat ini).
+            </div>
         </td>
         <td class="report-info-cell">
             <h1 class="report-title">LAPORAN TERPUSAT</h1>
             <div class="report-meta">
                 <div class="meta-item"><span class="meta-label">Laporan:</span> Produk per Cabang</div>
                 <div class="meta-item"><span class="meta-label">Jumlah Cabang:</span> {{ $totals['stores_count'] }}</div>
-                <div class="meta-item"><span class="meta-label">Jumlah SKU:</span> {{ number_format((int) $totals['sku_count'], 0, ',', '.') }}</div>
                 <div class="meta-item"><span class="meta-label">Tgl Cetak:</span> {{ now()->format('d/m/Y H:i') }}</div>
             </div>
         </td>
     </tr>
 </table>
-
-<div style="font-size: 9px; color: #4b6b5d; margin-bottom: 2px;">
-    Daftar seluruh produk per cabang — termasuk produk dengan stok 0 (kondisi stok saat ini).
-</div>
 
 @forelse($stores as $store)
     <table class="report-table" style="margin-top: 18px;">

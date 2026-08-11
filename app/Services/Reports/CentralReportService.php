@@ -374,7 +374,6 @@ class CentralReportService
                     'is_central' => (bool) $store->is_central,
                     'products' => $items,
                     'totals' => [
-                        'sku_count' => $items->count(),
                         'total_qty' => (float) $items->sum('stok'),
                         'stock_value' => (int) $items->sum('nilai_stok'),
                     ],
@@ -387,7 +386,6 @@ class CentralReportService
             'stores' => $storeRows,
             'totals' => [
                 'stores_count' => count($storeRows),
-                'sku_count' => (int) collect($storeRows)->sum(fn (array $s) => $s['totals']['sku_count']),
                 'total_qty' => (float) collect($storeRows)->sum(fn (array $s) => $s['totals']['total_qty']),
                 'stock_value' => (int) collect($storeRows)->sum(fn (array $s) => $s['totals']['stock_value']),
             ],
