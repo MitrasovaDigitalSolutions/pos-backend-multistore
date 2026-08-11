@@ -74,7 +74,7 @@ class StockTransferController extends Controller
         return $this->responsePaginated($this->transferQuery($request, 'incoming', $request->input('status')));
     }
 
-    public function returns(Request $request): JsonResponse
+    public function validations(Request $request): JsonResponse
     {
         return $this->responsePaginated($this->transferQuery($request, 'outgoing', 'menunggu_validasi'));
     }
