@@ -505,9 +505,11 @@ class BalanceSheetService
 
         $rows = $query->groupBy('st.store_uid_source', 'src.nama', 'st.store_uid_destination', 'dst.nama')->get();
 
-        // ponytail: fold both directions into ONE net row per store pair ("A ↔ B").
-        // Pair key is uid-sorted so prev/curr period merges stay stable; display
-        // names are alphabetized so the label reads "Toko A ↔ Toko B" deterministically.
+        // ponytail: fold both directions into ONE row per store pair ("A ↔ B") but keep
+        // each direction's debit/credit visible: debit = sum of positive net legs,
+        // credit = sum of negative net legs, amount = net balance. Pair key is
+        // uid-sorted so prev/curr period merges stay stable; display names are
+        // alphabetized so the label reads "Toko A ↔ Toko B" deterministically.
         $result = [];
         $index = [];
         foreach ($rows as $row) {
@@ -521,8 +523,10 @@ class BalanceSheetService
             $display = $names[0] . ' ↔ ' . $names[1];
             if (!isset($index[$key])) {
                 $index[$key] = count($result);
-                $result[] = ['store_uid' => $key, 'store_name' => $display, 'amount' => 0.0];
+                $result[] = ['store_uid' => $key, 'store_name' => $display, 'debit' => 0.0, 'credit' => 0.0, 'amount' => 0.0];
             }
+            $result[$index[$key]]['debit'] += max($amount, 0.0);
+            $result[$index[$key]]['credit'] += max(-$amount, 0.0);
             $result[$index[$key]]['amount'] += $amount;
         }
         usort($result, fn($a, $b) => strcmp($a['store_name'], $b['store_name']));
@@ -555,11 +559,13 @@ class BalanceSheetService
     {
         $result = [];
         foreach ($rows as $row) {
-            if (abs($row['amount']) < 0.01) continue;
+            // Keep a pair row visible as long as ANY activity exists (debit or credit),
+            // even when the two directions net out to zero.
+            if (abs($row['debit']) + abs($row['credit']) < 0.01) continue;
             $result[] = [
                 'kategori' => $row['store_name'],
-                'debit' => $row['amount'] > 0 ? (float) $row['amount'] : 0,
-                'credit' => $row['amount'] < 0 ? -1 * (float) $row['amount'] : 0,
+                'debit' => (float) $row['debit'],
+                'credit' => (float) $row['credit'],
                 'amount' => (float) $row['amount'],
             ];
         }

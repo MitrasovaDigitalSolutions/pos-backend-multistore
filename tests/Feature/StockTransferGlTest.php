@@ -273,6 +273,16 @@ class StockTransferGlTest extends TestCase
         $this->assertCount(1, $row['detail'], 'both directions must fold into one net pair row');
         $this->assertEquals('Toko A ↔ Toko B', $row['detail'][0]['store_name']);
         $this->assertEquals(80000, $row['detail'][0]['curr']); // 100.000 - 20.000
+
+        // API payload keeps each leg's debit/credit visible inside the one pair row.
+        $res = app(BalanceSheetService::class)->balanceSheet($request);
+        $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
+        $this->assertNotNull($apiRow);
+        $this->assertCount(1, $apiRow['detail']);
+        $this->assertEquals('Toko A ↔ Toko B', $apiRow['detail'][0]['kategori']);
+        $this->assertEquals(100000, $apiRow['detail'][0]['debit']); // leg A -> B
+        $this->assertEquals(20000, $apiRow['detail'][0]['credit']); // leg B -> A
+        $this->assertEquals(80000, $apiRow['detail'][0]['amount']);
     }
 
     /** Backfill opening balance must value inventory from product_stores (multistore), not products.stok (stays 0). */
