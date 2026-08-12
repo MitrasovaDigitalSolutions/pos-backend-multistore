@@ -121,11 +121,21 @@ class ConsignmentController extends Controller
 
         $payments = $query->paginate($request->integer('per_page', 15));
 
-        return $this->responsePaginated($payments);
-    }
-
-    public function outstanding(Request $request): JsonResponse
-    {
-        return $this->consignmentService->outstanding($request);
+        // ponytail: satu endpoint untuk halaman pembayaran — riwayat bayar + daftar
+        // sesi yang masih berhutang (untuk dipilih dibayar). Frontend cukup satu fetch.
+        return response()->json([
+            'data' => [
+                'payments' => $payments->items(),
+                'outstanding' => $this->consignmentService->outstandingList(),
+            ],
+            'meta' => [
+                'current_page' => $payments->currentPage(),
+                'last_page' => $payments->lastPage(),
+                'per_page' => $payments->perPage(),
+                'total' => $payments->total(),
+            ],
+            'message' => 'OK',
+            'status' => 'success',
+        ]);
     }
 }

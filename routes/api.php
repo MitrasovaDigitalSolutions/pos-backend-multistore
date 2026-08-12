@@ -461,7 +461,6 @@ Route::prefix('v1')->group(function () {
             Route::get('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'show']);
             Route::get('receiving/{consignment_receiving_uid}/returnable-items', [ConsignmentController::class, 'returnableItems']);
             Route::get('payment', [ConsignmentController::class, 'paymentIndex']);
-            Route::get('outstanding', [ConsignmentController::class, 'outstanding']);
         });
         Route::middleware(['permission:manage_consignment'])->group(function () {
             Route::post('receiving', [ConsignmentController::class, 'store']);

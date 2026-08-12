@@ -460,7 +460,8 @@
             "tags": [
                 "Consignment"
             ],
-            "summary": "List pembayaran konsinyasi (KSP)",
+            "summary": "Halaman pembayaran konsinyasi: riwayat bayar (KSP) + daftar sesi berhutang",
+            "description": "Satu endpoint untuk halaman pembayaran. Response data.payments = riwayat pembayaran (paginated), data.outstanding = sesi konsinyasi yang masih punya sisa hutang > 0 (untuk dipilih dibayar).",
             "security": [
                 {
                     "BearerAuth": []
@@ -468,30 +469,42 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Success"
-                }
-            }
-        }
-    },
-    "/api/v1/consignment/outstanding": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
-        "get": {
-            "tags": [
-                "Consignment"
-            ],
-            "summary": "Daftar sesi konsinyasi dengan sisa hutang > 0 (untuk pembayaran)",
-            "security": [
-                {
-                    "BearerAuth": []
-                }
-            ],
-            "responses": {
-                "200": {
-                    "description": "Success"
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "payments": {
+                                                "type": "array",
+                                                "items": {
+                                                    "$ref": "#/components/schemas/ConsignmentPayment"
+                                                }
+                                            },
+                                            "outstanding": {
+                                                "type": "array",
+                                                "items": {
+                                                    "$ref": "#/components/schemas/ConsignmentReceiving"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "meta": {
+                                        "type": "object",
+                                        "properties": {
+                                            "current_page": { "type": "integer" },
+                                            "last_page": { "type": "integer" },
+                                            "per_page": { "type": "integer" },
+                                            "total": { "type": "integer" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
