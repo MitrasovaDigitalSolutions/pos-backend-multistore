@@ -11,6 +11,7 @@ use League\Flysystem\Filesystem;
 use Masbug\Flysystem\GoogleDriveAdapter;
 use App\Models\AppSetting;
 use App\Models\CashLedger;
+use App\Models\ConsignmentPayment;
 use App\Models\Expense;
 use App\Models\MemberPayment;
 use App\Models\PurchaseReturn;
@@ -18,6 +19,7 @@ use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\SupplierPayment;
+use App\Observers\ConsignmentPaymentObserver;
 use App\Observers\GeneralLedgerObserver;
 use App\Observers\MemberPaymentObserver;
 use App\Observers\SupplierPaymentObserver;
@@ -41,11 +43,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         SupplierPayment::observe(SupplierPaymentObserver::class);
+        ConsignmentPayment::observe(ConsignmentPaymentObserver::class);
 
         Sale::observe(GeneralLedgerObserver::class);
         Expense::observe(GeneralLedgerObserver::class);
         StockReceiving::observe(GeneralLedgerObserver::class);
         SupplierPayment::observe(GeneralLedgerObserver::class);
+        ConsignmentPayment::observe(GeneralLedgerObserver::class);
         MemberPayment::observe(GeneralLedgerObserver::class);
         MemberPayment::observe(MemberPaymentObserver::class);
         PurchaseReturn::observe(GeneralLedgerObserver::class);

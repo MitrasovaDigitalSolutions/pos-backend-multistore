@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
+use App\Models\ConsignmentPayment;
 use App\Models\Expense;
 use App\Models\GeneralLedger;
 use App\Models\MemberPayment;
@@ -212,12 +213,26 @@ class LedgerPostingService
         }
 
         $cogs = 0;
+        $cogsKonsinyasi = 0;
         foreach ($sale->items as $item) {
-            $cogs += (float) $item->harga_beli * (float) $item->kuantitas;
+            $itemCogs = (float) $item->harga_beli * (float) $item->kuantitas;
+            $cogs += $itemCogs;
+            // ponytail: konsinyasi diidentifikasi dari FK sesi (bukan flag boolean).
+            // HPP konsinyasi: Dr 5-1800 / Cr 2-1150 (off-book saat terima, hutang timbul saat laku).
+            if ($item->consignment_receiving_item_uid) {
+                $cogsKonsinyasi += $itemCogs;
+            }
         }
         if ($cogs > 0) {
             $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_cogs', '5-1800'), $date, $cogs, 0, 'sale', $sale->uid, $sale->nomor_transaksi . ' — HPP', $this->mappingUidForSlot('sale', 'sale_cogs'));
-            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_inventory', '1-1300'), $date, 0, $cogs, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Persediaan', $this->mappingUidForSlot('sale', 'sale_inventory'));
+
+            $cogsBiasa = $cogs - $cogsKonsinyasi;
+            if ($cogsBiasa > 0) {
+                $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_inventory', '1-1300'), $date, 0, $cogsBiasa, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Persediaan', $this->mappingUidForSlot('sale', 'sale_inventory'));
+            }
+            if ($cogsKonsinyasi > 0) {
+                $this->addLine($lines, $this->coaUidForSlot('consignment', 'sale_consignment_ap', '2-1150'), $date, 0, $cogsKonsinyasi, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Hutang konsinyasi', $this->mappingUidForSlot('consignment', 'sale_consignment_ap'));
+            }
         }
 
         // ponytail: stamp store_uid from source model for CLI backfill
@@ -264,6 +279,29 @@ class LedgerPostingService
             if ($withCash) {
                 $cashSlot = $this->cashSlot('payment', $payment->cash_account_uid);
                 $this->addLine($lines, $this->coaUidForSlot('supplier_payment', $cashSlot, $this->cashCoaUid($payment->cash_account_uid)), $date, 0, $amount, 'supplier_payment', $payment->uid, $payment->nomor_pembayaran . ' — Kas', $this->mappingUidForSlot('supplier_payment', $cashSlot));
+            }
+        }
+
+        foreach ($lines as &$ln) $ln['store_uid'] = $payment->store_uid;
+        return $lines;
+    }
+
+    public function consignmentPaymentLines(ConsignmentPayment $payment, bool $withCash = true): array
+    {
+        $lines = [];
+
+        if ($payment->status === 'void') {
+            return $lines;
+        }
+
+        $date = $payment->tanggal_bayar->toDateString();
+        $amount = (float) $payment->jumlah_bayar;
+
+        if ($amount > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('consignment_payment', 'consignment_payment_ap', '2-1150'), $date, $amount, 0, 'consignment_payment', $payment->uid, $payment->nomor_pembayaran . ' — Hutang konsinyasi', $this->mappingUidForSlot('consignment_payment', 'consignment_payment_ap'));
+            if ($withCash) {
+                $cashSlot = $this->cashSlot('consignment_payment', $payment->cash_account_uid);
+                $this->addLine($lines, $this->coaUidForSlot('consignment_payment', $cashSlot, $this->cashCoaUid($payment->cash_account_uid)), $date, 0, $amount, 'consignment_payment', $payment->uid, $payment->nomor_pembayaran . ' — Kas', $this->mappingUidForSlot('consignment_payment', $cashSlot));
             }
         }
 
@@ -360,8 +398,9 @@ class LedgerPostingService
         // ponytail: skip categories whose GL entries are posted by their own source models
         // (saleLines, expenseLines, supplierPaymentLines, etc.). cash_out is an Expense
         // variant whose GL is already posted by expenseLines — including it here would
-        // double-count the cash credit.
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out'], true)) {
+        // double-count the cash credit. consignment_payment is posted by
+        // consignmentPaymentLines (void payment is blocked, so no void variant exists).
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out'], true)) {
             return $lines;
         }
 
@@ -511,6 +550,7 @@ class LedgerPostingService
             $model instanceof Sale => $this->saleLines($model),
             $model instanceof StockReceiving => $this->stockReceivingLines($model),
             $model instanceof SupplierPayment => $this->supplierPaymentLines($model),
+            $model instanceof ConsignmentPayment => $this->consignmentPaymentLines($model),
             $model instanceof Expense => $this->expenseLines($model),
             $model instanceof MemberPayment => $this->memberPaymentLines($model),
             $model instanceof PurchaseReturn => $this->purchaseReturnLines($model),
@@ -523,6 +563,7 @@ class LedgerPostingService
             $model instanceof Sale => 'sale',
             $model instanceof StockReceiving => 'stock_receiving',
             $model instanceof SupplierPayment => 'supplier_payment',
+            $model instanceof ConsignmentPayment => 'consignment_payment',
             $model instanceof Expense => 'expense',
             $model instanceof MemberPayment => 'member_payment',
             $model instanceof PurchaseReturn => 'purchase_return',

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\TransactionController;
 use App\Http\Controllers\Api\V1\ReportController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\V1\ConsignmentController;
 
 // Auth Routes (V1)
 use App\Http\Controllers\Api\V1\UserController;
@@ -450,6 +451,27 @@ Route::prefix('v1')->group(function () {
             // Route::post('returns/{id}/finalize', [PurchaseReturnController::class, 'finalize']);
             Route::post('return/scan', [PurchaseReturnController::class, 'scan']);
             // Route::post('returns/scan', [PurchaseReturnController::class, 'scan']);
+        });
+    });
+
+    // 4b. Consignment (Konsinyasi)
+    Route::middleware(['auth:sanctum', 'store.context'])->prefix('consignment')->group(function () {
+        Route::middleware(['permission:view_consignment|manage_consignment'])->group(function () {
+            Route::get('receiving', [ConsignmentController::class, 'index']);
+            Route::get('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'show']);
+            Route::get('receiving/{consignment_receiving_uid}/returnable-items', [ConsignmentController::class, 'returnableItems']);
+            Route::get('payment', [ConsignmentController::class, 'paymentIndex']);
+            Route::get('outstanding', [ConsignmentController::class, 'outstanding']);
+        });
+        Route::middleware(['permission:manage_consignment'])->group(function () {
+            Route::post('receiving', [ConsignmentController::class, 'store']);
+            Route::put('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'update']);
+            Route::delete('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'destroy']);
+            Route::post('receiving/{consignment_receiving_uid}/complete', [ConsignmentController::class, 'complete']);
+            Route::post('receiving/{consignment_receiving_uid}/void', [ConsignmentController::class, 'void']);
+            Route::post('receiving/{consignment_receiving_uid}/payment', [ConsignmentController::class, 'payment']);
+            Route::post('receiving/compare-prices', [ConsignmentController::class, 'comparePrices']);
+            Route::post('receiving/scan', [ConsignmentController::class, 'scan']);
         });
     });
 

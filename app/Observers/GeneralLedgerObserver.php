@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\CashLedger;
+use App\Models\ConsignmentPayment;
 use App\Models\Expense;
 use App\Models\MemberPayment;
 use App\Models\PurchaseReturn;
@@ -66,6 +67,7 @@ class GeneralLedgerObserver
             $model instanceof Expense => 'expense',
             $model instanceof StockReceiving => 'stock_receiving',
             $model instanceof SupplierPayment => 'supplier_payment',
+            $model instanceof ConsignmentPayment => 'consignment_payment',
             $model instanceof MemberPayment => 'member_payment',
             $model instanceof PurchaseReturn => 'purchase_return',
             $model instanceof CashLedger => 'cash_ledger',

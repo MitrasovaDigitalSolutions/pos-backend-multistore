@@ -107,6 +107,10 @@
         {
             "name": "Stores",
             "description": "Multi-store management — store CRUD, user assignment, product-to-store assignment"
+        },
+        {
+            "name": "Consignment",
+            "description": "Konsinyasi (barang titipan): terima (KSG), jual (FIFO otomatis), bayar+retur sisa (KSP). Off-book saat terima/retur; hutang konsinyasi (2-1150) timbul saat barang laku."
         }
     ],
     "components": {

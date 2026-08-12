@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ActivityLog;
 use App\Models\CashDrawerSession;
+use App\Models\ConsignmentReceivingItem;
 use App\Models\Member;
 use App\Models\Product;
 use App\Models\Sale;
@@ -214,6 +215,12 @@ class SaleService
                     'diskon_item'    => $diskonItem ?? 0,
                 ];
             }
+
+            // Alokasi konsinyasi: item produk yang punya sesi konsinyasi terbuka
+            // di-set consignment_receiving_item_uid + harga_beli sesi (FIFO).
+            // ponytail: post-step terpisah dari loop create item — sale non-konsinyasi
+            // tidak tersentuh sama sekali (guard: hanya produk bersesi terbuka yang diproses).
+            $this->allocateConsignment($transaction);
 
             // Calculate totals
             $this->recalculateTotals($transaction, $validated['pajak'] ?? null, $validated['diskon'] ?? null);
@@ -540,6 +547,81 @@ class SaleService
         });
 
         return $this->responseSuccess($updatedTransaction, 'Transaksi berhasil dibayar.', 201);
+    }
+
+    /**
+     * Alokasi konsinyasi FIFO: item produk yang punya sesi konsinyasi terbuka
+     * di-set consignment_receiving_item_uid + harga_beli = harga sesi, dan
+     * qty_terjual di-increment per baris sesi (urutan created_at asc).
+     * Produk eksklusif titipan — satu sesi aktif per produk; loop create item
+     * asli tidak diubah agar sale non-konsinyasi identik seperti sebelumnya.
+     */
+    private function allocateConsignment(Sale $transaction): void
+    {
+        $storeUid = $transaction->store_uid;
+        if (!$storeUid) {
+            return;
+        }
+
+        $items = $transaction->items()->get();
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        foreach ($items as $saleItem) {
+            if ($saleItem->consignment_receiving_item_uid) {
+                continue;
+            }
+
+            $product = $saleItem->product;
+            if (!$product || $product->is_jasa) {
+                continue;
+            }
+
+            // Sesi terbuka = receiving status completed, item masih punya sisa.
+            // ponytail: lockForUpdate mencegah dua sale bersamaan double-alokasi.
+            $openItems = ConsignmentReceivingItem::query()
+                ->where('product_uid', $product->uid)
+                ->whereHas('receiving', function ($q) use ($storeUid) {
+                    $q->where('store_uid', $storeUid)->where('status', 'completed');
+                })
+                ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
+                ->orderBy('created_at')
+                ->lockForUpdate()
+                ->get();
+
+            if ($openItems->isEmpty()) {
+                continue;
+            }
+
+            $remaining = (float) $saleItem->kuantitas;
+            $firstAllocated = null;
+
+            foreach ($openItems as $consItem) {
+                if ($remaining <= 0) {
+                    break;
+                }
+
+                $sisa = (float) $consItem->kuantitas - (float) $consItem->qty_terjual - (float) $consItem->qty_diretur;
+                if ($sisa <= 0) {
+                    continue;
+                }
+
+                $alloc = min($remaining, $sisa);
+
+                // Update sale item (harga_beli = harga sesi yang dialokasi)
+                if ($firstAllocated === null) {
+                    $saleItem->update([
+                        'consignment_receiving_item_uid' => $consItem->uid,
+                        'harga_beli' => (int) $consItem->harga_beli,
+                    ]);
+                    $firstAllocated = $consItem->uid;
+                }
+
+                $consItem->increment('qty_terjual', $alloc);
+                $remaining -= $alloc;
+            }
+        }
     }
 
     private function getActiveSessionId($user): ?string
