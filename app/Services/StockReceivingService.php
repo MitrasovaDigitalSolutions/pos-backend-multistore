@@ -22,6 +22,10 @@ use Illuminate\Validation\ValidationException;
 
 class StockReceivingService
 {
+    public function __construct(private readonly ReceivingPaymentService $paymentService)
+    {
+    }
+
     public function bulkStore(StockReceivingBulkRequest $request): JsonResponse
     {
         $validated = $request->validated();
@@ -44,6 +48,9 @@ class StockReceivingService
                     'catatan' => $validated['catatan'] ?? null,
                     'nilai_faktur' => $validated['nilai_faktur'] ?? null,
                     'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
+                    'metode_transaksi' => $validated['metode_transaksi'] ?? 'credit',
+                    'cash_account_uid' => $validated['cash_account_uid'] ?? null,
+                    'nominal_bayar' => $validated['nominal_bayar'] ?? null,
                     'status' => 'draft',
                     'user_uid' => $request->user()->uid,
                 ]);
@@ -72,7 +79,7 @@ class StockReceivingService
                     );
                 }
 
-                return $this->loadPoQuantityDetails($receiving);
+            return $this->loadPoQuantityDetails($receiving);
             });
         } catch (ValidationException $e) {
             return response()->json([
@@ -132,6 +139,8 @@ class StockReceivingService
                 'catatan' => $validated['catatan'] ?? null,
                 'nilai_faktur' => $validated['nilai_faktur'] ?? null,
                 'status_pembayaran' => $validated['status_pembayaran'] ?? 'pending',
+                'metode_transaksi' => $validated['metode_transaksi'] ?? 'credit',
+                'cash_account_uid' => $validated['cash_account_uid'] ?? null,
                 'status' => $status,
                 'user_uid' => $request->user()->uid,
             ]);
@@ -214,6 +223,10 @@ class StockReceivingService
                 'catatan' => array_key_exists('catatan', $validated) ? $validated['catatan'] : $receiving->catatan,
                 'nilai_faktur' => array_key_exists('nilai_faktur', $validated) ? $validated['nilai_faktur'] : $receiving->nilai_faktur,
                 'status_pembayaran' => array_key_exists('status_pembayaran', $validated) ? $validated['status_pembayaran'] : $receiving->status_pembayaran,
+                'metode_transaksi' => array_key_exists('metode_transaksi', $validated) ? $validated['metode_transaksi'] : $receiving->metode_transaksi,
+                'cash_account_uid' => array_key_exists('cash_account_uid', $validated) ? $validated['cash_account_uid'] : $receiving->cash_account_uid,
+                'nominal_bayar' => array_key_exists('nominal_bayar', $validated) ? $validated['nominal_bayar'] : $receiving->nominal_bayar,
+                'cash_account_uid' => array_key_exists('cash_account_uid', $validated) ? $validated['cash_account_uid'] : $receiving->cash_account_uid,
             ]);
 
             // If purchase_order_uid changed, delete old items
@@ -543,7 +556,11 @@ class StockReceivingService
                         if ($updateHargaJual) {
                             if (!empty($item->harga_jual_baru)) {
                                 $rec->harga_jual = (int)$item->harga_jual_baru;
-                                $rec->margin = null;
+                                // Recompute margin explicitly: ProductStore.margin is NOT NULL and
+                                // ProductStore has no saving hook (unlike Product) to recompute it.
+                                $rec->margin = $rec->harga_beli > 0
+                                    ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
+                                    : 0.00;
                             } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
                                 $rec->margin = (float)$item->margin_baru;
                                 if ($rec instanceof \App\Models\ProductStore) {
@@ -632,6 +649,45 @@ class StockReceivingService
                     $po->save();
                 } else {
                 }
+            }
+
+            // Auto-create a payment when the receiving was completed with a payment:
+            // - metode_transaksi = 'cash'                       -> full payment (nilai_faktur or sum of items).
+            // - metode_transaksi = 'credit' + nominal_bayar > 0 -> partial payment/down payment.
+            // Any payment failure throws and rolls back the whole transaction, so the
+            // receiving stays a draft.
+            $nominalBayar = null;
+            if ($receiving->metode_transaksi === 'cash') {
+                $nominalBayar = $receiving->nilai_faktur ?? (int) $receiving->items->sum(fn ($i) => $i->kuantitas * $i->harga_beli);
+            } elseif ($receiving->metode_transaksi === 'credit' && ($receiving->nominal_bayar ?? 0) > 0) {
+                $nominalBayar = (int) $receiving->nominal_bayar;
+            }
+
+            if ($nominalBayar !== null) {
+                if (empty($receiving->cash_account_uid)) {
+                    throw ValidationException::withMessages([
+                        'metode_transaksi' => ['Pembayaran otomatis membutuhkan akun kas. Pilih akun kas pada form penerimaan.']
+                    ]);
+                }
+
+                $metodePembayaran = \App\Models\CashAccount::find($receiving->cash_account_uid)?->tipe === 'register' ? 'cash' : 'transfer';
+
+                // skipStatusGuard: status was just set to 'completed' in this same transaction.
+                $payment = $this->paymentService->createPayment([
+                    'receiving_uid' => $receiving->uid,
+                    'jumlah_bayar' => $nominalBayar,
+                    'cash_account_uid' => $receiving->cash_account_uid,
+                    'tanggal_bayar' => $receiving->tanggal_terima?->toDateString() ?? now()->toDateString(),
+                    'metode_pembayaran' => $metodePembayaran,
+                    'catatan' => 'Pembayaran otomatis saat penerimaan barang ' . $receiving->nomor_penerimaan,
+                ], $request->user(), true);
+
+                ActivityLog::log(
+                    'create_supplier_payment',
+                    "Payment of Rp {$payment->jumlah_bayar} for invoice '{$receiving->nomor_faktur}' was recorded.",
+                    $payment,
+                    ['new' => $payment->toArray()]
+                );
             }
 
             return $this->loadPoQuantityDetails($receiving);

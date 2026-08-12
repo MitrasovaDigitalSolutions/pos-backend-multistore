@@ -82,7 +82,7 @@ class PenjualanService
                         'satuan' => 'PCS',
                         'qty' => (float) $item->kuantitas,
                         'harga_jual' => (int) $item->harga_satuan,
-                        'subtotal' => (int) $item->subtotal,
+                        'subtotal' => (int) ($item->subtotal - $item->diskon_item),
                     ];
                 })->all();
             }

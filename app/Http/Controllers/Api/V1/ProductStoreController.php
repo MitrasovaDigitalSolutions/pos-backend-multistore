@@ -34,6 +34,9 @@ class ProductStoreController extends Controller
             'stok'       => 'nullable|integer|min:0',
             'harga_beli' => 'nullable|integer|min:0',
             'harga_jual' => 'nullable|integer|min:0',
+            'harga_grosir' => ['nullable', 'integer', 'min:0'],
+            'min_qty_grosir' => ['nullable', 'integer', 'min:0'],
+            'is_grosir' => ['nullable', 'boolean'],
             'margin'     => 'nullable|numeric',
             'status'     => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
@@ -50,6 +53,9 @@ class ProductStoreController extends Controller
             'harga_beli'     => $request->input('harga_beli', $product->harga_beli ?? 0),
             'harga_jual'     => $request->input('harga_jual', $product->harga_jual ?? 0),
             'harga_beli_avg' => $request->input('harga_beli_avg', $product->harga_beli_avg),
+            'harga_grosir' => $request->input('harga_grosir', $product->harga_grosir),
+            'min_qty_grosir' => $request->input('min_qty_grosir', $product->min_qty_grosir),
+            'is_grosir' => $request->input('is_grosir', $product->is_grosir),
             'margin'         => $request->input('margin', $product->margin ?? 0),
             'status'         => $request->input('status', 'active'),
         ];
@@ -77,6 +83,9 @@ class ProductStoreController extends Controller
             'assignments.*.stok'       => ['nullable', 'integer', 'min:0'],
             'assignments.*.harga_beli' => ['nullable', 'integer', 'min:0'],
             'assignments.*.harga_jual' => ['nullable', 'integer', 'min:0'],
+            'assignments.*.harga_grosir' => ['nullable', 'integer', 'min:0'],
+            'assignments.*.min_qty_grosir' => ['nullable', 'integer', 'min:0'],
+            'assignments.*.is_grosir' => ['nullable', 'boolean'],
             'assignments.*.margin'     => ['nullable', 'numeric'],
             'assignments.*.status'     => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
@@ -97,6 +106,9 @@ class ProductStoreController extends Controller
                 'harga_beli'     => $item['harga_beli'] ?? ($product->harga_beli ?? 0),
                 'harga_jual'     => $item['harga_jual'] ?? ($product->harga_jual ?? 0),
                 'harga_beli_avg' => $item['harga_beli_avg'] ?? $product->harga_beli_avg,
+                'harga_grosir' => $item['harga_grosir'] ?? $product->harga_grosir,
+                'min_qty_grosir' => $item['min_qty_grosir'] ?? $product->min_qty_grosir,
+                'is_grosir' => $item['is_grosir'] ?? $product->is_grosir,
                 'margin'         => $item['margin'] ?? ($product->margin ?? 0),
                 'status'         => $item['status'] ?? 'active',
             ];
@@ -131,12 +143,15 @@ class ProductStoreController extends Controller
             'stok'       => 'nullable|integer|min:0',
             'harga_beli' => 'nullable|integer|min:0',
             'harga_jual' => 'nullable|integer|min:0',
+            'harga_grosir' => 'nullable|integer|min:0',
+            'min_qty_grosir' => 'nullable|integer|min:0',
+            'is_grosir' => 'nullable|boolean',
             'margin'     => 'nullable|numeric',
             'status'     => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
 
         $record->update($request->only([
-            'stok', 'harga_beli', 'harga_jual', 'harga_beli_avg', 'margin', 'status'
+            'stok', 'harga_beli', 'harga_jual', 'harga_grosir', 'min_qty_grosir', 'is_grosir', 'harga_beli_avg', 'margin', 'status'
         ]));
 
         return response()->json($record);

@@ -35,7 +35,7 @@ class RolePermissionController extends Controller
      */
     public function assignPermission(Request $request, string $roleIdOrName): JsonResponse
     {
-        // Resolve role by integer id or name
+        // Resolve role by integer id, UUID uid, or name
         $role = is_numeric($roleIdOrName)
             ? Role::find($roleIdOrName)
             : Role::where('name', $roleIdOrName)->first();
@@ -63,7 +63,7 @@ class RolePermissionController extends Controller
 
         $resolvedPermissions = [];
         foreach ($permissionNames as $name) {
-            $permission = Permission::where('name', $name)->first();
+            $permission = Permission::where('name', $name)->where('guard_name', $role->guard_name)->first();
             if (!$permission) {
                 return response()->json([
                     'status' => 'error',
@@ -101,7 +101,7 @@ class RolePermissionController extends Controller
      */
     public function revokePermission(Request $request, string $roleIdOrName, string $permissionIdOrName): JsonResponse
     {
-        // Resolve role by integer id or name
+        // Resolve role by integer id, UUID uid, or name
         $role = is_numeric($roleIdOrName)
             ? Role::find($roleIdOrName)
             : Role::where('name', $roleIdOrName)->first();
@@ -116,7 +116,7 @@ class RolePermissionController extends Controller
         // Resolve permission
         $permission = is_numeric($permissionIdOrName)
             ? Permission::find($permissionIdOrName)
-            : Permission::where('name', $permissionIdOrName)->first();
+            : Permission::where('name', $permissionIdOrName)->where('guard_name', $role->guard_name)->first();
 
         if (!$permission) {
             return response()->json([

@@ -35,6 +35,7 @@ class LoginResource extends JsonResource
             'store_uid' => $this->store_uid,
             'status' => $this->status,
             'roles' => $this->roles->pluck('name'),
+            'permissions' => $this->getAllPermissions()->pluck('name'),
             'stores' => $stores,
         ];
     }

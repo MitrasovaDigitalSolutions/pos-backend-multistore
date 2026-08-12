@@ -1,0 +1,501 @@
+{
+    "/api/v1/consignment/receiving": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "List konsinyasi (receiving)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "draft",
+                            "completed",
+                            "closed",
+                            "void"
+                        ]
+                    }
+                },
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "search",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Buat draft penerimaan konsinyasi (KSG)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ConsignmentReceivingCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created"
+                },
+                "422": {
+                    "description": "Validation error"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/{consignment_receiving_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Detail konsinyasi",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "404": {
+                    "description": "Not found"
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Update draft konsinyasi",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ConsignmentReceivingCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "description": "Validation error"
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Hapus draft konsinyasi",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "description": "Hanya draft yang dapat dihapus"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/{consignment_receiving_uid}/complete": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Finalisasi konsinyasi: stok naik, TANPA jurnal GL (off-book)",
+            "description": "Menandai sesi completed, menaikkan stok produk, mencatat StockMovement consignment_in, dan menerapkan penyesuaian harga jual bila diset.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "description": "Produk sudah punya sesi terbuka / invalid"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/{consignment_receiving_uid}/void": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Batalkan konsinyasi (hanya sesi completed yang belum ada pembayaran)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "description": "Sudah ada pembayaran / bukan completed"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/{consignment_receiving_uid}/payment": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Bayar konsinyasi (KSP): auto-retur sisa + bayar hutang + tutup sesi",
+            "description": "Satu endpoint: semua sisa barang titipan otomatis dikembalikan (StockMovement consignment_return, tanpa GL), hutang dibayar (Dr 2-1150 / Cr kas), lalu sesi menjadi closed. Pembayaran yang melebihi sisa hutang ditolak. Void payment DIBLOKIR.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ConsignmentPaymentCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "description": "Jumlah bayar melebihi sisa hutang / akun kasir butuh sesi"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/{consignment_receiving_uid}/returnable-items": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Sisa titipan per item untuk info penutupan",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "consignment_receiving_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/compare-prices": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Bandingkan harga beli & saran harga jual saat terima konsinyasi",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "harga_beli": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            }
+                                        },
+                                        "required": [
+                                            "product_uid",
+                                            "harga_beli"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "items"
+                            ]
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/receiving/scan": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Cari produk konsinyasi via barcode",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "barcode": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "barcode"
+                            ]
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "404": {
+                    "description": "Produk tidak ditemukan"
+                }
+            }
+        }
+    },
+    "/api/v1/consignment/payment": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Halaman pembayaran konsinyasi: daftar sesi (completed/closed)",
+            "description": "List sesi konsinyasi (paginated). Tiap sesi membawa sisa_hutang (nominal yang bisa dibayar) dan relasi payments (riwayat KSP) — satu fetch untuk seluruh halaman pembayaran.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/ConsignmentReceiving"
+                                        }
+                                    },
+                                    "meta": {
+                                        "type": "object",
+                                        "properties": {
+                                            "current_page": { "type": "integer" },
+                                            "last_page": { "type": "integer" },
+                                            "per_page": { "type": "integer" },
+                                            "total": { "type": "integer" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

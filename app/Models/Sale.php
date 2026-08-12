@@ -15,7 +15,6 @@ class Sale extends Model
 {
     use BelongsToStore;
     use HasFactory, HasUuids;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -32,6 +31,7 @@ class Sale extends Model
         'subtotal',
         'pajak',
         'diskon',
+        'diskon_grosir',
         'total',
         'metode_pembayaran',
         'nominal_bayar',
@@ -57,6 +57,7 @@ class Sale extends Model
             'subtotal' => 'integer',
             'pajak' => 'integer',
             'diskon' => 'integer',
+            'diskon_grosir' => 'integer',
             'total' => 'integer',
             'nominal_bayar' => 'integer',
             'kembalian' => 'integer',
@@ -157,6 +158,14 @@ class Sale extends Model
                         'alasan' => 'Pembatalan transaksi ' . $sale->nomor_transaksi,
                         'user_uid' => $sale->void_by_uid ?? $sale->user_uid,
                     ]);
+
+                    // Balik alokasi konsinyasi: kembalikan qty_terjual ke sesi.
+                    // ponytail: hanya item yang FK sesi-nya terisi; non-konsinyasi skip.
+                    if ($item->consignment_receiving_item_uid) {
+                        \App\Models\ConsignmentReceivingItem::withoutGlobalScopes()
+                            ->where('uid', $item->consignment_receiving_item_uid)
+                            ->decrement('qty_terjual', $item->kuantitas);
+                    }
                 }
                 
                 // Handle Member debt

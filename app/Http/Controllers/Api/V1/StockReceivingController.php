@@ -296,10 +296,15 @@ class StockReceivingController extends Controller
             $hargaJualLama = (int) $rec->harga_jual;
             $marginLama = (float) $rec->margin;
 
+            // Simple average of old and new purchase prices
+            $hargaBeliAvg = (int) round(($hargaBeliLama + $hargaBeliBaru) / 2);
+
             if ($marginLama > 0) {
                 $hargaJualSaran = (int) round($hargaBeliBaru * (1 + $marginLama / 100));
+                $hargaJualSaranAvg = (int) round($hargaBeliAvg * (1 + $marginLama / 100));
             } else {
                 $hargaJualSaran = $hargaJualLama;
+                $hargaJualSaranAvg = $hargaJualLama;
             }
 
             $selisihHargaBeli = $hargaBeliBaru - $hargaBeliLama;
@@ -315,6 +320,8 @@ class StockReceivingController extends Controller
                 'harga_jual_saran' => $hargaJualSaran,
                 'selisih_harga_beli' => $selisihHargaBeli,
                 'perlu_alert' => $perluAlert,
+                'harga_beli_avg' => $hargaBeliAvg,
+                'harga_jual_saran_avg' => $hargaJualSaranAvg,
             ];
         }
 

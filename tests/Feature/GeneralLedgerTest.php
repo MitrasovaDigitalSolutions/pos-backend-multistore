@@ -175,7 +175,7 @@ class GeneralLedgerTest extends TestCase
 
         $response->assertStatus(200);
         $mappings = $response->json('data');
-        $this->assertCount(26, $mappings); // seeder defines 26 mappings (21 original + 3 stock_movement + 2 cash_ledger shortage/overage)
+        $this->assertCount(31, $mappings); // seeder defines 31 mappings (21 original + 4 stock_movement + 2 cash_ledger shortage/overage + 4 consignment)
 
         $first = $mappings[0];
         $this->assertArrayHasKey('transaction_type', $first);
@@ -256,7 +256,7 @@ class GeneralLedgerTest extends TestCase
 
         $adjusted = false;
         foreach ($expenseRows as $row) {
-            if ($row['description'] === 'Beban operasional') {
+            if (str_contains($row['description'], 'Beban operasional')) {
                 $this->assertEquals($newCoa->uid, $row['chart_of_account_uid']);
                 $adjusted = true;
             }

@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\CashDrawerSession;
+use App\Models\AppSetting;
 use App\Models\Product;
+use App\Models\Store;
 use App\Models\User;
+use App\Support\StoreContext;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class CashDrawerTest extends TestCase
@@ -404,5 +408,79 @@ class CashDrawerTest extends TestCase
             'nama' => 'Beli pulpen',
             'catatan' => 'Beli pulpen',
         ]);
+    }
+
+    public function test_cash_in_out_blocked_when_setting_false(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko 1', 'is_active' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->cashierUser->stores()->attach($store->uid);
+        $this->cashierUser->update(['store_uid' => $store->uid]);
+
+        // BelongsToStore creating hook fills store_uid from StoreContext
+        \App\Models\CashAccount::create(['nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 10000000]);
+
+        $open = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/cash-drawer/open', [
+                'opening_balance' => 100000,
+                'opening_note' => 'Modal shift.',
+            ])
+            ->assertCreated();
+        $sessionId = $open->json('data.uid');
+
+        AppSetting::withoutGlobalScope('store')->updateOrCreate(
+            ['key' => AppSetting::CASH_IN_OUT_ENABLED, 'store_uid' => null],
+            ['value' => 'false']
+        );
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/cash-in", [
+                'amount' => 20000,
+                'note' => 'Tambahan uang.',
+            ])
+            ->assertStatus(403);
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/cash-out", [
+                'amount' => 15000,
+                'note' => 'Pembelian lakban.',
+            ])
+            ->assertStatus(403);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
+    public function test_cash_in_out_allowed_when_setting_true(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko 1', 'is_active' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->cashierUser->stores()->attach($store->uid);
+        $this->cashierUser->update(['store_uid' => $store->uid]);
+
+        // BelongsToStore creating hook fills store_uid from StoreContext
+        \App\Models\CashAccount::create(['nama' => 'Kas Kasir', 'tipe' => 'register', 'saldo' => 0]);
+        \App\Models\CashAccount::create(['nama' => 'Kas Utama', 'tipe' => 'cash', 'saldo' => 10000000]);
+
+        $open = $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson('/api/v1/cash-drawer/open', [
+                'opening_balance' => 100000,
+                'opening_note' => 'Modal shift.',
+            ])
+            ->assertCreated();
+        $sessionId = $open->json('data.uid');
+
+        $this->actingAs($this->cashierUser, 'sanctum')
+            ->postJson("/api/v1/cash-drawer/sessions/{$sessionId}/cash-in", [
+                'amount' => 20000,
+                'note' => 'Tambahan uang.',
+            ])
+            ->assertOk();
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
     }
 }

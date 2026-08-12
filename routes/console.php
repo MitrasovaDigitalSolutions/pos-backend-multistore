@@ -10,4 +10,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('backup:clean')->cron('0 1,6,16 * * *');
-Schedule::command('backup:run')->cron('0 2,7,17 * * *');
+Schedule::exec('php -d memory_limit=512M artisan backup:run')->cron('0 2,7,17 * * *');

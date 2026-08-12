@@ -16,7 +16,6 @@ class ActivityLog extends Model
 
     protected $primaryKey = 'uid';
     use HasFactory;
-    use BelongsToStore;
 
     // Disabled default updated_at since it's an immutable log
     const UPDATED_AT = null;
@@ -47,6 +46,9 @@ class ActivityLog extends Model
         'Brand' => ['inventori'],
         'StockMovement' => ['inventori'],
         'StockOpname' => ['inventori'],
+        'StockTransfer' => ['transfer','inventori'],
+        'ConsignmentReceiving' => ['pembelian','hutang'],
+        'ConsignmentPayment' => ['pembelian','hutang'],
         'Expense' => ['pengeluaran'],
         'CashAccount' => ['kas'],
         'ManualJournal' => ['akuntansi'],
@@ -92,12 +94,19 @@ class ActivityLog extends Model
         $modules = self::resolveModules($action, $subject ? get_class($subject) : null);
         $moduleStr = empty($modules) ? '' : ',' . implode(',', $modules) . ',';
 
+        $modelKey = $subject ? $subject->getKey() : null;
+        // Spatie Role/Permission models use integer PKs — only store UUID keys in the uuid column
+        $modelUid = $modelKey && str($modelKey)->isUuid() ? $modelKey : null;
+        if ($modelKey && !$modelUid) {
+            $properties = array_merge($properties ?? [], ['_model_key' => $modelKey]);
+        }
+
         return self::create([
             'user_uid' => $userId,
             'action' => $action,
             'module' => $moduleStr,
             'model_type' => $subject ? get_class($subject) : null,
-            'model_uid' => $subject ? $subject->getKey() : null,
+            'model_uid' => $modelUid,
             'description' => $description,
             'ip_address' => $request ? $request->ip() : null,
             'user_agent' => $request ? $request->userAgent() : null,

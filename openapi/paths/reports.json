@@ -1,10 +1,5 @@
 {
     "/api/v1/reports/balance-sheet": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -66,11 +61,6 @@
         }
     },
     "/api/v1/reports/general-ledger": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -150,17 +140,12 @@
         }
     },
     "/api/v1/reports/general-ledger/unbalanced": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
             ],
-            "summary": "List unbalanced general ledger entries",
-            "description": "Retrieve general_ledger rows with balance_reference_uid IS NULL. Restricted to view_reports permission.",
+            "summary": "List unbalanced GL entries",
+            "description": "Retrieves general ledger rows where balance_reference_uid is null. Restricted to view_reports permission.",
             "security": [
                 {
                     "BearerAuth": []
@@ -174,18 +159,29 @@
                     "schema": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 200
+                        "maximum": 200,
+                        "default": 50
                     },
                     "description": "Entries per page (default 50, max 200)."
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "description": "Page number."
                 }
             ],
             "responses": {
                 "200": {
-                    "description": "Unbalanced entries retrieved.",
+                    "description": "Unbalanced GL entries retrieved.",
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/GeneralLedgerResponse"
+                                "$ref": "#/components/schemas/UnbalancedGlResponse"
                             }
                         }
                     }
@@ -194,17 +190,12 @@
         }
     },
     "/api/v1/reports/general-ledger/balance-entry": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "post": {
             "tags": [
                 "Reports"
             ],
-            "summary": "Create balancing entries for unbalanced GL rows",
-            "description": "Create balancing debit/credit entries to offset an unbalanced general_ledger row. Supports flat (single COA), split (allocations array), and bulk (entries array) modes. Restricted to view_reports permission.",
+            "summary": "Post one or more balance entries",
+            "description": "Creates offsetting GL entries for unbalanced rows. Supports legacy flat fields, split allocations, and batch entries containing either format. Allocation totals per entry must exactly equal its unbalanced amount. Formats cannot be mixed within one entry. All entries are atomic — one failure rolls back all. Restricted to manage_accounting permission.",
             "security": [
                 {
                     "BearerAuth": []
@@ -215,120 +206,73 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "oneOf": [
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "unbalanced_uid": {
-                                            "type": "string",
-                                            "format": "uuid",
-                                            "description": "Unbalanced GL entry UID (flat single-COA mode)."
-                                        },
-                                        "chart_of_account_uid": {
-                                            "type": "string",
-                                            "format": "uuid",
-                                            "description": "Target CoA — the balancing entry is created with the full amount."
-                                        }
-                                    },
-                                    "required": ["unbalanced_uid", "chart_of_account_uid"]
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "unbalanced_uid": {
-                                            "type": "string",
-                                            "format": "uuid"
-                                        },
-                                        "allocations": {
-                                            "type": "array",
-                                            "minItems": 1,
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "chart_of_account_uid": {
-                                                        "type": "string",
-                                                        "format": "uuid"
-                                                    },
-                                                    "amount": {
-                                                        "type": "number",
-                                                        "minimum": 0
-                                                    }
-                                                },
-                                                "required": ["chart_of_account_uid", "amount"]
-                                            }
-                                        }
-                                    },
-                                    "required": ["unbalanced_uid", "allocations"]
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "entries": {
-                                            "type": "array",
-                                            "minItems": 1,
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "unbalanced_uid": {
-                                                        "type": "string",
-                                                        "format": "uuid"
-                                                    },
-                                                    "chart_of_account_uid": {
-                                                        "type": "string",
-                                                        "format": "uuid"
-                                                    },
-                                                    "allocations": {
-                                                        "type": "array",
-                                                        "items": {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "chart_of_account_uid": {
-                                                                    "type": "string",
-                                                                    "format": "uuid"
-                                                                },
-                                                                "amount": {
-                                                                    "type": "number",
-                                                                    "minimum": 0
-                                                                }
-                                                            },
-                                                            "required": ["chart_of_account_uid", "amount"]
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    "required": ["entries"]
-                                }
-                            ]
+                            "$ref": "#/components/schemas/BalanceEntryRequest"
                         },
                         "examples": {
-                            "flat": {
-                                "summary": "Single COA (full amount)",
+                            "single_flat": {
+                                "summary": "Single entry using one target account",
                                 "value": {
-                                    "unbalanced_uid": "019ab123-...",
-                                    "chart_of_account_uid": "019cd456-..."
+                                    "unbalanced_uid": "123e4567-e89b-12d3-a456-426614174000",
+                                    "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174001"
                                 }
                             },
-                            "split": {
-                                "summary": "Split allocations",
+                            "single_split": {
+                                "summary": "Single entry split across target accounts",
                                 "value": {
-                                    "unbalanced_uid": "019ab123-...",
+                                    "unbalanced_uid": "123e4567-e89b-12d3-a456-426614174000",
                                     "allocations": [
-                                        {"chart_of_account_uid": "019cd456-...", "amount": 50000},
-                                        {"chart_of_account_uid": "019ef789-...", "amount": 50000}
+                                        {
+                                            "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174001",
+                                            "amount": 10000000
+                                        },
+                                        {
+                                            "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174002",
+                                            "amount": 10000000
+                                        }
                                     ]
                                 }
                             },
-                            "bulk": {
-                                "summary": "Bulk multiple entries",
+                            "batch_flat": {
+                                "summary": "Batch entries using one target account each",
                                 "value": {
                                     "entries": [
-                                        {"unbalanced_uid": "019ab123-...", "chart_of_account_uid": "019cd456-..."},
-                                        {"unbalanced_uid": "019ab456-...", "allocations": [
-                                            {"chart_of_account_uid": "019cd456-...", "amount": 25000},
-                                            {"chart_of_account_uid": "019ef789-...", "amount": 25000}
-                                        ]}
+                                        {
+                                            "unbalanced_uid": "123e4567-e89b-12d3-a456-426614174000",
+                                            "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174001"
+                                        },
+                                        {
+                                            "unbalanced_uid": "123e4567-e89b-12d3-a456-426614174010",
+                                            "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174011"
+                                        }
+                                    ]
+                                }
+                            },
+                            "batch_split": {
+                                "summary": "Batch entries using split allocations",
+                                "value": {
+                                    "entries": [
+                                        {
+                                            "unbalanced_uid": "123e4567-e89b-12d3-a456-426614174000",
+                                            "allocations": [
+                                                {
+                                                    "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174001",
+                                                    "amount": 10000000
+                                                },
+                                                {
+                                                    "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174002",
+                                                    "amount": 10000000
+                                                }
+                                            ]
+                                        },
+                                        {
+                                            "unbalanced_uid": "123e4567-e89b-12d3-a456-426614174010",
+                                            "allocations": [
+                                                {
+                                                    "chart_of_account_uid": "123e4567-e89b-12d3-a456-426614174011",
+                                                    "amount": 5000000
+                                                }
+                                            ]
+                                        }
                                     ]
                                 }
                             }
@@ -338,58 +282,25 @@
             },
             "responses": {
                 "201": {
-                    "description": "Balancing entries created.",
+                    "description": "Balance entry created.",
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "status": {"type": "string", "example": "success"},
-                                    "message": {"type": "string", "example": "Entry balancing berhasil dibuat."},
-                                    "data": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "original_uid": {"type": "string", "format": "uuid"},
-                                                "balancing_uid": {"type": "string", "format": "uuid"},
-                                                "balancing_uids": {
-                                                    "type": "array",
-                                                    "items": {"type": "string", "format": "uuid"}
-                                                },
-                                                "debit": {"type": "number"},
-                                                "credit": {"type": "number"}
-                                            }
-                                        }
-                                    }
-                                }
+                                "$ref": "#/components/schemas/BalanceEntryResponse"
                             }
                         }
                     }
                 },
                 "400": {
-                    "description": "Validation error or business rule violation.",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "status": {"type": "string", "example": "error"},
-                                    "message": {"type": "string"}
-                                }
-                            }
-                        }
-                    }
+                    "description": "Entry already balanced or invalid."
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
                 }
             }
         }
     },
     "/api/v1/reports/chart-histories": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -457,11 +368,6 @@
         }
     },
     "/api/v1/reports/laba-rugi": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -623,11 +529,6 @@
         }
     },
     "/api/v1/reports/pembelian": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -1100,11 +1001,6 @@
         }
     },
     "/api/v1/reports/pengeluaran": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -1394,11 +1290,6 @@
         }
     },
     "/api/v1/reports/penjualan": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -1691,11 +1582,6 @@
         }
     },
     "/api/v1/reports/print/laba-rugi": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -1771,12 +1657,115 @@
             }
         }
     },
-    "/api/v1/reports/print/pembelian": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
+    "/api/v1/reports/print/balance-sheet": {
+        "get": {
+            "tags": [
+                "Reports"
+            ],
+            "summary": "Print balance sheet",
+            "description": "Streams a generated PDF file of the Balance Sheet (Neraca) report.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "as_of_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Optional as of date (YYYY-MM-DD)"
+                },
+                {
+                    "name": "paper_size",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "A4",
+                            "F4",
+                            "Letter"
+                        ],
+                        "default": "A4"
+                    }
+                },
+                {
+                    "name": "orientation",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "portrait",
+                            "landscape"
+                        ],
+                        "default": "portrait"
+                    }
+                },
+                {
+                    "name": "detail_revenue",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "enum": [
+                            0,
+                            1
+                        ]
+                    },
+                    "description": "Include revenue category breakdown detail page (1 = on, 0 = off). Defaults to 0."
+                },
+                {
+                    "name": "detail_expense",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "enum": [
+                            0,
+                            1
+                        ]
+                    },
+                    "description": "Include expense category breakdown detail page (1 = on, 0 = off). Defaults to 0."
+                },
+                {
+                    "name": "detail_hpp",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "enum": [
+                            0,
+                            1
+                        ]
+                    },
+                    "description": "Include HPP/cost breakdown detail page (1 = on, 0 = off). Defaults to 0."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "PDF file",
+                    "content": {
+                        "application/pdf": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Unauthenticated"
+                }
             }
-        ],
+        }
+    },
+    "/api/v1/reports/print/pembelian": {
         "get": {
             "tags": [
                 "Reports"
@@ -1853,11 +1842,6 @@
         }
     },
     "/api/v1/reports/print/pengeluaran": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -1934,11 +1918,6 @@
         }
     },
     "/api/v1/reports/print/penjualan": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -2034,11 +2013,6 @@
         }
     },
     "/api/v1/reports/sales/by-category": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -2153,11 +2127,6 @@
         }
     },
     "/api/v1/reports/sales/daily": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -2195,11 +2164,6 @@
         }
     },
     "/api/v1/reports/sales/jasa-vs-product": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -2289,11 +2253,6 @@
         }
     },
     "/api/v1/reports/summary": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Reports"
@@ -2327,80 +2286,6 @@
                     "BearerAuth": []
                 }
             ]
-        }
-    },
-    "/api/v1/reports/print/balance-sheet": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
-        "get": {
-            "tags": [
-                "Reports"
-            ],
-            "summary": "Print balance sheet",
-            "description": "Streams a generated PDF file of the Balance Sheet (Neraca) report.",
-            "security": [
-                {
-                    "BearerAuth": []
-                }
-            ],
-            "parameters": [
-                {
-                    "name": "as_of_date",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                        "type": "string",
-                        "format": "date"
-                    },
-                    "description": "Optional as of date (YYYY-MM-DD)"
-                },
-                {
-                    "name": "paper_size",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                        "type": "string",
-                        "enum": [
-                            "A4",
-                            "F4",
-                            "Letter"
-                        ],
-                        "default": "A4"
-                    }
-                },
-                {
-                    "name": "orientation",
-                    "in": "query",
-                    "required": false,
-                    "schema": {
-                        "type": "string",
-                        "enum": [
-                            "portrait",
-                            "landscape"
-                        ],
-                        "default": "portrait"
-                    }
-                }
-            ],
-            "responses": {
-                "200": {
-                    "description": "PDF file",
-                    "content": {
-                        "application/pdf": {
-                            "schema": {
-                                "type": "string",
-                                "format": "binary"
-                            }
-                        }
-                    }
-                },
-                "401": {
-                    "description": "Unauthenticated"
-                }
-            }
         }
     }
 }

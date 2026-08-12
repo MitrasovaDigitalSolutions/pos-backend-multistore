@@ -7,6 +7,8 @@ use App\Models\AppSetting;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class SettingController extends Controller
 {
@@ -26,10 +28,17 @@ class SettingController extends Controller
         }
 
         // Jika bukan admin, hanya kembalikan pengaturan grup 'general'
-        $query = AppSetting::query();
+        $query = AppSetting::query()->withoutGlobalScope('store');
         if (!$request->user() || !$request->user()->hasRole('admin')) {
             $query->where('group_name', 'general');
         }
+
+        $query->where(function ($q) {
+            $q->whereNull('store_uid');
+            if (StoreContext::enabled()) {
+                $q->orWhere('store_uid', StoreContext::uid());
+            }
+        });
 
         $settings = $query
             ->orderBy('group_name')
@@ -59,7 +68,9 @@ class SettingController extends Controller
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        StoreContext::assertOwns($setting);
+        if (!in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+            StoreContext::assertOwns($setting);
+        }
 
         if ($request->hasFile('value')) {
             abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');
@@ -73,7 +84,7 @@ class SettingController extends Controller
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
-            } elseif ($key === AppSetting::POINT_SYSTEM_ENABLED) {
+            } elseif (in_array($key, [AppSetting::POINT_SYSTEM_ENABLED, AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
                 $valueRules[] = \Illuminate\Validation\Rule::in(['true', 'false']);
             }
             $validated = $request->validate([
@@ -103,12 +114,50 @@ class SettingController extends Controller
 
         $definition = $cashAccountSettings[$key] ?? $generalSettings[$key];
 
-        return AppSetting::query()->firstOrCreate(
+        // Setting global (tanpa store_uid) hidup di row store_uid=null,
+        // supaya berlaku untuk semua toko dan bisa dibaca semua user.
+        if (in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+            return $this->findOrCreateGlobalSetting($key, $definition);
+        }
+
+        return AppSetting::query()->withoutGlobalScope('store')->firstOrCreate(
             ['key' => $key],
             array_merge($definition, [
                 'value_type' => 'string',
                 'value' => $definition['default'] ?? null,
             ])
         );
+    }
+
+    /**
+     * Ponytail: creating hook BelongsToStore mengisi store_uid dari StoreContext,
+     * sehingga firstOrCreate biasa menyimpan row "global" sebagai (key, store_uid).
+     * Pemanggilan berikutnya (query whereNull tidak ketemu) → duplicate key violation.
+     * Di sini: normalisasi row yang terlanjur terisi store_uid jadi null, atau buat
+     * via saveQuietly supaya creating hook tidak ikut jalan.
+     */
+    private function findOrCreateGlobalSetting(string $key, array $definition): AppSetting
+    {
+        $existing = AppSetting::withoutGlobalScope('store')->where('key', $key)->first();
+
+        if ($existing) {
+            if ($existing->store_uid !== null) {
+                AppSetting::withoutGlobalScope('store')
+                    ->where('uid', $existing->uid)
+                    ->update(['store_uid' => null]);
+            }
+
+            return $existing->fresh();
+        }
+
+        $setting = new AppSetting(array_merge($definition, [
+            'value_type' => 'string',
+            'value' => $definition['default'] ?? null,
+        ]));
+        $setting->key = $key;
+        $setting->store_uid = null;
+        $setting->saveQuietly();
+
+        return $setting;
     }
 }

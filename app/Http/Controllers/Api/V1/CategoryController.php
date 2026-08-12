@@ -16,6 +16,18 @@ class CategoryController extends Controller
     {
         $query = Category::query();
 
+        if (\App\Support\StoreContext::enabled()) {
+            $storeUid = \App\Support\StoreContext::uid();
+            $query->selectRaw(
+                "categories.*, (SELECT cpc.parent_category_uid
+                   FROM category_parent_category cpc
+                   JOIN parent_categories pc ON pc.uid = cpc.parent_category_uid
+                  WHERE cpc.category_uid = categories.uid AND pc.store_uid = ?
+                  LIMIT 1) as parent_category_uid",
+                [$storeUid]
+            );
+        }
+
         // Support searching
         $search = $request->input('search') ?? $request->input('q');
         if (!empty($search)) {

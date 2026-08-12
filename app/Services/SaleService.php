@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ActivityLog;
 use App\Models\CashDrawerSession;
+use App\Models\ConsignmentReceivingItem;
 use App\Models\Member;
 use App\Models\Product;
 use App\Models\Sale;
@@ -130,6 +131,7 @@ class SaleService
             $transaction->save();
 
             // Add items
+            $debugItems = [];
             foreach ($validated['items'] as $itemData) {
                 $product = null;
                 if (!empty($itemData['product_uid'])) {
@@ -166,7 +168,28 @@ class SaleService
                     ? (int) $itemData['harga_satuan']
                     : ($ps?->harga_jual ?? $product->harga_jual);
 
-                $subtotal = $hargaSatuan * $itemData['quantity'];
+                $qty = (float) $itemData['quantity'];
+                $subtotal = $hargaSatuan * $qty;
+                $diskonItem = 0; // reset per item; jangan biarkan bocor dari item sebelumnya
+
+                // Harga campuran grosir PER KELIPATAN: setiap kelipatan penuh min_qty_grosir
+                // dihitung harga_grosir, sisa pecahannya harga normal.
+                // Qty 25 dengan ambang 10 → 20 pcs grosir + 5 pcs normal.
+                // Dijaga agar grosir hanya dipakai kalau benar-benar lebih murah.
+                $minQtyGrosir = 0;
+                $hargaGrosir = 0;
+                $grosirAktif = false;
+                if (!$product->is_jasa) {
+                    $isGrosirEnabled = (bool) ($ps->is_grosir ?? $product->is_grosir ?? false);
+                    $minQtyGrosir = (int) ($ps?->min_qty_grosir ?? $product->min_qty_grosir);
+                    $hargaGrosir = (int) ($ps?->harga_grosir ?? $product->harga_grosir);
+                    if ($isGrosirEnabled && $minQtyGrosir >= 2 && $qty >= $minQtyGrosir && $hargaGrosir > 0 && $hargaGrosir < $hargaSatuan) {
+                        $grosirAktif = true;
+                        $qtyGrosir = (int) (floor($qty / $minQtyGrosir) * $minQtyGrosir);
+                        $subtotalGrosir = (int) ($hargaGrosir * $qtyGrosir + $hargaSatuan * ($qty - $qtyGrosir));
+                        $diskonItem = $subtotal - $subtotalGrosir;
+                    }
+                }
 
                 $transaction->items()->create([
                     'product_uid' => $product->uid,
@@ -177,18 +200,36 @@ class SaleService
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
                     'is_taxable' => true,
-                    'diskon_item' => 0,
+                    'diskon_item' => $diskonItem ?? 0,
                 ]);
+
+                // Debug: rincian per barang (untuk error nominal bayar kurang)
+                $debugItems[] = [
+                    'produk'       => $product->nama,
+                    'qty'          => $qty,
+                    'harga_satuan' => $hargaSatuan,
+                    'subtotal'     => $subtotal,
+                    'min_qty_grosir' => $minQtyGrosir,
+                    'harga_grosir'   => $hargaGrosir,
+                    'grosir_aktif'   => $grosirAktif,
+                    'diskon_item'    => $diskonItem ?? 0,
+                ];
             }
+
+            // Alokasi konsinyasi: item produk yang punya sesi konsinyasi terbuka
+            // di-set consignment_receiving_item_uid + harga_beli sesi (FIFO).
+            // ponytail: post-step terpisah dari loop create item — sale non-konsinyasi
+            // tidak tersentuh sama sekali (guard: hanya produk bersesi terbuka yang diproses).
+            $this->allocateConsignment($transaction);
 
             // Calculate totals
             $this->recalculateTotals($transaction, $validated['pajak'] ?? null, $validated['diskon'] ?? null);
             $transaction->refresh(); // reload calculated fields
 
             // Discount may not exceed the server-computed subtotal (prevents zeroing the total)
-            if ($transaction->diskon > $transaction->subtotal) {
+            if (($transaction->diskon + $transaction->diskon_grosir) > $transaction->subtotal) {
                 throw ValidationException::withMessages([
-                    'diskon' => ['Diskon tidak boleh melebihi subtotal transaksi.'],
+                    'diskon' => ['Total diskon tidak boleh melebihi subtotal transaksi.'],
                 ]);
             }
 
@@ -215,6 +256,14 @@ class SaleService
                 if ($cashReceived < $total) {
                     throw ValidationException::withMessages([
                         'cash_received' => ['Nominal bayar kurang dari total transaksi.'],
+                        'debug' => [
+                            'total'      => $total,
+                            'subtotal'   => $transaction->subtotal,
+                            'pajak'      => $transaction->pajak,
+                            'diskon'     => $transaction->diskon,
+                            'nominal_dibayar' => $cashReceived,
+                            'items'      => $debugItems,
+                        ],
                     ]);
                 }
 
@@ -500,11 +549,85 @@ class SaleService
         return $this->responseSuccess($updatedTransaction, 'Transaksi berhasil dibayar.', 201);
     }
 
+    /**
+     * Alokasi konsinyasi FIFO: item produk yang punya sesi konsinyasi terbuka
+     * di-set consignment_receiving_item_uid + harga_beli = harga sesi, dan
+     * qty_terjual di-increment per baris sesi (urutan created_at asc).
+     * Produk eksklusif titipan — satu sesi aktif per produk; loop create item
+     * asli tidak diubah agar sale non-konsinyasi identik seperti sebelumnya.
+     */
+    private function allocateConsignment(Sale $transaction): void
+    {
+        $storeUid = $transaction->store_uid;
+        if (!$storeUid) {
+            return;
+        }
+
+        $items = $transaction->items()->get();
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        foreach ($items as $saleItem) {
+            if ($saleItem->consignment_receiving_item_uid) {
+                continue;
+            }
+
+            $product = $saleItem->product;
+            if (!$product || $product->is_jasa) {
+                continue;
+            }
+
+            // Sesi terbuka = receiving status completed, item masih punya sisa.
+            // ponytail: lockForUpdate mencegah dua sale bersamaan double-alokasi.
+            $openItems = ConsignmentReceivingItem::query()
+                ->where('product_uid', $product->uid)
+                ->whereHas('receiving', function ($q) use ($storeUid) {
+                    $q->where('store_uid', $storeUid)->where('status', 'completed');
+                })
+                ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
+                ->orderBy('created_at')
+                ->lockForUpdate()
+                ->get();
+
+            if ($openItems->isEmpty()) {
+                continue;
+            }
+
+            $remaining = (float) $saleItem->kuantitas;
+            $firstAllocated = null;
+
+            foreach ($openItems as $consItem) {
+                if ($remaining <= 0) {
+                    break;
+                }
+
+                $sisa = (float) $consItem->kuantitas - (float) $consItem->qty_terjual - (float) $consItem->qty_diretur;
+                if ($sisa <= 0) {
+                    continue;
+                }
+
+                $alloc = min($remaining, $sisa);
+
+                // Update sale item (harga_beli = harga sesi yang dialokasi)
+                if ($firstAllocated === null) {
+                    $saleItem->update([
+                        'consignment_receiving_item_uid' => $consItem->uid,
+                        'harga_beli' => (int) $consItem->harga_beli,
+                    ]);
+                    $firstAllocated = $consItem->uid;
+                }
+
+                $consItem->increment('qty_terjual', $alloc);
+                $remaining -= $alloc;
+            }
+        }
+    }
+
     private function getActiveSessionId($user): ?string
     {
         /** @var \App\Models\User|null $user */
-        /** @var \App\Models\User|null $authUser */
-        $authUser = auth()->user();
+        $authUser = request()->user();
         $userUid = $user ? $user->uid : ($authUser ? $authUser->uid : null);
         $session = CashDrawerSession::query()
             ->open()
@@ -622,8 +745,10 @@ class SaleService
     private function recalculateTotals(Sale $transaction, ?int $customTax = null, ?int $customDiscount = null): void
     {
         $subtotal = 0;
+        $diskonGrosir = 0;
         foreach ($transaction->items as $item) {
             $subtotal += $item->subtotal;
+            $diskonGrosir += $item->diskon_item;
         }
 
         $discount = $customDiscount !== null ? $customDiscount : $transaction->diskon;
@@ -632,8 +757,9 @@ class SaleService
         $transaction->update([
             'subtotal' => $subtotal,
             'diskon' => $discount,
+            'diskon_grosir' => $diskonGrosir,
             'pajak' => $tax,
-            'total' => max(0, $subtotal - $discount + $tax),
+            'total' => max(0, $subtotal - $discount - $diskonGrosir + $tax),
         ]);
     }
 

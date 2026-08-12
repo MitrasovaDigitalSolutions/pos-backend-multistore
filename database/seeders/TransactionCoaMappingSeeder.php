@@ -45,6 +45,11 @@ class TransactionCoaMappingSeeder extends Seeder
             ['stock_movement', 'movement_inventory', '1-1300'],
             ['stock_movement', 'movement_surplus', '4-1400'],
             ['stock_movement', 'movement_loss', '5-1900'],
+            ['stock_movement', 'movement_intransit', '1-1350'],
+            ['consignment', 'sale_consignment_ap', '2-1150'],
+            ['consignment_payment', 'consignment_payment_ap', '2-1150'],
+            ['consignment_payment', 'consignment_payment_cash', '1-1000'],
+            ['consignment_payment', 'consignment_payment_bank', '1-1100'],
         ];
 
         foreach ($rows as [$type, $slot, $kode]) {

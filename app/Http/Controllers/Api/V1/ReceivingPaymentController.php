@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReceivingPaymentRequest;
+use App\Http\Requests\BulkPaymentRequest;
 use App\Models\SupplierPayment;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\StockReceiving;
@@ -19,6 +20,10 @@ use Illuminate\Support\Str;
 
 class ReceivingPaymentController extends Controller
 {
+    public function __construct(private readonly \App\Services\ReceivingPaymentService $receivingPaymentService)
+    {
+    }
+
     public function index(Request $request): JsonResponse
     {
         $query = SupplierPayment::query()
@@ -58,76 +63,56 @@ class ReceivingPaymentController extends Controller
     {
         $validated = $request->validated();
         $stockReceivingId = $validated['receiving_uid'];
-        $nominal = $validated['jumlah_bayar'] ?? $validated['nominal'];
 
-        $account = CashAccount::find($validated['cash_account_uid']);
+        try {
+            $payment = DB::transaction(function () use ($validated, $request) {
+                return $this->receivingPaymentService->createPayment($validated, $request->user());
+            });
 
-        // Guard: paying from the register (Kas Kasir) requires an open cash drawer session
-        // for the paying user. Otherwise the physical cash leaves the drawer without a
-        // matching CashDrawerMovement, causing reconciliation mismatches at close time.
-        if ($account && $account->tipe === 'register') {
-            $hasOpenSession = CashDrawerSession::where('user_uid', $request->user()->uid)
-                ->where('status', 'open')
-                ->exists();
-            if (!$hasOpenSession) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'cash_account_uid' => ['Akun Kas Kasir membutuhkan sesi kasir yang aktif. Buka kasir terlebih dahulu atau pilih akun kas lain.']
-                ]);
-            }
+            $receiving = StockReceiving::find($stockReceivingId);
+
+            ActivityLog::log(
+                'create_supplier_payment',
+                "Payment of Rp {$payment->jumlah_bayar} for invoice '{$receiving->nomor_faktur}' was recorded.",
+                $payment,
+                ['new' => $payment->toArray()]
+            );
+
+            return $this->responseSuccess($payment, 'Pembayaran berhasil dicatat.', 201);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+        } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e) {
+            return response()->json(['message' => $e->getMessage()], 404);
         }
+    }
 
-        $receiving = StockReceiving::find($stockReceivingId);
-        if (!$receiving) {
-            return response()->json(['message' => 'Penerimaan barang tidak ditemukan.'], 404);
+    public function bulkStore(BulkPaymentRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        
+        try {
+            $payments = $this->receivingPaymentService->createBulkPayment(
+                $validated['receiving_uids'],
+                $request->safe()->except('receiving_uids'),
+                $request->user()
+            );
+
+            // Using standard plural structure
+            return $this->responseSuccess(
+                $payments->map(function ($payment) {
+                    return [
+                        'uid' => $payment->uid,
+                        'jumlah_bayar' => $payment->jumlah_bayar,
+                        'receiving_uid' => $payment->stock_receiving_uid,
+                        'status_pembayaran' => StockReceiving::find($payment->stock_receiving_uid)->status_pembayaran,
+                    ];
+                }),
+                'Pembayaran massal berhasil dicatat.',
+                201
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
         }
-
-        if ($receiving->status !== 'completed') {
-            return response()->json(['message' => 'Tidak dapat melakukan pembayaran pada penerimaan barang yang belum selesai.'], 422);
-        }
-
-        $sisaHutang = $receiving->sisa_hutang;
-
-        if ($nominal > $sisaHutang) {
-            return response()->json([
-                'message' => "Jumlah pembayaran (Rp {$nominal}) melebihi sisa hutang (Rp {$sisaHutang})."
-            ], 422);
-        }
-
-        $payment = DB::transaction(function () use ($stockReceivingId, $nominal, $validated, $request) {
-            $account = CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->firstOrFail();
-            
-            if ($account->saldo < $nominal) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk pembayaran ini.']
-                ]);
-            }
-
-            $nomorTransaksi = $this->generateNomorTransaksi();
-
-            $payment = SupplierPayment::create([
-                'store_uid' => StoreContext::uid(),
-                'user_uid' => $request->user()->uid,
-                'nomor_pembayaran' => $nomorTransaksi,
-                'stock_receiving_uid' => $stockReceivingId,
-                'jumlah_bayar' => $nominal,
-                'metode_pembayaran' => $validated['metode_pembayaran'],
-                'cash_account_uid' => $validated['cash_account_uid'],
-                'tanggal_bayar' => $validated['tanggal_bayar'],
-                'catatan' => $validated['catatan'] ?? null,
-                'status' => 'completed',
-            ]);
-
-            return $payment;
-        });
-
-        ActivityLog::log(
-            'create_supplier_payment',
-            "Payment of Rp {$payment->jumlah_bayar} for invoice '{$receiving->nomor_faktur}' was recorded.",
-            $payment,
-            ['new' => $payment->toArray()]
-        );
-
-        return $this->responseSuccess($payment, 'Pembayaran berhasil dicatat.', 201);
     }
 
     public function show(string $supplier_payment_uid): JsonResponse
@@ -345,13 +330,6 @@ class ReceivingPaymentController extends Controller
         return $this->responseSuccess($payment, 'Pembayaran berhasil dibatalkan (void).');
     }
 
-    private function generateNomorTransaksi(): string
-    {
-        do {
-            $number = 'TX-PAY-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
-        } while (SupplierPayment::withoutGlobalScopes()->where('nomor_pembayaran', $number)->exists());
-
-        return $number;
-    }
+    
 }
 

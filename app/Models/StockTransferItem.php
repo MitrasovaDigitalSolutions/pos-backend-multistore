@@ -17,7 +17,13 @@ class StockTransferItem extends Model
         'product_uid',
         'kuantitas',
         'kuantitas_diterima',
+        'kuantitas_return',
+        'kuantitas_koreksi',
         'keterangan',
+        'status',
+        'jenis_selisih',
+        'jenis_validasi',
+        'validated_at',
         'stok_sebelum_source',
         'stok_sesudah_source',
         'stok_sebelum_dest',
@@ -28,11 +34,14 @@ class StockTransferItem extends Model
     protected $casts = [
         'kuantitas' => 'float',
         'kuantitas_diterima' => 'float',
+        'kuantitas_return' => 'float',
+        'kuantitas_koreksi' => 'float',
         'stok_sebelum_source' => 'float',
         'stok_sesudah_source' => 'float',
         'stok_sebelum_dest' => 'float',
         'stok_sesudah_dest' => 'float',
         'harga_beli_avg' => 'integer',
+        'validated_at' => 'datetime',
     ];
 
     public function transfer(): BelongsTo

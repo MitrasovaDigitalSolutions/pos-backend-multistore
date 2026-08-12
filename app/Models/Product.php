@@ -32,10 +32,15 @@ class Product extends Model
         'harga_beli',
         'harga_beli_avg',
         'harga_jual',
+        'harga_grosir',
+        'min_qty_grosir',
+        'is_grosir',
         'margin',
         'status',
         'image_path',
         'is_jasa',
+        'created_by_user',
+        'created_by_toko',
     ];
 
     protected $appends = ['image_url', 'harga'];
@@ -50,6 +55,9 @@ class Product extends Model
             'harga_beli' => 'integer',
             'harga_beli_avg' => 'integer',
             'harga_jual' => 'integer',
+            'harga_grosir' => 'integer',
+            'min_qty_grosir' => 'integer',
+            'is_grosir' => 'boolean',
             'margin' => 'float',
             'is_jasa' => 'boolean',
             'archived_at' => 'datetime',
@@ -168,6 +176,16 @@ class Product extends Model
         return $this->hasMany(ProductStore::class, 'product_uid', 'uid');
     }
 
+    public function createdByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user', 'uid');
+    }
+
+    public function createdByToko(): BelongsTo
+    {
+        return $this->belongsTo(Store::class, 'created_by_toko', 'uid');
+    }
+
     /**
      * The store_uid of the currently resolved store context, or null when
      * multistore is disabled or no context is bound (e.g. CLI / queue jobs).
@@ -222,6 +240,9 @@ class Product extends Model
                 'harga_beli' => $this->harga_beli ?? 0,
                 'harga_jual' => $this->harga_jual ?? 0,
                 'harga_beli_avg' => $this->harga_beli_avg,
+                'harga_grosir' => $this->harga_grosir,
+                'min_qty_grosir' => $this->min_qty_grosir,
+                'is_grosir' => $this->is_grosir ?? false,
                 'margin' => $this->margin ?? 0,
                 'status' => 'active',
             ]

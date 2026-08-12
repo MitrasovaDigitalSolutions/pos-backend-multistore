@@ -1,0 +1,654 @@
+{
+    "/api/v1/reports/central/overview": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Consolidated overview across all stores",
+            "description": "Aggregates sales, COGS, profit and expenses from ALL branches into one consolidated KPI set, plus a per-store breakdown. Restricted to view_reports permission. No X-Store-UID header required.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/FromDate"
+                },
+                {
+                    "$ref": "#/components/parameters/ToDate"
+                },
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Consolidated overview retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Ringkasan laporan terpusat berhasil diambil."
+                                    },
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "from": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "to": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "stores_count": {
+                                                "type": "integer"
+                                            },
+                                            "sales_count": {
+                                                "type": "integer"
+                                            },
+                                            "items_sold": {
+                                                "type": "number"
+                                            },
+                                            "gross_sales": {
+                                                "type": "integer"
+                                            },
+                                            "discount_total": {
+                                                "type": "integer"
+                                            },
+                                            "tax_total": {
+                                                "type": "integer"
+                                            },
+                                            "net_sales": {
+                                                "type": "integer"
+                                            },
+                                            "total_cogs": {
+                                                "type": "integer"
+                                            },
+                                            "gross_profit": {
+                                                "type": "integer"
+                                            },
+                                            "profit_margin": {
+                                                "type": "number"
+                                            },
+                                            "total_expenses": {
+                                                "type": "integer"
+                                            },
+                                            "total_recurring_expenses": {
+                                                "type": "integer"
+                                            },
+                                            "total_one_time_expenses": {
+                                                "type": "integer"
+                                            },
+                                            "net_profit": {
+                                                "type": "integer"
+                                            },
+                                            "stores": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "store_uid": {
+                                                            "type": "string"
+                                                        },
+                                                        "store_name": {
+                                                            "type": "string"
+                                                        },
+                                                        "is_central": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "sales_count": {
+                                                            "type": "integer"
+                                                        },
+                                                        "net_sales": {
+                                                            "type": "integer"
+                                                        },
+                                                        "gross_profit": {
+                                                            "type": "integer"
+                                                        },
+                                                        "profit_margin": {
+                                                            "type": "number"
+                                                        },
+                                                        "total_expenses": {
+                                                            "type": "integer"
+                                                        },
+                                                        "net_profit": {
+                                                            "type": "integer"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": {
+                    "description": "Forbidden — user lacks the view_reports permission."
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/stores": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Per-store comparison table",
+            "description": "Compares every branch on sales KPIs (transactions, average transaction value, gross profit, margin, expenses, net profit) plus a current inventory snapshot (stock value, qty, SKU count). Restricted to view_reports permission. No X-Store-UID header required.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/FromDate"
+                },
+                {
+                    "$ref": "#/components/parameters/ToDate"
+                },
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Per-store comparison retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "from": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "to": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "stores": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "store_uid": {
+                                                            "type": "string"
+                                                        },
+                                                        "store_name": {
+                                                            "type": "string"
+                                                        },
+                                                        "is_central": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "sales_count": {
+                                                            "type": "integer"
+                                                        },
+                                                        "net_sales": {
+                                                            "type": "integer"
+                                                        },
+                                                        "average_transaction_value": {
+                                                            "type": "integer"
+                                                        },
+                                                        "gross_profit": {
+                                                            "type": "integer"
+                                                        },
+                                                        "profit_margin": {
+                                                            "type": "number"
+                                                        },
+                                                        "total_expenses": {
+                                                            "type": "integer"
+                                                        },
+                                                        "net_profit": {
+                                                            "type": "integer"
+                                                        },
+                                                        "stock_value": {
+                                                            "type": "integer"
+                                                        },
+                                                        "total_stock_qty": {
+                                                            "type": "number"
+                                                        },
+                                                        "sku_count": {
+                                                            "type": "integer"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "totals": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "sales_count": {
+                                                        "type": "integer"
+                                                    },
+                                                    "net_sales": {
+                                                        "type": "integer"
+                                                    },
+                                                    "gross_profit": {
+                                                        "type": "integer"
+                                                    },
+                                                    "total_expenses": {
+                                                        "type": "integer"
+                                                    },
+                                                    "net_profit": {
+                                                        "type": "integer"
+                                                    },
+                                                    "stock_value": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/sales-trend": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Consolidated sales trend across stores",
+            "description": "Daily, weekly, or monthly net sales / gross profit / expenses trend aggregated across the selected stores. Set by_store=true to also receive a per-store series for chart comparison. Restricted to view_reports permission. No X-Store-UID header required.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/FromDate"
+                },
+                {
+                    "$ref": "#/components/parameters/ToDate"
+                },
+                {
+                    "name": "interval",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "daily",
+                            "weekly",
+                            "monthly"
+                        ],
+                        "default": "daily"
+                    },
+                    "description": "Aggregation interval."
+                },
+                {
+                    "name": "by_store",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean",
+                        "default": false
+                    },
+                    "description": "When true, include an extra per-store series array."
+                },
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Sales trend retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "from": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "to": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "interval": {
+                                                "type": "string"
+                                            },
+                                            "series": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "date": {
+                                                            "type": "string",
+                                                            "format": "date"
+                                                        },
+                                                        "net_sales": {
+                                                            "type": "integer"
+                                                        },
+                                                        "gross_profit": {
+                                                            "type": "integer"
+                                                        },
+                                                        "expenses": {
+                                                            "type": "integer"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "by_store": {
+                                                "type": "boolean"
+                                            },
+                                            "stores": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "store_uid": {
+                                                            "type": "string"
+                                                        },
+                                                        "store_name": {
+                                                            "type": "string"
+                                                        },
+                                                        "data": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "date": {
+                                                                        "type": "string",
+                                                                        "format": "date"
+                                                                    },
+                                                                    "net_sales": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "gross_profit": {
+                                                                        "type": "integer"
+                                                                    },
+                                                                    "expenses": {
+                                                                        "type": "integer"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/inventory": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Inventory value per store",
+            "description": "Current stock snapshot per branch: total stock value (stok x harga_beli), total quantity, and SKU count. Services (is_jasa) are excluded. Restricted to view_reports permission. No X-Store-UID header required.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Inventory snapshot retrieved.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "stores": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "store_uid": {
+                                                            "type": "string"
+                                                        },
+                                                        "store_name": {
+                                                            "type": "string"
+                                                        },
+                                                        "is_central": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "stock_value": {
+                                                            "type": "integer"
+                                                        },
+                                                        "total_qty": {
+                                                            "type": "number"
+                                                        },
+                                                        "sku_count": {
+                                                            "type": "integer"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "totals": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "stores_count": {
+                                                        "type": "integer"
+                                                    },
+                                                    "stock_value": {
+                                                        "type": "integer"
+                                                    },
+                                                    "total_qty": {
+                                                        "type": "number"
+                                                    },
+                                                    "sku_count": {
+                                                        "type": "integer"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/print/stores": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Print per-store comparison (PDF)",
+            "description": "Streams a PDF of the per-store comparison table (sales, profit, expenses, inventory) aggregated across all branches. Restricted to view_reports permission. No X-Store-UID header required. Defaults to landscape orientation for the wide comparison table.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/FromDate"
+                },
+                {
+                    "$ref": "#/components/parameters/ToDate"
+                },
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                },
+                {
+                    "name": "paper_size",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "A4",
+                            "Letter",
+                            "F4"
+                        ],
+                        "default": "A4"
+                    },
+                    "description": "Paper size format."
+                },
+                {
+                    "name": "orientation",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "portrait",
+                            "landscape"
+                        ],
+                        "default": "landscape"
+                    },
+                    "description": "Layout orientation (default landscape for the wide comparison table)."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "PDF document returned.",
+                    "content": {
+                        "application/pdf": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/reports/central/print/products": {
+        "get": {
+            "tags": [
+                "Central Reports"
+            ],
+            "summary": "Print all products per store (PDF)",
+            "description": "Streams a PDF listing every product per branch — including zero-stock products — with per-store stock and prices. Restricted to view_reports permission. No X-Store-UID header required. Defaults to landscape orientation for the wide product table.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "stores",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "example": "store-a,store-b"
+                    },
+                    "description": "Comma-separated store UIDs to include. Omit to report on all active stores."
+                },
+                {
+                    "name": "paper_size",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "A4",
+                            "Letter",
+                            "F4"
+                        ],
+                        "default": "A4"
+                    },
+                    "description": "Paper size format."
+                },
+                {
+                    "name": "orientation",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "portrait",
+                            "landscape"
+                        ],
+                        "default": "landscape"
+                    },
+                    "description": "Layout orientation (default landscape for the wide product table)."
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "PDF document returned.",
+                    "content": {
+                        "application/pdf": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

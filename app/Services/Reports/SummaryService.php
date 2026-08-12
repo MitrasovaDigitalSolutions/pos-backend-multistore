@@ -26,7 +26,7 @@ class SummaryService
         });
 
         $totalCogs = (int) (clone $itemsQuery)->sum(DB::raw('harga_beli * kuantitas'));
-        $grossSales = (int) (clone $salesQuery)->sum('subtotal');
+        $grossSales = (int) (clone $salesQuery)->sum(DB::raw('subtotal - diskon_grosir'));
         $discountTotal = (int) (clone $salesQuery)->sum('diskon');
         $netSales = (int) (clone $salesQuery)->sum('total');
 
@@ -54,7 +54,7 @@ class SummaryService
         $topProductsByQuantity = (clone $itemsQuery)
             ->select('nama_produk')
             ->selectRaw('SUM(kuantitas) as quantity')
-            ->selectRaw('SUM(subtotal) as revenue')
+            ->selectRaw('SUM(subtotal - diskon_item) as revenue')
             ->selectRaw('SUM(harga_beli * kuantitas) as cogs')
             ->groupBy('nama_produk')
             ->orderByDesc('quantity')
@@ -78,10 +78,10 @@ class SummaryService
             ->where('products.is_jasa', false)
             ->select('sale_items.nama_produk')
             ->selectRaw('SUM(sale_items.kuantitas) as quantity')
-            ->selectRaw('SUM(sale_items.subtotal) as revenue')
+            ->selectRaw('SUM(sale_items.subtotal - sale_items.diskon_item) as revenue')
             ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as cogs')
             ->groupBy('sale_items.nama_produk')
-            ->selectRaw('(SUM(sale_items.subtotal) - SUM(sale_items.harga_beli * sale_items.kuantitas)) as profit_calc')
+            ->selectRaw('(SUM(sale_items.subtotal - sale_items.diskon_item) - SUM(sale_items.harga_beli * sale_items.kuantitas)) as profit_calc')
             ->orderByDesc('profit_calc')
             ->limit(5)
             ->get()
@@ -103,7 +103,7 @@ class SummaryService
             ->leftJoin('categories', 'products.category_uid', '=', 'categories.uid')
             ->selectRaw('COALESCE(categories.nama, \'Uncategorized\') as category_name')
             ->selectRaw('SUM(sale_items.kuantitas) as quantity')
-            ->selectRaw('SUM(sale_items.subtotal) as revenue')
+            ->selectRaw('SUM(sale_items.subtotal - sale_items.diskon_item) as revenue')
             ->selectRaw('SUM(sale_items.harga_beli * sale_items.kuantitas) as cogs')
             ->groupBy('products.category_uid', 'categories.nama')
             ->orderByDesc('quantity')
@@ -189,7 +189,7 @@ class SummaryService
         });
 
         $totalCogs = (int) (clone $itemsQuery)->sum(DB::raw('harga_beli * kuantitas'));
-        $grossSales = (int) (clone $salesQuery)->sum('subtotal');
+        $grossSales = (int) (clone $salesQuery)->sum(DB::raw('subtotal - diskon_grosir'));
         $discountTotal = (int) (clone $salesQuery)->sum('diskon');
         $grossProfit = $grossSales - $discountTotal - $totalCogs;
         $profitMargin = $totalSales > 0 ? round(($grossProfit / $totalSales) * 100, 2) : 0.00;
@@ -197,7 +197,7 @@ class SummaryService
         $topProducts = (clone $itemsQuery)
             ->select('nama_produk')
             ->selectRaw('SUM(kuantitas) as quantity')
-            ->selectRaw('SUM(subtotal) as revenue')
+            ->selectRaw('SUM(subtotal - diskon_item) as revenue')
             ->selectRaw('SUM(harga_beli * kuantitas) as cogs')
             ->groupBy('nama_produk')
             ->orderByDesc('quantity')
@@ -269,7 +269,7 @@ class SummaryService
         $salesData = Sale::where('status', 'completed')
             ->whereBetween('created_at', [$from, $to])
             ->select(DB::raw("{$dateExpression} as date"))
-            ->selectRaw('SUM(subtotal) as subtotal')
+            ->selectRaw('SUM(subtotal - diskon_grosir) as subtotal')
             ->selectRaw('SUM(diskon) as diskon')
             ->selectRaw('SUM(total) as net_sales')
             ->groupBy('date')
@@ -360,10 +360,10 @@ class SummaryService
             ->join('products', 'sale_items.product_uid', '=', 'products.uid')
             ->where('sales.status', 'completed')
             ->whereBetween('sales.created_at', [$from, $to])
-            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_jasa_sales")
-            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN sale_items.subtotal ELSE 0 END), 0) as total_product_sales")
-            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN (sale_items.subtotal - (sale_items.harga_beli * sale_items.kuantitas)) ELSE 0 END), 0) as total_jasa_profit")
-            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN (sale_items.subtotal - (sale_items.harga_beli * sale_items.kuantitas)) ELSE 0 END), 0) as total_product_profit")
+            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN (sale_items.subtotal - sale_items.diskon_item) ELSE 0 END), 0) as total_jasa_sales")
+            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN (sale_items.subtotal - sale_items.diskon_item) ELSE 0 END), 0) as total_product_sales")
+            ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN ((sale_items.subtotal - sale_items.diskon_item) - (sale_items.harga_beli * sale_items.kuantitas)) ELSE 0 END), 0) as total_jasa_profit")
+            ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN ((sale_items.subtotal - sale_items.diskon_item) - (sale_items.harga_beli * sale_items.kuantitas)) ELSE 0 END), 0) as total_product_profit")
             ->selectRaw("COALESCE(SUM(CASE WHEN products.is_jasa THEN sale_items.kuantitas ELSE 0 END), 0) as total_jasa_quantity")
             ->selectRaw("COALESCE(SUM(CASE WHEN NOT products.is_jasa THEN sale_items.kuantitas ELSE 0 END), 0) as total_product_quantity")
             ->first();
@@ -403,8 +403,8 @@ class SummaryService
             ->select(
                 'categories.uid as category_uid',
                 DB::raw("COALESCE(categories.nama, 'Uncategorized') as category_name"),
-                DB::raw('SUM(sale_items.subtotal) as total_sales'),
-                DB::raw('SUM(sale_items.subtotal - (sale_items.harga_beli * sale_items.kuantitas)) as total_profit'),
+                DB::raw('SUM(sale_items.subtotal - sale_items.diskon_item) as total_sales'),
+                DB::raw('SUM((sale_items.subtotal - sale_items.diskon_item) - (sale_items.harga_beli * sale_items.kuantitas)) as total_profit'),
                 DB::raw('SUM(sale_items.kuantitas) as total_quantity')
             )
             ->groupBy('categories.uid', 'categories.nama');

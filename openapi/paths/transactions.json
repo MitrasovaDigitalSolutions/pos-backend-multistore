@@ -133,7 +133,7 @@
                 "Transactions"
             ],
             "summary": "Checkout sale",
-            "description": "Creates a sale, stores item snapshots, validates stock, and decreases product stock.",
+            "description": "Creates a sale, stores item snapshots, validates stock, and decreases product stock. Harga dihitung server-side: jika kuantitas item >= min_qty_grosir produk, maka min_qty_grosir pcs dihitung dengan harga_grosir dan sisanya dengan harga jual normal (harga campuran).",
             "requestBody": {
                 "required": true,
                 "content": {

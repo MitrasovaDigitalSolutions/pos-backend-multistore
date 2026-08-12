@@ -38,8 +38,8 @@ class ExpenseController extends Controller
             });
         }
 
-        $expenses = $query->orderByDesc('tanggal')->orderByDesc('uid')->paginate(15);
-        return response()->json($expenses);
+        $expenses = $query->orderByDesc('tanggal')->orderByDesc('uid')->paginate($request->integer('per_page', 15));
+        return $this->responsePaginated($expenses);
     }
 
     public function show(string $expense_uid): JsonResponse

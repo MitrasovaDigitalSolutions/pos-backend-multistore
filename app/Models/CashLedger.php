@@ -28,6 +28,7 @@ class CashLedger extends Model
         'sale_uid',
         'member_payment_uid',
         'supplier_payment_uid',
+        'consignment_payment_uid',
         'purchase_return_settlement_uid',
         'stock_receiving_uid',
         'cash_drawer_session_uid',
@@ -45,6 +46,7 @@ class CashLedger extends Model
             'sale_uid' => 'string',
             'member_payment_uid' => 'string',
             'supplier_payment_uid' => 'string',
+            'consignment_payment_uid' => 'string',
             'purchase_return_settlement_uid' => 'string',
             'stock_receiving_uid' => 'string',
             'cash_drawer_session_uid' => 'string',
@@ -56,6 +58,12 @@ class CashLedger extends Model
 
     protected static function booted()
     {
+        static::creating(function (CashLedger $ledger) {
+            if (empty($ledger->user_uid) && auth()->check()) {
+                $ledger->user_uid = auth()->id();
+            }
+        });
+
         static::created(function (CashLedger $ledger) {
             CashAccount::where('uid', $ledger->cash_account_uid)->increment('saldo', $ledger->amount);
         });
@@ -99,6 +107,11 @@ class CashLedger extends Model
         return $this->belongsTo(SupplierPayment::class, 'supplier_payment_uid', 'uid');
     }
 
+    public function consignmentPayment(): BelongsTo
+    {
+        return $this->belongsTo(ConsignmentPayment::class, 'consignment_payment_uid', 'uid');
+    }
+
     public function purchaseReturnSettlement(): BelongsTo
     {
         return $this->belongsTo(PurchaseReturnSettlement::class, 'purchase_return_settlement_uid', 'uid');
@@ -124,9 +137,19 @@ class CashLedger extends Model
         return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
     }
 
+    public function memberPayment(): BelongsTo
+    {
+        return $this->belongsTo(MemberPayment::class, 'member_payment_uid', 'uid');
+    }
+
     public function chartOfAccount(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'chart_of_account_uid', 'uid');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_uid', 'uid');
     }
 }
 

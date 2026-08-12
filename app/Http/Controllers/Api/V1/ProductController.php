@@ -6,12 +6,15 @@ use Throwable;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
+use App\Models\ProductStore;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseReturnItem;
 use App\Models\SaleItem;
 use App\Models\StockMovement;
 use App\Models\StockOpnameItem;
 use App\Models\StockReceivingItem;
+use App\Models\StockTransferItem;
 use App\Services\BarcodeGenerator;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 use App\Exports\ProductExport;
+use App\Exports\ProductTemplate;
 use App\Imports\ProductImport;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -45,7 +49,7 @@ class ProductController extends Controller
         $multistore = StoreContext::enabled();
         $storeUid = $multistore ? StoreContext::uid() : null;
 
-        $query = Product::query()->with(['category', 'brand']);
+        $query = Product::query()->with(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
 
         if ($multistore && $storeUid) {
             $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
@@ -125,6 +129,9 @@ class ProductController extends Controller
                     $product->harga_beli = $ps->harga_beli;
                     $product->harga_beli_avg = $ps->harga_beli_avg;
                     $product->margin = $ps->margin;
+                    $product->is_grosir = $ps->is_grosir;
+                    $product->harga_grosir = $ps->harga_grosir;
+                    $product->min_qty_grosir = $ps->min_qty_grosir;
                 }
             });
         }
@@ -138,7 +145,7 @@ class ProductController extends Controller
     {
         $storeUid = StoreContext::uid();
 
-        $query = Product::query()->with(['category', 'brand']);
+        $query = Product::query()->with(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
 
         // Default: exclude product yang sudah ada di store aktif (header).
         // Pass ?include_assigned=1 untuk lihat semua product master.
@@ -216,8 +223,11 @@ class ProductController extends Controller
             ->select('uid', 'nama', 'barcode', 'harga_jual', 'harga_beli', 'category_uid', 'brand_uid')
             ->selectRaw('GREATEST(similarity(nama, ?), word_similarity(?, nama)) AS sim', [$nama, $nama])
             ->with(['category:uid,nama', 'brand:uid,nama'])
-            ->whereRaw('nama % ?', [$nama])
-            ->orWhereRaw('soundex(nama) = soundex(?)', [$nama])
+            ->where('status', '!=', 'archived')
+            ->where(function ($q) use ($nama) {
+                $q->whereRaw('nama % ?', [$nama])
+                  ->orWhereRaw('soundex(nama) = soundex(?)', [$nama]);
+            })
             ->orderByDesc('sim')
             ->limit($limit)
             ->get()
@@ -243,28 +253,41 @@ class ProductController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if (StoreContext::enabled() && !app(StoreContext::class)->store()->is_central) {
+            $allowed = AppSetting::withoutGlobalScope('store')
+                ->where('key', AppSetting::BRANCH_CAN_CREATE_PRODUCT)
+                ->value('value') ?? 'true';
+            abort_unless($allowed === 'true', 403, 'Pembuatan produk di toko cabang tidak diizinkan.');
+        }
+
         $payload = $request->all();
         $isBulk = $payload !== [] && array_is_list($payload);
 
         $validated = $request->validate($isBulk ? [
-            '*.nama' => ['required', 'string', 'max:255'],
+            '*.nama' => ['required', 'string', 'max:255', 'distinct', \Illuminate\Validation\Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
             '*.merek' => ['nullable', 'string', 'max:255'],
             '*.barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             '*.harga' => ['required_without:*.harga_jual', 'nullable', 'integer', 'min:0'],
             '*.harga_jual' => ['required_without:*.harga', 'nullable', 'integer', 'min:0'],
             '*.harga_beli' => ['nullable', 'integer', 'min:0'],
+            '*.harga_grosir' => ['nullable', 'integer', 'min:0'],
+            '*.min_qty_grosir' => ['nullable', 'integer', 'min:0'],
+            '*.is_grosir' => ['nullable', 'boolean'],
             '*.margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             '*.status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             '*.category_uid' => ['nullable', 'string', 'exists:categories,uid'],
             '*.brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
             '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
-            'nama' => ['required', 'string', 'max:255'],
+            'nama' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             'harga' => ['required_without:harga_jual', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['required_without:harga', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['nullable', 'integer', 'min:0'],
+            'harga_grosir' => ['nullable', 'integer', 'min:0'],
+            'min_qty_grosir' => ['nullable', 'integer', 'min:0'],
+            'is_grosir' => ['nullable', 'boolean'],
             'margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['nullable', 'string', 'exists:categories,uid'],
@@ -279,7 +302,9 @@ class ProductController extends Controller
                     $item['barcode'] = Product::generateUniqueBarcode();
                 }
             }
-            $products = collect($validated)->map(function (array $p) {
+            $products = collect($validated)->map(function (array $p) use ($request) {
+                $p['created_by_user'] = $request->user()->uid;
+                $p['created_by_toko'] = \App\Support\StoreContext::uid();
                 return Product::create($p);
             })->values();
         } else {
@@ -290,30 +315,15 @@ class ProductController extends Controller
                 $path = $request->file('image')->store('products', 'public');
                 $validated['image_path'] = $path;
             }
+            $validated['created_by_user'] = $request->user()->uid;
+            $validated['created_by_toko'] = \App\Support\StoreContext::uid();
             $products = collect([Product::create($validated)]);
         }
 
         foreach ($products as $p) {
             $p->refresh();
-            $p->load(['category', 'brand']);
+            $p->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
             ActivityLog::log('create_product', "Product '{$p->nama}' was created.", $p, ['new' => $p->toArray()]);
-        }
-
-        if (StoreContext::enabled()) {
-            $storeUid = StoreContext::uid();
-            foreach ($products as $p) {
-                $p->productStores()->firstOrCreate(
-                    ['store_uid' => $storeUid],
-                    [
-                        'stok' => 0,
-                        'harga_beli' => $p->harga_beli ?? 0,
-                        'harga_jual' => $p->harga_jual ?? 0,
-                        'harga_beli_avg' => $p->harga_beli_avg,
-                        'margin' => $p->margin ?? 0,
-                        'status' => 'active',
-                    ]
-                );
-            }
         }
 
         return $this->responseSuccess(
@@ -325,19 +335,22 @@ class ProductController extends Controller
 
     public function show(Product $product_uid): JsonResponse
     {
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Detail produk berhasil dimuat.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Detail produk berhasil dimuat.');
     }
 
     public function update(Request $request, Product $product_uid): JsonResponse
     {
         \Illuminate\Support\Facades\Log::info('Product update payload keys: ' . implode(', ', array_keys($request->all())));
         $validated = $request->validate([
-            'nama' => ['sometimes', 'required', 'string', 'max:255'],
+            'nama' => ['sometimes', 'required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))->ignore($product_uid->uid, 'uid')],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid, 'uid')],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_jual' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'harga_beli' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'harga_grosir' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'min_qty_grosir' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'is_grosir' => ['sometimes', 'boolean'],
             'margin' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['sometimes', 'required', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['sometimes', 'nullable', 'string', 'exists:categories,uid'],
@@ -362,23 +375,31 @@ class ProductController extends Controller
         $product_uid->update($validated);
 
         $changes = $product_uid->getChanges();
-        if (!empty($changes)) {
-            ActivityLog::log('update_product', "Product '{$product_uid->nama}' was updated.", $product_uid, [
-                'old' => array_intersect_key($oldData, $changes),
-                'new' => $changes
-            ]);
+        if (empty($changes)) {
+            \Illuminate\Support\Facades\Log::info('Product update produced no changes. Validated: ' . json_encode($validated));
+
+            return response()->json([
+                'message' => 'Tidak ada perubahan yang disimpan. Field tidak dikenali atau nilainya sama.',
+                'status' => 'error',
+            ], 422);
         }
 
+        \Illuminate\Support\Facades\Log::info('Product update changes: ' . json_encode($changes));
+
+        ActivityLog::log('update_product', "Product '{$product_uid->nama}' was updated.", $product_uid, [
+            'old' => array_intersect_key($oldData, $changes),
+            'new' => $changes
+        ]);
+
         // Harga per-toko via PUT /products/{uid}/stores/{store_uid}. PATCH ini cuma update master.
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->refresh()->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diperbarui.');
     }
 
     public function destroy(Product $product_uid): JsonResponse
     {
-        // Determine whether the product has any historical usage across the
-        // inventory/sales subsystems. Products with no history are hard
-        // deleted; products with history are archived instead so historical
-        // records keep a valid product_uid reference.
+        // Archive instead of deleting: historical records (sales, purchases,
+        // stock movements, stock transfers, opnames) keep a valid product_uid
+        // reference and the archived name stays reusable for new products.
         $usageChecks = [
             'item penjualan' => SaleItem::where('product_uid', $product_uid->uid)->exists(),
             'item purchase order' => PurchaseOrderItem::where('product_uid', $product_uid->uid)->exists(),
@@ -386,27 +407,15 @@ class ProductController extends Controller
             'item retur pembelian' => PurchaseReturnItem::where('product_uid', $product_uid->uid)->exists(),
             'mutasi stok' => StockMovement::where('product_uid', $product_uid->uid)->exists(),
             'item stok opname' => StockOpnameItem::where('product_uid', $product_uid->uid)->exists(),
+            'item transfer stok' => StockTransferItem::where('product_uid', $product_uid->uid)->exists(),
         ];
 
         $usedIn = array_keys(array_filter($usageChecks));
         $productName = $product_uid->nama;
         $oldData = $product_uid->toArray();
 
-        if (empty($usedIn)) {
-            // No history: hard delete as before.
-            if ($product_uid->image_path) {
-                Storage::disk('public')->delete($product_uid->image_path);
-            }
-
-            $product_uid->delete();
-
-            ActivityLog::log('delete_product', "Product '{$productName}' was deleted.", null, ['old' => $oldData]);
-
-            return $this->responseSuccess(null, 'Produk berhasil dihapus.');
-        }
-
-        // Has history: archive instead of deleting. Null the barcode to free
-        // the unique value for reuse, but preserve it in archived_barcode.
+        // Null the barcode to free the unique value for reuse, but preserve
+        // it in archived_barcode.
         $oldBarcode = $product_uid->getOriginal('barcode');
 
         $product_uid->fill([
@@ -416,14 +425,20 @@ class ProductController extends Controller
             'archived_at' => now(),
         ])->save();
 
+        // Archive the per-store pivot rows too, so store assignments keep the
+        // record but no longer surface as active inventory.
+        ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product_uid->uid)
+            ->update(['status' => 'archived']);
+
         $product_uid->refresh();
 
-        ActivityLog::log('archive_product', "Product '{$productName}' was archived because it has history in " . implode(', ', $usedIn) . '.', $product_uid, [
+        ActivityLog::log('archive_product', "Product '{$productName}' was archived." . ($usedIn ? ' Used in: ' . implode(', ', $usedIn) . '.' : ''), $product_uid, [
             'old' => $oldData,
             'new' => $product_uid->toArray(),
         ]);
 
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Produk berhasil diarsipkan.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diarsipkan.');
     }
 
     public function changeStatus(Request $request, Product $product_uid): JsonResponse
@@ -441,7 +456,7 @@ class ProductController extends Controller
             'new' => ['status' => $validated['status']]
         ]);
 
-        return $this->responseSuccess($product_uid->load(['category', 'brand']), 'Status produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Status produk berhasil diperbarui.');
     }
 
     public function showByBarcode(string $barcode, Request $request): JsonResponse
@@ -452,7 +467,7 @@ class ProductController extends Controller
 
         // Try exact barcode match first. Archived products have barcode nulled,
         // but keep the explicit archived filter for safety/backfilled data.
-        $exactQuery = Product::with(['category', 'brand', 'productStores'])
+        $exactQuery = Product::with(['category', 'brand', 'productStores', 'createdByUser:uid,name', 'createdByToko:uid,nama'])
             ->where('status', '!=', 'archived')
             ->where('barcode', $barcode);
 
@@ -505,6 +520,9 @@ class ProductController extends Controller
                     $product->harga_beli = $ps->harga_beli;
                     $product->harga_beli_avg = $ps->harga_beli_avg;
                     $product->margin = $ps->margin;
+                    $product->is_grosir = $ps->is_grosir;
+                    $product->harga_grosir = $ps->harga_grosir;
+                    $product->min_qty_grosir = $ps->min_qty_grosir;
                 }
             });
         }
@@ -657,6 +675,11 @@ class ProductController extends Controller
     public function exportDataProduct()
     {
         return Excel::download(new ProductExport, 'daftar-produk.xlsx');
+    }
+
+    public function templateDataProduct()
+    {
+        return Excel::download(new ProductTemplate, 'template-produk.xlsx');
     }
 
     public function importTemplate(Request $request)

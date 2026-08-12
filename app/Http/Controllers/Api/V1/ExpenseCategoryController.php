@@ -33,6 +33,7 @@ class ExpenseCategoryController extends Controller
             'keterangan' => ['nullable', 'string'],
             'is_recurring' => ['nullable', 'boolean'],
             'hari_jatuh_tempo' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'chart_of_account_uid' => ['nullable', 'string', 'exists:chart_of_accounts,uid'],
         ]);
 
         $category = ExpenseCategory::create($validated);
@@ -53,6 +54,7 @@ class ExpenseCategoryController extends Controller
             'keterangan' => ['nullable', 'string'],
             'is_recurring' => ['nullable', 'boolean'],
             'hari_jatuh_tempo' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'chart_of_account_uid' => ['nullable', 'string', 'exists:chart_of_accounts,uid'],
         ]);
 
         $category->update($validated);

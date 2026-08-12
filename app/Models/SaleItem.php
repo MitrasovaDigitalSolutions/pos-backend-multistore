@@ -13,7 +13,6 @@ class SaleItem extends Model
 {
     use BelongsToStore;
     use HasFactory, HasUuids;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -24,6 +23,7 @@ class SaleItem extends Model
         'barcode',
         'harga_satuan',
         'harga_beli',
+        'consignment_receiving_item_uid',
         'kuantitas',
         'subtotal',
         'is_taxable',
@@ -37,6 +37,7 @@ class SaleItem extends Model
             'product_uid' => 'string',
             'harga_satuan' => 'integer',
             'harga_beli' => 'integer',
+            'consignment_receiving_item_uid' => 'string',
             'kuantitas' => 'float',
             'subtotal' => 'integer',
             'is_taxable' => 'boolean',
