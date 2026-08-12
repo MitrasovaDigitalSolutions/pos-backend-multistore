@@ -88,7 +88,11 @@ class MultistoreDemoSeeder extends Seeder
                 ],
             );
 
-            ProductStore::updateOrCreate(
+            // ponytail: withoutGlobalScopes — StoreContext terakhir dibind ke Cabang
+            // oleh StoreSeeder, sehingga global scope BelongsToStore akan memfilter
+            // lookup ke store salah → updateOrCreate malah INSERT → unique violation
+            // saat di-seed ulang.
+            ProductStore::withoutGlobalScopes()->updateOrCreate(
                 ['product_uid' => $product->uid, 'store_uid' => $pusat->uid],
                 [
                     'stok' => $pusatStock[$i],
@@ -100,7 +104,7 @@ class MultistoreDemoSeeder extends Seeder
                 ],
             );
 
-            ProductStore::updateOrCreate(
+            ProductStore::withoutGlobalScopes()->updateOrCreate(
                 ['product_uid' => $product->uid, 'store_uid' => $cabang->uid],
                 [
                     'stok' => $cabangStock[$i],
