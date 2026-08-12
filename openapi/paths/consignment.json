@@ -460,8 +460,8 @@
             "tags": [
                 "Consignment"
             ],
-            "summary": "Halaman pembayaran konsinyasi: riwayat bayar (KSP) + daftar sesi berhutang",
-            "description": "Satu endpoint untuk halaman pembayaran. Response data.payments = riwayat pembayaran (paginated), data.outstanding = sesi konsinyasi yang masih punya sisa hutang > 0 (untuk dipilih dibayar).",
+            "summary": "Halaman pembayaran konsinyasi: daftar sesi (completed/closed)",
+            "description": "List sesi konsinyasi (paginated). Tiap sesi membawa sisa_hutang (nominal yang bisa dibayar) dan relasi payments (riwayat KSP) — satu fetch untuk seluruh halaman pembayaran.",
             "security": [
                 {
                     "BearerAuth": []
@@ -476,20 +476,9 @@
                                 "type": "object",
                                 "properties": {
                                     "data": {
-                                        "type": "object",
-                                        "properties": {
-                                            "payments": {
-                                                "type": "array",
-                                                "items": {
-                                                    "$ref": "#/components/schemas/ConsignmentPayment"
-                                                }
-                                            },
-                                            "outstanding": {
-                                                "type": "array",
-                                                "items": {
-                                                    "$ref": "#/components/schemas/ConsignmentReceiving"
-                                                }
-                                            }
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/ConsignmentReceiving"
                                         }
                                     },
                                     "meta": {

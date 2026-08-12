@@ -106,12 +106,13 @@ class ConsignmentController extends Controller
 
     public function paymentIndex(Request $request): JsonResponse
     {
-        $query = \App\Models\ConsignmentPayment::query()
-            ->with(['receiving', 'user', 'cashAccount']);
+        $query = \App\Models\ConsignmentReceiving::query()
+            ->with(['items.product', 'user', 'supplier_relationship', 'payments.cashAccount'])
+            ->whereIn('status', ['completed', 'closed']);
 
         $sortBy = $request->input('sort_by', 'created_at');
         $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $allowedSort = ['created_at', 'tanggal_bayar', 'nomor_pembayaran'];
+        $allowedSort = ['created_at', 'tanggal_terima', 'nomor_konsinyasi', 'status'];
 
         if (in_array($sortBy, $allowedSort)) {
             $query->orderBy($sortBy, $sortOrder);
@@ -119,23 +120,10 @@ class ConsignmentController extends Controller
             $query->orderBy('created_at', 'desc');
         }
 
-        $payments = $query->paginate($request->integer('per_page', 15));
+        // ponytail: satu list sesi konsinyasi — tiap sesi membawa sisa_hutang (bisa dibayar)
+        // dan payments (riwayat KSP). Halaman pembayaran cukup satu fetch, satu field data.
+        $receivings = $query->paginate($request->integer('per_page', 15));
 
-        // ponytail: satu endpoint untuk halaman pembayaran — riwayat bayar + daftar
-        // sesi yang masih berhutang (untuk dipilih dibayar). Frontend cukup satu fetch.
-        return response()->json([
-            'data' => [
-                'payments' => $payments->items(),
-                'outstanding' => $this->consignmentService->outstandingList(),
-            ],
-            'meta' => [
-                'current_page' => $payments->currentPage(),
-                'last_page' => $payments->lastPage(),
-                'per_page' => $payments->perPage(),
-                'total' => $payments->total(),
-            ],
-            'message' => 'OK',
-            'status' => 'success',
-        ]);
+        return $this->responsePaginated($receivings);
     }
 }

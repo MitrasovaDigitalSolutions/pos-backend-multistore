@@ -675,25 +675,6 @@ class ConsignmentService
         return response()->json(['data' => $items]);
     }
 
-    /**
-     * Daftar sesi konsinyasi yang masih punya sisa hutang (untuk halaman pembayaran).
-     */
-    public function outstandingList(): array
-    {
-        $receivings = ConsignmentReceiving::query()
-            ->with(['items.product', 'user', 'supplier_relationship'])
-            ->whereIn('status', ['completed', 'closed'])
-            ->where(function ($q) {
-                $q->whereHas('items', fn ($q) => $q->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0'))
-                    ->orWhereHas('payments', fn ($q) => $q->where('status', '!=', 'void'));
-            })
-            ->orderByDesc('created_at')
-            ->get();
-
-        // Filter di PHP agar sisa_hutang (computed accessor) akurat
-        return $receivings->filter(fn ($r) => $r->sisa_hutang > 0)->values()->all();
-    }
-
     private function generateNomorKonsinyasi(): string
     {
         do {
