@@ -11,11 +11,11 @@ return new class extends Migration
         Schema::create('request_transfers', function (Blueprint $table) {
             $table->string('uid', 36)->primary();
             $table->string('nomor_request');
-            $table->string('supplier_uid', 36);
+            $table->uuid('supplier_uid');
             $table->foreign('supplier_uid')->references('uid')->on('suppliers')->onDelete('restrict');
             $table->string('supplier_sales_uid', 36)->nullable();
             $table->foreign('supplier_sales_uid')->references('uid')->on('supplier_sales')->onDelete('set null');
-            $table->string('user_uid', 36)->nullable();
+            $table->uuid('user_uid')->nullable();
             $table->string('status')->default('pending');
             $table->text('catatan')->nullable();
             $table->date('tanggal_request')->nullable();

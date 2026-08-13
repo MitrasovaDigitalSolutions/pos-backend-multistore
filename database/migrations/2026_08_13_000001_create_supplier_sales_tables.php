@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('supplier_sales', function (Blueprint $table) {
             $table->string('uid', 36)->primary();
-            $table->string('supplier_uid', 36);
+            $table->uuid('supplier_uid');
             $table->foreign('supplier_uid')->references('uid')->on('suppliers')->onDelete('cascade');
             $table->string('nama');
             $table->text('keterangan')->nullable();
