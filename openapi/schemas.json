@@ -3153,11 +3153,16 @@
                                                                    "format":  "date",
                                                                    "nullable":  true
                                                                },
-                                             "tanggal_terima":  {
-                                                                    "type":  "string",
-                                                                    "format":  "date",
-                                                                    "nullable":  true
-                                                                },
+                                                    "tanggal_terima":  {
+                                                                            "type":  "string",
+                                                                            "format":  "date",
+                                                                            "nullable":  true
+                                                                        },
+                                                    "tanggal_jatuh_tempo":  {
+                                                                            "type":  "string",
+                                                                            "format":  "date",
+                                                                            "nullable":  true
+                                                                        },
                                              "created_at":  {
                                                                 "type":  "string",
                                                                 "format":  "date-time",
@@ -3309,6 +3314,10 @@
                                                                         "example":  32000,
                                                                         "description":  "Nilai barang laku dikurangi pembayaran"
                                                                     },
+                                                    "is_overdue":  {
+                                                                        "type":  "boolean",
+                                                                        "description":  "Jatuh tempo lewat dan sisa hutang > 0"
+                                                                    },
                                                     "sisa_titipan":  {
                                                                          "type":  "number",
                                                                          "example":  6,
@@ -3396,10 +3405,14 @@
                                                           "supplier":  {
                                                                            "type":  "string"
                                                                        },
-                                                          "tanggal_terima":  {
-                                                                                 "type":  "string",
-                                                                                 "format":  "date"
-                                                                             },
+                                                           "tanggal_terima":  {
+                                                                                  "type":  "string",
+                                                                                  "format":  "date"
+                                                                              },
+                                                           "tanggal_jatuh_tempo":  {
+                                                                                  "type":  "string",
+                                                                                  "format":  "date"
+                                                                              },
                                                           "catatan":  {
                                                                           "type":  "string"
                                                                       },
@@ -3442,9 +3455,10 @@
                                                                     }
                                                       },
                                        "required":  [
-                                                        "items"
+                                                        "items",
+                                                        "tanggal_jatuh_tempo"
                                                     ]
-                                   },
+                                    },
     "ConsignmentPayment":  {
                                "type":  "object",
                                "properties":  {

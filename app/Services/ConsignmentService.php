@@ -9,6 +9,7 @@ use App\Models\ConsignmentPayment;
 use App\Models\ConsignmentReceiving;
 use App\Models\ConsignmentReceivingItem;
 use App\Models\Product;
+use App\Models\ProductStore;
 use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Support\StoreContext;
@@ -29,6 +30,7 @@ class ConsignmentService
             'supplier_uid' => ['nullable', 'string', 'exists:suppliers,uid'],
             'supplier' => ['nullable', 'string', 'max:255'],
             'tanggal_terima' => ['nullable', 'date'],
+            'tanggal_jatuh_tempo' => ['required', 'date'],
             'catatan' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
@@ -42,7 +44,7 @@ class ConsignmentService
         $supplierUid = $validated['supplier_uid'] ?? null;
         $supplier = $validated['supplier'] ?? ($supplierUid ? Supplier::find($supplierUid)?->nama : null);
 
-        if (!$supplierUid && !$supplier) {
+        if (! $supplierUid && ! $supplier) {
             return response()->json([
                 'message' => 'The given data was invalid.',
                 'errors' => ['supplier_uid' => ['Supplier wajib diisi.']],
@@ -57,6 +59,7 @@ class ConsignmentService
                 'supplier_uid' => $supplierUid,
                 'supplier' => $supplier,
                 'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
+                'tanggal_jatuh_tempo' => $validated['tanggal_jatuh_tempo'],
                 'catatan' => $validated['catatan'] ?? null,
                 'status' => 'draft',
             ]);
@@ -93,7 +96,7 @@ class ConsignmentService
     {
         $receiving = ConsignmentReceiving::find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -107,6 +110,7 @@ class ConsignmentService
             'supplier_uid' => ['nullable', 'string', 'exists:suppliers,uid'],
             'supplier' => ['nullable', 'string', 'max:255'],
             'tanggal_terima' => ['nullable', 'date'],
+            'tanggal_jatuh_tempo' => ['required', 'date'],
             'catatan' => ['nullable', 'string'],
             'items' => ['nullable', 'array'],
             'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
@@ -125,6 +129,7 @@ class ConsignmentService
                 'supplier_uid' => $supplierUid,
                 'supplier' => $supplier,
                 'tanggal_terima' => $validated['tanggal_terima'] ?? $receiving->tanggal_terima,
+                'tanggal_jatuh_tempo' => $validated['tanggal_jatuh_tempo'],
                 'catatan' => $validated['catatan'] ?? $receiving->catatan,
             ]);
 
@@ -159,7 +164,7 @@ class ConsignmentService
     {
         $receiving = ConsignmentReceiving::find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -195,7 +200,7 @@ class ConsignmentService
     {
         $receiving = ConsignmentReceiving::find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -252,7 +257,7 @@ class ConsignmentService
 
             foreach ($receiving->items as $item) {
                 $product = $products->get($item->product_uid);
-                if (!$product || $product->is_jasa || $item->kuantitas <= 0) {
+                if (! $product || $product->is_jasa || $item->kuantitas <= 0) {
                     continue;
                 }
 
@@ -280,20 +285,20 @@ class ConsignmentService
                 // Penyesuaian harga jual (pola StockReceivingService::complete)
                 $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
                 if ($updateHargaJual) {
-                    if (!empty($item->harga_jual_baru)) {
+                    if (! empty($item->harga_jual_baru)) {
                         $rec->harga_jual = (int) $item->harga_jual_baru;
                         $rec->margin = $rec->harga_beli > 0
                             ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
                             : 0.00;
                     } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
                         $rec->margin = (float) $item->margin_baru;
-                        if ($rec instanceof \App\Models\ProductStore) {
+                        if ($rec instanceof ProductStore) {
                             $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
                         } else {
                             $rec->harga_jual = 0; // force recalculation via Product observer
                         }
                     } else {
-                        if ($rec instanceof \App\Models\ProductStore) {
+                        if ($rec instanceof ProductStore) {
                             $rec->harga_jual = (int) round($rec->harga_beli * (1 + ($rec->margin ?? 0) / 100));
                         } else {
                             $rec->harga_jual = 0; // force recalculation based on existing margin
@@ -315,7 +320,7 @@ class ConsignmentService
                     'stok_sesudah' => $stokSesudah,
                     'referensi_uid' => $receiving->uid,
                     'referensi_tipe' => 'consignment',
-                    'alasan' => 'Penerimaan barang konsinyasi ' . $receiving->nomor_konsinyasi,
+                    'alasan' => 'Penerimaan barang konsinyasi '.$receiving->nomor_konsinyasi,
                     'user_uid' => $request->user()->uid,
                 ]);
             }
@@ -340,7 +345,7 @@ class ConsignmentService
     {
         $receiving = ConsignmentReceiving::find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -376,7 +381,7 @@ class ConsignmentService
                     continue; // hanya void sesi yang belum terjual sama sekali
                 }
                 $product = $products->get($item->product_uid);
-                if (!$product || $product->is_jasa) {
+                if (! $product || $product->is_jasa) {
                     continue;
                 }
 
@@ -396,7 +401,7 @@ class ConsignmentService
                     'stok_sesudah' => $stokSesudah,
                     'referensi_uid' => $receiving->uid,
                     'referensi_tipe' => 'consignment',
-                    'alasan' => 'Pembatalan konsinyasi ' . $receiving->nomor_konsinyasi,
+                    'alasan' => 'Pembatalan konsinyasi '.$receiving->nomor_konsinyasi,
                     'user_uid' => $userUid,
                 ]);
             }
@@ -425,7 +430,7 @@ class ConsignmentService
     {
         $receiving = ConsignmentReceiving::find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -452,7 +457,7 @@ class ConsignmentService
             $hasOpenSession = CashDrawerSession::where('user_uid', $request->user()->uid)
                 ->where('status', 'open')
                 ->exists();
-            if (!$hasOpenSession) {
+            if (! $hasOpenSession) {
                 throw ValidationException::withMessages([
                     'cash_account_uid' => ['Akun Kas Kasir membutuhkan sesi kasir yang aktif. Buka kasir terlebih dahulu atau pilih akun kas lain.'],
                 ]);
@@ -501,7 +506,7 @@ class ConsignmentService
                 }
 
                 $product = $products->get($item->product_uid);
-                if (!$product || $product->is_jasa) {
+                if (! $product || $product->is_jasa) {
                     continue;
                 }
 
@@ -521,7 +526,7 @@ class ConsignmentService
                     'stok_sesudah' => $stokSesudah,
                     'referensi_uid' => $receiving->uid,
                     'referensi_tipe' => 'consignment',
-                    'alasan' => 'Retur sisa konsinyasi (penutupan) ' . $receiving->nomor_konsinyasi,
+                    'alasan' => 'Retur sisa konsinyasi (penutupan) '.$receiving->nomor_konsinyasi,
                     'user_uid' => $request->user()->uid,
                 ]);
 
@@ -581,7 +586,7 @@ class ConsignmentService
 
         foreach ($validated['items'] as $itemData) {
             $product = $products->get($itemData['product_uid']);
-            if (!$product) {
+            if (! $product) {
                 continue;
             }
 
@@ -629,7 +634,7 @@ class ConsignmentService
             ->where('status', '!=', 'archived')
             ->first();
 
-        if (!$product) {
+        if (! $product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
@@ -651,7 +656,7 @@ class ConsignmentService
     {
         $receiving = ConsignmentReceiving::with('items.product')->find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -678,7 +683,7 @@ class ConsignmentService
     private function generateNomorKonsinyasi(): string
     {
         do {
-            $number = 'KSG-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $number = 'KSG-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (ConsignmentReceiving::withoutGlobalScopes()->where('nomor_konsinyasi', $number)->exists());
 
         return $number;
@@ -687,7 +692,7 @@ class ConsignmentService
     private function generateNomorPembayaran(): string
     {
         do {
-            $number = 'KSP-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $number = 'KSP-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (ConsignmentPayment::withoutGlobalScopes()->where('nomor_pembayaran', $number)->exists());
 
         return $number;

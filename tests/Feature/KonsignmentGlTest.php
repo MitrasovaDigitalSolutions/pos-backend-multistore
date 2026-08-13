@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\V1\TransactionController;
 use App\Models\CashAccount;
 use App\Models\ChartOfAccount;
 use App\Models\ConsignmentPayment;
@@ -23,6 +24,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class KonsignmentGlTest extends TestCase
@@ -30,9 +32,13 @@ class KonsignmentGlTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+
     protected Store $storeA;
+
     protected Product $product;
+
     protected Supplier $supplier;
+
     protected CashAccount $cashAccount;
 
     protected function setUp(): void
@@ -54,7 +60,7 @@ class KonsignmentGlTest extends TestCase
 
         // Per-store COA tree + mappings (incl. consignment slots) like a fresh production store.
         config(['multistore.enabled' => true]);
-        (new StoreSeeder())->seed($this->storeA);
+        (new StoreSeeder)->seed($this->storeA);
         config(['multistore.enabled' => false]);
         app()->forgetInstance(StoreContext::class);
         app(LedgerPostingService::class)->clearCaches();
@@ -107,6 +113,7 @@ class KonsignmentGlTest extends TestCase
         $storeReq = new Request([
             'supplier_uid' => $this->supplier->uid,
             'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
             'items' => [[
                 'product_uid' => $this->product->uid,
                 'kuantitas' => $qty,
@@ -117,7 +124,7 @@ class KonsignmentGlTest extends TestCase
         $this->service()->store($storeReq);
 
         $receiving = ConsignmentReceiving::first();
-        $completeReq = new Request();
+        $completeReq = new Request;
         $completeReq->setUserResolver(fn () => $this->admin);
         $this->service()->complete($receiving->uid, $completeReq);
 
@@ -181,6 +188,7 @@ class KonsignmentGlTest extends TestCase
 
         $storeReq = new Request([
             'supplier_uid' => $this->supplier->uid,
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
             'items' => [[
                 'product_uid' => $this->product->uid,
                 'kuantitas' => 5,
@@ -193,7 +201,7 @@ class KonsignmentGlTest extends TestCase
         $this->service()->store($storeReq);
 
         $receiving = ConsignmentReceiving::first();
-        $completeReq = new Request();
+        $completeReq = new Request;
         $completeReq->setUserResolver(fn () => $this->admin);
         $this->service()->complete($receiving->uid, $completeReq);
 
@@ -296,7 +304,7 @@ class KonsignmentGlTest extends TestCase
         $this->createCompletedReceiving();
         $this->checkout(4);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         $this->pay(50000);
     }
 
@@ -309,7 +317,7 @@ class KonsignmentGlTest extends TestCase
 
         $this->actingAs($this->admin);
         $this->bindStore();
-        $res = $this->service()->void($receiving->uid, new Request());
+        $res = $this->service()->void($receiving->uid, new Request);
         $this->assertEquals(422, $res->getStatusCode());
     }
 
@@ -328,7 +336,7 @@ class KonsignmentGlTest extends TestCase
         // Void via controller flow (status transition triggers Sale::booted)
         $request = new Request(['void_reason' => 'salah input']);
         $request->setUserResolver(fn () => $this->admin);
-        $controller = app(\App\Http\Controllers\Api\V1\TransactionController::class);
+        $controller = app(TransactionController::class);
         $controller->void($request, $sale->uid);
 
         $this->assertEquals(0, $consItem->fresh()->qty_terjual);
@@ -345,7 +353,7 @@ class KonsignmentGlTest extends TestCase
         $this->bindStore();
         $request = new Request(['void_reason' => 'salah input']);
         $request->setUserResolver(fn () => $this->admin);
-        app(\App\Http\Controllers\Api\V1\TransactionController::class)->void($request, $sale->uid);
+        app(TransactionController::class)->void($request, $sale->uid);
 
         // ponytail: GeneralLedgerObserver skips re-post on sale void (audit trail kept);
         // reversal handled via CashLedger kategori sale_void.
@@ -356,5 +364,81 @@ class KonsignmentGlTest extends TestCase
             'sale_uid' => $sale->uid,
             'kategori' => 'sale_void',
         ]);
+    }
+
+    /** tanggal_jatuh_tempo wajib diisi saat store. */
+    public function test_store_requires_due_date(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $storeReq = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 5,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $storeReq->setUserResolver(fn () => $this->admin);
+
+        $this->expectException(ValidationException::class);
+        $this->service()->store($storeReq);
+    }
+
+    /** Jatuh tempo tersimpan dan belum overdue. */
+    public function test_due_date_stored_and_not_overdue_when_future(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $storeReq = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 5,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $storeReq->setUserResolver(fn () => $this->admin);
+        $this->service()->store($storeReq);
+
+        $receiving = ConsignmentReceiving::first();
+        $this->assertNotNull($receiving->tanggal_jatuh_tempo);
+        $this->assertFalse($receiving->is_overdue);
+    }
+
+    /** Overdue hanya jika jatuh tempo lewat DAN sisa hutang > 0. */
+    public function test_overdue_when_due_date_passed_and_debt_remaining(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $storeReq = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->subDays(40)->toDateString(),
+            'tanggal_jatuh_tempo' => now()->subDays(10)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 10,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $storeReq->setUserResolver(fn () => $this->admin);
+        $this->service()->store($storeReq);
+
+        $receiving = ConsignmentReceiving::first();
+        $completeReq = new Request;
+        $completeReq->setUserResolver(fn () => $this->admin);
+        $this->service()->complete($receiving->uid, $completeReq);
+
+        // Sisa hutang > 0 (barang laku 4 x 8000, belum dibayar)
+        $this->checkout(4);
+        $this->assertEquals(32000, $receiving->fresh()->sisa_hutang);
+
+        $this->assertTrue($receiving->fresh()->is_overdue);
     }
 }
