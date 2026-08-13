@@ -84,7 +84,7 @@
             }
         }
     },
-    "/api/v1/consignment/receiving/complete-direct": {
+    "/api/v1/consignment/receiving/bulk": {
         "parameters": [
             {
                 "$ref": "#/components/parameters/XStoreUID"

@@ -463,7 +463,7 @@ Route::prefix('v1')->group(function () {
         });
         Route::middleware(['permission:manage_consignment'])->group(function () {
             Route::post('receiving', [ConsignmentController::class, 'store']);
-            Route::post('receiving/complete-direct', [ConsignmentController::class, 'storeAndComplete']);
+            Route::post('receiving/bulk', [ConsignmentController::class, 'storeAndComplete']);
             Route::put('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'update']);
             Route::delete('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'destroy']);
             Route::post('receiving/{consignment_receiving_uid}/complete', [ConsignmentController::class, 'complete']);
