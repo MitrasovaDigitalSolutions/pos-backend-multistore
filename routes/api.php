@@ -1,41 +1,41 @@
 <?php
 
-use App\Http\Controllers\Api\V1\Auth\AuthController;
-use App\Http\Controllers\Api\V1\ProductController;
-use App\Http\Controllers\Api\V1\TransactionController;
-use App\Http\Controllers\Api\V1\ReportController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\ConsignmentController;
-
-// Auth Routes (V1)
-use App\Http\Controllers\Api\V1\UserController;
-use App\Http\Controllers\Api\V1\StockMovementController;
-use App\Http\Controllers\Api\V1\StockReceivingController;
-use App\Http\Controllers\Api\V1\StockAdjustmentController;
-use App\Http\Controllers\Api\V1\StockOpnameController;
-use App\Http\Controllers\Api\V1\SupplierController;
-use App\Http\Controllers\Api\V1\MemberController;
+use App\Http\Controllers\Api\ManualJournalController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
-use App\Http\Controllers\Api\V1\CashDrawerController;
-use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\BrandController;
-use App\Http\Controllers\Api\V1\RolePermissionController;
-use App\Http\Controllers\Api\V1\SettingController;
-use App\Http\Controllers\Api\V1\PurchaseOrderController;
-use App\Http\Controllers\Api\V1\ReceivingPaymentController;
-use App\Http\Controllers\Api\V1\PurchaseReturnController;
-use App\Http\Controllers\Api\V1\ExpenseCategoryController;
-use App\Http\Controllers\Api\V1\ExpenseController;
+use App\Http\Controllers\Api\V1\CashAccountController;
+use App\Http\Controllers\Api\V1\CashDrawerController;
+// Auth Routes (V1)
+use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\CentralReportController;
 use App\Http\Controllers\Api\V1\ChartOfAccountController;
 use App\Http\Controllers\Api\V1\CoaMappingController;
+use App\Http\Controllers\Api\V1\ConsignmentController;
+use App\Http\Controllers\Api\V1\ExpenseCategoryController;
+use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\LedgerController;
+use App\Http\Controllers\Api\V1\MemberController;
+use App\Http\Controllers\Api\V1\ParentCategoryController;
+use App\Http\Controllers\Api\V1\ProductController;
+use App\Http\Controllers\Api\V1\ProductStoreController;
+use App\Http\Controllers\Api\V1\PurchaseOrderController;
+use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\QzTrayController;
-use App\Http\Controllers\Api\ManualJournalController;
+use App\Http\Controllers\Api\V1\ReceivingPaymentController;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\RolePermissionController;
+use App\Http\Controllers\Api\V1\SettingController;
+use App\Http\Controllers\Api\V1\StockAdjustmentController;
+use App\Http\Controllers\Api\V1\StockMovementController;
+use App\Http\Controllers\Api\V1\StockOpnameController;
+use App\Http\Controllers\Api\V1\StockReceivingController;
 use App\Http\Controllers\Api\V1\StockTransferController;
 use App\Http\Controllers\Api\V1\StoreController;
-use App\Http\Controllers\Api\V1\ProductStoreController;
-use App\Http\Controllers\Api\V1\CentralReportController;
-use App\Models\Sale;
+use App\Http\Controllers\Api\V1\SupplierController;
+use App\Http\Controllers\Api\V1\TransactionController;
+use App\Http\Controllers\Api\V1\UserController;
+use Illuminate\Support\Facades\Route;
 
 // API Routes V1
 Route::prefix('v1')->group(function () {
@@ -43,11 +43,10 @@ Route::prefix('v1')->group(function () {
     // Public health check for client connectivity heartbeat (no auth, no DB query).
     Route::get('health', fn () => response()->json(['status' => 'ok']));
 
-    
     // Auth Routes
     Route::prefix('auth')->group(function () {
         Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
-        
+
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('logout', [AuthController::class, 'logout']);
             Route::get('me', [AuthController::class, 'me']);
@@ -112,17 +111,17 @@ Route::prefix('v1')->group(function () {
             Route::get('categories', [CategoryController::class, 'index']);
             Route::get('categories/{category_uid}', [CategoryController::class, 'show']);
 
-            Route::get('parent-categories', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'index']);
-            Route::get('parent-categories/{parent_category_uid}', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'show']);
+            Route::get('parent-categories', [ParentCategoryController::class, 'index']);
+            Route::get('parent-categories/{parent_category_uid}', [ParentCategoryController::class, 'show']);
 
             Route::get('brands', [BrandController::class, 'index']);
-            Route::get('brands/{brand_uid}', [BrandController::class, 'show']); 
+            Route::get('brands/{brand_uid}', [BrandController::class, 'show']);
         });
 
         // Manage Products
         Route::middleware(['permission:manage_products'])->group(function () {
             Route::post('products', [ProductController::class, 'store']);
-            //Download Template Master Product & Import Master
+            // Download Template Master Product & Import Master
             Route::get('template-product/export', [ProductController::class, 'exportDataProduct']);
             Route::get('template-product/download', [ProductController::class, 'templateDataProduct']);
             Route::post('template-product/import', [ProductController::class, 'importTemplate']);
@@ -137,10 +136,10 @@ Route::prefix('v1')->group(function () {
             Route::put('categories/{category_uid}', [CategoryController::class, 'update']);
             Route::delete('categories/{category_uid}', [CategoryController::class, 'destroy']);
 
-            Route::post('parent-categories', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'store']);
-            Route::put('parent-categories/{parent_category_uid}', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'update']);
-            Route::delete('parent-categories/{parent_category_uid}', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'destroy']);
-            Route::post('parent-categories/{parent_category_uid}/assign', [\App\Http\Controllers\Api\V1\ParentCategoryController::class, 'assign']);
+            Route::post('parent-categories', [ParentCategoryController::class, 'store']);
+            Route::put('parent-categories/{parent_category_uid}', [ParentCategoryController::class, 'update']);
+            Route::delete('parent-categories/{parent_category_uid}', [ParentCategoryController::class, 'destroy']);
+            Route::post('parent-categories/{parent_category_uid}/assign', [ParentCategoryController::class, 'assign']);
 
             Route::post('brands', [BrandController::class, 'store']);
             Route::put('brands/{brand_uid}', [BrandController::class, 'update']);
@@ -217,14 +216,14 @@ Route::prefix('v1')->group(function () {
 
     // Transaction & Report Management Routes (V1)
     Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
-        Route::get('cash-accounts', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'index']);
+        Route::get('cash-accounts', [CashAccountController::class, 'index']);
 
         Route::middleware(['permission:manage_cash_accounts'])->group(function () {
-            Route::get('cash-flow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'cashFlow']);
-            Route::get('cash-accounts/{cash_account_uid}/cashflow', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'accountCashFlow']);
-            Route::post('cash-accounts/transfer', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'transfer']);
-            Route::post('cash-accounts/{cash_account_uid}/debit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'debit']);
-            Route::post('cash-accounts/{cash_account_uid}/credit', [\App\Http\Controllers\Api\V1\CashAccountController::class, 'credit']);
+            Route::get('cash-flow', [CashAccountController::class, 'cashFlow']);
+            Route::get('cash-accounts/{cash_account_uid}/cashflow', [CashAccountController::class, 'accountCashFlow']);
+            Route::post('cash-accounts/transfer', [CashAccountController::class, 'transfer']);
+            Route::post('cash-accounts/{cash_account_uid}/debit', [CashAccountController::class, 'debit']);
+            Route::post('cash-accounts/{cash_account_uid}/credit', [CashAccountController::class, 'credit']);
         });
 
         // Cash Drawer Operations
@@ -274,13 +273,13 @@ Route::prefix('v1')->group(function () {
             Route::get('sales/by-category', [ReportController::class, 'salesByCategory']);
             Route::get('chart-histories', [ReportController::class, 'chartHistories']);
             Route::get('sales/jasa-vs-product', [ReportController::class, 'salesJasaVsProduct']);
-            
+
             // JSON Data endpoints
             Route::get('laba-rugi', [ReportController::class, 'labaRugi']);
             Route::get('pengeluaran', [ReportController::class, 'pengeluaran']);
             Route::get('pembelian', [ReportController::class, 'pembelian']);
             Route::get('penjualan', [ReportController::class, 'penjualan']);
-            
+
             // Print layouts
             Route::get('print/laba-rugi', [ReportController::class, 'printLabaRugi']);
             Route::get('print/balance-sheet', [ReportController::class, 'printBalanceSheet']);
@@ -464,6 +463,7 @@ Route::prefix('v1')->group(function () {
         });
         Route::middleware(['permission:manage_consignment'])->group(function () {
             Route::post('receiving', [ConsignmentController::class, 'store']);
+            Route::post('receiving/complete-direct', [ConsignmentController::class, 'storeAndComplete']);
             Route::put('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'update']);
             Route::delete('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'destroy']);
             Route::post('receiving/{consignment_receiving_uid}/complete', [ConsignmentController::class, 'complete']);
@@ -488,7 +488,7 @@ Route::prefix('v1')->group(function () {
             Route::post('expense-categories', [ExpenseCategoryController::class, 'store']);
             Route::put('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'update']);
             Route::delete('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'destroy']);
-            
+
             Route::post('expenses', [ExpenseController::class, 'store']);
             Route::put('expenses/{expense_uid}', [ExpenseController::class, 'update']);
             Route::delete('expenses/{expense_uid}', [ExpenseController::class, 'destroy']);
@@ -521,7 +521,7 @@ Route::prefix('v1')->group(function () {
             Route::get('manual-journals', [ManualJournalController::class, 'index']);
             Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);
         });
-        
+
         Route::middleware(['permission:manage_manual_journals'])->group(function () {
             Route::post('manual-journals', [ManualJournalController::class, 'store']);
             Route::put('manual-journals/{id}', [ManualJournalController::class, 'update']);
@@ -535,4 +535,3 @@ Route::prefix('v1')->group(function () {
         Route::post('/sign', [QzTrayController::class, 'sign']);
     });
 });
-

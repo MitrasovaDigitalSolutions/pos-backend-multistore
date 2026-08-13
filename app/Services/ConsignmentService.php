@@ -222,111 +222,7 @@ class ConsignmentService
             return response()->json(['message' => 'Tidak dapat menyelesaikan konsinyasi dengan total kuantitas 0.'], 422);
         }
 
-        $completed = DB::transaction(function () use ($receiving, $request) {
-            $receiving = ConsignmentReceiving::whereKey($receiving->uid)->lockForUpdate()->first();
-
-            if ($receiving->status === 'completed' || $receiving->status === 'closed') {
-                throw ValidationException::withMessages([
-                    'status' => ['Konsinyasi sudah diproses.'],
-                ]);
-            }
-
-            $storeUid = StoreContext::uid();
-
-            // Block: produk dengan sesi terbuka lain (eksklusif titipan, satu sesi aktif per produk)
-            $productUids = $receiving->items->pluck('product_uid')->unique()->toArray();
-            $openItems = ConsignmentReceivingItem::query()
-                ->whereIn('product_uid', $productUids)
-                ->whereHas('receiving', fn ($q) => $q->where('store_uid', $storeUid)->where('status', 'completed'))
-                ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
-                ->exists();
-
-            if ($openItems) {
-                throw ValidationException::withMessages([
-                    'items' => ['Produk sudah memiliki sesi konsinyasi terbuka. Tutup sesi sebelumnya terlebih dahulu.'],
-                ]);
-            }
-
-            $receiving->update(['status' => 'completed']);
-
-            $products = Product::whereIn('uid', $productUids)
-                ->orderBy('uid')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('uid');
-
-            foreach ($receiving->items as $item) {
-                $product = $products->get($item->product_uid);
-                if (! $product || $product->is_jasa || $item->kuantitas <= 0) {
-                    continue;
-                }
-
-                $rec = $product->stockPriceRecord($storeUid);
-                $stokSebelum = (float) $rec->stok;
-                $stokSesudah = $stokSebelum + (float) $item->kuantitas;
-
-                $rec->stok = $stokSesudah;
-                $rec->harga_beli = (int) $item->harga_beli;
-
-                // Weighted average cost
-                $currentStock = (float) $rec->stok;
-                $currentAvg = (int) ($rec->harga_beli_avg ?? 0);
-                $incomingQty = (float) $item->kuantitas;
-                $incomingPrice = (int) $item->harga_beli;
-
-                if ($currentStock <= 0) {
-                    $rec->harga_beli_avg = $incomingPrice;
-                } else {
-                    $totalValue = ($currentStock * $currentAvg) + ($incomingQty * $incomingPrice);
-                    $newStock = $currentStock + $incomingQty;
-                    $rec->harga_beli_avg = $newStock > 0 ? (int) round($totalValue / $newStock) : $incomingPrice;
-                }
-
-                // Penyesuaian harga jual (pola StockReceivingService::complete)
-                $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
-                if ($updateHargaJual) {
-                    if (! empty($item->harga_jual_baru)) {
-                        $rec->harga_jual = (int) $item->harga_jual_baru;
-                        $rec->margin = $rec->harga_beli > 0
-                            ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
-                            : 0.00;
-                    } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
-                        $rec->margin = (float) $item->margin_baru;
-                        if ($rec instanceof ProductStore) {
-                            $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
-                        } else {
-                            $rec->harga_jual = 0; // force recalculation via Product observer
-                        }
-                    } else {
-                        if ($rec instanceof ProductStore) {
-                            $rec->harga_jual = (int) round($rec->harga_beli * (1 + ($rec->margin ?? 0) / 100));
-                        } else {
-                            $rec->harga_jual = 0; // force recalculation based on existing margin
-                        }
-                    }
-                }
-
-                $product->price_log_sumber = 'consignment';
-                $product->price_log_referensi_uid = $receiving->uid;
-
-                $rec->save();
-
-                StockMovement::create([
-                    'store_uid' => $storeUid,
-                    'product_uid' => $product->uid,
-                    'tipe' => 'consignment_in',
-                    'kuantitas' => $item->kuantitas,
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $stokSesudah,
-                    'referensi_uid' => $receiving->uid,
-                    'referensi_tipe' => 'consignment',
-                    'alasan' => 'Penerimaan barang konsinyasi '.$receiving->nomor_konsinyasi,
-                    'user_uid' => $request->user()->uid,
-                ]);
-            }
-
-            return $receiving->fresh(['items.product']);
-        });
+        $completed = DB::transaction(fn () => $this->finalizeLocked($receiving->uid, $request));
 
         ActivityLog::log(
             'finalize_consignment',
@@ -336,6 +232,189 @@ class ConsignmentService
         );
 
         return $this->responseSuccess($completed, 'Penerimaan konsinyasi berhasil diselesaikan.');
+    }
+
+    /**
+     * Finalisasi dalam transaksi: status completed + stok naik + weighted avg + harga jual + StockMovement.
+     * Wajib dipanggil di dalam DB::transaction (lockForUpdate). Melempar ValidationException bila gagal.
+     */
+    private function finalizeLocked(string $consignment_receiving_uid, Request $request): ConsignmentReceiving
+    {
+        $receiving = ConsignmentReceiving::whereKey($consignment_receiving_uid)->lockForUpdate()->first();
+
+        if ($receiving->status === 'completed' || $receiving->status === 'closed') {
+            throw ValidationException::withMessages([
+                'status' => ['Konsinyasi sudah diproses.'],
+            ]);
+        }
+
+        $storeUid = StoreContext::uid();
+
+        // Block: produk dengan sesi terbuka lain (eksklusif titipan, satu sesi aktif per produk)
+        $productUids = $receiving->items->pluck('product_uid')->unique()->toArray();
+        $openItems = ConsignmentReceivingItem::query()
+            ->whereIn('product_uid', $productUids)
+            ->whereHas('receiving', fn ($q) => $q->where('store_uid', $storeUid)->where('status', 'completed'))
+            ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
+            ->exists();
+
+        if ($openItems) {
+            throw ValidationException::withMessages([
+                'items' => ['Produk sudah memiliki sesi konsinyasi terbuka. Tutup sesi sebelumnya terlebih dahulu.'],
+            ]);
+        }
+
+        $receiving->update(['status' => 'completed']);
+
+        $products = Product::whereIn('uid', $productUids)
+            ->orderBy('uid')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('uid');
+
+        foreach ($receiving->items as $item) {
+            $product = $products->get($item->product_uid);
+            if (! $product || $product->is_jasa || $item->kuantitas <= 0) {
+                continue;
+            }
+
+            $rec = $product->stockPriceRecord($storeUid);
+            $stokSebelum = (float) $rec->stok;
+            $stokSesudah = $stokSebelum + (float) $item->kuantitas;
+
+            $rec->stok = $stokSesudah;
+            $rec->harga_beli = (int) $item->harga_beli;
+
+            // Weighted average cost
+            $currentStock = (float) $rec->stok;
+            $currentAvg = (int) ($rec->harga_beli_avg ?? 0);
+            $incomingQty = (float) $item->kuantitas;
+            $incomingPrice = (int) $item->harga_beli;
+
+            if ($currentStock <= 0) {
+                $rec->harga_beli_avg = $incomingPrice;
+            } else {
+                $totalValue = ($currentStock * $currentAvg) + ($incomingQty * $incomingPrice);
+                $newStock = $currentStock + $incomingQty;
+                $rec->harga_beli_avg = $newStock > 0 ? (int) round($totalValue / $newStock) : $incomingPrice;
+            }
+
+            // Penyesuaian harga jual (pola StockReceivingService::complete)
+            $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
+            if ($updateHargaJual) {
+                if (! empty($item->harga_jual_baru)) {
+                    $rec->harga_jual = (int) $item->harga_jual_baru;
+                    $rec->margin = $rec->harga_beli > 0
+                        ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
+                        : 0.00;
+                } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
+                    $rec->margin = (float) $item->margin_baru;
+                    if ($rec instanceof ProductStore) {
+                        $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
+                    } else {
+                        $rec->harga_jual = 0; // force recalculation via Product observer
+                    }
+                } else {
+                    if ($rec instanceof ProductStore) {
+                        $rec->harga_jual = (int) round($rec->harga_beli * (1 + ($rec->margin ?? 0) / 100));
+                    } else {
+                        $rec->harga_jual = 0; // force recalculation based on existing margin
+                    }
+                }
+            }
+
+            $product->price_log_sumber = 'consignment';
+            $product->price_log_referensi_uid = $receiving->uid;
+
+            $rec->save();
+
+            StockMovement::create([
+                'store_uid' => $storeUid,
+                'product_uid' => $product->uid,
+                'tipe' => 'consignment_in',
+                'kuantitas' => $item->kuantitas,
+                'stok_sebelum' => $stokSebelum,
+                'stok_sesudah' => $stokSesudah,
+                'referensi_uid' => $receiving->uid,
+                'referensi_tipe' => 'consignment',
+                'alasan' => 'Penerimaan barang konsinyasi '.$receiving->nomor_konsinyasi,
+                'user_uid' => $request->user()->uid,
+            ]);
+        }
+
+        return $receiving->fresh(['items.product']);
+    }
+
+    /**
+     * Buat + finalisasi konsinyasi langsung (create + complete satu langkah).
+     * Satu transaksi: kalau finalisasi gagal, draft ikut rollback (tidak ada draft tersisa).
+     */
+    public function storeAndComplete(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'supplier_uid' => ['nullable', 'string', 'exists:suppliers,uid'],
+            'supplier' => ['nullable', 'string', 'max:255'],
+            'tanggal_terima' => ['nullable', 'date'],
+            'tanggal_jatuh_tempo' => ['required', 'date'],
+            'catatan' => ['nullable', 'string'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
+            'items.*.kuantitas' => ['required', 'numeric', 'min:0'],
+            'items.*.harga_beli' => ['required', 'integer', 'min:0'],
+            'items.*.update_harga_jual' => ['nullable', 'boolean'],
+            'items.*.harga_jual_baru' => ['nullable', 'integer', 'min:0'],
+            'items.*.margin_baru' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $supplierUid = $validated['supplier_uid'] ?? null;
+        $supplier = $validated['supplier'] ?? ($supplierUid ? Supplier::find($supplierUid)?->nama : null);
+
+        if (! $supplierUid && ! $supplier) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => ['supplier_uid' => ['Supplier wajib diisi.']],
+            ], 422);
+        }
+
+        $completed = DB::transaction(function () use ($validated, $request, $supplierUid, $supplier) {
+            $receiving = ConsignmentReceiving::create([
+                'store_uid' => StoreContext::uid(),
+                'user_uid' => $request->user()->uid,
+                'nomor_konsinyasi' => $this->generateNomorKonsinyasi(),
+                'supplier_uid' => $supplierUid,
+                'supplier' => $supplier,
+                'tanggal_terima' => $validated['tanggal_terima'] ?? now()->toDateString(),
+                'tanggal_jatuh_tempo' => $validated['tanggal_jatuh_tempo'],
+                'catatan' => $validated['catatan'] ?? null,
+                'status' => 'draft',
+            ]);
+
+            foreach ($validated['items'] as $itemData) {
+                $receiving->items()->create([
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                ]);
+            }
+
+            return $this->finalizeLocked($receiving->uid, $request);
+        });
+
+        ActivityLog::log(
+            'finalize_consignment',
+            "Konsinyasi '{$completed->nomor_konsinyasi}' diterima langsung (create + complete).",
+            $completed,
+            ['new' => $completed->toArray()]
+        );
+
+        return response()->json([
+            'data' => $completed,
+            'message' => 'Penerimaan konsinyasi berhasil diselesaikan.',
+            'status' => 'success',
+        ], 201);
     }
 
     /**

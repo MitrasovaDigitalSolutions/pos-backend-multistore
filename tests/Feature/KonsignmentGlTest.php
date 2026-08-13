@@ -441,4 +441,63 @@ class KonsignmentGlTest extends TestCase
 
         $this->assertTrue($receiving->fresh()->is_overdue);
     }
+
+    /** storeAndComplete: langsung completed, stok naik, tanpa draft tersisa. */
+    public function test_store_and_complete_direct(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $req = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 5,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $req->setUserResolver(fn () => $this->admin);
+        $res = $this->service()->storeAndComplete($req);
+
+        $this->assertEquals(201, $res->getStatusCode());
+
+        $receiving = ConsignmentReceiving::first();
+        $this->assertEquals('completed', $receiving->status);
+        $this->assertEquals(5, $this->product->storeRecord($this->storeA->uid)->stok);
+        $this->assertEquals(1, StockMovement::where('tipe', 'consignment_in')->count());
+        $this->assertEquals(1, ConsignmentReceiving::count()); // tidak ada draft tersisa
+    }
+
+    /** storeAndComplete gagal saat produk punya sesi terbuka: rollback total, tidak ada draft. */
+    public function test_store_and_complete_rolls_back_when_open_session(): void
+    {
+        // Sesi pertama normal: completed, sisa titipan 5 (belum laku)
+        $this->createCompletedReceiving(5);
+        $this->assertEquals(5, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $req = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 3,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $req->setUserResolver(fn () => $this->admin);
+
+        $this->expectException(ValidationException::class);
+        $this->service()->storeAndComplete($req);
+
+        // Rollback: tidak ada receiving baru, stok tidak berubah
+        $this->assertEquals(1, ConsignmentReceiving::count());
+        $this->assertEquals(5, $this->product->storeRecord($this->storeA->uid)->stok);
+        $this->assertEquals(1, StockMovement::where('tipe', 'consignment_in')->count());
+    }
 }
