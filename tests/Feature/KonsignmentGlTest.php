@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Api\V1\TransactionController;
 use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
 use App\Models\ConsignmentPayment;
 use App\Models\ConsignmentReceiving;
@@ -306,6 +307,29 @@ class KonsignmentGlTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $this->pay(50000);
+    }
+
+    /** Pelunasan 0 (tanpa penjualan): retur semua sisa + tutup sesi, tanpa ledger/GL. */
+    public function test_payment_zero_closes_without_ledger(): void
+    {
+        $receiving = $this->createCompletedReceiving();
+        $this->assertEquals(0, $receiving->sisa_hutang);
+
+        $payment = $this->pay(0);
+
+        $this->assertEquals(0, $payment->jumlah_bayar);
+
+        // Auto-return: semua sisa dikembalikan
+        $consItem = $receiving->items()->first();
+        $this->assertEquals(10, $consItem->qty_diretur);
+        $this->assertEquals(0, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        // Tanpa ledger/GL (pembayaran 0 tidak menyentuh kas)
+        $this->assertEquals(0, CashLedger::where('consignment_payment_uid', $payment->uid)->count());
+        $this->assertEquals(0, GeneralLedger::where('reference_type', 'consignment_payment')->where('reference_uid', $payment->uid)->count());
+
+        // Sesi tertutup
+        $this->assertEquals('closed', $receiving->fresh()->status);
     }
 
     /** Void receiving diblokir setelah ada pembayaran. */

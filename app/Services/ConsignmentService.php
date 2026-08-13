@@ -524,7 +524,7 @@ class ConsignmentService
         }
 
         $validated = $request->validate([
-            'jumlah_bayar' => ['required', 'integer', 'min:1'],
+            'jumlah_bayar' => ['required', 'integer', 'min:0'],
             'cash_account_uid' => ['required', 'string', 'exists:cash_accounts,uid'],
             'tanggal_bayar' => ['nullable', 'date'],
             'catatan' => ['nullable', 'string'],

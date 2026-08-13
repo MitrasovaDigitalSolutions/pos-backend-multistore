@@ -17,7 +17,8 @@ class ConsignmentPaymentObserver
      */
     public function created(ConsignmentPayment $payment): void
     {
-        if ($payment->status === 'void') {
+        // Pembayaran 0 (pelunasan tanpa bayar) tidak menyentuh kas/ledger.
+        if ($payment->status === 'void' || (float) $payment->jumlah_bayar <= 0) {
             return;
         }
 
@@ -43,7 +44,7 @@ class ConsignmentPaymentObserver
                     'amount' => $payment->jumlah_bayar,
                     'balance_before' => $activeSession->expected_cash,
                     'balance_after' => $activeSession->expected_cash - $payment->jumlah_bayar,
-                    'note' => 'Pembayaran konsinyasi ' . $payment->nomor_pembayaran,
+                    'note' => 'Pembayaran konsinyasi '.$payment->nomor_pembayaran,
                     'user_uid' => $payment->user_uid,
                 ]);
                 $activeSession->decrement('expected_cash', $payment->jumlah_bayar);
