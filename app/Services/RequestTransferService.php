@@ -23,13 +23,14 @@ class RequestTransferService
 {
     /**
      * Buat request transfer (1 submit = 1 request). Item kuantitas 0 diabaikan.
-     * supplier_sales_uid opsional (request bebas tanpa katalog).
+     * request_to = toko sumber (default: pusat); supplier_sales_uid opsional.
      */
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'supplier_uid' => 'required|string|exists:suppliers,uid',
             'supplier_sales_uid' => 'nullable|string|exists:supplier_sales,uid',
+            'request_to' => 'nullable|string|exists:stores,uid',
             'catatan' => 'nullable|string',
             'tanggal_request' => 'nullable|date',
             'items' => ['required', 'array', 'min:1'],
@@ -47,13 +48,24 @@ class RequestTransferService
             ]);
         }
 
-        $transfer = DB::transaction(function () use ($validated, $items, $request) {
+        $requestBy = StoreContext::uid();
+        $requestTo = $validated['request_to'] ?? $this->centralStore()->uid;
+
+        if ($requestTo === $requestBy) {
+            throw ValidationException::withMessages([
+                'request_to' => ['Toko sumber (request_to) tidak boleh sama dengan toko peminta.'],
+            ]);
+        }
+
+        $transfer = DB::transaction(function () use ($validated, $items, $request, $requestBy, $requestTo) {
             $nomor = $this->generateNomorRequest();
 
             $transfer = RequestTransfer::create([
                 'nomor_request' => $nomor,
                 'supplier_uid' => $validated['supplier_uid'],
                 'supplier_sales_uid' => $validated['supplier_sales_uid'] ?? null,
+                'request_by' => $requestBy,
+                'request_to' => $requestTo,
                 'user_uid' => $request->user()->uid,
                 'status' => 'pending',
                 'catatan' => $validated['catatan'] ?? null,
@@ -63,12 +75,12 @@ class RequestTransferService
             foreach ($items as $item) {
                 $transfer->items()->create([
                     'product_uid' => $item['product_uid'],
-                    'store_uid' => StoreContext::uid(),
+                    'store_uid' => $requestBy,
                     'kuantitas' => $item['kuantitas'],
                 ]);
             }
 
-            return $transfer->load(['supplier', 'supplierSale', 'user', 'items.product']);
+            return $transfer->load(['supplier', 'supplierSale', 'user', 'requestedBy', 'requestedTo', 'items.product']);
         });
 
         ActivityLog::log(
@@ -86,54 +98,46 @@ class RequestTransferService
     }
 
     /**
-     * Summary per (supplier_uid, supplier_sales_uid) yang masih punya request pending.
-     * Cabang (non-central) hanya melihat summary yang berisi item milik store-nya.
+     * Summary pending di mana store aktif = request_to (permintaan masuk).
      */
-    public function index(Request $request): JsonResponse
+    public function incoming(Request $request): JsonResponse
     {
-        $query = RequestTransfer::query()->with(['supplier', 'supplierSale'])
-            ->where('status', 'pending');
+        $query = RequestTransfer::query()->with(['supplier', 'supplierSale', 'requestedBy', 'requestedTo'])
+            ->where('status', 'pending')
+            ->where('request_to', StoreContext::uid());
 
         if ($request->filled('supplier_uid')) {
             $query->where('supplier_uid', $request->string('supplier_uid'));
         }
 
-        // Cabang hanya melihat request yang menyangkut store-nya sendiri.
-        $isCentral = StoreContext::enabled() && app(StoreContext::class)->store()->is_central;
-        if (! $isCentral && StoreContext::enabled()) {
-            $query->whereHas('items', fn ($q) => $q->where('store_uid', StoreContext::uid()));
-        }
-
-        $transfers = $query->get();
-
-        $summaries = $transfers
-            ->groupBy(fn ($t) => $t->supplier_uid.'|'.($t->supplier_sales_uid ?? 'null'))
-            ->map(function ($group) {
-                $first = $group->first();
-
-                return [
-                    'supplier_uid' => $first->supplier_uid,
-                    'supplier_nama' => $first->supplier?->nama,
-                    'supplier_sales_uid' => $first->supplier_sales_uid,
-                    'supplier_sales_nama' => $first->supplier_sales_uid
-                        ? ($first->supplierSale?->nama ?? null)
-                        : null,
-                    'request_count' => $group->count(),
-                    'total_item_lines' => $group->sum(fn ($t) => $t->items()->count()),
-                    'tanggal_request_terakhir' => $group->max('tanggal_request'),
-                ];
-            })
-            ->values();
-
-        return $this->paginateSummaries($summaries, $request);
+        return $this->paginateSummaries($this->buildSummaries($query->get()), $request);
     }
 
     /**
-     * Detail satu summary: request + item gabungan + stok pusat + kecukupan.
+     * Summary pending di mana store aktif = request_by (permintaan keluar).
      */
-    public function show(string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function outgoing(Request $request): JsonResponse
     {
-        $query = RequestTransfer::with(['supplier', 'supplierSale', 'user', 'items.product', 'items.store'])
+        $query = RequestTransfer::query()->with(['supplier', 'supplierSale', 'requestedBy', 'requestedTo'])
+            ->where('status', 'pending')
+            ->where('request_by', StoreContext::uid());
+
+        if ($request->filled('supplier_uid')) {
+            $query->where('supplier_uid', $request->string('supplier_uid'));
+        }
+
+        return $this->paginateSummaries($this->buildSummaries($query->get()), $request);
+    }
+
+    /**
+     * Detail satu summary: request + item gabungan + stok toko sumber + kecukupan.
+     */
+    public function show(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    {
+        $this->authorizeInvolved($requestTo);
+
+        $query = RequestTransfer::with(['supplier', 'supplierSale', 'user', 'requestedBy', 'requestedTo', 'items.product', 'items.store'])
+            ->where('request_to', $requestTo)
             ->where('supplier_uid', $supplierUid)
             ->where('status', 'pending');
 
@@ -143,32 +147,18 @@ class RequestTransferService
             $query->where('supplier_sales_uid', $supplierSalesUid);
         }
 
-        $isCentral = StoreContext::enabled() && app(StoreContext::class)->store()->is_central;
-        if (! $isCentral && StoreContext::enabled()) {
-            $query->whereHas('items', fn ($q) => $q->where('store_uid', StoreContext::uid()));
-        }
-
         $transfers = $query->get();
 
         if ($transfers->isEmpty()) {
             return response()->json(['message' => 'Summary tidak ditemukan.'], 404);
         }
 
-        $pusat = Store::where('is_central', true)->first();
-        $stokPusat = [];
-        if ($pusat) {
-            $productUids = $transfers->flatMap(fn ($t) => $t->items->pluck('product_uid'))->unique();
-            foreach ($productUids as $uid) {
-                $product = Product::find($uid);
-                if ($product) {
-                    $stokPusat[$uid] = (float) ($product->storeRecord($pusat->uid)?->stok ?? 0);
-                }
-            }
-        }
+        $source = $this->storeOrFail($requestTo);
+        $stokSource = $this->stokMap($transfers, $source);
 
         $itemsGabungan = $transfers->flatMap(fn ($t) => $t->items)
             ->groupBy('product_uid')
-            ->map(function ($group) use ($stokPusat) {
+            ->map(function ($group) use ($stokSource) {
                 $first = $group->first();
 
                 return [
@@ -177,14 +167,16 @@ class RequestTransferService
                     'kuantitas' => (float) $group->sum(fn ($i) => (float) $i->kuantitas),
                     'qty_dipesan' => (float) $group->sum(fn ($i) => (float) $i->qty_dipesan),
                     'qty_dikirim' => (float) $group->sum(fn ($i) => (float) $i->qty_dikirim),
-                    'stok_pusat' => $stokPusat[$first->product_uid] ?? 0,
-                    'cukup' => ($stokPusat[$first->product_uid] ?? 0) >= (float) $group->sum(fn ($i) => (float) $i->kuantitas),
+                    'stok_source' => $stokSource[$first->product_uid] ?? 0,
+                    'cukup' => ($stokSource[$first->product_uid] ?? 0) >= (float) $group->sum(fn ($i) => (float) $i->kuantitas),
                 ];
             })
             ->values();
 
         return response()->json([
             'data' => [
+                'request_to' => $requestTo,
+                'request_to_nama' => $source->nama,
                 'supplier_uid' => $transfers->first()->supplier_uid,
                 'supplier_nama' => $transfers->first()->supplier?->nama,
                 'supplier_sales_uid' => $transfers->first()->supplier_sales_uid,
@@ -198,8 +190,8 @@ class RequestTransferService
                     'catatan' => $t->catatan,
                     'tanggal_request' => $t->tanggal_request?->toDateString(),
                     'user' => $t->user?->name,
-                    'store_uid' => $t->items->first()?->store_uid,
-                    'store_nama' => $t->items->first()?->store?->nama,
+                    'store_uid' => $t->request_by,
+                    'store_nama' => $t->requestedBy?->nama,
                     'items' => $t->items->map(fn ($i) => [
                         'product_uid' => $i->product_uid,
                         'nama' => $i->product?->nama,
@@ -216,9 +208,11 @@ class RequestTransferService
     }
 
     /** Reject semua request pending dalam summary. */
-    public function reject(string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function reject(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
     {
-        $transfers = $this->pendingInSummary($supplierUid, $supplierSalesUid);
+        $this->authorizeSource($requestTo);
+
+        $transfers = $this->pendingInSummary($requestTo, $supplierUid, $supplierSalesUid);
 
         if ($transfers->isEmpty()) {
             throw ValidationException::withMessages([
@@ -246,12 +240,15 @@ class RequestTransferService
     }
 
     /**
-     * Order: buat 1 PO qty gabungan (item kurang = belum dipesan) → semua ordered.
-     * PO store_uid = pusat eksplisit (bukan StoreContext).
+     * Order: buat 1 PO qty gabungan hanya item yang stok toko sumber kurang
+     * (qty = selisih permintaan dikurangi stok sumber; item cukup dilewati).
+     * PO store_uid = toko sumber (request_to), bukan StoreContext.
      */
-    public function order(string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function order(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
     {
-        $transfers = $this->pendingInSummary($supplierUid, $supplierSalesUid);
+        $this->authorizeSource($requestTo);
+
+        $transfers = $this->pendingInSummary($requestTo, $supplierUid, $supplierSalesUid);
 
         if ($transfers->isEmpty()) {
             throw ValidationException::withMessages([
@@ -259,21 +256,22 @@ class RequestTransferService
             ]);
         }
 
-        $pusat = $this->centralStore();
+        $source = $this->storeOrFail($requestTo);
+        $stokSource = $this->stokMap($transfers, $source);
 
-        $po = DB::transaction(function () use ($transfers, $supplierUid, $pusat) {
+        $po = DB::transaction(function () use ($transfers, $supplierUid, $requestTo, $stokSource) {
             $nomor = $this->generateNomorPo();
 
             $itemsGabungan = $transfers->flatMap(fn ($t) => $t->items)
                 ->groupBy('product_uid')
-                ->map(function ($group) {
+                ->map(function ($group) use ($stokSource) {
                     $first = $group->first();
-                    $hargaEstimasi = $this->hargaEstimasiProduk($first->product_uid, $first->requestTransfer?->supplier_sales_uid);
+                    $diminta = (float) $group->sum(fn ($i) => (float) $i->kuantitas - (float) $i->qty_dipesan);
 
                     return [
                         'product_uid' => $first->product_uid,
-                        'kuantitas' => (float) $group->sum(fn ($i) => (float) $i->kuantitas - (float) $i->qty_dipesan),
-                        'harga_estimasi' => $hargaEstimasi,
+                        'kuantitas' => max(0.0, $diminta - (float) ($stokSource[$first->product_uid] ?? 0)),
+                        'harga_estimasi' => $this->hargaEstimasiProduk($first->product_uid, $first->requestTransfer?->supplier_sales_uid),
                     ];
                 })
                 ->filter(fn ($item) => $item['kuantitas'] > 0)
@@ -281,14 +279,14 @@ class RequestTransferService
 
             if ($itemsGabungan->isEmpty()) {
                 throw ValidationException::withMessages([
-                    'summary' => ['Semua item sudah dipesan (tidak ada item kurang).'],
+                    'summary' => ['Semua item sudah tersedia di stok toko sumber (tidak ada yang perlu dipesan).'],
                 ]);
             }
 
             $nilaiEstimasi = (int) $itemsGabungan->sum(fn ($i) => $i['kuantitas'] * $i['harga_estimasi']);
 
             $po = PurchaseOrder::create([
-                'store_uid' => $pusat->uid,
+                'store_uid' => $requestTo,
                 'nomor_po' => $nomor,
                 'supplier_uid' => $supplierUid,
                 'supplier_name' => $transfers->first()->supplier?->nama,
@@ -308,7 +306,7 @@ class RequestTransferService
                 ]);
             }
 
-            // Tandai semua request + item → ordered / qty_dipesan
+            // Tandai semua request + item → ordered / qty_dipesan.
             foreach ($transfers as $transfer) {
                 $transfer->update(['status' => 'ordered']);
                 foreach ($transfer->items as $item) {
@@ -334,13 +332,15 @@ class RequestTransferService
     }
 
     /**
-     * Kirim: per cabang asal, 1 StockTransfer DRAFT (source = pusat eksplisit,
-     * dest = cabang). Stok pusat belum keluar sampai transfer di-finalize di
-     * modul stock-transfer.
+     * Kirim: per cabang asal, 1 StockTransfer DRAFT (source = toko sumber
+     * request_to, dest = cabang peminta). Stok belum keluar sampai transfer
+     * di-finalize di modul stock-transfer.
      */
-    public function send(string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function send(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
     {
-        $transfers = $this->pendingInSummary($supplierUid, $supplierSalesUid);
+        $this->authorizeSource($requestTo);
+
+        $transfers = $this->pendingInSummary($requestTo, $supplierUid, $supplierSalesUid);
 
         if ($transfers->isEmpty()) {
             throw ValidationException::withMessages([
@@ -348,24 +348,24 @@ class RequestTransferService
             ]);
         }
 
-        $pusat = $this->centralStore();
+        $source = $this->storeOrFail($requestTo);
 
-        // Validasi stok pusat cukup (all-or-nothing sebelum buat transfer).
-        $stokPusat = $this->stokPusatMap($transfers, $pusat);
-        foreach ($stokPusat as $productUid => $stok) {
+        // Validasi stok sumber cukup (all-or-nothing sebelum buat transfer).
+        $stokSource = $this->stokMap($transfers, $source);
+        foreach ($stokSource as $productUid => $stok) {
             $diminta = (float) $transfers->flatMap(fn ($t) => $t->items)
                 ->where('product_uid', $productUid)
                 ->sum(fn ($i) => (float) $i->kuantitas - (float) $i->qty_dikirim);
             if ($diminta > $stok) {
                 $product = Product::find($productUid);
                 throw ValidationException::withMessages([
-                    'items' => ["Stok pusat tidak cukup untuk {$product?->nama}. Tersedia: {$stok}, diminta: {$diminta}."],
+                    'items' => ["Stok toko sumber tidak cukup untuk {$product?->nama}. Tersedia: {$stok}, diminta: {$diminta}."],
                 ]);
             }
         }
 
-        // Per cabang asal → 1 StockTransfer draft (source = pusat).
-        $created = DB::transaction(function () use ($transfers, $pusat, $request) {
+        // Per cabang asal → 1 StockTransfer draft (source = request_to).
+        $created = DB::transaction(function () use ($transfers, $source, $request) {
             $perStore = $transfers->flatMap(fn ($t) => $t->items)
                 ->groupBy('store_uid');
 
@@ -376,7 +376,7 @@ class RequestTransferService
                     continue;
                 }
 
-                $draft = $this->createDraftTransfer($pusat, $storeUid, $items, $request);
+                $draft = $this->createDraftTransfer($source, $storeUid, $items, $request);
 
                 foreach ($items as $item) {
                     $item->update(['qty_dikirim' => $item->kuantitas]);
@@ -410,9 +410,36 @@ class RequestTransferService
     // Helpers
     // ------------------------------------------------------------------
 
-    private function pendingInSummary(string $supplierUid, ?string $supplierSalesUid): Collection
+    private function buildSummaries(Collection $transfers): Collection
     {
-        $query = RequestTransfer::with('items')->where('supplier_uid', $supplierUid)->where('status', 'pending');
+        return $transfers
+            ->groupBy(fn ($t) => $t->request_to.'|'.$t->supplier_uid.'|'.($t->supplier_sales_uid ?? 'null'))
+            ->map(function ($group) {
+                $first = $group->first();
+
+                return [
+                    'request_to' => $first->request_to,
+                    'request_to_nama' => $first->requestedTo?->nama,
+                    'supplier_uid' => $first->supplier_uid,
+                    'supplier_nama' => $first->supplier?->nama,
+                    'supplier_sales_uid' => $first->supplier_sales_uid,
+                    'supplier_sales_nama' => $first->supplier_sales_uid
+                        ? ($first->supplierSale?->nama ?? null)
+                        : null,
+                    'request_count' => $group->count(),
+                    'total_item_lines' => $group->sum(fn ($t) => $t->items()->count()),
+                    'tanggal_request_terakhir' => $group->max('tanggal_request'),
+                ];
+            })
+            ->values();
+    }
+
+    private function pendingInSummary(string $requestTo, string $supplierUid, ?string $supplierSalesUid): Collection
+    {
+        $query = RequestTransfer::with('items')
+            ->where('request_to', $requestTo)
+            ->where('supplier_uid', $supplierUid)
+            ->where('status', 'pending');
 
         if ($supplierSalesUid === 'null' || $supplierSalesUid === '') {
             $query->whereNull('supplier_sales_uid');
@@ -421,6 +448,28 @@ class RequestTransferService
         }
 
         return $query->get();
+    }
+
+    /** Hanya peminta (request_by) atau sumber (request_to) yang boleh lihat summary. */
+    private function authorizeInvolved(string $requestTo): void
+    {
+        $uid = StoreContext::uid();
+        $involved = RequestTransfer::where('request_to', $requestTo)
+            ->where('status', 'pending')
+            ->where(fn ($q) => $q->where('request_by', $uid)->orWhere('request_to', $uid))
+            ->exists();
+
+        if (! $involved) {
+            abort(404, 'Summary tidak ditemukan.');
+        }
+    }
+
+    /** Hanya toko sumber (request_to) yang boleh memproses (reject/order/send). */
+    private function authorizeSource(string $requestTo): void
+    {
+        if (StoreContext::uid() !== $requestTo) {
+            abort(403, 'Hanya toko sumber (request_to) yang dapat memproses summary ini.');
+        }
     }
 
     private function centralStore(): Store
@@ -436,7 +485,20 @@ class RequestTransferService
         return $pusat;
     }
 
-    private function stokPusatMap($transfers, Store $pusat): array
+    private function storeOrFail(string $uid): Store
+    {
+        $store = Store::find($uid);
+
+        if (! $store) {
+            throw ValidationException::withMessages([
+                'summary' => ['Toko sumber tidak ditemukan.'],
+            ]);
+        }
+
+        return $store;
+    }
+
+    private function stokMap($transfers, Store $source): array
     {
         $productUids = $transfers->flatMap(fn ($t) => $t->items->pluck('product_uid'))->unique();
         $map = [];
@@ -444,15 +506,15 @@ class RequestTransferService
         foreach ($productUids as $uid) {
             $product = Product::find($uid);
             if ($product) {
-                $map[$uid] = (float) ($product->storeRecord($pusat->uid)?->stok ?? 0);
+                $map[$uid] = (float) ($product->storeRecord($source->uid)?->stok ?? 0);
             }
         }
 
         return $map;
     }
 
-    /** Buat StockTransfer draft via service yang sudah ada (source = StoreContext = pusat). */
-    private function createDraftTransfer(Store $pusat, string $storeUid, $items, Request $request): StockTransfer
+    /** Buat StockTransfer draft via service yang sudah ada (source = StoreContext = toko sumber). */
+    private function createDraftTransfer(Store $source, string $storeUid, $items, Request $request): StockTransfer
     {
         $previousContext = null;
         $wasBound = app()->bound(StoreContext::class);
@@ -462,7 +524,7 @@ class RequestTransferService
 
         $enabledBefore = config('multistore.enabled');
         config(['multistore.enabled' => true]);
-        app()->instance(StoreContext::class, new StoreContext($pusat));
+        app()->instance(StoreContext::class, new StoreContext($source));
 
         try {
             $response = app(StockTransferService::class)->create([

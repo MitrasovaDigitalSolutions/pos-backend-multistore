@@ -3583,11 +3583,16 @@
                                                                           "type":  "string",
                                                                           "format":  "uuid"
                                                                       },
-                                                     "supplier_sales_uid":  {
-                                                                                "type":  "string",
-                                                                                "format":  "uuid",
-                                                                                "nullable":  true
-                                                                            },
+                                                      "supplier_sales_uid":  {
+                                                                                 "type":  "string",
+                                                                                 "format":  "uuid",
+                                                                                 "nullable":  true
+                                                                             },
+                                                      "request_to":  {
+                                                                         "type":  "string",
+                                                                         "description":  "Toko sumber (default: pusat)",
+                                                                         "nullable":  true
+                                                                     },
                                                      "catatan":  {
                                                                      "type":  "string"
                                                                  },
