@@ -9,6 +9,7 @@ use App\Models\PurchaseOrderItem;
 use App\Models\RequestTransfer;
 use App\Models\StockTransfer;
 use App\Models\Store;
+use App\Models\Supplier;
 use App\Models\SupplierSaleItem;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,7 @@ class RequestTransferService
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'supplier_uid' => 'required|string|exists:suppliers,uid',
+            'supplier_uid' => 'nullable|string|exists:suppliers,uid',
             'supplier_sales_uid' => 'nullable|string|exists:supplier_sales,uid',
             'request_to' => 'nullable|string|exists:stores,uid',
             'catatan' => 'nullable|string',
@@ -62,7 +63,7 @@ class RequestTransferService
 
             $transfer = RequestTransfer::create([
                 'nomor_request' => $nomor,
-                'supplier_uid' => $validated['supplier_uid'],
+                'supplier_uid' => $validated['supplier_uid'] ?? null,
                 'supplier_sales_uid' => $validated['supplier_sales_uid'] ?? null,
                 'request_by' => $requestBy,
                 'request_to' => $requestTo,
@@ -132,19 +133,27 @@ class RequestTransferService
     /**
      * Detail satu summary: request + item gabungan + stok toko sumber + kecukupan.
      */
-    public function show(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function show(string $summaryUid, Request $request): JsonResponse
     {
+        $key = $this->parseSummaryUid($summaryUid);
+        $requestTo = $key['request_to'];
+
         $this->authorizeInvolved($requestTo);
 
         $query = RequestTransfer::with(['supplier', 'supplierSale', 'user', 'requestedBy', 'requestedTo', 'items.product', 'items.store'])
             ->where('request_to', $requestTo)
-            ->where('supplier_uid', $supplierUid)
             ->where('status', 'pending');
 
-        if ($supplierSalesUid === 'null' || $supplierSalesUid === '') {
+        if ($key['supplier_uid'] === null) {
+            $query->whereNull('supplier_uid');
+        } else {
+            $query->where('supplier_uid', $key['supplier_uid']);
+        }
+
+        if ($key['supplier_sales_uid'] === null) {
             $query->whereNull('supplier_sales_uid');
         } else {
-            $query->where('supplier_sales_uid', $supplierSalesUid);
+            $query->where('supplier_sales_uid', $key['supplier_sales_uid']);
         }
 
         $transfers = $query->get();
@@ -208,11 +217,12 @@ class RequestTransferService
     }
 
     /** Reject semua request pending dalam summary. */
-    public function reject(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function reject(string $summaryUid, Request $request): JsonResponse
     {
-        $this->authorizeSource($requestTo);
+        $key = $this->parseSummaryUid($summaryUid);
+        $this->authorizeSource($key['request_to']);
 
-        $transfers = $this->pendingInSummary($requestTo, $supplierUid, $supplierSalesUid);
+        $transfers = $this->pendingInSummary($key['request_to'], $key['supplier_uid'], $key['supplier_sales_uid']);
 
         if ($transfers->isEmpty()) {
             throw ValidationException::withMessages([
@@ -228,7 +238,7 @@ class RequestTransferService
 
         ActivityLog::log(
             'reject_request_transfer',
-            count($transfers)." request transfer untuk supplier {$supplierUid} ditolak.",
+            count($transfers)." request transfer untuk supplier {$key['supplier_uid']} ditolak.",
             $transfers->first(),
             ['new' => ['status' => 'rejected']]
         );
@@ -244,11 +254,24 @@ class RequestTransferService
      * (qty = selisih permintaan dikurangi stok sumber; item cukup dilewati).
      * PO store_uid = toko sumber (request_to), bukan StoreContext.
      */
-    public function order(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function order(string $summaryUid, Request $request): JsonResponse
     {
-        $this->authorizeSource($requestTo);
+        $key = $this->parseSummaryUid($summaryUid);
+        $this->authorizeSource($key['request_to']);
 
-        $transfers = $this->pendingInSummary($requestTo, $supplierUid, $supplierSalesUid);
+        // Supplier diisi saat order (wajib kalau request dibuat tanpa supplier).
+        $validated = $request->validate([
+            'supplier_uid' => 'nullable|string|exists:suppliers,uid',
+        ]);
+        $supplierUid = $validated['supplier_uid'] ?? $key['supplier_uid'];
+
+        if (! $supplierUid) {
+            throw ValidationException::withMessages([
+                'supplier_uid' => ['Supplier wajib diisi saat order (request ini dibuat tanpa supplier).'],
+            ]);
+        }
+
+        $transfers = $this->pendingInSummary($key['request_to'], $key['supplier_uid'], $key['supplier_sales_uid']);
 
         if ($transfers->isEmpty()) {
             throw ValidationException::withMessages([
@@ -256,10 +279,10 @@ class RequestTransferService
             ]);
         }
 
-        $source = $this->storeOrFail($requestTo);
+        $source = $this->storeOrFail($key['request_to']);
         $stokSource = $this->stokMap($transfers, $source);
 
-        $po = DB::transaction(function () use ($transfers, $supplierUid, $requestTo, $stokSource) {
+        $po = DB::transaction(function () use ($transfers, $key, $supplierUid, $stokSource) {
             $nomor = $this->generateNomorPo();
 
             $itemsGabungan = $transfers->flatMap(fn ($t) => $t->items)
@@ -285,11 +308,13 @@ class RequestTransferService
 
             $nilaiEstimasi = (int) $itemsGabungan->sum(fn ($i) => $i['kuantitas'] * $i['harga_estimasi']);
 
+            $supplier = Supplier::find($supplierUid);
+
             $po = PurchaseOrder::create([
-                'store_uid' => $requestTo,
+                'store_uid' => $key['request_to'],
                 'nomor_po' => $nomor,
                 'supplier_uid' => $supplierUid,
-                'supplier_name' => $transfers->first()->supplier?->nama,
+                'supplier_name' => $supplier?->nama,
                 'tanggal_po' => now()->toDateString(),
                 'status' => 'ordered',
                 'nilai_estimasi' => $nilaiEstimasi,
@@ -336,11 +361,12 @@ class RequestTransferService
      * request_to, dest = cabang peminta). Stok belum keluar sampai transfer
      * di-finalize di modul stock-transfer.
      */
-    public function send(string $requestTo, string $supplierUid, ?string $supplierSalesUid, Request $request): JsonResponse
+    public function send(string $summaryUid, Request $request): JsonResponse
     {
-        $this->authorizeSource($requestTo);
+        $key = $this->parseSummaryUid($summaryUid);
+        $this->authorizeSource($key['request_to']);
 
-        $transfers = $this->pendingInSummary($requestTo, $supplierUid, $supplierSalesUid);
+        $transfers = $this->pendingInSummary($key['request_to'], $key['supplier_uid'], $key['supplier_sales_uid']);
 
         if ($transfers->isEmpty()) {
             throw ValidationException::withMessages([
@@ -348,7 +374,7 @@ class RequestTransferService
             ]);
         }
 
-        $source = $this->storeOrFail($requestTo);
+        $source = $this->storeOrFail($key['request_to']);
 
         // Validasi stok sumber cukup (all-or-nothing sebelum buat transfer).
         $stokSource = $this->stokMap($transfers, $source);
@@ -413,11 +439,12 @@ class RequestTransferService
     private function buildSummaries(Collection $transfers): Collection
     {
         return $transfers
-            ->groupBy(fn ($t) => $t->request_to.'|'.$t->supplier_uid.'|'.($t->supplier_sales_uid ?? 'null'))
+            ->groupBy(fn ($t) => ($t->supplier_uid ?? 'null').'|'.($t->supplier_sales_uid ?? 'null'))
             ->map(function ($group) {
                 $first = $group->first();
 
                 return [
+                    'summary_uid' => $this->summaryUid($first->request_to, $first->supplier_uid, $first->supplier_sales_uid),
                     'request_to' => $first->request_to,
                     'request_to_nama' => $first->requestedTo?->nama,
                     'supplier_uid' => $first->supplier_uid,
@@ -434,14 +461,49 @@ class RequestTransferService
             ->values();
     }
 
-    private function pendingInSummary(string $requestTo, string $supplierUid, ?string $supplierSalesUid): Collection
+    /** Encode key summary (request_to|supplier|katalog) jadi uid URL-safe. */
+    private function summaryUid(string $requestTo, ?string $supplierUid, ?string $supplierSalesUid): string
+    {
+        $key = $requestTo.'|'.($supplierUid ?? '').'|'.($supplierSalesUid ?? '');
+
+        return rtrim(strtr(base64_encode($key), '+/', '-_'), '=');
+    }
+
+    /** Decode summary_uid kembali ke komponen key. */
+    private function parseSummaryUid(string $summaryUid): array
+    {
+        $key = base64_decode(strtr($summaryUid, '-_', '+/'), true);
+
+        if ($key === false || substr_count($key, '|') !== 2) {
+            abort(404, 'Summary tidak ditemukan.');
+        }
+
+        [$requestTo, $supplierUid, $supplierSalesUid] = explode('|', $key);
+
+        if ($requestTo === '') {
+            abort(404, 'Summary tidak ditemukan.');
+        }
+
+        return [
+            'request_to' => $requestTo,
+            'supplier_uid' => $supplierUid !== '' ? $supplierUid : null,
+            'supplier_sales_uid' => $supplierSalesUid !== '' ? $supplierSalesUid : null,
+        ];
+    }
+
+    private function pendingInSummary(string $requestTo, ?string $supplierUid, ?string $supplierSalesUid): Collection
     {
         $query = RequestTransfer::with('items')
             ->where('request_to', $requestTo)
-            ->where('supplier_uid', $supplierUid)
             ->where('status', 'pending');
 
-        if ($supplierSalesUid === 'null' || $supplierSalesUid === '') {
+        if ($supplierUid === null) {
+            $query->whereNull('supplier_uid');
+        } else {
+            $query->where('supplier_uid', $supplierUid);
+        }
+
+        if ($supplierSalesUid === null) {
             $query->whereNull('supplier_sales_uid');
         } else {
             $query->where('supplier_sales_uid', $supplierSalesUid);

@@ -139,35 +139,17 @@
             }
         }
     },
-    "/api/v1/request-transfer/summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}": {
+    "/api/v1/request-transfer/summary/{summary_uid}": {
         "parameters": [
             {
                 "$ref": "#/components/parameters/XStoreUID"
             },
             {
-                "name": "request_to",
+                "name": "summary_uid",
                 "in": "path",
                 "required": true,
                 "schema": {
                     "type": "string"
-                }
-            },
-            {
-                "name": "supplier_uid",
-                "in": "path",
-                "required": true,
-                "schema": {
-                    "type": "string",
-                    "format": "uuid"
-                }
-            },
-            {
-                "name": "supplier_sales_uid",
-                "in": "path",
-                "required": false,
-                "schema": {
-                    "type": "string",
-                    "format": "uuid"
                 }
             }
         ],
@@ -191,7 +173,7 @@
             }
         }
     },
-    "/api/v1/request-transfer/summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}/reject": {
+    "/api/v1/request-transfer/summary/{summary_uid}/reject": {
         "post": {
             "tags": [
                 "Request Transfer"
@@ -212,17 +194,33 @@
             }
         }
     },
-    "/api/v1/request-transfer/summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}/order": {
+    "/api/v1/request-transfer/summary/{summary_uid}/order": {
         "post": {
             "tags": [
                 "Request Transfer"
             ],
-            "summary": "Order: buat 1 PO qty selisih stok (store = toko sumber), semua request → ordered",
+            "summary": "Order: buat 1 PO qty selisih stok (store = toko sumber), semua request → ordered. Supplier wajib di body kalau request dibuat tanpa supplier",
             "security": [
                 {
                     "BearerAuth": []
                 }
             ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "supplier_uid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "responses": {
                 "201": {
                     "description": "Created"
@@ -233,7 +231,7 @@
             }
         }
     },
-    "/api/v1/request-transfer/summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}/send": {
+    "/api/v1/request-transfer/summary/{summary_uid}/send": {
         "post": {
             "tags": [
                 "Request Transfer"

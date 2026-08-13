@@ -3398,10 +3398,12 @@
     "ConsignmentReceivingCreate":  {
                                        "type":  "object",
                                        "properties":  {
-                                                          "supplier_uid":  {
-                                                                               "type":  "string",
-                                                                               "format":  "uuid"
-                                                                           },
+                                                      "supplier_uid":  {
+                                                                           "type":  "string",
+                                                                           "format":  "uuid",
+                                                                           "nullable":  true,
+                                                                           "description":  "Opsional; wajib diisi saat order kalau request dibuat tanpa supplier"
+                                                                       },
                                                           "supplier":  {
                                                                            "type":  "string"
                                                                        },

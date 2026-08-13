@@ -28,23 +28,23 @@ class RequestTransferController extends Controller
         return $this->service->outgoing($request);
     }
 
-    public function show(Request $request, string $request_to, string $supplier_uid, ?string $supplier_sales_uid = null): JsonResponse
+    public function show(Request $request, string $summary_uid): JsonResponse
     {
-        return $this->service->show($request_to, $supplier_uid, $supplier_sales_uid, $request);
+        return $this->service->show($summary_uid, $request);
     }
 
-    public function reject(Request $request, string $request_to, string $supplier_uid, ?string $supplier_sales_uid = null): JsonResponse
+    public function reject(Request $request, string $summary_uid): JsonResponse
     {
-        return $this->service->reject($request_to, $supplier_uid, $supplier_sales_uid, $request);
+        return $this->service->reject($summary_uid, $request);
     }
 
-    public function order(Request $request, string $request_to, string $supplier_uid, ?string $supplier_sales_uid = null): JsonResponse
+    public function order(Request $request, string $summary_uid): JsonResponse
     {
-        return $this->service->order($request_to, $supplier_uid, $supplier_sales_uid, $request);
+        return $this->service->order($summary_uid, $request);
     }
 
-    public function send(Request $request, string $request_to, string $supplier_uid, ?string $supplier_sales_uid = null): JsonResponse
+    public function send(Request $request, string $summary_uid): JsonResponse
     {
-        return $this->service->send($request_to, $supplier_uid, $supplier_sales_uid, $request);
+        return $this->service->send($summary_uid, $request);
     }
 }

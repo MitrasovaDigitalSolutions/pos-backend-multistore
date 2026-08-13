@@ -497,13 +497,13 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_request_transfers|manage_request_transfers'])->group(function () {
             Route::get('incoming', [RequestTransferController::class, 'incoming']);
             Route::get('outgoing', [RequestTransferController::class, 'outgoing']);
-            Route::get('summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}', [RequestTransferController::class, 'show']);
+            Route::get('summary/{summary_uid}', [RequestTransferController::class, 'show']);
         });
         Route::middleware(['permission:manage_request_transfers'])->group(function () {
             Route::post('/', [RequestTransferController::class, 'store']);
-            Route::post('summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}/reject', [RequestTransferController::class, 'reject']);
-            Route::post('summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}/order', [RequestTransferController::class, 'order']);
-            Route::post('summary/{request_to}/{supplier_uid}/{supplier_sales_uid?}/send', [RequestTransferController::class, 'send']);
+            Route::post('summary/{summary_uid}/reject', [RequestTransferController::class, 'reject']);
+            Route::post('summary/{summary_uid}/order', [RequestTransferController::class, 'order']);
+            Route::post('summary/{summary_uid}/send', [RequestTransferController::class, 'send']);
         });
     });
 

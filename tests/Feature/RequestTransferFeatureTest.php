@@ -125,6 +125,14 @@ class RequestTransferFeatureTest extends TestCase
         $rec->save();
     }
 
+    /** Sama dengan encoding service: base64url dari request_to|supplier|katalog. */
+    private function summaryUid(string $requestTo, ?string $supplierUid, ?string $supplierSalesUid): string
+    {
+        $key = $requestTo.'|'.($supplierUid ?? '').'|'.($supplierSalesUid ?? '');
+
+        return rtrim(strtr(base64_encode($key), '+/', '-_'), '=');
+    }
+
     /** Setiap submit = 1 request sendiri dengan nomor REQ-xxx. */
     public function test_store_creates_one_request_per_submit(): void
     {
@@ -292,7 +300,7 @@ class RequestTransferFeatureTest extends TestCase
 
         $this->bindStore($this->pusat); // pusat tidak terlibat
         $this->expectException(NotFoundHttpException::class);
-        $this->service()->show($this->storeB->uid, $this->supplier->uid, null, new Request);
+        $this->service()->show($this->summaryUid($this->storeB->uid, $this->supplier->uid, null), new Request);
     }
 
     /** Detail menampilkan stok toko sumber (bukan selalu pusat). */
@@ -302,7 +310,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->setStock($this->storeB, 3);
 
         $this->bindStore($this->storeB);
-        $res = $this->service()->show($this->storeB->uid, $this->supplier->uid, null, new Request);
+        $res = $this->service()->show($this->summaryUid($this->storeB->uid, $this->supplier->uid, null), new Request);
 
         $items = $res->getData()->data->items;
         $this->assertEquals(3, (float) $items[0]->stok_source);
@@ -316,7 +324,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->requestStore(3);
 
         $this->bindStore($this->pusat);
-        $res = $this->service()->reject($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $res = $this->service()->reject($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
 
         $this->assertEquals(200, $res->getStatusCode());
         $this->assertEquals(2, RequestTransfer::where('status', 'rejected')->count());
@@ -330,7 +338,7 @@ class RequestTransferFeatureTest extends TestCase
 
         $this->bindStore($this->pusat);
         $this->expectException(HttpException::class);
-        $this->service()->reject($this->storeB->uid, $this->supplier->uid, null, new Request);
+        $this->service()->reject($this->summaryUid($this->storeB->uid, $this->supplier->uid, null), new Request);
     }
 
     /** Order: 1 PO qty selisih (permintaan - stok sumber), store sumber. */
@@ -351,7 +359,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->setStock($this->pusat, 3);
 
         $this->bindStore($this->pusat);
-        $res = $this->service()->order($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $res = $this->service()->order($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
 
         $this->assertEquals(201, $res->getStatusCode());
         $po = $res->getData()->data;
@@ -373,7 +381,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->setStock($this->storeB, 2); // B kurang → PO 3
 
         $this->bindStore($this->storeB);
-        $res = $this->service()->order($this->storeB->uid, $this->supplier->uid, null, new Request);
+        $res = $this->service()->order($this->summaryUid($this->storeB->uid, $this->supplier->uid, null), new Request);
 
         $po = $res->getData()->data;
         $this->assertEquals($this->storeB->uid, $po->store_uid);
@@ -387,7 +395,53 @@ class RequestTransferFeatureTest extends TestCase
 
         $this->bindStore($this->pusat);
         $this->expectException(ValidationException::class);
-        $this->service()->order($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $this->service()->order($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
+    }
+
+    /** Request tanpa supplier: order wajib kirim supplier_uid di body. */
+    public function test_order_requires_supplier_when_request_has_none(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore($this->storeA);
+
+        $req = new Request([
+            'supplier_uid' => null,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 5]],
+        ]);
+        $req->setUserResolver(fn () => $this->admin);
+        $this->service()->store($req);
+
+        $this->setStock($this->pusat, 0);
+        $this->bindStore($this->pusat);
+
+        // Tanpa supplier di body → error.
+        $this->expectException(ValidationException::class);
+        $this->service()->order($this->summaryUid($this->pusat->uid, null, null), new Request);
+    }
+
+    /** Request tanpa supplier: order dengan supplier di body → PO pakai supplier itu. */
+    public function test_order_with_supplier_in_body_for_supplierless_request(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore($this->storeA);
+
+        $req = new Request([
+            'supplier_uid' => null,
+            'items' => [['product_uid' => $this->product->uid, 'kuantitas' => 5]],
+        ]);
+        $req->setUserResolver(fn () => $this->admin);
+        $this->service()->store($req);
+
+        $this->setStock($this->pusat, 0);
+        $this->bindStore($this->pusat);
+
+        $orderReq = new Request(['supplier_uid' => $this->supplier->uid]);
+        $res = $this->service()->order($this->summaryUid($this->pusat->uid, null, null), $orderReq);
+
+        $po = $res->getData()->data;
+        $this->assertEquals($this->supplier->uid, $po->supplier_uid);
+        $this->assertEquals('Supplier Satu', $po->supplier_name);
+        $this->assertEquals(5, (float) $po->items[0]->kuantitas);
     }
 
     /** Send: per cabang asal 1 StockTransfer draft (source = request_to), semua → transferred. */
@@ -404,7 +458,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->service()->store($req);
 
         $this->bindStore($this->pusat);
-        $res = $this->service()->send($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $res = $this->service()->send($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
 
         $this->assertEquals(201, $res->getStatusCode());
         $created = $res->getData()->data;
@@ -429,7 +483,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->setStock($this->storeB, 10);
 
         $this->bindStore($this->storeB);
-        $res = $this->service()->send($this->storeB->uid, $this->supplier->uid, null, new Request);
+        $res = $this->service()->send($this->summaryUid($this->storeB->uid, $this->supplier->uid, null), new Request);
 
         $this->assertEquals(201, $res->getStatusCode());
         $created = $res->getData()->data;
@@ -450,7 +504,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->bindStore($this->pusat);
 
         $this->expectException(ValidationException::class);
-        $this->service()->send($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $this->service()->send($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
     }
 
     /** Request baru setelah summary diproses = summary baru. */
@@ -459,7 +513,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->requestStore(3);
         $this->setStock($this->pusat, 0);
         $this->bindStore($this->pusat);
-        $this->service()->order($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $this->service()->order($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
 
         // Request baru untuk supplier+katalog yang sama.
         $this->requestStore(4);
@@ -479,7 +533,7 @@ class RequestTransferFeatureTest extends TestCase
         $this->setStock($this->pusat, 0);
 
         $this->bindStore($this->pusat);
-        $this->service()->order($this->pusat->uid, $this->supplier->uid, null, new Request);
+        $this->service()->order($this->summaryUid($this->pusat->uid, $this->supplier->uid, null), new Request);
 
         $po = PurchaseOrder::first();
         $this->assertNotNull($po);
