@@ -3530,8 +3530,95 @@
                                                                     }
                                                     },
                                      "required":  [
-                                                      "jumlah_bayar",
-                                                      "cash_account_uid"
-                                                  ]
-                                 }
+                                                       "jumlah_bayar",
+                                                       "cash_account_uid"
+                                                   ]
+                                  },
+    "SupplierSaleCreate":  {
+                               "type":  "object",
+                               "properties":  {
+                                                  "supplier_uid":  {
+                                                                       "type":  "string",
+                                                                       "format":  "uuid"
+                                                                   },
+                                                  "nama":  {
+                                                              "type":  "string"
+                                                          },
+                                                  "keterangan":  {
+                                                                     "type":  "string"
+                                                                 },
+                                                  "status":  {
+                                                                 "type":  "string",
+                                                                 "enum":  [
+                                                                              "active",
+                                                                              "inactive"
+                                                                          ]
+                                                             }
+                                              },
+                               "required":  [
+                                                "supplier_uid",
+                                                "nama"
+                                            ]
+                           },
+    "SupplierSaleItemCreate":  {
+                                   "type":  "object",
+                                   "properties":  {
+                                                      "product_uid":  {
+                                                                          "type":  "string",
+                                                                          "format":  "uuid"
+                                                                      },
+                                                      "harga_estimasi":  {
+                                                                            "type":  "integer",
+                                                                            "minimum":  0
+                                                                        }
+                                                  },
+                                   "required":  [
+                                                    "product_uid"
+                                                ]
+                               },
+    "RequestTransferCreate":  {
+                                  "type":  "object",
+                                  "properties":  {
+                                                     "supplier_uid":  {
+                                                                          "type":  "string",
+                                                                          "format":  "uuid"
+                                                                      },
+                                                     "supplier_sales_uid":  {
+                                                                                "type":  "string",
+                                                                                "format":  "uuid",
+                                                                                "nullable":  true
+                                                                            },
+                                                     "catatan":  {
+                                                                     "type":  "string"
+                                                                 },
+                                                     "tanggal_request":  {
+                                                                             "type":  "string",
+                                                                             "format":  "date"
+                                                                         },
+                                                     "items":  {
+                                                                  "type":  "array",
+                                                                  "items":  {
+                                                                                "type":  "object",
+                                                                                "properties":  {
+                                                                                                   "product_uid":  {
+                                                                                                                       "type":  "string",
+                                                                                                                       "format":  "uuid"
+                                                                                                                   },
+                                                                                                   "kuantitas":  {
+                                                                                                                     "type":  "number",
+                                                                                                                     "minimum":  0
+                                                                                                                 }
+                                                                                               },
+                                                                                "required":  [
+                                                                                                 "product_uid",
+                                                                                                 "kuantitas"
+                                                                                             ]
+                                                                            }
+                                                              }
+                                                 },
+                                  "required":  [
+                                                   "supplier_uid",
+                                                   "items"
+                                               ]
+                              }
 }

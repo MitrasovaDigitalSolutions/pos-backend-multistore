@@ -1,0 +1,261 @@
+{
+    "/api/v1/supplier-sales": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "List katalog Sales Supplier",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "search",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "inactive"
+                        ]
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Buat katalog Sales Supplier",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/SupplierSaleCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/supplier-sales/all": {
+        "get": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "List semua katalog (tanpa paginasi)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    },
+    "/api/v1/supplier-sales/{supplier_sales_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "supplier_sales_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "get": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Detail katalog Sales Supplier",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Update katalog Sales Supplier",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/SupplierSaleCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Hapus katalog Sales Supplier",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    },
+    "/api/v1/supplier-sales/{supplier_sales_uid}/items": {
+        "post": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Tambah/update item katalog (harga_estimasi default product.harga_beli)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/SupplierSaleItemCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/supplier-sales/{supplier_sales_uid}/items/{product_uid}": {
+        "put": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Update harga estimasi item katalog",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/SupplierSaleItemCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Supplier Sales"
+            ],
+            "summary": "Hapus item dari katalog",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    }
+}

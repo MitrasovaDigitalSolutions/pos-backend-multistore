@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\RequestTransferController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
 use App\Http\Controllers\Api\V1\SettingController;
 use App\Http\Controllers\Api\V1\StockAdjustmentController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\Api\V1\StockReceivingController;
 use App\Http\Controllers\Api\V1\StockTransferController;
 use App\Http\Controllers\Api\V1\StoreController;
 use App\Http\Controllers\Api\V1\SupplierController;
+use App\Http\Controllers\Api\V1\SupplierSalesController;
 use App\Http\Controllers\Api\V1\TransactionController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
@@ -471,6 +473,36 @@ Route::prefix('v1')->group(function () {
             Route::post('receiving/{consignment_receiving_uid}/payment', [ConsignmentController::class, 'payment']);
             Route::post('receiving/compare-prices', [ConsignmentController::class, 'comparePrices']);
             Route::post('receiving/scan', [ConsignmentController::class, 'scan']);
+        });
+    });
+
+    // 4c. Supplier Sales (katalog) + Request Transfer (permintaan stok antar cabang)
+    Route::middleware(['auth:sanctum', 'store.context'])->prefix('supplier-sales')->group(function () {
+        Route::middleware(['permission:view_request_transfers|manage_request_transfers'])->group(function () {
+            Route::get('/', [SupplierSalesController::class, 'index']);
+            Route::get('all', [SupplierSalesController::class, 'all']);
+            Route::get('{supplier_sales_uid}', [SupplierSalesController::class, 'show']);
+        });
+        Route::middleware(['permission:manage_request_transfers'])->group(function () {
+            Route::post('/', [SupplierSalesController::class, 'store']);
+            Route::put('{supplier_sales_uid}', [SupplierSalesController::class, 'update']);
+            Route::delete('{supplier_sales_uid}', [SupplierSalesController::class, 'destroy']);
+            Route::post('{supplier_sales_uid}/items', [SupplierSalesController::class, 'addItem']);
+            Route::put('{supplier_sales_uid}/items/{product_uid}', [SupplierSalesController::class, 'updateItem']);
+            Route::delete('{supplier_sales_uid}/items/{product_uid}', [SupplierSalesController::class, 'removeItem']);
+        });
+    });
+
+    Route::middleware(['auth:sanctum', 'store.context'])->prefix('request-transfer')->group(function () {
+        Route::middleware(['permission:view_request_transfers|manage_request_transfers'])->group(function () {
+            Route::get('/', [RequestTransferController::class, 'index']);
+            Route::get('summary/{supplier_uid}/{supplier_sales_uid?}', [RequestTransferController::class, 'show']);
+        });
+        Route::middleware(['permission:manage_request_transfers'])->group(function () {
+            Route::post('/', [RequestTransferController::class, 'store']);
+            Route::post('summary/{supplier_uid}/{supplier_sales_uid?}/reject', [RequestTransferController::class, 'reject']);
+            Route::post('summary/{supplier_uid}/{supplier_sales_uid?}/order', [RequestTransferController::class, 'order']);
+            Route::post('summary/{supplier_uid}/{supplier_sales_uid?}/send', [RequestTransferController::class, 'send']);
         });
     });
 
