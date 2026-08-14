@@ -2,11 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Models\ActivityLog;
 use App\Models\CashAccount;
-use App\Models\CashLedger;
 use App\Models\User;
+use Database\Seeders\ChartOfAccountSeeder;
 use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\TransactionCoaMappingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -16,8 +16,11 @@ class CashAccountManagementTest extends TestCase
     use RefreshDatabase;
 
     protected User $managerUser;
+
     protected User $cashierUser;
+
     protected CashAccount $accountRegister;
+
     protected CashAccount $accountVault;
 
     protected function setUp(): void
@@ -26,6 +29,8 @@ class CashAccountManagementTest extends TestCase
 
         // Seed roles and permissions
         $this->seed(RolePermissionSeeder::class);
+        $this->seed(ChartOfAccountSeeder::class);
+        $this->seed(TransactionCoaMappingSeeder::class);
 
         // Setup test cash accounts
         $this->accountRegister = CashAccount::create([
