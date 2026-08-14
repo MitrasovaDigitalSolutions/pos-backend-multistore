@@ -656,6 +656,7 @@ class ConsignmentService
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
             'items.*.harga_beli' => ['required', 'integer', 'min:0'],
+            'items.*.kuantitas' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $results = [];
@@ -674,8 +675,14 @@ class ConsignmentService
             $hargaBeliBaru = (int) $itemData['harga_beli'];
             $hargaJualLama = (int) $rec->harga_jual;
             $marginLama = (float) $rec->margin;
+            $stokLama = (float) $rec->stok;
+            $qty = (float) ($itemData['kuantitas'] ?? 0);
 
-            $hargaBeliAvg = (int) round(($hargaBeliLama + $hargaBeliBaru) / 2);
+            // Weighted avg: (stok × harga_lama + qty × harga_baru) / (stok + qty).
+            // Fallback simple avg saat qty 0 (belum tahu jumlah masuk).
+            $hargaBeliAvg = $qty > 0
+                ? (int) round(($stokLama * $hargaBeliLama + $qty * $hargaBeliBaru) / ($stokLama + $qty))
+                : (int) round(($hargaBeliLama + $hargaBeliBaru) / 2);
 
             if ($marginLama > 0) {
                 $hargaJualSaran = (int) round($hargaBeliBaru * (1 + $marginLama / 100));
@@ -694,7 +701,7 @@ class ConsignmentService
                 'margin_lama' => $marginLama,
                 'harga_jual_saran' => $hargaJualSaran,
                 'selisih_harga_beli' => $hargaBeliBaru - $hargaBeliLama,
-                'perlu_alert' => $hargaBeliBaru > $hargaBeliLama,
+                'perlu_alert' => $hargaBeliBaru !== $hargaBeliLama,
                 'harga_beli_avg' => $hargaBeliAvg,
                 'harga_jual_saran_avg' => $hargaJualSaranAvg,
             ];

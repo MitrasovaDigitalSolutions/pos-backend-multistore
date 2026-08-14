@@ -170,6 +170,40 @@ class KonsignmentGlTest extends TestCase
         return ConsignmentPayment::first();
     }
 
+    /** compare-prices konsinyasi: weighted avg pakai kuantitas + alert naik/turun. */
+    public function test_compare_prices_weighted_average_and_alert(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $rec = $this->product->storeRecord($this->storeA->uid);
+        $rec->stok = 40;
+        $rec->harga_beli = 8000;
+        $rec->harga_jual = 12000;
+        $rec->margin = 50.0;
+        $rec->save();
+
+        // Naik: qty 10 harga 10000 → avg = (40×8000 + 10×10000)/50 = 8400, alert true.
+        $up = $this->postJson('/api/v1/consignment/receiving/compare-prices', [
+            'items' => [
+                ['product_uid' => $this->product->uid, 'harga_beli' => 10000, 'kuantitas' => 10],
+            ],
+        ])->assertStatus(200)->json('data.0');
+
+        $this->assertSame(8400, (int) $up['harga_beli_avg']);
+        $this->assertTrue($up['perlu_alert']);
+
+        // Turun tanpa qty: simple avg fallback, alert tetap true (harga berubah turun).
+        $down = $this->postJson('/api/v1/consignment/receiving/compare-prices', [
+            'items' => [
+                ['product_uid' => $this->product->uid, 'harga_beli' => 7000],
+            ],
+        ])->assertStatus(200)->json('data.0');
+
+        $this->assertSame(7500, (int) $down['harga_beli_avg']);
+        $this->assertTrue($down['perlu_alert']);
+    }
+
     /** Terima konsinyasi: stok naik, TANPA GL, movement consignment_in. */
     public function test_receive_is_off_book(): void
     {
