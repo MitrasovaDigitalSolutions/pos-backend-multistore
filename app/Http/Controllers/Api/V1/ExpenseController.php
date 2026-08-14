@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ExpenseController extends Controller
 {
@@ -34,20 +35,22 @@ class ExpenseController extends Controller
         if ($request->filled('search')) {
             $query->where(function ($q) use ($request) {
                 $q->where('nama', 'like', "%{$request->search}%")
-                  ->orWhere('nomor_pengeluaran', 'like', "%{$request->search}%");
+                    ->orWhere('nomor_pengeluaran', 'like', "%{$request->search}%");
             });
         }
 
         $expenses = $query->orderByDesc('tanggal')->orderByDesc('uid')->paginate($request->integer('per_page', 15));
+
         return $this->responsePaginated($expenses);
     }
 
     public function show(string $expense_uid): JsonResponse
     {
         $expense = Expense::with(['category', 'cashAccount', 'user'])->find($expense_uid);
-        if (!$expense) {
+        if (! $expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
+
         return response()->json(['data' => $expense]);
     }
 
@@ -64,8 +67,8 @@ class ExpenseController extends Controller
 
         $account = CashAccount::find($validated['cash_account_uid']);
         if ($account && $account->tipe === 'register') {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran global. Gunakan Kas Utama atau fitur Cash Out di Laci Kasir.']
+            throw ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran global. Gunakan Kas Utama atau fitur Cash Out di Laci Kasir.'],
             ]);
         }
 
@@ -73,8 +76,8 @@ class ExpenseController extends Controller
             // Check balance sufficiency inside transaction with lock
             $account = CashAccount::where('uid', $validated['cash_account_uid'])->lockForUpdate()->first();
             if ($account->saldo < $validated['amount']) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk mencatat pengeluaran ini.']
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk mencatat pengeluaran ini.'],
                 ]);
             }
 
@@ -83,7 +86,7 @@ class ExpenseController extends Controller
 
         ActivityLog::log(
             'create_expense',
-            "Recorded expense '{$expense->nomor_pengeluaran}' with amount: " . number_format($expense->amount)
+            "Recorded expense '{$expense->nomor_pengeluaran}' with amount: ".number_format($expense->amount)
         );
 
         return response()->json(['data' => $expense->load('category')], 201);
@@ -92,7 +95,7 @@ class ExpenseController extends Controller
     public function update(Request $request, string $expense_uid): JsonResponse
     {
         $expense = Expense::find($expense_uid);
-        if (!$expense) {
+        if (! $expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
 
@@ -110,8 +113,8 @@ class ExpenseController extends Controller
         if (isset($validated['cash_account_uid'])) {
             $account = CashAccount::find($validated['cash_account_uid']);
             if ($account && $account->tipe === 'register') {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran global. Gunakan Kas Utama atau fitur Cash Out di Laci Kasir.']
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran global. Gunakan Kas Utama atau fitur Cash Out di Laci Kasir.'],
                 ]);
             }
         }
@@ -124,19 +127,20 @@ class ExpenseController extends Controller
             if ($newAccountId !== $expense->cash_account_uid || $newAmount !== $expense->amount) {
                 $account = CashAccount::where('uid', $newAccountId)->lockForUpdate()->first();
                 $availableBalance = $account->saldo;
-                
+
                 if ($newAccountId === $expense->cash_account_uid) {
                     $availableBalance += $expense->amount; // Add back old amount for recalculation
                 }
 
                 if ($availableBalance < $newAmount) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk memperbarui pengeluaran ini.']
+                    throw ValidationException::withMessages([
+                        'cash_account_uid' => ['Saldo akun kas tidak mencukupi untuk memperbarui pengeluaran ini.'],
                     ]);
                 }
             }
 
             $expense->update($validated);
+
             return $expense;
         });
 
@@ -151,7 +155,7 @@ class ExpenseController extends Controller
     public function destroy(Request $request, string $expense_uid): JsonResponse
     {
         $expense = Expense::find($expense_uid);
-        if (!$expense) {
+        if (! $expense) {
             return response()->json(['message' => 'Data pengeluaran tidak ditemukan.'], 404);
         }
 
@@ -195,30 +199,34 @@ class ExpenseController extends Controller
 
         $upcoming = [];
 
+        // ponytail: cek sekali utk semua kategori yg sdh bayar bulan ini (1 query),
+        // hindari exists() per kategori di dalam loop.
+        $paidThisMonth = Expense::whereIn('expense_category_uid', $categories->pluck('uid')->all())
+            ->whereMonth('tanggal', $currentMonth)
+            ->whereYear('tanggal', $currentYear)
+            ->pluck('expense_category_uid')
+            ->unique();
+
         foreach ($categories as $cat) {
-            // Check if there is an expense logged for this category in the current month
-            $hasPaidThisMonth = Expense::where('expense_category_uid', $cat->uid)
-                ->whereMonth('tanggal', $currentMonth)
-                ->whereYear('tanggal', $currentYear)
-                ->exists();
-
-            if (!$hasPaidThisMonth) {
-                // Calculate full due date for this month
-                // Handle edge case of months with fewer days (e.g. Feb 30th -> Feb 28th)
-                $dueDay = min($cat->hari_jatuh_tempo, $now->daysInMonth);
-                $dueDate = Carbon::create($currentYear, $currentMonth, $dueDay)->startOfDay();
-                $status = $dueDate->isPast() && !$dueDate->isToday() ? 'overdue' : 'upcoming';
-                $daysLeft = (int) $now->startOfDay()->diffInDays($dueDate, false);
-
-                $upcoming[] = [
-                    'expense_category_uid' => $cat->uid,
-                    'category_name' => $cat->nama,
-                    'hari_jatuh_tempo' => $cat->hari_jatuh_tempo,
-                    'tanggal_jatuh_tempo' => $dueDate->toDateString(),
-                    'status' => $status,
-                    'days_left' => $daysLeft,
-                ];
+            if ($paidThisMonth->contains($cat->uid)) {
+                continue;
             }
+
+            // Calculate full due date for this month
+            // Handle edge case of months with fewer days (e.g. Feb 30th -> Feb 28th)
+            $dueDay = min($cat->hari_jatuh_tempo, $now->daysInMonth);
+            $dueDate = Carbon::create($currentYear, $currentMonth, $dueDay)->startOfDay();
+            $status = $dueDate->isPast() && ! $dueDate->isToday() ? 'overdue' : 'upcoming';
+            $daysLeft = (int) $now->startOfDay()->diffInDays($dueDate, false);
+
+            $upcoming[] = [
+                'expense_category_uid' => $cat->uid,
+                'category_name' => $cat->nama,
+                'hari_jatuh_tempo' => $cat->hari_jatuh_tempo,
+                'tanggal_jatuh_tempo' => $dueDate->toDateString(),
+                'status' => $status,
+                'days_left' => $daysLeft,
+            ];
         }
 
         // Sort by days_left (overdue first, then upcoming closest)

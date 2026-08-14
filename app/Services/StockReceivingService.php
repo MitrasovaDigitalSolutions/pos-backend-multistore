@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Http\Requests\StockReceivingBulkRequest;
 use App\Http\Requests\StockReceivingRequest;
 use App\Models\ActivityLog;
+use App\Models\CashAccount;
 use App\Models\Product;
+use App\Models\ProductStore;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseReturn;
@@ -22,9 +24,7 @@ use Illuminate\Validation\ValidationException;
 
 class StockReceivingService
 {
-    public function __construct(private readonly ReceivingPaymentService $paymentService)
-    {
-    }
+    public function __construct(private readonly ReceivingPaymentService $paymentService) {}
 
     public function bulkStore(StockReceivingBulkRequest $request): JsonResponse
     {
@@ -67,8 +67,8 @@ class StockReceivingService
                 }
 
                 // Finalize inside the same transaction so a failure rolls back the draft too.
-                $dummyRequest = new Request();
-                $dummyRequest->setUserResolver(fn() => $request->user());
+                $dummyRequest = new Request;
+                $dummyRequest->setUserResolver(fn () => $request->user());
 
                 $completeResponse = $this->complete($receiving->uid, $dummyRequest);
 
@@ -79,7 +79,7 @@ class StockReceivingService
                     );
                 }
 
-            return $this->loadPoQuantityDetails($receiving);
+                return $this->loadPoQuantityDetails($receiving);
             });
         } catch (ValidationException $e) {
             return response()->json([
@@ -110,7 +110,7 @@ class StockReceivingService
         $supplier = $validated['supplier'] ?? null;
         $poId = $validated['purchase_order_uid'] ?? null;
 
-        if ($poId && !$supplierUid) {
+        if ($poId && ! $supplierUid) {
             $po = PurchaseOrder::find($poId);
             if ($po) {
                 $supplierUid = $po->supplier_uid;
@@ -118,10 +118,10 @@ class StockReceivingService
             }
         }
 
-        if (!$supplierUid) {
+        if (! $supplierUid) {
             return response()->json([
                 'message' => 'The given data was invalid.',
-                'errors' => ['supplier_uid' => ['Supplier wajib diisi.']]
+                'errors' => ['supplier_uid' => ['Supplier wajib diisi.']],
             ], 422);
         }
 
@@ -149,16 +149,19 @@ class StockReceivingService
             if ($receiving->purchase_order_uid) {
                 $po = PurchaseOrder::with('items')->find($receiving->purchase_order_uid);
                 if ($po) {
-
-                    foreach ($po->items as $poItem) {
-                        $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
-                        $receiving->items()->create([
-                            'product_uid' => $poItem->product_uid,
-                            'kuantitas' => $sisa,
-                            'harga_beli' => $poItem->harga_estimasi,
-                            'update_harga_jual' => false,
-                        ]);
-                    }
+                    $now = now();
+                    $rows = $po->items->map(fn ($poItem) => [
+                        'uid' => (string) Str::uuid(),
+                        'store_uid' => StoreContext::uid(),
+                        'stock_receiving_uid' => $receiving->uid,
+                        'product_uid' => $poItem->product_uid,
+                        'kuantitas' => max(0, $poItem->kuantitas - $poItem->kuantitas_diterima),
+                        'harga_beli' => $poItem->harga_estimasi,
+                        'update_harga_jual' => false,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ])->all();
+                    $receiving->items()->insert($rows);
                 }
             }
 
@@ -199,7 +202,7 @@ class StockReceivingService
             $newSupplierUid = array_key_exists('supplier_uid', $validated) ? $validated['supplier_uid'] : $receiving->supplier_uid;
             $newSupplier = array_key_exists('supplier', $validated) ? $validated['supplier'] : $receiving->supplier;
 
-            if ($newPoId && !$newSupplierUid) {
+            if ($newPoId && ! $newSupplierUid) {
                 $po = PurchaseOrder::find($newPoId);
                 if ($po) {
                     $newSupplierUid = $po->supplier_uid;
@@ -207,10 +210,10 @@ class StockReceivingService
                 }
             }
 
-            if (!$newSupplierUid) {
+            if (! $newSupplierUid) {
                 abort(response()->json([
                     'message' => 'The given data was invalid.',
-                    'errors' => ['supplier_uid' => ['Supplier wajib diisi.']]
+                    'errors' => ['supplier_uid' => ['Supplier wajib diisi.']],
                 ], 422));
             }
 
@@ -238,16 +241,19 @@ class StockReceivingService
             if ($newPoId && ($newPoId != $oldPoId || $receiving->items()->count() === 0)) {
                 $po = PurchaseOrder::with('items')->find($newPoId);
                 if ($po) {
-
-                    foreach ($po->items as $poItem) {
-                        $sisa = max(0, $poItem->kuantitas - $poItem->kuantitas_diterima);
-                        $receiving->items()->create([
-                            'product_uid' => $poItem->product_uid,
-                            'kuantitas' => $sisa,
-                            'harga_beli' => $poItem->harga_estimasi,
-                            'update_harga_jual' => false,
-                        ]);
-                    }
+                    $now = now();
+                    $rows = $po->items->map(fn ($poItem) => [
+                        'uid' => (string) Str::uuid(),
+                        'store_uid' => StoreContext::uid(),
+                        'stock_receiving_uid' => $receiving->uid,
+                        'product_uid' => $poItem->product_uid,
+                        'kuantitas' => max(0, $poItem->kuantitas - $poItem->kuantitas_diterima),
+                        'harga_beli' => $poItem->harga_estimasi,
+                        'update_harga_jual' => false,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ])->all();
+                    $receiving->items()->insert($rows);
                 }
             }
 
@@ -268,7 +274,7 @@ class StockReceivingService
     {
         $receiving = StockReceiving::find($stock_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
@@ -291,16 +297,21 @@ class StockReceivingService
         $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
             $receiving->items()->delete();
 
-            foreach ($validated['items'] as $itemData) {
-                $receiving->items()->create([
-                    'product_uid' => $itemData['product_uid'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'harga_beli' => $itemData['harga_beli'],
-                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
-                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
-                    'margin_baru' => $itemData['margin_baru'] ?? null,
-                ]);
-            }
+            $now = now();
+            $rows = collect($validated['items'])->map(fn ($itemData) => [
+                'uid' => (string) Str::uuid(),
+                'store_uid' => StoreContext::uid(),
+                'stock_receiving_uid' => $receiving->uid,
+                'product_uid' => $itemData['product_uid'],
+                'kuantitas' => $itemData['kuantitas'],
+                'harga_beli' => $itemData['harga_beli'],
+                'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                'margin_baru' => $itemData['margin_baru'] ?? null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+            $receiving->items()->insert($rows);
 
             return $this->loadPoQuantityDetails($receiving);
         });
@@ -408,7 +419,7 @@ class StockReceivingService
                     continue;
                 }
                 $product = $products->get($item->product_uid);
-                if (!$product || $product->is_jasa) {
+                if (! $product || $product->is_jasa) {
                     continue;
                 }
 
@@ -428,7 +439,7 @@ class StockReceivingService
                     'stok_sesudah' => $stokSesudah,
                     'referensi_uid' => $receiving->uid,
                     'referensi_tipe' => 'receiving',
-                    'alasan' => 'Pembatalan penerimaan barang ' . $receiving->nomor_penerimaan,
+                    'alasan' => 'Pembatalan penerimaan barang '.$receiving->nomor_penerimaan,
                     'user_uid' => $userUid,
                 ]);
 
@@ -463,7 +474,7 @@ class StockReceivingService
     {
         $receiving = StockReceiving::find($stock_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data penerimaan tidak ditemukan.'], 404);
         }
 
@@ -520,7 +531,7 @@ class StockReceivingService
                 // Adjust stock and log movement
                 $product = $products->get($item->product_uid);
                 if ($product) {
-                    $isPhysical = !$product->is_jasa;
+                    $isPhysical = ! $product->is_jasa;
 
                     if ($item->kuantitas > 0) {
                         $rec = $product->stockPriceRecord($storeUid);
@@ -554,22 +565,22 @@ class StockReceivingService
 
                         $updateHargaJual = filter_var($item->update_harga_jual ?? false, FILTER_VALIDATE_BOOLEAN);
                         if ($updateHargaJual) {
-                            if (!empty($item->harga_jual_baru)) {
-                                $rec->harga_jual = (int)$item->harga_jual_baru;
+                            if (! empty($item->harga_jual_baru)) {
+                                $rec->harga_jual = (int) $item->harga_jual_baru;
                                 // Recompute margin explicitly: ProductStore.margin is NOT NULL and
                                 // ProductStore has no saving hook (unlike Product) to recompute it.
                                 $rec->margin = $rec->harga_beli > 0
                                     ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
                                     : 0.00;
                             } elseif (isset($item->margin_baru) && $item->margin_baru !== '' && $item->margin_baru !== null) {
-                                $rec->margin = (float)$item->margin_baru;
-                                if ($rec instanceof \App\Models\ProductStore) {
+                                $rec->margin = (float) $item->margin_baru;
+                                if ($rec instanceof ProductStore) {
                                     $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
                                 } else {
                                     $rec->harga_jual = 0; // force recalculation via Product observer
                                 }
                             } else {
-                                if ($rec instanceof \App\Models\ProductStore) {
+                                if ($rec instanceof ProductStore) {
                                     $rec->harga_jual = (int) round($rec->harga_beli * (1 + ($rec->margin ?? 0) / 100));
                                 } else {
                                     $rec->harga_jual = 0; // force recalculation based on existing margin
@@ -666,11 +677,11 @@ class StockReceivingService
             if ($nominalBayar !== null) {
                 if (empty($receiving->cash_account_uid)) {
                     throw ValidationException::withMessages([
-                        'metode_transaksi' => ['Pembayaran otomatis membutuhkan akun kas. Pilih akun kas pada form penerimaan.']
+                        'metode_transaksi' => ['Pembayaran otomatis membutuhkan akun kas. Pilih akun kas pada form penerimaan.'],
                     ]);
                 }
 
-                $metodePembayaran = \App\Models\CashAccount::find($receiving->cash_account_uid)?->tipe === 'register' ? 'cash' : 'transfer';
+                $metodePembayaran = CashAccount::find($receiving->cash_account_uid)?->tipe === 'register' ? 'cash' : 'transfer';
 
                 // skipStatusGuard: status was just set to 'completed' in this same transaction.
                 $payment = $this->paymentService->createPayment([
@@ -679,7 +690,7 @@ class StockReceivingService
                     'cash_account_uid' => $receiving->cash_account_uid,
                     'tanggal_bayar' => $receiving->tanggal_terima?->toDateString() ?? now()->toDateString(),
                     'metode_pembayaran' => $metodePembayaran,
-                    'catatan' => 'Pembayaran otomatis saat penerimaan barang ' . $receiving->nomor_penerimaan,
+                    'catatan' => 'Pembayaran otomatis saat penerimaan barang '.$receiving->nomor_penerimaan,
                 ], $request->user(), true);
 
                 ActivityLog::log(
@@ -711,7 +722,7 @@ class StockReceivingService
     private function generateNomorPenerimaan(): string
     {
         do {
-            $number = 'RCV-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $number = 'RCV-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (StockReceiving::withoutGlobalScopes()->where('nomor_penerimaan', $number)->exists());
 
         return $number;
@@ -761,4 +772,3 @@ class StockReceivingService
         ], $code);
     }
 }
-

@@ -64,16 +64,22 @@ class ConsignmentService
                 'status' => 'draft',
             ]);
 
-            foreach ($validated['items'] as $itemData) {
-                $receiving->items()->create([
-                    'product_uid' => $itemData['product_uid'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'harga_beli' => $itemData['harga_beli'],
-                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
-                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
-                    'margin_baru' => $itemData['margin_baru'] ?? null,
-                ]);
-            }
+            $now = now();
+            $rows = collect($validated['items'])->map(fn ($itemData) => [
+                'uid' => (string) Str::uuid(),
+                'consignment_receiving_uid' => $receiving->uid,
+                'product_uid' => $itemData['product_uid'],
+                'kuantitas' => $itemData['kuantitas'],
+                'harga_beli' => $itemData['harga_beli'],
+                'qty_terjual' => 0,
+                'qty_diretur' => 0,
+                'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                'margin_baru' => $itemData['margin_baru'] ?? null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+            $receiving->items()->insert($rows);
 
             return $receiving->load('items.product');
         });
@@ -135,16 +141,22 @@ class ConsignmentService
 
             if (array_key_exists('items', $validated) && $validated['items'] !== null) {
                 $receiving->items()->delete();
-                foreach ($validated['items'] as $itemData) {
-                    $receiving->items()->create([
-                        'product_uid' => $itemData['product_uid'],
-                        'kuantitas' => $itemData['kuantitas'],
-                        'harga_beli' => $itemData['harga_beli'],
-                        'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
-                        'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
-                        'margin_baru' => $itemData['margin_baru'] ?? null,
-                    ]);
-                }
+                $now = now();
+                $rows = collect($validated['items'])->map(fn ($itemData) => [
+                    'uid' => (string) Str::uuid(),
+                    'consignment_receiving_uid' => $receiving->uid,
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'qty_terjual' => 0,
+                    'qty_diretur' => 0,
+                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+                $receiving->items()->insert($rows);
             }
 
             return $receiving->fresh(['items.product']);
@@ -389,16 +401,22 @@ class ConsignmentService
                 'status' => 'draft',
             ]);
 
-            foreach ($validated['items'] as $itemData) {
-                $receiving->items()->create([
-                    'product_uid' => $itemData['product_uid'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'harga_beli' => $itemData['harga_beli'],
-                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
-                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
-                    'margin_baru' => $itemData['margin_baru'] ?? null,
-                ]);
-            }
+            $now = now();
+            $rows = collect($validated['items'])->map(fn ($itemData) => [
+                'uid' => (string) Str::uuid(),
+                'consignment_receiving_uid' => $receiving->uid,
+                'product_uid' => $itemData['product_uid'],
+                'kuantitas' => $itemData['kuantitas'],
+                'harga_beli' => $itemData['harga_beli'],
+                'qty_terjual' => 0,
+                'qty_diretur' => 0,
+                'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                'margin_baru' => $itemData['margin_baru'] ?? null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+            $receiving->items()->insert($rows);
 
             return $this->finalizeLocked($receiving->uid, $request);
         });
