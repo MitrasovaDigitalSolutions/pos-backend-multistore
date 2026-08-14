@@ -10,9 +10,9 @@ return new class extends Migration
     {
         Schema::create('opening_balances', function (Blueprint $table) {
             $table->id();
-            $table->uuid('store_uid');
+            $table->string('store_uid', 36); // stores.uid = varchar(36)
             $table->foreign('store_uid')->references('uid')->on('stores')->onDelete('cascade');
-            $table->uuid('chart_of_account_uid');
+            $table->uuid('chart_of_account_uid'); // chart_of_accounts.uid = uuid
             $table->foreign('chart_of_account_uid')->references('uid')->on('chart_of_accounts')->onDelete('cascade');
             $table->bigInteger('debit')->default(0);
             $table->bigInteger('credit')->default(0);
