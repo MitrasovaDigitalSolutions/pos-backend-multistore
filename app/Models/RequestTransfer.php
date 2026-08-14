@@ -37,7 +37,7 @@ class RequestTransfer extends Model
             'user_uid' => 'string',
             'status' => 'string',
             'catatan' => 'string',
-            'tanggal_request' => 'date',
+            'tanggal_request' => 'datetime',
         ];
     }
 
