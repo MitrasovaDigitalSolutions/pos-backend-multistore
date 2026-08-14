@@ -2,31 +2,39 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RunLedgerBackfill;
 use App\Models\CashAccount;
 use App\Models\ChartOfAccount;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\GeneralLedger;
 use App\Models\ManualJournal;
+use App\Models\OpeningBalance;
+use App\Models\Product;
+use App\Models\Store;
 use App\Models\TransactionCoaMapping;
 use App\Models\User;
-use App\Jobs\RunLedgerBackfill;
 use App\Services\LedgerPostingService;
+use App\Support\StoreContext;
 use Database\Seeders\ChartOfAccountSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\TransactionCoaMappingSeeder;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class GeneralLedgerTest extends TestCase
 {
     use RefreshDatabase;
 
     protected User $adminUser;
+
     protected CashAccount $cashAccount;
+
     protected ExpenseCategory $category;
 
     protected function setUp(): void
@@ -56,7 +64,7 @@ class GeneralLedgerTest extends TestCase
         ]);
 
         $this->adminUser = User::create([
-            'uid' => (string) \Illuminate\Support\Str::uuid(),
+            'uid' => (string) Str::uuid(),
             'name' => 'Admin POS',
             'username' => 'admin_pos',
             'password' => Hash::make('password'),
@@ -65,7 +73,7 @@ class GeneralLedgerTest extends TestCase
         $this->adminUser->assignRole('admin');
     }
 
-    private function postExpense(array $overrides = []): \Illuminate\Testing\TestResponse
+    private function postExpense(array $overrides = []): TestResponse
     {
         $payload = array_merge([
             'expense_category_uid' => $this->category->uid,
@@ -279,11 +287,63 @@ class GeneralLedgerTest extends TestCase
         Queue::assertPushed(RunLedgerBackfill::class);
 
         // Run the queued job synchronously to verify it rebuilds the ledger.
-        (new RunLedgerBackfill())->handle();
+        (new RunLedgerBackfill)->handle();
 
         // Backfill rebuilds from source transactions. Cash lines are now included
         // (withCash=true), so both the expense account and the cash credit line are re-posted: 2 rows.
         $this->assertSame(2, GeneralLedger::where('reference_type', 'expense')->count());
+    }
+
+    /** Re-backfill memakai ulang saldo awal yang dibekukan; --refresh-opening menghitung ulang. */
+    public function test_backfill_reuses_frozen_opening_balance(): void
+    {
+        config(['multistore.enabled' => true]);
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Pusat Test', 'is_active' => true, 'is_central' => true]);
+
+        // COA di produksi di-seed per store (store_uid diisi). Di test, re-seed
+        // dengan StoreContext ter-bind agar backfill (scope aktif) melihatnya.
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->seed(ChartOfAccountSeeder::class);
+
+        $product = Product::create(['nama' => 'Barang Test', 'harga_beli' => 8000, 'harga_jual' => 12000, 'stok' => 0]);
+
+        $pivot = $product->storeRecordOrCreate($store->uid);
+        $pivot->stok = 10;
+        $pivot->harga_beli_avg = 1000;
+        $pivot->save();
+
+        Artisan::call('ledger:backfill');
+
+        // COA per-store (scope aktif saat backfill) — bukan varian global tanpa store.
+        $inventoryCoa = ChartOfAccount::where('kode', '1-1300')->where('store_uid', $store->uid)->first();
+        $this->assertNotNull($inventoryCoa);
+
+        $opening = function () use ($inventoryCoa) {
+            $d = (float) GeneralLedger::where('reference_type', 'opening_balance')
+                ->where('chart_of_account_uid', $inventoryCoa->uid)->sum('debit');
+            $c = (float) GeneralLedger::where('reference_type', 'opening_balance')
+                ->where('chart_of_account_uid', $inventoryCoa->uid)->sum('credit');
+
+            return $d - $c;
+        };
+
+        // Stok 10 × harga_beli_avg 1000 = 10.000.
+        $this->assertSame(10000.0, $opening());
+        $this->assertSame(1, OpeningBalance::where('store_uid', $store->uid)
+            ->where('chart_of_account_uid', $inventoryCoa->uid)->count());
+
+        // Ubah harga pivot lalu re-backfill biasa → saldo awal TIDAK bergeser.
+        $pivot->harga_beli_avg = 2000;
+        $pivot->save();
+
+        Artisan::call('ledger:backfill');
+        $this->assertSame(10000.0, $opening(), 'Re-backfill harus memakai ulang saldo awal tersimpan.');
+        $this->assertSame(1, OpeningBalance::where('store_uid', $store->uid)
+            ->where('chart_of_account_uid', $inventoryCoa->uid)->count(), 'Tidak boleh dobel saat re-run.');
+
+        // --refresh-opening → saldo awal dihitung ulang dari kondisi terkini.
+        Artisan::call('ledger:backfill', ['--refresh-opening' => true]);
+        $this->assertSame(20000.0, $opening(), '--refresh-opening harus menghitung ulang saldo awal.');
     }
 
     /** Voided manual journals must NOT appear in buku besar or neraca. */
@@ -323,7 +383,7 @@ class GeneralLedgerTest extends TestCase
 
         // Void it.
         $this->actingAs($this->adminUser, 'sanctum')
-            ->deleteJson('/api/v1/manual-journals/' . $journalUid)
+            ->deleteJson('/api/v1/manual-journals/'.$journalUid)
             ->assertStatus(200);
         $this->assertEquals('voided', ManualJournal::find($journalUid)->status);
 
@@ -496,8 +556,8 @@ class GeneralLedgerTest extends TestCase
                 'debit' => 1000,
                 'credit' => 0,
                 'reference_type' => 'expense',
-                'reference_uid' => (string) \Illuminate\Support\Str::uuid(),
-                'description' => 'Operational ' . $d,
+                'reference_uid' => (string) Str::uuid(),
+                'description' => 'Operational '.$d,
             ]);
         }
 
@@ -531,7 +591,7 @@ class GeneralLedgerTest extends TestCase
                 break;
             }
         }
-        $this->assertTrue($nonIncreasing, 'Ledger not globally sorted desc by transaction_date: ' . implode(',', $dates));
+        $this->assertTrue($nonIncreasing, 'Ledger not globally sorted desc by transaction_date: '.implode(',', $dates));
 
         // Interleaving: MJ (dated today-25) must sit between rows newer and older than it — not segregated.
         $mjDate = $mjRows->first()['transaction_date'];
