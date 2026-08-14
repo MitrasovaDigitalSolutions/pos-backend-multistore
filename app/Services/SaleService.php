@@ -577,6 +577,21 @@ class SaleService
             return;
         }
 
+        $productUids = $items->pluck('product_uid')->unique()->all();
+
+        // ponytail: prefetch semua sesi konsinyasi terbuka utk produk2 ini (1 query),
+        // alokasi di memori per item, hindari query per item di dalam loop.
+        $openItemsByProduct = ConsignmentReceivingItem::query()
+            ->whereIn('product_uid', $productUids)
+            ->whereHas('receiving', function ($q) use ($storeUid) {
+                $q->where('store_uid', $storeUid)->where('status', 'completed');
+            })
+            ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
+            ->orderBy('created_at')
+            ->lockForUpdate()
+            ->get()
+            ->groupBy('product_uid');
+
         foreach ($items as $saleItem) {
             if ($saleItem->consignment_receiving_item_uid) {
                 continue;
@@ -588,16 +603,7 @@ class SaleService
             }
 
             // Sesi terbuka = receiving status completed, item masih punya sisa.
-            // ponytail: lockForUpdate mencegah dua sale bersamaan double-alokasi.
-            $openItems = ConsignmentReceivingItem::query()
-                ->where('product_uid', $product->uid)
-                ->whereHas('receiving', function ($q) use ($storeUid) {
-                    $q->where('store_uid', $storeUid)->where('status', 'completed');
-                })
-                ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
-                ->orderBy('created_at')
-                ->lockForUpdate()
-                ->get();
+            $openItems = $openItemsByProduct->get($product->uid, collect());
 
             if ($openItems->isEmpty()) {
                 continue;
@@ -656,8 +662,15 @@ class SaleService
 
         $storeUid = $transaction->store_uid;
 
+        $productUids = $transaction->items->pluck('product_uid')->unique()->all();
+        $products = Product::with('productStores')
+            ->whereIn('uid', $productUids)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('uid');
+
         foreach ($transaction->items as $item) {
-            $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+            $product = $products->get($item->product_uid);
 
             if (! $product) {
                 throw ValidationException::withMessages([
