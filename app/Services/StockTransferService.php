@@ -6,11 +6,12 @@ use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
+use App\Models\StockTransferItem;
 use App\Models\Store;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -34,7 +35,7 @@ class StockTransferService
             ]);
         }
 
-        /* 
+        /*
         // ponytail: removed restriction, allow branch-to-branch transfers
         if (!$sourceStore->is_central && !$destinationStore->is_central) {
             throw ValidationException::withMessages([
@@ -95,6 +96,7 @@ class StockTransferService
             ]);
             $transfer->items()->delete();
             $this->createItemRows($transfer, $validated['items']);
+
             return $transfer->fresh()->load('items.product');
         });
 
@@ -111,7 +113,7 @@ class StockTransferService
     {
         foreach ($items as $item) {
             $product = Product::where('uid', $item['product_uid'])->first();
-            if (!$product || $product->is_jasa) {
+            if (! $product || $product->is_jasa) {
                 throw ValidationException::withMessages([
                     'items' => ["Produk {$item['product_uid']} tidak valid atau merupakan jasa."],
                 ]);
@@ -148,7 +150,7 @@ class StockTransferService
 
             foreach ($transfer->items as $item) {
                 $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
-                if (!$product) {
+                if (! $product) {
                     continue;
                 }
 
@@ -209,9 +211,9 @@ class StockTransferService
      * Body opsional: items: [{ product_uid, kuantitas_diterima?, keterangan? }]. Default kuantitas_diterima = kuantitas.
      * Gap (kuantitas - diterima) = discrepancy (barang hilang/rusak di jalan), tercatat di item, tidak auto-return.
      */
-    public function receiveItem(StockTransfer $transfer, \App\Models\StockTransferItem $item, array $data): JsonResponse
+    public function receiveItem(StockTransfer $transfer, StockTransferItem $item, array $data): JsonResponse
     {
-        if (!in_array($transfer->status, ['sent'])) {
+        if (! in_array($transfer->status, ['sent'])) {
             throw ValidationException::withMessages([
                 'status' => ["Transfer tidak dapat diterima (status: {$transfer->status})."],
             ]);
@@ -236,8 +238,8 @@ class StockTransferService
 
         $transfer = DB::transaction(function () use ($transfer, $item, $destUid, $data) {
             $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
-            
-            if (!$product || $product->is_jasa) {
+
+            if (! $product || $product->is_jasa) {
                 // For consistency with auto-close logic, mark is_jasa as received immediately
                 $item->update([
                     'status' => 'received',
@@ -247,11 +249,11 @@ class StockTransferService
                 $status = $data['status'];
                 $keterangan = $data['keterangan'] ?? null;
                 $jenisSelisih = $data['jenis_selisih'] ?? null;
-                
+
                 if ($status === 'rejected') {
-                    if (!in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
+                    if (! in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
                         throw ValidationException::withMessages([
-                            "jenis_selisih" => ['Jenis selisih wajib diisi (salah_input, rusak, hilang) jika status rejected.'],
+                            'jenis_selisih' => ['Jenis selisih wajib diisi (salah_input, rusak, hilang) jika status rejected.'],
                         ]);
                     }
 
@@ -269,26 +271,34 @@ class StockTransferService
                     $diterima = max($diterima, 0);
 
                     if ($diterima < (float) $item->kuantitas) {
-                        if (!in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
+                        if (! in_array($jenisSelisih, ['salah_input', 'rusak', 'hilang'])) {
                             throw ValidationException::withMessages([
-                                "jenis_selisih" => ['Alasan selisih wajib diisi (salah_input, rusak, hilang) jika jumlah diterima kurang dari jumlah dikirim.'],
+                                'jenis_selisih' => ['Alasan selisih wajib diisi (salah_input, rusak, hilang) jika jumlah diterima kurang dari jumlah dikirim.'],
                             ]);
                         }
                     }
 
-                    // Seed pivot tujuan dari harga store asal
+                    // HPP tujuan = weighted average: stok masuk dinilai harga_beli asal,
+                    // stok lama tujuan dinilai harga_beli tujuan (mengikuti settingan HPP).
+                    // harga_beli/harga_jual/margin tujuan TIDAK ditimpa — tiap toko
+                    // memegang harganya sendiri.
                     $sourceRec = $product->storeRecord($transfer->store_uid_source);
                     $rec = $product->storeRecordOrCreate($destUid);
-                    if ($sourceRec) {
-                        $rec->harga_beli_avg = $sourceRec->harga_beli_avg;
-                        $rec->harga_jual = $sourceRec->harga_jual;
-                        $rec->harga_beli = $sourceRec->harga_beli;
-                        $rec->margin = $sourceRec->margin;
-                    }
-                    
+
                     $stokSebelum = (float) $rec->stok;
                     // For stock that actually enters destination, cap at kuantitas. Excess is held for koreksi validation.
                     $masukDest = min($diterima, (float) $item->kuantitas);
+
+                    if ($sourceRec) {
+                        $totalStok = $stokSebelum + $masukDest;
+                        if ($totalStok > 0) {
+                            $hargaTujuanLama = (float) ($rec->harga_beli ?? 0);
+                            $rec->harga_beli_avg = (int) round(
+                                (($stokSebelum * $hargaTujuanLama) + ($masukDest * (float) $sourceRec->harga_beli)) / $totalStok
+                            );
+                        }
+                    }
+
                     $stokSesudah = $stokSebelum + $masukDest;
 
                     $rec->stok = $stokSesudah;
@@ -319,11 +329,11 @@ class StockTransferService
             }
 
             $transfer->load('items');
-            $allProcessed = $transfer->items->every(fn($i) => in_array($i->status, ['received', 'rejected']));
+            $allProcessed = $transfer->items->every(fn ($i) => in_array($i->status, ['received', 'rejected']));
             if ($allProcessed) {
-                $hasDiscrepancy = $transfer->items->contains(fn($i) => (float) $i->kuantitas_diterima !== (float) $i->kuantitas);
-                $allRejected = $transfer->items->every(fn($i) => $i->status === 'rejected');
-                if (!$hasDiscrepancy) {
+                $hasDiscrepancy = $transfer->items->contains(fn ($i) => (float) $i->kuantitas_diterima !== (float) $i->kuantitas);
+                $allRejected = $transfer->items->every(fn ($i) => $i->status === 'rejected');
+                if (! $hasDiscrepancy) {
                     // semua diterima penuh
                     $transfer->status = 'finished';
                     $transfer->status_penerimaan = 'received';
@@ -360,7 +370,7 @@ class StockTransferService
         ]);
     }
 
-    public function validateItem(StockTransfer $transfer, \App\Models\StockTransferItem $item, array $data): JsonResponse
+    public function validateItem(StockTransfer $transfer, StockTransferItem $item, array $data): JsonResponse
     {
         if ($transfer->status !== 'menunggu_validasi') {
             throw ValidationException::withMessages([
@@ -387,7 +397,7 @@ class StockTransferService
 
         $jenis = $data['jenis'] ?? 'retur';
         $setujui = (bool) ($data['setujui'] ?? true);
-        
+
         $transfer = DB::transaction(function () use ($transfer, $item, $data, $jenis, $setujui) {
             $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
             $keterangan = $data['keterangan'] ?? $item->keterangan;
@@ -395,11 +405,11 @@ class StockTransferService
             if ($jenis === 'retur') {
                 if ($setujui === false) {
                     $excessToDest = (float) $item->kuantitas - (float) $item->kuantitas_diterima;
-                    if ($excessToDest > 0 && $product && !$product->is_jasa) {
+                    if ($excessToDest > 0 && $product && ! $product->is_jasa) {
                         $destRec = $product->storeRecordOrCreate($transfer->store_uid_destination);
                         $stokSebelum = (float) $destRec->stok;
                         $stokSesudah = $stokSebelum + $excessToDest;
-                        
+
                         $destRec->stok = $stokSesudah;
                         $destRec->save();
 
@@ -416,7 +426,7 @@ class StockTransferService
                             'user_uid' => Auth::id() ?? '',
                         ]);
                     }
-                    
+
                     $item->update([
                         'kuantitas_diterima' => $item->kuantitas,
                         'jenis_validasi' => 'retur',
@@ -428,12 +438,12 @@ class StockTransferService
                     $kuantitasReturn = isset($data['kuantitas_return']) ? (float) $data['kuantitas_return'] : $maksReturn;
                     $kuantitasReturn = max(0, min($kuantitasReturn, $maksReturn));
 
-                    if ($product && !$product->is_jasa) {
+                    if ($product && ! $product->is_jasa) {
                         $sourceRec = $product->storeRecord($transfer->store_uid_source);
                         if ($sourceRec) {
                             $stokSebelum = (float) $sourceRec->stok;
                             $stokSesudah = $stokSebelum + $kuantitasReturn;
-                            
+
                             $sourceRec->stok = $stokSesudah;
                             $sourceRec->save();
 
@@ -450,7 +460,7 @@ class StockTransferService
                                 'user_uid' => Auth::id() ?? '',
                             ]);
                         }
-                        
+
                         $loss = (float) $item->kuantitas - (float) $item->kuantitas_diterima - $kuantitasReturn;
                         if ($loss > 0) {
                             StockMovement::create([
@@ -481,7 +491,7 @@ class StockTransferService
                 // jenis === 'koreksi'
                 $excess = (float) $item->kuantitas_diterima - (float) $item->kuantitas;
                 if ($setujui === true) {
-                    if ($product && !$product->is_jasa) {
+                    if ($product && ! $product->is_jasa) {
                         $sourceRec = $product->storeRecordOrCreate($transfer->store_uid_source);
                         $sourceSebelum = (float) $sourceRec->stok;
                         $sourceSesudah = $sourceSebelum - $excess;
@@ -543,8 +553,8 @@ class StockTransferService
 
             $transfer->load('items');
             $allValidated = $transfer->items
-                ->filter(fn($i) => (float)$i->kuantitas_diterima !== (float)$i->kuantitas)
-                ->every(fn($i) => $i->validated_at !== null);
+                ->filter(fn ($i) => (float) $i->kuantitas_diterima !== (float) $i->kuantitas)
+                ->every(fn ($i) => $i->validated_at !== null);
 
             if ($allValidated) {
                 $transfer->status = 'finished';
@@ -571,16 +581,16 @@ class StockTransferService
      */
     public function cancel(StockTransfer $transfer, ?string $alasan = null): JsonResponse
     {
-        if (!in_array($transfer->status, ['draft', 'sent'])) {
+        if (! in_array($transfer->status, ['draft', 'sent'])) {
             throw ValidationException::withMessages([
                 'status' => ["Transfer tidak dapat dibatalkan (status: {$transfer->status}). Hanya transfer draft atau sent yang dapat dibatalkan."],
             ]);
         }
 
         $transfer->load('items');
-        if ($transfer->items->contains(fn($i) => $i->status !== null)) {
+        if ($transfer->items->contains(fn ($i) => $i->status !== null)) {
             throw ValidationException::withMessages([
-                'status' => ["Transfer tidak dapat dibatalkan karena sudah ada item yang diproses."],
+                'status' => ['Transfer tidak dapat dibatalkan karena sudah ada item yang diproses.'],
             ]);
         }
 
@@ -597,11 +607,11 @@ class StockTransferService
             $transfer->load('items');
 
             foreach ($transfer->items as $item) {
-                if (!$wasSent) {
+                if (! $wasSent) {
                     continue;
                 }
                 $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
-                if (!$product) {
+                if (! $product) {
                     continue;
                 }
 
@@ -622,7 +632,7 @@ class StockTransferService
                     'stok_sesudah' => $stokSesudah,
                     'referensi_uid' => $transfer->uid,
                     'referensi_tipe' => 'stock_transfer',
-                    'alasan' => "Pembatalan transfer {$transfer->nomor_transfer}" . ($alasan ? ": {$alasan}" : ''),
+                    'alasan' => "Pembatalan transfer {$transfer->nomor_transfer}".($alasan ? ": {$alasan}" : ''),
                     'user_uid' => Auth::id() ?? '',
                 ]);
             }
@@ -644,7 +654,7 @@ class StockTransferService
     private function generateNomorTransfer(): string
     {
         do {
-            $number = 'TRF-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $number = 'TRF-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (StockTransfer::where('nomor_transfer', $number)->exists());
 
         return $number;
