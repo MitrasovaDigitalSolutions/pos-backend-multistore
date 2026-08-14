@@ -140,7 +140,7 @@ class RequestTransferService
 
         $this->authorizeInvolved($requestTo);
 
-        $query = RequestTransfer::with(['supplier', 'supplierSale', 'user', 'requestedBy', 'requestedTo', 'items.product', 'items.store'])
+        $query = RequestTransfer::with(['supplier', 'supplierSale', 'user', 'requestedBy', 'requestedTo', 'items.product.productStores', 'items.store'])
             ->where('request_to', $requestTo)
             ->where('status', 'pending');
 
@@ -169,10 +169,17 @@ class RequestTransferService
             ->groupBy('product_uid')
             ->map(function ($group) use ($stokSource) {
                 $first = $group->first();
+                $product = $first->product;
+                // Harga = pivot product_stores milik store yang melihat (StoreContext),
+                // fallback ke kolom global product bila pivot belum ada.
+                $pivot = $product?->storeRecord(StoreContext::uid());
 
                 return [
                     'product_uid' => $first->product_uid,
-                    'nama' => $first->product?->nama,
+                    'nama' => $product?->nama,
+                    'barcode' => $product?->barcode,
+                    'harga_beli' => (int) ($pivot?->harga_beli ?? $product?->harga_beli ?? 0),
+                    'harga_jual' => (int) ($pivot?->harga_jual ?? $product?->harga_jual ?? 0),
                     'kuantitas' => (float) $group->sum(fn ($i) => (float) $i->kuantitas),
                     'qty_dipesan' => (float) $group->sum(fn ($i) => (float) $i->qty_dipesan),
                     'qty_dikirim' => (float) $group->sum(fn ($i) => (float) $i->qty_dikirim),

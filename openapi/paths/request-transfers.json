@@ -157,7 +157,7 @@
             "tags": [
                 "Request Transfer"
             ],
-            "summary": "Detail summary: request + item gabungan + stok toko sumber + kecukupan",
+            "summary": "Detail summary: request + item gabungan (barcode, harga beli/jual pivot store viewer) + stok toko sumber + kecukupan",
             "security": [
                 {
                     "BearerAuth": []

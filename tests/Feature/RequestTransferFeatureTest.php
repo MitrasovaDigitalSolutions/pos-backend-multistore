@@ -315,6 +315,9 @@ class RequestTransferFeatureTest extends TestCase
         $items = $res->getData()->data->items;
         $this->assertEquals(3, (float) $items[0]->stok_source);
         $this->assertFalse($items[0]->cukup);
+        $this->assertEquals($this->product->barcode, $items[0]->barcode);
+        $this->assertEquals(8000, (int) $items[0]->harga_beli);
+        $this->assertEquals(12000, (int) $items[0]->harga_jual);
     }
 
     /** Reject: semua request pending dalam summary → rejected. */
