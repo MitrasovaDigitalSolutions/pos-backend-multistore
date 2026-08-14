@@ -14,7 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 
 class StockOpnameController extends Controller
 {
@@ -27,7 +27,7 @@ class StockOpnameController extends Controller
         }
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $query->where('nomor_opname', 'ilike', "%{$keyword}%");
         }
@@ -62,9 +62,15 @@ class StockOpnameController extends Controller
                 'user_uid' => $request->user()->uid,
             ]);
 
-            if (!empty($validated['items'])) {
+            if (! empty($validated['items'])) {
+                $productUids = array_column($validated['items'], 'product_uid');
+                $products = Product::with('productStores')
+                    ->whereIn('uid', $productUids)
+                    ->get()
+                    ->keyBy('uid');
+
                 foreach ($validated['items'] as $itemData) {
-                    $product = Product::where('uid', $itemData['product_uid'])->first();
+                    $product = $products->get($itemData['product_uid']);
 
                     if ($product) {
                         $stokSistem = (float) $product->stockPriceRecord(StoreContext::uid())->stok;
@@ -99,7 +105,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::with(['user'])->withCount('items')->find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -110,7 +116,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -125,7 +131,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -155,7 +161,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -170,7 +176,7 @@ class StockOpnameController extends Controller
             'items.*.product_uid' => [
                 'required',
                 'string',
-                \Illuminate\Validation\Rule::exists('products', 'uid')->where('is_jasa', 0)
+                Rule::exists('products', 'uid')->where('is_jasa', 0),
             ],
             'items.*.stok_fisik' => ['required', 'integer', 'min:0'],
             'items.*.alasan' => ['nullable', 'string', 'max:1000'],
@@ -179,8 +185,14 @@ class StockOpnameController extends Controller
         $updatedOpname = DB::transaction(function () use ($validated, $opname) {
             $opname->items()->delete();
 
+            $productUids = array_column($validated['items'], 'product_uid');
+            $products = Product::with('productStores')
+                ->whereIn('uid', $productUids)
+                ->get()
+                ->keyBy('uid');
+
             foreach ($validated['items'] as $itemData) {
-                $product = Product::where('uid', $itemData['product_uid'])->first();
+                $product = $products->get($itemData['product_uid']);
 
                 if ($product) {
                     $stokSistem = (float) $product->stockPriceRecord(StoreContext::uid())->stok;
@@ -214,7 +226,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -259,7 +271,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -277,7 +289,7 @@ class StockOpnameController extends Controller
     {
         $opname = StockOpname::find($opname_uid);
 
-        if (!$opname) {
+        if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
@@ -308,10 +320,9 @@ class StockOpnameController extends Controller
     private function generateNomorOpname(): string
     {
         do {
-            $number = 'OPN-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $number = 'OPN-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (StockOpname::withoutGlobalScopes()->where('nomor_opname', $number)->exists());
 
         return $number;
     }
 }
-

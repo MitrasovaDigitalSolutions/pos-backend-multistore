@@ -111,8 +111,11 @@ class StockTransferService
 
     private function createItemRows(StockTransfer $transfer, array $items): void
     {
+        $productUids = array_column($items, 'product_uid');
+        $products = Product::with('productStores')->whereIn('uid', $productUids)->get()->keyBy('uid');
+
         foreach ($items as $item) {
-            $product = Product::where('uid', $item['product_uid'])->first();
+            $product = $products->get($item['product_uid']);
             if (! $product || $product->is_jasa) {
                 throw ValidationException::withMessages([
                     'items' => ["Produk {$item['product_uid']} tidak valid atau merupakan jasa."],
@@ -148,8 +151,15 @@ class StockTransferService
         $transfer = DB::transaction(function () use ($transfer, $sourceUid) {
             $transfer->load('items');
 
+            $productUids = $transfer->items->pluck('product_uid')->unique()->all();
+            $products = Product::with('productStores')
+                ->whereIn('uid', $productUids)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('uid');
+
             foreach ($transfer->items as $item) {
-                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                $product = $products->get($item->product_uid);
                 if (! $product) {
                     continue;
                 }
@@ -606,11 +616,16 @@ class StockTransferService
         $transfer = DB::transaction(function () use ($transfer, $sourceUid, $alasan, $wasSent) {
             $transfer->load('items');
 
+            $productUids = $wasSent ? $transfer->items->pluck('product_uid')->unique()->all() : [];
+            $products = $productUids
+                ? Product::with('productStores')->whereIn('uid', $productUids)->lockForUpdate()->get()->keyBy('uid')
+                : collect();
+
             foreach ($transfer->items as $item) {
                 if (! $wasSent) {
                     continue;
                 }
-                $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+                $product = $products->get($item->product_uid);
                 if (! $product) {
                     continue;
                 }

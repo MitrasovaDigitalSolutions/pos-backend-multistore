@@ -585,6 +585,17 @@ class ProductController extends Controller
         }
 
         $labels = [];
+
+        $productIds = [];
+        foreach ($productsInput as $item) {
+            $productId = $item['uid'] ?? $item['id'] ?? null;
+            if ($productId) {
+                $productIds[] = $productId;
+            }
+        }
+
+        $products = Product::with('brand')->whereIn('uid', $productIds)->get()->keyBy('uid');
+
         foreach ($productsInput as $item) {
             $productId = $item['uid'] ?? $item['id'] ?? null;
             $qty = $item['quantity'] ?? 1;
@@ -593,7 +604,7 @@ class ProductController extends Controller
                 continue;
             }
 
-            $product = Product::with('brand')->find($productId);
+            $product = $products->get($productId);
             if (! $product) {
                 continue;
             }

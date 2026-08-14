@@ -569,13 +569,14 @@ class RequestTransferService
 
     private function stokMap($transfers, Store $source): array
     {
-        $productUids = $transfers->flatMap(fn ($t) => $t->items->pluck('product_uid'))->unique();
+        $productUids = $transfers->flatMap(fn ($t) => $t->items->pluck('product_uid'))->unique()->all();
         $map = [];
 
-        foreach ($productUids as $uid) {
-            $product = Product::find($uid);
-            if ($product) {
-                $map[$uid] = (float) ($product->storeRecord($source->uid)?->stok ?? 0);
+        if ($productUids) {
+            $products = Product::with('productStores')->whereIn('uid', $productUids)->get();
+
+            foreach ($products as $product) {
+                $map[$product->uid] = (float) ($product->storeRecord($source->uid)?->stok ?? 0);
             }
         }
 
