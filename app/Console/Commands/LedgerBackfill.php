@@ -351,7 +351,7 @@ class LedgerBackfill extends Command
         $stores = Store::all()->keyBy('uid');
 
         $created = 0;
-        StockTransferItem::withoutGlobalScope('store')->whereNotNull('return_validated_at')
+        StockTransferItem::withoutGlobalScope('store')->whereNotNull('validated_at')
             ->whereColumn('kuantitas_diterima', '<', 'kuantitas')
             ->chunkById(500, function ($items) use (&$created) {
                 foreach ($items as $item) {
