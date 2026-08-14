@@ -7,8 +7,9 @@ use App\Models\AppSetting;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class SettingController extends Controller
 {
@@ -22,14 +23,40 @@ class SettingController extends Controller
             array_keys($generalSettings)
         );
 
-        // Auto-seed if not exists
-        foreach ($allowed as $key) {
-            $this->findEditableSettingOrFail($key);
+        // Auto-seed yang belum ada: 1 query cek + 1 bulk insert (bukan firstOrCreate per key).
+        $globalKeys = [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED];
+
+        // Normalisasi row global legacy (store_uid terisi) → store_uid null.
+        AppSetting::withoutGlobalScope('store')->whereIn('key', $globalKeys)
+            ->whereNotNull('store_uid')->update(['store_uid' => null]);
+
+        $existing = AppSetting::withoutGlobalScope('store')->whereIn('key', $allowed)->pluck('key')->all();
+        $missing = array_diff($allowed, $existing);
+        if ($missing) {
+            $definitions = $cashAccountSettings + $generalSettings;
+            $storeUid = StoreContext::enabled() ? StoreContext::uid() : null;
+            $now = now();
+
+            AppSetting::withoutGlobalScope('store')->insert(array_map(
+                fn (string $key) => [
+                    'uid' => (string) Str::uuid(),
+                    'key' => $key,
+                    'value' => $definitions[$key]['default'] ?? null,
+                    'label' => $definitions[$key]['label'] ?? null,
+                    'description' => $definitions[$key]['description'] ?? null,
+                    'group_name' => $definitions[$key]['group_name'] ?? 'general',
+                    'value_type' => 'string',
+                    'store_uid' => in_array($key, $globalKeys, true) ? null : $storeUid,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+                $missing
+            ));
         }
 
         // Jika bukan admin, hanya kembalikan pengaturan grup 'general'
         $query = AppSetting::query()->withoutGlobalScope('store');
-        if (!$request->user() || !$request->user()->hasRole('admin')) {
+        if (! $request->user() || ! $request->user()->hasRole('admin')) {
             $query->where('group_name', 'general');
         }
 
@@ -63,12 +90,12 @@ class SettingController extends Controller
 
     public function update(Request $request, string $key): JsonResponse
     {
-        if ($key !== AppSetting::PRINTER_ID && !$request->user()->can('manage_settings')) {
+        if ($key !== AppSetting::PRINTER_ID && ! $request->user()->can('manage_settings')) {
             abort(403, 'You do not have permission to manage this setting.');
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        if (!in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+        if (! in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
             StoreContext::assertOwns($setting);
         }
 
@@ -76,16 +103,16 @@ class SettingController extends Controller
             abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');
 
             $request->validate([
-                'value' => ['image', 'max:2048']
+                'value' => ['image', 'max:2048'],
             ]);
             $path = $request->file('value')->store('settings', 'public');
-            $value = \Illuminate\Support\Facades\Storage::url($path);
+            $value = Storage::url($path);
         } else {
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
             } elseif (in_array($key, [AppSetting::POINT_SYSTEM_ENABLED, AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
-                $valueRules[] = \Illuminate\Validation\Rule::in(['true', 'false']);
+                $valueRules[] = Rule::in(['true', 'false']);
             }
             $validated = $request->validate([
                 'value' => $valueRules,
