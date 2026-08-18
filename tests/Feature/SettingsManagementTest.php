@@ -269,6 +269,50 @@ class SettingsManagementTest extends TestCase
         app()->forgetInstance(StoreContext::class);
     }
 
+    public function test_global_setting_normalization_keeps_existing_global_row(): void
+    {
+        $storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko A', 'is_active' => true, 'is_central' => false]);
+        $storeB = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko B', 'is_active' => true, 'is_central' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($storeB));
+
+        // Row global sudah ada (store_uid null) + row per-store legacy.
+        // Buat via update (bukan create) supaya creating hook BelongsToStore
+        // tidak mengisi store_uid dari StoreContext.
+        AppSetting::withoutGlobalScope('store')->create([
+            'key' => AppSetting::CASH_IN_OUT_ENABLED,
+            'value' => 'true',
+            'label' => 'Cash In/Out',
+        ]);
+        AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::CASH_IN_OUT_ENABLED)
+            ->update(['store_uid' => null]);
+        foreach ([$storeA, $storeB] as $store) {
+            $row = new AppSetting([
+                'key' => AppSetting::CASH_IN_OUT_ENABLED,
+                'value' => 'false',
+                'label' => 'Cash In/Out',
+            ]);
+            $row->store_uid = $store->uid;
+            $row->save();
+        }
+
+        // GET tidak boleh duplicate key violation; row per-store harus dihapus
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/settings')
+            ->assertOk();
+
+        $rows = AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::CASH_IN_OUT_ENABLED)
+            ->get();
+        $this->assertCount(1, $rows);
+        $this->assertNull($rows->first()->store_uid);
+        $this->assertSame('true', $rows->first()->value);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
     public function test_update_global_setting_when_store_context_enabled(): void
     {
         $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);

@@ -28,13 +28,26 @@ class SettingController extends Controller
         $globalKeys = AppSetting::globalSettingKeys();
 
         // Normalisasi row global legacy (store_uid terisi) → 1 row store_uid null per key.
-        // Keep 1 row lalu hapus sisanya, supaya tidak duplicate key (key, store_uid).
+        // Kalau row global sudah ada: hapus semua row per-store (update jadi null
+        // akan tabrakan unique key,store_uid). Kalau belum ada: keep 1 jadi null, hapus sisanya.
         AppSetting::withoutGlobalScope('store')
             ->whereIn('key', $globalKeys)
             ->whereNotNull('store_uid')
             ->get()
             ->groupBy('key')
             ->each(function ($rows) {
+                $hasGlobal = AppSetting::withoutGlobalScope('store')
+                    ->where('key', $rows->first()->key)
+                    ->whereNull('store_uid')
+                    ->exists();
+
+                if ($hasGlobal) {
+                    AppSetting::withoutGlobalScope('store')
+                        ->whereIn('uid', $rows->pluck('uid'))
+                        ->delete();
+                    return;
+                }
+
                 $keep = $rows->shift();
                 AppSetting::withoutGlobalScope('store')
                     ->where('uid', $keep->uid)
@@ -200,13 +213,22 @@ class SettingController extends Controller
      */
     private function findOrCreateGlobalSetting(string $key, array $definition): AppSetting
     {
-        $existing = AppSetting::withoutGlobalScope('store')->where('key', $key)->first();
+        // Prefer row global yang sudah ada; kalau tidak ada, ambil row per-store
+        // pertama untuk dinormalisasi jadi null (sisanya dihapus).
+        $existing = AppSetting::withoutGlobalScope('store')
+            ->where('key', $key)
+            ->orderByRaw('store_uid IS NULL DESC')
+            ->first();
 
         if ($existing) {
             if ($existing->store_uid !== null) {
                 AppSetting::withoutGlobalScope('store')
                     ->where('uid', $existing->uid)
                     ->update(['store_uid' => null]);
+                AppSetting::withoutGlobalScope('store')
+                    ->where('key', $key)
+                    ->whereNotNull('store_uid')
+                    ->delete();
             }
 
             return $existing->fresh();
