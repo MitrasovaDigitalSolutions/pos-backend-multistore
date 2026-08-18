@@ -35,6 +35,21 @@ class AppSetting extends Model
     public const BRANCH_CAN_CREATE_PRODUCT = 'branch_can_create_product';
     public const CASH_IN_OUT_ENABLED = 'cash_in_out_enabled';
 
+    /**
+     * Key yang berlaku untuk semua toko (store_uid = null),
+     * dipakai bersama oleh SettingController (seed, normalisasi, update).
+     */
+    public static function globalSettingKeys(): array
+    {
+        return [
+            self::BRANCH_CAN_CREATE_PRODUCT,
+            self::CASH_IN_OUT_ENABLED,
+            self::TAX_RATE_PPN,
+            self::POINT_RATE,
+            self::POINT_SYSTEM_ENABLED,
+        ];
+    }
+
     protected $fillable = [
         'key',
         'value',

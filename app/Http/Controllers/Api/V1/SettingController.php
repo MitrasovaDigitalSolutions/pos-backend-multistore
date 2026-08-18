@@ -24,11 +24,26 @@ class SettingController extends Controller
         );
 
         // Auto-seed yang belum ada: 1 query cek + 1 bulk insert (bukan firstOrCreate per key).
-        $globalKeys = [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED];
+        $globalKeys = AppSetting::globalSettingKeys();
 
-        // Normalisasi row global legacy (store_uid terisi) → store_uid null.
-        AppSetting::withoutGlobalScope('store')->whereIn('key', $globalKeys)
-            ->whereNotNull('store_uid')->update(['store_uid' => null]);
+        // Normalisasi row global legacy (store_uid terisi) → 1 row store_uid null per key.
+        // Keep 1 row lalu hapus sisanya, supaya tidak duplicate key (key, store_uid).
+        AppSetting::withoutGlobalScope('store')
+            ->whereIn('key', $globalKeys)
+            ->whereNotNull('store_uid')
+            ->get()
+            ->groupBy('key')
+            ->each(function ($rows) {
+                $keep = $rows->shift();
+                AppSetting::withoutGlobalScope('store')
+                    ->where('uid', $keep->uid)
+                    ->update(['store_uid' => null]);
+                if ($rows->isNotEmpty()) {
+                    AppSetting::withoutGlobalScope('store')
+                        ->whereIn('uid', $rows->pluck('uid'))
+                        ->delete();
+                }
+            });
 
         $existing = AppSetting::withoutGlobalScope('store')->whereIn('key', $allowed)->pluck('key')->all();
         $missing = array_diff($allowed, $existing);
@@ -95,7 +110,7 @@ class SettingController extends Controller
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        if (! in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+        if (! in_array($key, AppSetting::globalSettingKeys(), true)) {
             StoreContext::assertOwns($setting);
         }
 
@@ -143,17 +158,24 @@ class SettingController extends Controller
 
         // Setting global (tanpa store_uid) hidup di row store_uid=null,
         // supaya berlaku untuk semua toko dan bisa dibaca semua user.
-        if (in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+        if (in_array($key, AppSetting::globalSettingKeys(), true)) {
             return $this->findOrCreateGlobalSetting($key, $definition);
         }
 
-        return AppSetting::query()->withoutGlobalScope('store')->firstOrCreate(
-            ['key' => $key],
-            array_merge($definition, [
-                'value_type' => 'string',
-                'value' => $definition['default'] ?? null,
-            ])
-        );
+        // Setting per-toko: scope ke store aktif, supaya assertOwns di update()
+        // selalu lolos dan tidak salah mengambil/menimpa row milik toko lain.
+        $storeUid = StoreContext::enabled() ? StoreContext::uid() : null;
+
+        return AppSetting::query()->withoutGlobalScope('store')
+            ->where('store_uid', $storeUid)
+            ->firstOrCreate(
+                ['key' => $key],
+                array_merge($definition, [
+                    'value_type' => 'string',
+                    'value' => $definition['default'] ?? null,
+                    'store_uid' => $storeUid,
+                ])
+            );
     }
 
     /**

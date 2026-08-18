@@ -155,6 +155,93 @@ class SettingsManagementTest extends TestCase
         app()->forgetInstance(StoreContext::class);
     }
 
+    public function test_update_setting_scopes_to_active_store_when_store_context_enabled(): void
+    {
+        $storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko A', 'is_active' => true, 'is_central' => false]);
+        $storeB = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko B', 'is_active' => true, 'is_central' => true]);
+
+        // Row app_name milik store A sudah ada (dari context sebelumnya)
+        $rowA = new AppSetting([
+            'key' => AppSetting::APP_NAME,
+            'value' => 'Nama Toko A',
+            'label' => 'Nama Toko',
+        ]);
+        $rowA->store_uid = $storeA->uid;
+        $rowA->save();
+
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($storeB));
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/settings/' . AppSetting::APP_NAME, [
+                'value' => 'Nama Toko B',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.value', 'Nama Toko B')
+            ->assertJsonPath('data.store_uid', $storeB->uid);
+
+        // Row milik store A tidak berubah
+        $this->assertSame('Nama Toko A', AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::APP_NAME)
+            ->where('store_uid', $storeA->uid)
+            ->value('value'));
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
+    public function test_tax_and_point_settings_are_global_and_normalize_legacy_rows(): void
+    {
+        $storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko A', 'is_active' => true, 'is_central' => false]);
+        $storeB = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko B', 'is_active' => true, 'is_central' => true]);
+
+        // Legacy: tiap toko punya row tax_rate_ppn sendiri (dari era per-store)
+        foreach ([$storeA, $storeB] as $store) {
+            $row = new AppSetting([
+                'key' => AppSetting::TAX_RATE_PPN,
+                'value' => '11',
+                'label' => 'Pajak',
+            ]);
+            $row->store_uid = $store->uid;
+            $row->save();
+        }
+
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($storeB));
+
+        // GET memicu normalisasi: 1 row global, row per-store lain dihapus
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson('/api/v1/settings')
+            ->assertOk();
+
+        $rows = AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::TAX_RATE_PPN)
+            ->get();
+        $this->assertCount(1, $rows);
+        $this->assertNull($rows->first()->store_uid);
+
+        // Update global dari store context → tidak 403, tersimpan store_uid null
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/settings/' . AppSetting::TAX_RATE_PPN, [
+                'value' => '12',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.store_uid', null)
+            ->assertJsonPath('data.value', '12');
+
+        foreach ([AppSetting::POINT_RATE, AppSetting::POINT_SYSTEM_ENABLED] as $key) {
+            $this->actingAs($this->adminUser, 'sanctum')
+                ->postJson('/api/v1/settings/' . $key, [
+                    'value' => $key === AppSetting::POINT_SYSTEM_ENABLED ? 'true' : '5000',
+                ])
+                ->assertOk()
+                ->assertJsonPath('data.store_uid', null);
+        }
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
     public function test_update_global_setting_when_store_context_enabled(): void
     {
         $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);
