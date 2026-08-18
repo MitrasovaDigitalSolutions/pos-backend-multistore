@@ -47,6 +47,7 @@ class AppSetting extends Model
             self::TAX_RATE_PPN,
             self::POINT_RATE,
             self::POINT_SYSTEM_ENABLED,
+            self::HPP_ADJUSTMENT_METHOD,
         ];
     }
 
