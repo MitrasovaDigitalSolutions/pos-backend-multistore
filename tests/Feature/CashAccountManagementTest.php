@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\User;
 use Database\Seeders\ChartOfAccountSeeder;
 use Database\Seeders\RolePermissionSeeder;
@@ -247,5 +248,65 @@ class CashAccountManagementTest extends TestCase
             'amount' => 1000,
         ])
             ->assertStatus(401);
+    }
+
+    public function test_cash_flow_pagination_is_stable_with_identical_timestamps(): void
+    {
+        // Transfer mencatat 2 ledger dengan created_at identik dalam 1 transaksi.
+        // Tanpa tiebreaker, urutan antar halaman tidak stabil → duplikat/terlewat.
+        $now = now();
+        foreach (range(1, 5) as $i) {
+            CashLedger::create([
+                'cash_account_uid' => $this->accountRegister->uid,
+                'amount' => $i,
+                'tipe' => 'inflow',
+                'kategori' => 'test',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        $page1 = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/cash-flow?per_page=2&page=1')
+            ->assertOk()
+            ->json('data');
+        $page2 = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/cash-flow?per_page=2&page=2')
+            ->assertOk()
+            ->json('data');
+
+        $uids1 = collect($page1)->pluck('uid')->all();
+        $uids2 = collect($page2)->pluck('uid')->all();
+
+        $this->assertCount(2, $uids1);
+        $this->assertCount(2, $uids2);
+        $this->assertEmpty(array_intersect($uids1, $uids2), 'Tidak boleh ada item duplikat antar halaman.');
+    }
+
+    public function test_cash_flow_filters_by_date_range(): void
+    {
+        $old = CashLedger::create([
+            'cash_account_uid' => $this->accountRegister->uid,
+            'amount' => 100,
+            'tipe' => 'inflow',
+            'kategori' => 'lama',
+        ]);
+        $old->forceFill(['created_at' => now()->subDays(10)])->save();
+
+        $new = CashLedger::create([
+            'cash_account_uid' => $this->accountRegister->uid,
+            'amount' => 200,
+            'tipe' => 'inflow',
+            'kategori' => 'baru',
+        ]);
+        $new->forceFill(['created_at' => now()])->save();
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson('/api/v1/cash-flow?from=' . now()->subDays(1)->format('Y-m-d') . '&to=' . now()->format('Y-m-d'))
+            ->assertOk();
+
+        $kategoris = collect($response->json('data'))->pluck('kategori')->all();
+        $this->assertContains('baru', $kategoris);
+        $this->assertNotContains('lama', $kategoris);
     }
 }
