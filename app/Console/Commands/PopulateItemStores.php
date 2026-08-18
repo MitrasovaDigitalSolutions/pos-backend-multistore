@@ -41,34 +41,34 @@ class PopulateItemStores extends Command
         $totalInserted = 0;
 
         foreach ($stores as $store) {
-            // Produk yang belum punya pivot di store ini
-            $missing = Product::query()
+            $storeInserted = 0;
+
+            // Produk yang belum punya pivot di store ini, diproses per-chunk
+            // supaya tidak boros memory (master produk bisa ribuan).
+            Product::query()
                 ->whereDoesntHave('productStores', fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $store->uid))
-                ->get(['uid', 'stok', 'harga_beli', 'harga_jual', 'harga_beli_avg', 'margin', 'status']);
+                ->select(['uid', 'stok', 'harga_beli', 'harga_jual', 'harga_beli_avg', 'margin', 'status'])
+                ->chunkById(500, function ($products) use ($store, &$storeInserted) {
+                    $now = now();
+                    $rows = $products->map(fn (Product $p) => [
+                        'product_uid' => $p->uid,
+                        'store_uid' => $store->uid,
+                        'stok' => $p->stok,
+                        'harga_beli' => $p->harga_beli,
+                        'harga_jual' => $p->harga_jual,
+                        'harga_beli_avg' => $p->harga_beli_avg,
+                        'margin' => $p->margin,
+                        'status' => $p->status,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ])->all();
 
-            if ($missing->isEmpty()) {
-                $this->line("  {$store->nama}: sudah lengkap.");
-                continue;
-            }
+                    // ponytail: insertOrIgnore — race-safe & idempotent (unique product_uid+store_uid)
+                    $storeInserted += ProductStore::withoutGlobalScope('store')->insertOrIgnore($rows);
+                });
 
-            $now = now();
-            $rows = $missing->map(fn (Product $p) => [
-                'product_uid' => $p->uid,
-                'store_uid' => $store->uid,
-                'stok' => $p->stok,
-                'harga_beli' => $p->harga_beli,
-                'harga_jual' => $p->harga_jual,
-                'harga_beli_avg' => $p->harga_beli_avg,
-                'margin' => $p->margin,
-                'status' => $p->status,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ])->all();
-
-            // ponytail: insertOrIgnore — race-safe & idempotent (unique product_uid+store_uid)
-            $inserted = ProductStore::withoutGlobalScope('store')->insertOrIgnore($rows);
-            $totalInserted += $inserted;
-            $this->line("  {$store->nama}: +{$inserted} pivot (dari {$missing->count()} produk tanpa pivot).");
+            $totalInserted += $storeInserted;
+            $this->line("  {$store->nama}: +{$storeInserted} pivot.");
         }
 
         $this->info("Selesai: {$totalInserted} pivot dibuat.");
