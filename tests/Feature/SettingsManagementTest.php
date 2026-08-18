@@ -313,6 +313,32 @@ class SettingsManagementTest extends TestCase
         app()->forgetInstance(StoreContext::class);
     }
 
+    public function test_normalization_dedupes_duplicate_null_global_rows(): void
+    {
+        // Postgres unique (key, store_uid) tidak mengunci NULL duplikat,
+        // jadi bisa ada banyak row store_uid=null untuk key yang sama.
+        foreach (['true', 'true', 'false', 'false'] as $i => $value) {
+            $row = new AppSetting([
+                'key' => AppSetting::CASH_IN_OUT_ENABLED,
+                'value' => $value,
+                'label' => 'Cash In/Out',
+                'updated_at' => now()->addMinutes($i),
+            ]);
+            // i=0,2 → row global (null); i=1,3 → row per-store uid beda-beda
+            $row->store_uid = $i % 2 === 0 ? null : (string) Str::uuid();
+            $row->save();
+        }
+
+        $deleted = AppSetting::normalizeGlobalKey(AppSetting::CASH_IN_OUT_ENABLED);
+
+        $this->assertSame(3, $deleted);
+        $rows = AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::CASH_IN_OUT_ENABLED)
+            ->get();
+        $this->assertCount(1, $rows);
+        $this->assertNull($rows->first()->store_uid);
+    }
+
     public function test_update_global_setting_when_store_context_enabled(): void
     {
         $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);

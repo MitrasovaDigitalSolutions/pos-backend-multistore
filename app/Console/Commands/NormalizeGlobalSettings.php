@@ -23,36 +23,12 @@ class NormalizeGlobalSettings extends Command
         $total = 0;
 
         foreach (AppSetting::globalSettingKeys() as $key) {
-            $rows = AppSetting::withoutGlobalScope('store')
-                ->where('key', $key)
-                ->orderByRaw('store_uid IS NULL DESC')
-                ->get();
-
-            if ($rows->isEmpty()) {
-                continue;
-            }
-
-            $hasGlobal = $rows->first()->store_uid === null;
-            $perStore = AppSetting::withoutGlobalScope('store')
-                ->where('key', $key)
-                ->whereNotNull('store_uid');
-
-            if ($hasGlobal) {
-                $deleted = $perStore->delete();
-                $total += $deleted;
-                $this->line("  {$key}: global sudah ada, {$deleted} row per-store dihapus.");
-            } else {
-                $keep = $rows->first();
-                AppSetting::withoutGlobalScope('store')
-                    ->where('uid', $keep->uid)
-                    ->update(['store_uid' => null]);
-                $deleted = $perStore->delete();
-                $total += $deleted;
-                $this->line("  {$key}: 1 row jadi global, {$deleted} row per-store dihapus.");
-            }
+            $deleted = AppSetting::normalizeGlobalKey($key);
+            $total += $deleted;
+            $this->line("  {$key}: {$deleted} row dihapus (sisakan 1 row global).");
         }
 
-        $this->info("Selesai: {$total} row per-store dibersihkan.");
+        $this->info("Selesai: {$total} row dibersihkan.");
         return self::SUCCESS;
     }
 }

@@ -27,37 +27,11 @@ class SettingController extends Controller
         // Auto-seed yang belum ada: 1 query cek + 1 bulk insert (bukan firstOrCreate per key).
         $globalKeys = AppSetting::globalSettingKeys();
 
-        // Normalisasi row global legacy (store_uid terisi) → 1 row store_uid null per key.
-        // Kalau row global sudah ada: hapus semua row per-store (update jadi null
-        // akan tabrakan unique key,store_uid). Kalau belum ada: keep 1 jadi null, hapus sisanya.
-        AppSetting::withoutGlobalScope('store')
-            ->whereIn('key', $globalKeys)
-            ->whereNotNull('store_uid')
-            ->get()
-            ->groupBy('key')
-            ->each(function ($rows) {
-                $hasGlobal = AppSetting::withoutGlobalScope('store')
-                    ->where('key', $rows->first()->key)
-                    ->whereNull('store_uid')
-                    ->exists();
-
-                if ($hasGlobal) {
-                    AppSetting::withoutGlobalScope('store')
-                        ->whereIn('uid', $rows->pluck('uid'))
-                        ->delete();
-                    return;
-                }
-
-                $keep = $rows->shift();
-                AppSetting::withoutGlobalScope('store')
-                    ->where('uid', $keep->uid)
-                    ->update(['store_uid' => null]);
-                if ($rows->isNotEmpty()) {
-                    AppSetting::withoutGlobalScope('store')
-                        ->whereIn('uid', $rows->pluck('uid'))
-                        ->delete();
-                }
-            });
+        // Normalisasi row global legacy → TEPAT 1 row store_uid null per key.
+        // Menghapus row per-store DAN duplikat global (Postgres mengizinkan NULL duplikat).
+        foreach ($globalKeys as $key) {
+            AppSetting::normalizeGlobalKey($key);
+        }
 
         $existing = AppSetting::withoutGlobalScope('store')->whereIn('key', $allowed)->pluck('key')->all();
         $missing = array_diff($allowed, $existing);
@@ -213,25 +187,16 @@ class SettingController extends Controller
      */
     private function findOrCreateGlobalSetting(string $key, array $definition): AppSetting
     {
-        // Prefer row global yang sudah ada; kalau tidak ada, ambil row per-store
-        // pertama untuk dinormalisasi jadi null (sisanya dihapus).
+        // Normalisasi dulu: tepat 1 row global (store_uid null) tersisa.
+        AppSetting::normalizeGlobalKey($key);
+
         $existing = AppSetting::withoutGlobalScope('store')
             ->where('key', $key)
-            ->orderByRaw('store_uid IS NULL DESC')
+            ->whereNull('store_uid')
             ->first();
 
         if ($existing) {
-            if ($existing->store_uid !== null) {
-                AppSetting::withoutGlobalScope('store')
-                    ->where('uid', $existing->uid)
-                    ->update(['store_uid' => null]);
-                AppSetting::withoutGlobalScope('store')
-                    ->where('key', $key)
-                    ->whereNotNull('store_uid')
-                    ->delete();
-            }
-
-            return $existing->fresh();
+            return $existing;
         }
 
         $setting = new AppSetting(array_merge($definition, [
