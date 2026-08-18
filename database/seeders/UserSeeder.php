@@ -17,9 +17,9 @@ class UserSeeder extends Seeder
         // ponytail: the default store must exist before users are linked to it
         // via user_stores (the middleware resolves a user's stores from that
         // pivot). The backfill migration runs at migrate time, before users
-        // exist, so the seeder owns store + pivot creation.
-        $store = Store::firstOrCreate(['uid' => '1'], [
-            'nama' => 'Toko Utama',
+        // exist, so the seeder owns store + pivot creation. Lookup by nama
+        // (bukan uid '1') supaya uid auto-generate UUID via HasUuids.
+        $store = Store::firstOrCreate(['nama' => 'Toko Utama'], [
             'is_active' => true,
         ]);
 
@@ -38,7 +38,7 @@ class UserSeeder extends Seeder
                     'email' => $u['email'],
                     'password' => Hash::make('password'),
                     'status' => 'active',
-                    'store_uid' => '1',
+                    'store_uid' => $store->uid,
                 ]
             );
             $user->syncRoles([$u['role']]);
