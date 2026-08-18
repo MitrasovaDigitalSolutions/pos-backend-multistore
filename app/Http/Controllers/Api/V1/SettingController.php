@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\Store;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -138,6 +139,18 @@ class SettingController extends Controller
         $setting->update([
             'value' => $value,
         ]);
+
+        // Sync balik ke tabel stores: nama/alamat/telepon toko aktif
+        // (arah sebaliknya dari StoreController::update yang menulis AppSetting).
+        $storeColumn = match ($key) {
+            AppSetting::APP_NAME => 'nama',
+            AppSetting::APP_ADDRESS => 'alamat',
+            AppSetting::APP_PHONE => 'telepon',
+            default => null,
+        };
+        if ($storeColumn !== null && StoreContext::enabled()) {
+            Store::where('uid', StoreContext::uid())->update([$storeColumn => $value]);
+        }
 
         return $this->responseSuccess($setting->fresh(), 'System setting berhasil diperbarui.');
     }

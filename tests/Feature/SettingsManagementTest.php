@@ -242,6 +242,33 @@ class SettingsManagementTest extends TestCase
         app()->forgetInstance(StoreContext::class);
     }
 
+    public function test_update_store_info_setting_syncs_back_to_store(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Lama', 'alamat' => 'Jl. Lama', 'telepon' => '0811', 'is_active' => true, 'is_central' => true]);
+        config(['multistore.enabled' => true]);
+        app()->instance(StoreContext::class, new StoreContext($store));
+        $this->adminUser->stores()->attach($store->uid);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/settings/' . AppSetting::APP_NAME, ['value' => 'Toko Baru'])
+            ->assertOk();
+
+        $this->assertSame('Toko Baru', $store->fresh()->nama);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/settings/' . AppSetting::APP_ADDRESS, ['value' => 'Jl. Baru'])
+            ->assertOk();
+        $this->assertSame('Jl. Baru', $store->fresh()->alamat);
+
+        $this->actingAs($this->adminUser, 'sanctum')
+            ->postJson('/api/v1/settings/' . AppSetting::APP_PHONE, ['value' => '0822'])
+            ->assertOk();
+        $this->assertSame('0822', $store->fresh()->telepon);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
+
     public function test_update_global_setting_when_store_context_enabled(): void
     {
         $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko Pusat', 'is_active' => true, 'is_central' => true]);
