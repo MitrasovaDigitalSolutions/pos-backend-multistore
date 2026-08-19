@@ -53,11 +53,15 @@ class ProductController extends Controller
             ->select([
                 'products.uid',
                 'products.nama',
+                'products.merek',
                 'products.barcode',
                 'products.status',
                 'products.is_jasa',
+                'products.category_uid',
+                'products.brand_uid',
                 'products.updated_at',
-            ]);
+            ])
+            ->with(['category:uid,nama', 'brand:uid,nama']);
 
         if ($multistore && $storeUid) {
             $query->join('product_stores', function ($join) use ($storeUid) {
@@ -145,8 +149,10 @@ class ProductController extends Controller
                 'items' => $items->map(fn (Product $p) => [
                     'uid' => $p->uid,
                     'nama' => $p->nama,
+                    'merek' => $p->merek,
                     'barcode' => $p->barcode,
                     'stok' => (int) ($p->stok ?? 0),
+                    'harga' => (int) $p->harga_jual,
                     'harga_jual' => (int) $p->harga_jual,
                     'harga_beli' => (int) $p->harga_beli,
                     'harga_beli_avg' => (int) $p->harga_beli_avg,
@@ -156,6 +162,14 @@ class ProductController extends Controller
                     'margin' => (float) $p->margin,
                     'status' => $p->status,
                     'is_jasa' => (bool) $p->is_jasa,
+                    'category_uid' => $p->category_uid,
+                    'brand_uid' => $p->brand_uid,
+                    'category' => $p->category
+                        ? ['uid' => $p->category->uid, 'nama' => $p->category->nama]
+                        : null,
+                    'brand' => $p->brand
+                        ? ['uid' => $p->brand->uid, 'nama' => $p->brand->nama]
+                        : null,
                     'updated_at' => $p->updated_at?->toISOString(),
                 ])->values(),
                 'next_after_ts' => $last?->updated_at?->toISOString(),

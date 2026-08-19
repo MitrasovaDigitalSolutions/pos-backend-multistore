@@ -73,6 +73,15 @@ class ProductSyncTest extends TestCase
 
         $this->assertCount(5, $fetched);
         $this->assertSame(5, count(array_unique($fetched)), 'cursor tidak boleh menghasilkan duplikat');
+
+        // Field yang dibutuhkan dialog checkout offline harus ada di response.
+        $first = $res->json('data.items.0');
+        $this->assertArrayHasKey('harga', $first);
+        $this->assertArrayHasKey('merek', $first);
+        $this->assertArrayHasKey('category_uid', $first);
+        $this->assertArrayHasKey('brand_uid', $first);
+        $this->assertArrayHasKey('category', $first);
+        $this->assertArrayHasKey('brand', $first);
     }
 
     public function test_sync_respects_updated_after(): void
