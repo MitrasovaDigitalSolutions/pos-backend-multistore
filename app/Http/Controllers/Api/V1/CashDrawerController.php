@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
+use App\Models\CashDrawerMovement;
 use App\Models\CashDrawerSession;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
@@ -162,6 +163,7 @@ class CashDrawerController extends Controller
 
         $session = $session_uid;
         $validated = $request->validate([
+            'uid' => ['nullable', 'uuid'],
             'amount' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
@@ -169,6 +171,16 @@ class CashDrawerController extends Controller
         $session = DB::transaction(function () use ($validated, $request, $session) {
             $lockedSession = $this->lockOpenSession($session);
             $this->authorizeOperate($lockedSession, $request->user());
+
+            // Idempotency: retry offline sync dengan uid sama tidak boleh double-process.
+            if (! empty($validated['uid'])) {
+                $alreadyProcessed = CashDrawerMovement::withoutGlobalScopes()
+                    ->where('reference_uid', $validated['uid'])
+                    ->exists();
+                if ($alreadyProcessed) {
+                    return $lockedSession->fresh(['user', 'movements']);
+                }
+            }
 
             $amount = (int) $validated['amount'];
             $balanceBefore = $lockedSession->expected_cash;
@@ -185,7 +197,9 @@ class CashDrawerController extends Controller
                 $balanceBefore,
                 $balanceAfter,
                 $request->user(),
-                $validated['note'] ?? null
+                $validated['note'] ?? null,
+                $validated['uid'] ?? null,
+                'cash_in'
             );
 
             // Double-entry transfer: Kas Utama -> Kas Kasir
@@ -230,6 +244,7 @@ class CashDrawerController extends Controller
 
         $session = $session_uid;
         $validated = $request->validate([
+            'uid' => ['nullable', 'uuid'],
             'amount' => ['required', 'integer', 'min:1'],
             'note' => ['required', 'string', 'max:500'],
             'expense_category_uid' => ['nullable', 'string', 'exists:expense_categories,uid'],
@@ -238,6 +253,16 @@ class CashDrawerController extends Controller
         $session = DB::transaction(function () use ($validated, $request, $session) {
             $lockedSession = $this->lockOpenSession($session);
             $this->authorizeOperate($lockedSession, $request->user());
+
+            // Idempotency: retry offline sync dengan uid sama tidak boleh double-process.
+            if (! empty($validated['uid'])) {
+                $alreadyProcessed = CashDrawerMovement::withoutGlobalScopes()
+                    ->where('reference_uid', $validated['uid'])
+                    ->exists();
+                if ($alreadyProcessed) {
+                    return $lockedSession->fresh(['user', 'movements']);
+                }
+            }
 
             $amount = (int) $validated['amount'];
             $balanceBefore = $lockedSession->expected_cash;
@@ -261,7 +286,9 @@ class CashDrawerController extends Controller
                 $balanceBefore,
                 $balanceAfter,
                 $request->user(),
-                $validated['note']
+                $validated['note'],
+                $validated['uid'] ?? null,
+                'cash_out'
             );
 
             // Get or create expense category

@@ -24,6 +24,7 @@ use App\Services\BarcodeGenerator;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -105,15 +106,32 @@ class ProductController extends Controller
             }
         }
 
-        // Sorting
-        $sortBy = $request->input('sort_by', 'nama');
-        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        // Incremental sync (offline): hanya produk yang diubah sejak updated_after.
+        // Pakai >= supaya item dengan timestamp sama dengan watermark ikut ter-fetch
+        // (bulkPut idempotent, duplikat aman). Tiebreaker uid agar pagination stabil.
+        $isIncremental = $request->filled('updated_after');
+        if ($isIncremental) {
+            try {
+                $updatedAfter = Carbon::parse($request->string('updated_after'));
+                $query->where('updated_at', '>=', $updatedAfter);
+            } catch (Throwable) {
+                $isIncremental = false;
+            }
+        }
 
-        $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at'];
-        if (in_array($sortBy, $allowedSortColumns)) {
-            $query->orderBy($sortBy, $sortOrder);
+        // Sorting
+        if ($isIncremental) {
+            $query->orderBy('updated_at', 'asc')->orderBy('uid', 'asc');
         } else {
-            $query->orderBy('nama', 'asc');
+            $sortBy = $request->input('sort_by', 'nama');
+            $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+            $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at'];
+            if (in_array($sortBy, $allowedSortColumns)) {
+                $query->orderBy($sortBy, $sortOrder);
+            } else {
+                $query->orderBy('nama', 'asc');
+            }
         }
 
         // Paginate, default to 1000
