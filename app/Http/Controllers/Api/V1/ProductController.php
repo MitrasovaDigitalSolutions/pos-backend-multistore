@@ -35,6 +35,136 @@ use Throwable;
 
 class ProductController extends Controller
 {
+    /**
+     * Fast cursor-based sync endpoint untuk offline catalog sync.
+     *
+     * Keyset pagination di (updated_at, uid) — tanpa COUNT, tanpa OFFSET,
+     * jadi halaman dalam tetap O(1). Hanya kolom yang dibutuhkan checkout
+     * yang dikirim (tanpa relasi category/brand/createdBy, tanpa image_url).
+     */
+    public function sync(Request $request): JsonResponse
+    {
+        $multistore = StoreContext::enabled();
+        $storeUid = $multistore ? StoreContext::uid() : null;
+
+        $limit = min((int) $request->input('limit', 1000), 2000);
+
+        $query = Product::query()
+            ->select([
+                'products.uid',
+                'products.nama',
+                'products.barcode',
+                'products.status',
+                'products.is_jasa',
+                'products.updated_at',
+            ]);
+
+        if ($multistore && $storeUid) {
+            $query->join('product_stores', function ($join) use ($storeUid) {
+                $join->on('product_stores.product_uid', '=', 'products.uid')
+                    ->where('product_stores.store_uid', '=', $storeUid);
+            });
+            // Harga/stok per store — konsisten dengan index() yang me-override
+            // nilai master dari product_stores.
+            $query->addSelect([
+                'product_stores.stok as stok',
+                'product_stores.harga_jual as harga_jual',
+                'product_stores.harga_beli as harga_beli',
+                'product_stores.harga_beli_avg as harga_beli_avg',
+                'product_stores.harga_grosir as harga_grosir',
+                'product_stores.min_qty_grosir as min_qty_grosir',
+                'product_stores.is_grosir as is_grosir',
+                'product_stores.margin as margin',
+            ]);
+        } else {
+            $query->addSelect([
+                'products.stok',
+                'products.harga_jual',
+                'products.harga_beli',
+                'products.harga_beli_avg',
+                'products.harga_grosir',
+                'products.min_qty_grosir',
+                'products.is_grosir',
+                'products.margin',
+            ]);
+        }
+
+        if (! $request->boolean('include_archived')) {
+            $query->where('products.status', '!=', 'archived');
+        }
+
+        if ($request->user() && $request->user()->hasRole('kasir')) {
+            $query->where('products.status', 'active');
+        }
+
+        // Incremental watermark (>= supaya item dengan timestamp sama ikut ter-fetch).
+        // Normalisasi ke timezone app: DB menyimpan timestamp tanpa tz di app timezone,
+        // sementara input bisa ISO UTC (Z) — tanpa konversi, string compare 7 jam meleset.
+        if ($request->filled('updated_after')) {
+            try {
+                $updatedAfter = Carbon::parse($request->string('updated_after'))
+                    ->setTimezone(config('app.timezone'));
+                $query->where('products.updated_at', '>=', $updatedAfter);
+            } catch (Throwable) {
+                // watermark tidak valid → abaikan filter
+            }
+        }
+
+        // Keyset cursor: lanjut dari item terakhir halaman sebelumnya.
+        $afterTs = $request->input('after_ts');
+        $afterUid = $request->input('after_uid');
+        if ($afterTs && $afterUid) {
+            try {
+                $afterTs = Carbon::parse($afterTs)->setTimezone(config('app.timezone'));
+            } catch (Throwable) {
+                $afterTs = null;
+            }
+        }
+        if ($afterTs && $afterUid) {
+            $query->where(function ($q) use ($afterTs, $afterUid) {
+                $q->where('products.updated_at', '>', $afterTs)
+                    ->orWhere(function ($q2) use ($afterTs, $afterUid) {
+                        $q2->where('products.updated_at', '=', $afterTs)
+                            ->where('products.uid', '>', $afterUid);
+                    });
+            });
+        }
+
+        $query->orderBy('products.updated_at', 'asc')->orderBy('products.uid', 'asc');
+
+        // +1 row untuk deteksi has_more tanpa query tambahan.
+        $rows = $query->limit($limit + 1)->get();
+        $hasMore = $rows->count() > $limit;
+        $items = $hasMore ? $rows->take($limit) : $rows;
+
+        $last = $items->last();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'items' => $items->map(fn (Product $p) => [
+                    'uid' => $p->uid,
+                    'nama' => $p->nama,
+                    'barcode' => $p->barcode,
+                    'stok' => (int) ($p->stok ?? 0),
+                    'harga_jual' => (int) $p->harga_jual,
+                    'harga_beli' => (int) $p->harga_beli,
+                    'harga_beli_avg' => (int) $p->harga_beli_avg,
+                    'harga_grosir' => (int) $p->harga_grosir,
+                    'min_qty_grosir' => (int) $p->min_qty_grosir,
+                    'is_grosir' => (bool) $p->is_grosir,
+                    'margin' => (float) $p->margin,
+                    'status' => $p->status,
+                    'is_jasa' => (bool) $p->is_jasa,
+                    'updated_at' => $p->updated_at?->toISOString(),
+                ])->values(),
+                'next_after_ts' => $last?->updated_at?->toISOString(),
+                'next_after_uid' => $last?->uid,
+                'has_more' => $hasMore,
+            ],
+        ]);
+    }
+
     private function countRows(string $fullPath): int
     {
         $reader = IOFactory::createReaderForFile($fullPath);

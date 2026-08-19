@@ -3623,9 +3623,91 @@
                                                                             }
                                                               }
                                                  },
-                                  "required":  [
-                                                   "supplier_uid",
-                                                   "items"
-                                               ]
-                              }
+"required":  [
+                                                    "supplier_uid",
+                                                    "items"
+                                                ]
+                               },
+    "ProductSyncItem":  {
+                            "type":  "object",
+                            "properties":  {
+                                               "uid":  {
+                                                           "type":  "string",
+                                                           "format":  "uuid"
+                                                       },
+                                               "nama":  {
+                                                           "type":  "string"
+                                                       },
+                                               "barcode":  {
+                                                               "type":  "string",
+                                                               "nullable":  true
+                                                           },
+                                               "stok":  {
+                                                            "type":  "integer"
+                                                        },
+                                               "harga_jual":  {
+                                                                  "type":  "integer"
+                                                              },
+                                               "harga_beli":  {
+                                                                  "type":  "integer"
+                                                              },
+                                               "harga_beli_avg":  {
+                                                                      "type":  "integer"
+                                                                  },
+                                               "harga_grosir":  {
+                                                                    "type":  "integer"
+                                                                },
+                                               "min_qty_grosir":  {
+                                                                       "type":  "integer"
+                                                                   },
+                                               "is_grosir":  {
+                                                                 "type":  "boolean"
+                                                             },
+                                               "margin":  {
+                                                              "type":  "number"
+                                                          },
+                                               "status":  {
+                                                              "type":  "string"
+                                                          },
+                                               "is_jasa":  {
+                                                              "type":  "boolean"
+                                                          },
+                                               "updated_at":  {
+                                                                  "type":  "string",
+                                                                  "format":  "date-time"
+                                                              }
+                                           }
+                        },
+    "ProductSyncResponse":  {
+                                "type":  "object",
+                                "properties":  {
+                                                   "success":  {
+                                                                   "type":  "boolean"
+                                                               },
+                                                   "data":  {
+                                                                "type":  "object",
+                                                                "properties":  {
+                                                                                   "items":  {
+                                                                                                 "type":  "array",
+                                                                                                 "items":  {
+                                                                                                               "$ref":  "#/components/schemas/ProductSyncItem"
+                                                                                                           }
+                                                                                             },
+                                                                                   "next_after_ts":  {
+                                                                                                          "type":  "string",
+                                                                                                          "format":  "date-time",
+                                                                                                          "nullable":  true
+                                                                                                      },
+                                                                                   "next_after_uid":  {
+                                                                                                           "type":  "string",
+                                                                                                           "format":  "uuid",
+                                                                                                           "nullable":  true
+                                                                                                       },
+                                                                                   "has_more":  {
+                                                                                                    "type":  "boolean"
+                                                                                                }
+                                                                               }
+                                                            }
+                                               }
+                            }
 }
