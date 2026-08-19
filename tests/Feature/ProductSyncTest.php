@@ -136,4 +136,47 @@ class ProductSyncTest extends TestCase
 
         Config::set('multistore.enabled', false);
     }
+
+    public function test_sync_updated_at_mengikuti_product_stores_di_multistore(): void
+    {
+        Config::set('multistore.enabled', true);
+
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko B', 'is_active' => true]);
+        $admin = User::create([
+            'name' => 'Admin', 'username' => 'admin_sync2', 'password' => Hash::make('password'),
+            'status' => 'active', 'store_uid' => $store->uid,
+        ]);
+        $admin->assignRole('admin');
+        $admin->stores()->sync([$store->uid]);
+
+        $product = Product::create([
+            'nama' => 'Beras 5kg', 'barcode' => 'BR1', 'stok' => 20, 'harga' => 60000,
+            'status' => 'active', 'updated_at' => '2026-01-01 00:00:00',
+        ]);
+
+        // Stok berubah hanya di product_stores — products.updated_at tetap di Januari.
+        $product->productStores()->withoutGlobalScope('store')
+            ->where('store_uid', $store->uid)
+            ->update([
+                'stok' => 13,
+                'updated_at' => '2026-03-01 00:00:00',
+            ]);
+
+        // Delta sync watermark Maret harus menangkap produk ini meski
+        // products.updated_at-nya Januari (karena stok toko berubah Maret).
+        $res = $this->actingAs($admin, 'sanctum')
+            ->withHeader('X-Store-UID', $store->uid)
+            ->getJson('/api/v1/products/sync?updated_after=2026-02-01 00:00:00')
+            ->assertOk();
+
+        $items = $res->json('data.items');
+        $this->assertCount(1, $items);
+        $this->assertSame(13, $items[0]['stok']);
+        // updated_at harus dari product_stores (Maret), bukan products (Januari),
+        // dan dikonversi ke ISO UTC sama seperti response backend.
+        $expectedIso = \Carbon\Carbon::parse('2026-03-01 00:00:00')->toISOString();
+        $this->assertSame($expectedIso, $items[0]['updated_at']);
+
+        Config::set('multistore.enabled', false);
+    }
 }

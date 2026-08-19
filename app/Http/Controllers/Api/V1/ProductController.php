@@ -59,7 +59,6 @@ class ProductController extends Controller
                 'products.is_jasa',
                 'products.category_uid',
                 'products.brand_uid',
-                'products.updated_at',
             ])
             ->with(['category:uid,nama', 'brand:uid,nama']);
 
@@ -68,8 +67,10 @@ class ProductController extends Controller
                 $join->on('product_stores.product_uid', '=', 'products.uid')
                     ->where('product_stores.store_uid', '=', $storeUid);
             });
-            // Harga/stok per store — konsisten dengan index() yang me-override
-            // nilai master dari product_stores.
+            // Harga/stok/updated_at per store — konsisten dengan index() yang
+            // me-override nilai master dari product_stores. updated_at per-toko
+            // jadi watermark delta sync benar-benar per store (stok berubah →
+            // product_stores.updated_at ikut berubah → produk ikut ter-sync).
             $query->addSelect([
                 'product_stores.stok as stok',
                 'product_stores.harga_jual as harga_jual',
@@ -79,6 +80,7 @@ class ProductController extends Controller
                 'product_stores.min_qty_grosir as min_qty_grosir',
                 'product_stores.is_grosir as is_grosir',
                 'product_stores.margin as margin',
+                'product_stores.updated_at as updated_at',
             ]);
         } else {
             $query->addSelect([
@@ -90,6 +92,7 @@ class ProductController extends Controller
                 'products.min_qty_grosir',
                 'products.is_grosir',
                 'products.margin',
+                'products.updated_at',
             ]);
         }
 
@@ -104,11 +107,15 @@ class ProductController extends Controller
         // Incremental watermark (>= supaya item dengan timestamp sama ikut ter-fetch).
         // Normalisasi ke timezone app: DB menyimpan timestamp tanpa tz di app timezone,
         // sementara input bisa ISO UTC (Z) — tanpa konversi, string compare 7 jam meleset.
+        // Multistore: pakai product_stores.updated_at supaya perubahan stok/harga
+        // per toko ikut terdeteksi oleh delta sync.
+        $updatedAtCol = ($multistore && $storeUid) ? 'product_stores.updated_at' : 'products.updated_at';
+
         if ($request->filled('updated_after')) {
             try {
                 $updatedAfter = Carbon::parse($request->string('updated_after'))
                     ->setTimezone(config('app.timezone'));
-                $query->where('products.updated_at', '>=', $updatedAfter);
+                $query->where($updatedAtCol, '>=', $updatedAfter);
             } catch (Throwable) {
                 // watermark tidak valid → abaikan filter
             }
@@ -125,16 +132,16 @@ class ProductController extends Controller
             }
         }
         if ($afterTs && $afterUid) {
-            $query->where(function ($q) use ($afterTs, $afterUid) {
-                $q->where('products.updated_at', '>', $afterTs)
-                    ->orWhere(function ($q2) use ($afterTs, $afterUid) {
-                        $q2->where('products.updated_at', '=', $afterTs)
+            $query->where(function ($q) use ($afterTs, $afterUid, $updatedAtCol) {
+                $q->where($updatedAtCol, '>', $afterTs)
+                    ->orWhere(function ($q2) use ($afterTs, $afterUid, $updatedAtCol) {
+                        $q2->where($updatedAtCol, '=', $afterTs)
                             ->where('products.uid', '>', $afterUid);
                     });
             });
         }
 
-        $query->orderBy('products.updated_at', 'asc')->orderBy('products.uid', 'asc');
+        $query->orderBy($updatedAtCol, 'asc')->orderBy('products.uid', 'asc');
 
         // +1 row untuk deteksi has_more tanpa query tambahan.
         $rows = $query->limit($limit + 1)->get();
@@ -253,11 +260,18 @@ class ProductController extends Controller
         // Incremental sync (offline): hanya produk yang diubah sejak updated_after.
         // Pakai >= supaya item dengan timestamp sama dengan watermark ikut ter-fetch
         // (bulkPut idempotent, duplikat aman). Tiebreaker uid agar pagination stabil.
+        // Multistore: filter di product_stores.updated_at (per toko), bukan products.
         $isIncremental = $request->filled('updated_after');
         if ($isIncremental) {
             try {
                 $updatedAfter = Carbon::parse($request->string('updated_after'));
-                $query->where('updated_at', '>=', $updatedAfter);
+                if ($multistore && $storeUid) {
+                    $query->whereHas('productStores', fn ($q) => $q
+                        ->where('store_uid', $storeUid)
+                        ->where('updated_at', '>=', $updatedAfter));
+                } else {
+                    $query->where('updated_at', '>=', $updatedAfter);
+                }
             } catch (Throwable) {
                 $isIncremental = false;
             }
@@ -293,6 +307,9 @@ class ProductController extends Controller
                     $product->is_grosir = $ps->is_grosir;
                     $product->harga_grosir = $ps->harga_grosir;
                     $product->min_qty_grosir = $ps->min_qty_grosir;
+                    // updated_at per-toko supaya delta sync konsisten:
+                    // produk yang cuma stoknya berubah tetap ketangkep.
+                    $product->updated_at = $ps->updated_at;
                 }
             });
         }
