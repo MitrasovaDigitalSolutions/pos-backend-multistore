@@ -1329,6 +1329,9 @@
                                                 "type": "integer",
                                                 "minimum": 0
                                             },
+                                            "is_grosir": {
+                                                "type": "boolean"
+                                            },
                                             "margin": {
                                                 "type": "number"
                                             },
