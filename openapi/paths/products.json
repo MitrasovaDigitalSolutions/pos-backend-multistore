@@ -296,7 +296,7 @@
                     "required": false,
                     "schema": {
                         "type": "string",
-                        "enum": ["nama", "barcode", "status", "created_at"],
+                        "enum": ["nama", "barcode", "harga_jual", "harga_beli", "stok", "margin", "status", "created_at", "updated_at"],
                         "default": "nama"
                     }
                 },
