@@ -281,27 +281,40 @@ class ProductController extends Controller
         if ($isIncremental) {
             $query->orderBy('updated_at', 'asc')->orderBy('uid', 'asc');
         } else {
-            $sortBy = $request->input('sort_by', 'nama');
+            $sortMap = [
+                'nama' => 'nama',
+                'name' => 'nama',
+                'barcode' => 'barcode',
+                'sku' => 'barcode',
+                'merek' => 'merek',
+                'brand' => 'merek',
+                'harga' => 'harga_jual',
+                'harga_jual' => 'harga_jual',
+                'harga_beli' => 'harga_beli',
+                'margin' => 'margin',
+                'stok' => 'stok',
+                'stock' => 'stok',
+                'created_at' => 'created_at',
+                'updated_at' => 'updated_at',
+            ];
+
+            $rawSortBy = (string) $request->input('sort_by', 'nama');
+            $sortBy = $sortMap[$rawSortBy] ?? 'nama';
             $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
 
-            $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at', 'updated_at'];
-            if (in_array($sortBy, $allowedSortColumns)) {
-                // Multistore: stok, harga_jual, harga_beli, margin, updated_at adalah kolom per-toko (product_stores)
-                $storeSpecificSorts = ['stok', 'harga_jual', 'harga_beli', 'margin', 'updated_at'];
-                if ($multistore && $storeUid && in_array($sortBy, $storeSpecificSorts)) {
-                    $query->orderBy(
-                        ProductStore::withoutGlobalScope('store')
-                            ->select($sortBy)
-                            ->whereColumn('product_stores.product_uid', 'products.uid')
-                            ->where('product_stores.store_uid', $storeUid)
-                            ->limit(1),
-                        $sortOrder
-                    );
-                } else {
-                    $query->orderBy($sortBy, $sortOrder);
-                }
+            // Multistore: stok, harga_jual, harga_beli, margin, updated_at adalah kolom per-toko (product_stores)
+            $storeSpecificSorts = ['stok', 'harga_jual', 'harga_beli', 'margin', 'updated_at'];
+            if ($multistore && $storeUid && in_array($sortBy, $storeSpecificSorts)) {
+                $query->orderBy(
+                    ProductStore::withoutGlobalScope('store')
+                        ->select($sortBy)
+                        ->whereColumn('product_stores.product_uid', 'products.uid')
+                        ->where('product_stores.store_uid', $storeUid)
+                        ->limit(1),
+                    $sortOrder
+                );
             } else {
-                $query->orderBy('nama', 'asc');
+                $query->orderBy($sortBy, $sortOrder);
             }
         }
 

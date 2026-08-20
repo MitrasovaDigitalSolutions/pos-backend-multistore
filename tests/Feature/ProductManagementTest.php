@@ -206,6 +206,19 @@ class ProductManagementTest extends TestCase
         $this->assertSame('Item High Stock', $items[0]['nama']);
         $this->assertSame(500, $items[0]['stok']);
 
+        // Test sorting via alias 'harga' (Frontend TanStack table accessorKey 'harga')
+        $p1->productStores()->withoutGlobalScope('store')->where('store_uid', $store->uid)->update(['harga_jual' => 150000]);
+        $p2->productStores()->withoutGlobalScope('store')->where('store_uid', $store->uid)->update(['harga_jual' => 25000]);
+
+        $resHarga = $this->actingAs($this->adminUser, 'sanctum')
+            ->withHeader('X-Store-UID', $store->uid)
+            ->getJson('/api/v1/products?sort_by=harga&sort_order=desc')
+            ->assertOk();
+
+        $itemsHarga = $resHarga->json('data');
+        $this->assertSame('Item Low Stock', $itemsHarga[0]['nama']);
+        $this->assertSame(150000, $itemsHarga[0]['harga_jual']);
+
         \Illuminate\Support\Facades\Config::set('multistore.enabled', false);
     }
 }
