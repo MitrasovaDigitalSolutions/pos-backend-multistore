@@ -284,9 +284,22 @@ class ProductController extends Controller
             $sortBy = $request->input('sort_by', 'nama');
             $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
 
-            $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at'];
+            $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at', 'updated_at'];
             if (in_array($sortBy, $allowedSortColumns)) {
-                $query->orderBy($sortBy, $sortOrder);
+                // Multistore: stok, harga_jual, harga_beli, margin, updated_at adalah kolom per-toko (product_stores)
+                $storeSpecificSorts = ['stok', 'harga_jual', 'harga_beli', 'margin', 'updated_at'];
+                if ($multistore && $storeUid && in_array($sortBy, $storeSpecificSorts)) {
+                    $query->orderBy(
+                        ProductStore::withoutGlobalScope('store')
+                            ->select($sortBy)
+                            ->whereColumn('product_stores.product_uid', 'products.uid')
+                            ->where('product_stores.store_uid', $storeUid)
+                            ->limit(1),
+                        $sortOrder
+                    );
+                } else {
+                    $query->orderBy($sortBy, $sortOrder);
+                }
             } else {
                 $query->orderBy('nama', 'asc');
             }

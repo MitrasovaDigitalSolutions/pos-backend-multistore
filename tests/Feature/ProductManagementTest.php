@@ -182,4 +182,30 @@ class ProductManagementTest extends TestCase
             ->getJson("/api/v1/products/barcode/{$this->activeProduct->barcode}")
             ->assertStatus(403);
     }
+
+    public function test_products_sort_by_stock_in_multistore(): void
+    {
+        \Illuminate\Support\Facades\Config::set('multistore.enabled', true);
+
+        $store = \App\Models\Store::create(['uid' => (string) \Illuminate\Support\Str::uuid(), 'nama' => 'Toko Sort', 'is_active' => true]);
+        $this->adminUser->stores()->sync([$store->uid]);
+
+        $p1 = Product::create(['nama' => 'Item Low Stock', 'barcode' => 'S1', 'stok' => 99, 'harga' => 1000, 'status' => 'active']);
+        $p2 = Product::create(['nama' => 'Item High Stock', 'barcode' => 'S2', 'stok' => 1, 'harga' => 2000, 'status' => 'active']);
+
+        $p1->productStores()->withoutGlobalScope('store')->where('store_uid', $store->uid)->update(['stok' => 5]);
+        $p2->productStores()->withoutGlobalScope('store')->where('store_uid', $store->uid)->update(['stok' => 500]);
+
+        $res = $this->actingAs($this->adminUser, 'sanctum')
+            ->withHeader('X-Store-UID', $store->uid)
+            ->getJson('/api/v1/products?sort_by=stok&sort_order=desc')
+            ->assertOk();
+
+        $items = $res->json('data');
+        $this->assertGreaterThanOrEqual(2, count($items));
+        $this->assertSame('Item High Stock', $items[0]['nama']);
+        $this->assertSame(500, $items[0]['stok']);
+
+        \Illuminate\Support\Facades\Config::set('multistore.enabled', false);
+    }
 }
