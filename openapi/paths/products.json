@@ -801,6 +801,76 @@
             }
         }
     },
+    "/api/v1/products/{product_uid}/unarchive": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "description": "Product UID.",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                }
+            }
+        ],
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Unarchive archived product",
+            "description": "Restore and reactivate an archived product. Access is restricted to users with 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "barcode": {
+                                    "type": "string",
+                                    "description": "Optional new barcode. If omitted, previous archived_barcode is restored.",
+                                    "example": "8991234567890"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Produk berhasil diaktifkan kembali (unarchive).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "$ref": "#/components/schemas/Product"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "description": "Validation error or product not in archived status."
+                }
+            }
+        }
+    },
     "/api/v1/products/{product_uid}/status": {
         "parameters": [
             {

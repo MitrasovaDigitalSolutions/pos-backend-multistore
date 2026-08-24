@@ -133,6 +133,7 @@ Route::prefix('v1')->group(function () {
             // Allow both PUT and POST for update to support multipart/form-data natively
             Route::match(['put', 'post'], 'products/{product_uid}', [ProductController::class, 'update']);
             Route::delete('products/{product_uid}', [ProductController::class, 'destroy']);
+            Route::post('products/{product_uid}/unarchive', [ProductController::class, 'unarchive']);
             Route::patch('products/{product_uid}/status', [ProductController::class, 'changeStatus']);
 
             Route::post('categories', [CategoryController::class, 'store']);

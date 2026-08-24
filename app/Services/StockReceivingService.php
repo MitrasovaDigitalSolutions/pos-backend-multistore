@@ -13,6 +13,7 @@ use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseReturn;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
+use App\Models\StockReceivingItem;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
 use App\Support\StoreContext;
@@ -55,16 +56,22 @@ class StockReceivingService
                     'user_uid' => $request->user()->uid,
                 ]);
 
-                foreach ($validated['items'] as $itemData) {
-                    $receiving->items()->create([
-                        'product_uid' => $itemData['product_uid'],
-                        'kuantitas' => $itemData['kuantitas'],
-                        'harga_beli' => $itemData['harga_beli'],
-                        'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
-                        'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
-                        'margin_baru' => $itemData['margin_baru'] ?? null,
-                    ]);
-                }
+                // Bulk insert items once
+                $now = now();
+                $rows = collect($validated['items'])->map(fn ($itemData) => [
+                    'uid' => (string) Str::uuid(),
+                    'store_uid' => StoreContext::uid(),
+                    'stock_receiving_uid' => $receiving->uid,
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+                StockReceivingItem::insert($rows);
 
                 // Finalize inside the same transaction so a failure rolls back the draft too.
                 $dummyRequest = new Request;
@@ -414,6 +421,9 @@ class StockReceivingService
                 ->get()
                 ->keyBy('uid');
 
+            $stockMovements = [];
+            $now = now();
+
             foreach ($receiving->items as $item) {
                 if ($item->kuantitas <= 0) {
                     continue;
@@ -430,7 +440,8 @@ class StockReceivingService
                 $rec->stok = $stokSesudah;
                 $rec->save();
 
-                StockMovement::create([
+                $stockMovements[] = [
+                    'uid' => (string) Str::uuid(),
                     'store_uid' => $storeUid,
                     'product_uid' => $product->uid,
                     'tipe' => 'receive_void',
@@ -441,7 +452,9 @@ class StockReceivingService
                     'referensi_tipe' => 'receiving',
                     'alasan' => 'Pembatalan penerimaan barang '.$receiving->nomor_penerimaan,
                     'user_uid' => $userUid,
-                ]);
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
 
                 // Reverse the PO received quantity.
                 if ($receiving->purchase_order_uid) {
@@ -452,6 +465,10 @@ class StockReceivingService
                         $poItem->decrement('kuantitas_diterima', $item->kuantitas);
                     }
                 }
+            }
+
+            if (! empty($stockMovements)) {
+                StockMovement::insert($stockMovements);
             }
 
             $receiving->update([
@@ -526,6 +543,8 @@ class StockReceivingService
             }
 
             $storeUid = StoreContext::uid();
+            $stockMovements = [];
+            $now = now();
 
             foreach ($receiving->items as $item) {
                 // Adjust stock and log movement
@@ -595,8 +614,9 @@ class StockReceivingService
                         $rec->save();
 
                         if ($isPhysical) {
-                            // Log stock movement
-                            StockMovement::create([
+                            // Log stock movement (collected, bulk-inserted after loop)
+                            $stockMovements[] = [
+                                'uid' => (string) Str::uuid(),
                                 'store_uid' => $storeUid,
                                 'product_uid' => $product->uid,
                                 'tipe' => 'receive',
@@ -607,7 +627,9 @@ class StockReceivingService
                                 'referensi_tipe' => 'receiving',
                                 'alasan' => 'Penerimaan barang dari supplier (finalisasi)',
                                 'user_uid' => $request->user()->uid,
-                            ]);
+                                'created_at' => $now,
+                                'updated_at' => $now,
+                            ];
                         }
                     }
 
@@ -634,6 +656,11 @@ class StockReceivingService
                         }
                     }
                 }
+            }
+
+            // Bulk insert all collected stock movements once
+            if (! empty($stockMovements)) {
+                StockMovement::insert($stockMovements);
             }
 
             // Update PO status

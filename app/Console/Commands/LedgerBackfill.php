@@ -28,31 +28,43 @@ use Illuminate\Support\Facades\DB;
 
 class LedgerBackfill extends Command
 {
-    protected $signature = 'ledger:backfill {--refresh-opening : Hitung ulang saldo awal dari kondisi terkini}';
+    protected $signature = 'ledger:backfill {--refresh-opening : Hitung ulang saldo awal dari kondisi terkini} {--dry-run : Simulate backfill inside a rolled-back transaction without modifying data}';
 
     protected $description = 'Backfill general_ledger from historical operational transactions';
 
     public function handle(LedgerPostingService $ledger): int
     {
-        // ponytail: enable multistore scope so COA/mapping lookups resolve per-store.
-        // Save/restore original config so tests and caller state are not contaminated.
-        $origMultistore = config('multistore.enabled', false);
-        config(['multistore.enabled' => true]);
+        $isDryRun = (bool) $this->option('dry-run');
 
-        // ponytail: preload all stores; bind StoreContext per-source-model so
-        // COA/mapping resolution uses the correct store scope, but model queries
-        // still return all rows (including null store_uid legacy/test data).
-        $stores = Store::all()->keyBy('uid');
-
-        $this->info('Clearing existing general_ledger...');
-        // ponytail: DELETE can hang indefinitely if another session holds a row lock.
-        // TRUNCATE acquires ACCESS EXCLUSIVE lock — if another transaction holds even
-        // a ROW EXCLUSIVE lock on this table, the TRUNCATE will error after 5s instead
-        // of hanging forever. This surfaces the real problem (stale lock) vs silent hang.
-        if (DB::getDriverName() === 'pgsql') {
-            DB::statement("SET lock_timeout = '5s'");
+        if ($isDryRun) {
+            $this->warn('DRY RUN MODE ENABLED — no changes will be committed to the database.');
+            DB::beginTransaction();
         }
-        DB::table('general_ledger')->truncate();
+
+        try {
+            // ponytail: enable multistore scope so COA/mapping lookups resolve per-store.
+            // Save/restore original config so tests and caller state are not contaminated.
+            $origMultistore = config('multistore.enabled', false);
+            config(['multistore.enabled' => true]);
+
+            // ponytail: preload all stores; bind StoreContext per-source-model so
+            // COA/mapping resolution uses the correct store scope, but model queries
+            // still return all rows (including null store_uid legacy/test data).
+            $stores = Store::all()->keyBy('uid');
+
+            $this->info('Clearing existing general_ledger...');
+            // ponytail: DELETE can hang indefinitely if another session holds a row lock.
+            // TRUNCATE acquires ACCESS EXCLUSIVE lock — if another transaction holds even
+            // a ROW EXCLUSIVE lock on this table, the TRUNCATE will error after 5s instead
+            // of hanging forever. This surfaces the real problem (stale lock) vs silent hang.
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement("SET lock_timeout = '5s'");
+            }
+            if ($isDryRun) {
+                DB::table('general_ledger')->delete();
+            } else {
+                DB::table('general_ledger')->truncate();
+            }
 
         $this->info('Backfilling sales (cash and non-cash)...');
         // ponytail: fetch ALL stores. The BelongsToStore global scope keys on the bound
@@ -337,7 +349,21 @@ class LedgerBackfill extends Command
         config(['multistore.enabled' => $origMultistore]);
         app()->forgetInstance(StoreContext::class);
 
+        if ($isDryRun) {
+            $totalGlRows = DB::table('general_ledger')->count();
+            $this->warn("DRY RUN: Completed simulation with {$totalGlRows} GL entries generated.");
+            DB::rollBack();
+            $this->info('Database rolled back successfully. No permanent changes made.');
+        }
+
         return self::SUCCESS;
+    } catch (\Throwable $e) {
+        if ($isDryRun) {
+            DB::rollBack();
+        }
+        $this->error('Backfill failed: ' . $e->getMessage());
+        throw $e;
+    }
     }
 
     // ponytail: backfill GL for stock movements (adjustment/opname + in-transit transfer

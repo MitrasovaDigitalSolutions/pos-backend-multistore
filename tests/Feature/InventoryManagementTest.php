@@ -289,12 +289,17 @@ class InventoryManagementTest extends TestCase
         $this->assertEquals(10, $this->product->fresh()->stok);
         $this->assertDatabaseMissing('stock_movements', ['tipe' => 'opname']);
 
-        // 3. Update items via the dedicated items endpoint
+        $newBrand = \App\Models\Brand::create(['nama' => 'Brand Baru']);
+        $newCategory = \App\Models\Category::create(['nama' => 'Kategori Baru']);
+
+        // 3. Update items via the dedicated items endpoint (including brand and category update)
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
                         'product_uid' => $this->product->uid,
+                        'brand_uid' => $newBrand->uid,
+                        'category_uid' => $newCategory->uid,
                         'stok_fisik' => 12, // Physical has 12 items (discrepancy of +2)
                         'alasan' => 'Selisih temuan di rak',
                     ]
@@ -302,7 +307,9 @@ class InventoryManagementTest extends TestCase
             ]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.items.0.stok_fisik', 12);
+            ->assertJsonPath('data.items.0.stok_fisik', 12)
+            ->assertJsonPath('data.items.0.brand_uid', $newBrand->uid)
+            ->assertJsonPath('data.items.0.category_uid', $newCategory->uid);
 
         // 4. Finalize the stock opname (returns 202 as it's processed in background)
         $response = $this->actingAs($this->managerUser, 'sanctum')
@@ -322,8 +329,11 @@ class InventoryManagementTest extends TestCase
             ->assertJsonPath('data.total_items', 1)
             ->assertJsonPath('data.processed_items', 1);
 
-        // Confirm stock IS updated to physical stock (12)
-        $this->assertEquals(12, $this->product->fresh()->stok);
+        // Confirm stock IS updated to physical stock (12), along with brand and category
+        $freshProduct = $this->product->fresh();
+        $this->assertEquals(12, $freshProduct->stok);
+        $this->assertEquals($newBrand->uid, $freshProduct->brand_uid);
+        $this->assertEquals($newCategory->uid, $freshProduct->category_uid);
 
         // Verify stock movement log is created for the discrepancy (+2)
         $this->assertDatabaseHas('stock_movements', [

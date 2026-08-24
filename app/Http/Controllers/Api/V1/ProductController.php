@@ -646,6 +646,49 @@ class ProductController extends Controller
         return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diarsipkan.');
     }
 
+    public function unarchive(Request $request, Product $product_uid): JsonResponse
+    {
+        if ($product_uid->status !== 'archived') {
+            return $this->responseError('Produk tidak dalam status diarsipkan.', 422);
+        }
+
+        $oldData = $product_uid->toArray();
+        $targetBarcode = $request->input('barcode') ?? $product_uid->archived_barcode;
+
+        // Verify barcode uniqueness if targetBarcode is present
+        if (!empty($targetBarcode)) {
+            $conflict = Product::where('barcode', $targetBarcode)
+                ->where('uid', '!=', $product_uid->uid)
+                ->first();
+
+            if ($conflict) {
+                return $this->responseError("Barcode '{$targetBarcode}' sudah digunakan oleh produk lain ({$conflict->nama}). Masukkan barcode baru.", 422);
+            }
+        }
+
+        $product_uid->fill([
+            'status' => 'active',
+            'barcode' => $targetBarcode ?: null,
+            'archived_barcode' => null,
+            'archived_at' => null,
+        ])->save();
+
+        // Reactivate the per-store pivot rows too
+        ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product_uid->uid)
+            ->where('status', 'archived')
+            ->update(['status' => 'active']);
+
+        $product_uid->refresh();
+
+        ActivityLog::log('unarchive_product', "Product '{$product_uid->nama}' was unarchived and activated.", $product_uid, [
+            'old' => $oldData,
+            'new' => $product_uid->toArray(),
+        ]);
+
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diaktifkan kembali (unarchive).');
+    }
+
     public function changeStatus(Request $request, Product $product_uid): JsonResponse
     {
         $validated = $request->validate([

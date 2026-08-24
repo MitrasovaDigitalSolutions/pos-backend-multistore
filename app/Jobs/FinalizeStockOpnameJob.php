@@ -111,8 +111,8 @@ class FinalizeStockOpnameJob implements ShouldQueue
                         'selisih'     => $selisih,
                     ]);
 
-                    // Queue for Phase 2 only when stock actually differs
-                    if ($selisih !== 0) {
+                    // Queue for Phase 2 when stock differs or brand/category needs update
+                    if ($selisih !== 0 || !empty($item->brand_uid) || !empty($item->category_uid)) {
                         $pendingChanges[] = [
                             'item'         => $item,
                             'product_uid'  => $product->uid,
@@ -153,6 +153,22 @@ class FinalizeStockOpnameJob implements ShouldQueue
                             'stok_sistem' => $stokSistem,
                             'selisih'     => $selisih,
                         ]);
+                    }
+
+                    $shouldSave = false;
+
+                    if (!empty($change['item']->brand_uid) && $product->brand_uid !== $change['item']->brand_uid) {
+                        $product->brand_uid = $change['item']->brand_uid;
+                        $shouldSave = true;
+                    }
+
+                    if (!empty($change['item']->category_uid) && $product->category_uid !== $change['item']->category_uid) {
+                        $product->category_uid = $change['item']->category_uid;
+                        $shouldSave = true;
+                    }
+
+                    if ($shouldSave) {
+                        $product->save();
                     }
 
                     if ($selisih !== 0) {

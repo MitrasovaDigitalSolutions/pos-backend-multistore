@@ -79,6 +79,8 @@ class StockOpnameController extends Controller
 
                         $opname->items()->create([
                             'product_uid' => $product->uid,
+                            'brand_uid' => $itemData['brand_uid'] ?? null,
+                            'category_uid' => $itemData['category_uid'] ?? null,
                             'stok_sistem' => $stokSistem,
                             'stok_fisik' => $stokFisik,
                             'selisih' => $selisih,
@@ -179,6 +181,8 @@ class StockOpnameController extends Controller
                 Rule::exists('products', 'uid')->where('is_jasa', 0),
             ],
             'items.*.stok_fisik' => ['required', 'integer', 'min:0'],
+            'items.*.brand_uid' => ['nullable', 'string', Rule::exists('brands', 'uid')],
+            'items.*.category_uid' => ['nullable', 'string', Rule::exists('categories', 'uid')],
             'items.*.alasan' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -201,6 +205,8 @@ class StockOpnameController extends Controller
 
                     $opname->items()->create([
                         'product_uid' => $product->uid,
+                        'brand_uid' => $itemData['brand_uid'] ?? null,
+                        'category_uid' => $itemData['category_uid'] ?? null,
                         'stok_sistem' => $stokSistem,
                         'stok_fisik' => $stokFisik,
                         'selisih' => $selisih,

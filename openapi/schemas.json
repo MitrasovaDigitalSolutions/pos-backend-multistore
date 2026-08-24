@@ -437,11 +437,23 @@
                                                          "format":  "uuid",
                                                          "example":  "123e4567-e89b-12d3-a456-426614174000"
                                                      },
-                                        "product_uid":  {
-                                                            "type":  "string",
-                                                            "format":  "uuid",
-                                                            "example":  "123e4567-e89b-12d3-a456-426614174000"
-                                                        },
+                                                "product_uid":  {
+                                                                    "type":  "string",
+                                                                    "format":  "uuid",
+                                                                    "example":  "123e4567-e89b-12d3-a456-426614174000"
+                                                                },
+                                                "brand_uid":  {
+                                                                  "type":  "string",
+                                                                  "format":  "uuid",
+                                                                  "nullable":  true,
+                                                                  "example":  "123e4567-e89b-12d3-a456-426614174000"
+                                                              },
+                                                "category_uid":  {
+                                                                     "type":  "string",
+                                                                     "format":  "uuid",
+                                                                     "nullable":  true,
+                                                                     "example":  "123e4567-e89b-12d3-a456-426614174000"
+                                                                 },
                                         "product_name":  {
                                                              "type":  "string",
                                                              "example":  "Beras 1kg"
