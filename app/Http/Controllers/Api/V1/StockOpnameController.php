@@ -9,12 +9,14 @@ use App\Jobs\FinalizeStockOpnameJob;
 use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\StockOpname;
+use App\Services\StockOpnameSheetService;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class StockOpnameController extends Controller
 {
@@ -321,6 +323,240 @@ class StockOpnameController extends Controller
         );
 
         return $this->responseSuccess(null, 'Draft stock opname berhasil dihapus.');
+    }
+
+    public function downloadSheetPdf(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        return StockOpnameSheetService::pdfResponse($request->query('category'), StoreContext::uid());
+    }
+
+    public function downloadSheetXlsx(Request $request): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        return StockOpnameSheetService::xlsxResponse($request->query('category'), StoreContext::uid());
+    }
+
+    public function import(Request $request): JsonResponse
+    {
+        $parse = $this->parseImportFile($request);
+        if ($parse['error']) {
+            return $parse['error'];
+        }
+
+        $items = $this->matchImportProducts($parse['parsed'], $parse['skipped']);
+
+        if (empty($items)) {
+            return response()->json([
+                'message' => 'Tidak ada barcode yang cocok dengan produk di database.',
+                'skipped' => $parse['skipped'],
+            ], 422);
+        }
+
+        $opname = DB::transaction(function () use ($items, $request) {
+            $opname = StockOpname::create([
+                'store_uid' => StoreContext::uid(),
+                'nomor_opname' => $this->generateNomorOpname(),
+                'catatan' => 'Import dari file Excel',
+                'status' => 'draft',
+                'user_uid' => $request->user()->uid,
+            ]);
+
+            foreach (array_chunk($items, 500) as $chunk) {
+                $opname->items()->createMany($chunk);
+            }
+
+            return $opname;
+        });
+
+        ActivityLog::log(
+            'import_opname_draft',
+            "Draft stock opname '{$opname->nomor_opname}' was imported from Excel with " . count($items) . " items.",
+            $opname,
+            ['new' => ['total_imported' => count($items), 'total_skipped' => count($parse['skipped'])]]
+        );
+
+        return $this->responseSuccess([
+            'uid' => $opname->uid,
+            'nomor_opname' => $opname->nomor_opname,
+            'status' => $opname->status,
+            'total_imported' => count($items),
+            'total_skipped' => count($parse['skipped']),
+            'skipped' => $parse['skipped'],
+        ], 'Draft stock opname berhasil dibuat dari file Excel.', 201);
+    }
+
+    public function importItems(Request $request, string $opname_uid): JsonResponse
+    {
+        $opname = StockOpname::find($opname_uid);
+
+        if (!$opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($opname);
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang item-nya dapat diimpor dari file Excel.'], 422);
+        }
+
+        $parse = $this->parseImportFile($request);
+        if ($parse['error']) {
+            return $parse['error'];
+        }
+
+        $items = $this->matchImportProducts($parse['parsed'], $parse['skipped']);
+
+        if (empty($items)) {
+            return response()->json([
+                'message' => 'Tidak ada barcode yang cocok dengan produk di database.',
+                'skipped' => $parse['skipped'],
+            ], 422);
+        }
+
+        DB::transaction(function () use ($opname, $items) {
+            $opname->items()->delete();
+
+            foreach (array_chunk($items, 500) as $chunk) {
+                $opname->items()->createMany($chunk);
+            }
+        });
+
+        ActivityLog::log(
+            'import_opname_items',
+            "Items for stock opname '{$opname->nomor_opname}' were imported from Excel (" . count($items) . " items).",
+            $opname,
+            ['new' => ['total_imported' => count($items), 'total_skipped' => count($parse['skipped'])]]
+        );
+
+        return $this->responseSuccess([
+            'uid' => $opname->uid,
+            'nomor_opname' => $opname->nomor_opname,
+            'status' => $opname->fresh()->status,
+            'total_imported' => count($items),
+            'total_skipped' => count($parse['skipped']),
+            'skipped' => $parse['skipped'],
+        ], 'Item stock opname berhasil diperbarui dari file Excel.');
+    }
+
+    /**
+     * Validasi upload + guardrail format template, lalu parse baris valid.
+     * Return: ['error' => ?JsonResponse, 'parsed' => array, 'skipped' => array]
+     */
+    private function parseImportFile(Request $request): array
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx', 'max:10240'],
+        ]);
+
+        $noError = fn (array $parsed, array $skipped) => [
+            'error' => null, 'parsed' => $parsed, 'skipped' => $skipped,
+        ];
+
+        $expectedHeader = ['NO', 'KATEGORI', 'BARCODE', 'NAMA PRODUK', 'SISTEM', 'FISIK'];
+
+        try {
+            $spreadsheet = IOFactory::load($request->file('file')->getPathname());
+        } catch (\Throwable $e) {
+            return ['error' => response()->json(['message' => 'File tidak dapat dibaca sebagai XLSX yang valid.'], 422), 'parsed' => [], 'skipped' => []];
+        }
+
+        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+
+        // Guardrail format: header baris pertama harus persis mengikuti template.
+        $header = array_map(
+            fn ($h) => strtoupper(trim((string) $h)),
+            array_slice($rows[0] ?? [], 0, 6)
+        );
+
+        if ($header !== $expectedHeader) {
+            return ['error' => response()->json([
+                'message' => 'Format file tidak sesuai template lembar stock opname.',
+                'expected' => $expectedHeader,
+                'found' => array_values(array_slice($rows[0] ?? [], 0, 6)),
+            ], 422), 'parsed' => [], 'skipped' => []];
+        }
+
+        // Parse baris data: hanya baris dengan barcode & nilai FISIK terisi.
+        $parsed = [];
+        $skipped = [];
+        foreach (array_slice($rows, 1) as $index => $row) {
+            $lineNumber = $index + 2;
+            $barcode = trim((string) ($row[2] ?? ''));
+            $fisikRaw = $row[5] ?? null;
+
+            if ($barcode === '' || $barcode === '-') {
+                continue; // baris kosong atau produk tanpa barcode
+            }
+
+            if ($fisikRaw === null || trim((string) $fisikRaw) === '') {
+                continue; // belum dihitung fisiknya
+            }
+
+            if (!is_numeric($fisikRaw) || (float) $fisikRaw < 0 || (float) $fisikRaw !== (float) (int) $fisikRaw) {
+                $skipped[] = ['row' => $lineNumber, 'barcode' => $barcode, 'reason' => 'Nilai FISIK harus berupa bilangan bulat >= 0.'];
+                continue;
+            }
+
+            $parsed[] = ['row' => $lineNumber, 'barcode' => $barcode, 'stok_fisik' => (int) $fisikRaw];
+        }
+
+        // Guardrail duplikat barcode dalam file: hanya entri pertama yang dipakai.
+        $seenBarcodes = [];
+        $unique = [];
+        foreach ($parsed as $entry) {
+            if (isset($seenBarcodes[$entry['barcode']])) {
+                $skipped[] = ['row' => $entry['row'], 'barcode' => $entry['barcode'], 'reason' => 'Barcode duplikat dalam file, hanya entri pertama yang dipakai.'];
+                continue;
+            }
+            $seenBarcodes[$entry['barcode']] = true;
+            $unique[] = $entry;
+        }
+        $parsed = $unique;
+
+        if (empty($parsed)) {
+            return ['error' => response()->json([
+                'message' => 'Tidak ada baris valid untuk diimport. Pastikan kolom BARCODE dan FISIK terisi.',
+                'skipped' => $skipped,
+            ], 422), 'parsed' => [], 'skipped' => $skipped];
+        }
+
+        return $noError($parsed, $skipped);
+    }
+
+    /**
+     * Cocokkan hasil parse dengan produk via barcode.
+     * Barcode tak dikenal ditambahkan ke $skipped (by reference).
+     */
+    private function matchImportProducts(array $parsed, array &$skipped): array
+    {
+        $barcodes = array_column($parsed, 'barcode');
+        $products = Product::whereIn('barcode', $barcodes)
+            ->whereNull('archived_at')
+            ->get()
+            ->keyBy('barcode');
+
+        $storeUid = StoreContext::uid();
+        $items = [];
+        foreach ($parsed as $entry) {
+            $product = $products->get($entry['barcode']);
+
+            if (!$product) {
+                $skipped[] = ['row' => $entry['row'], 'barcode' => $entry['barcode'], 'reason' => 'Barcode tidak ditemukan di database.'];
+                continue;
+            }
+
+            $stokSistem = (float) $product->stockPriceRecord($storeUid)->stok;
+
+            $items[] = [
+                'product_uid' => $product->uid,
+                'brand_uid' => $product->brand_uid,
+                'category_uid' => $product->category_uid,
+                'stok_sistem' => $stokSistem,
+                'stok_fisik' => $entry['stok_fisik'],
+                'selisih' => $entry['stok_fisik'] - $stokSistem,
+            ];
+        }
+
+        return $items;
     }
 
     private function generateNomorOpname(): string

@@ -2,10 +2,10 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Formulir Stock Opname</title>
+    <title>Lembar Stok Opname</title>
     <style>
         @page {
-            margin: 10mm 10mm 12mm 10mm;
+            margin: 5mm 7mm 5mm 7mm;
         }
 
         * {
@@ -13,67 +13,85 @@
         }
 
         body {
-            font-family: Helvetica, Arial, sans-serif;
-            font-size: 9pt;
+            font-family: 'Courier New', Courier, monospace, 'Lucida Console';
+            font-size: 7pt;
             color: #000;
             margin: 0;
             padding: 0;
-            line-height: 1.2;
+            line-height: 1.1;
         }
 
-        .category-block {
+        .page-block {
             page-break-after: always;
         }
 
-        .category-block:last-child {
+        .page-block:last-child {
             page-break-after: avoid;
         }
 
-        .header {
-            margin-bottom: 8px;
-            border-bottom: 1px solid #000;
-            padding-bottom: 4px;
+        .header-container {
+            margin-bottom: 3px;
+            border-bottom: 1.2px solid #000;
+            padding-bottom: 2px;
         }
 
-        .header table {
+        .header-table {
             width: 100%;
             border-collapse: collapse;
         }
 
         .title {
-            font-size: 14pt;
+            font-size: 9.5pt;
             font-weight: bold;
             text-transform: uppercase;
-        }
-
-        .category-title {
-            font-size: 12pt;
-            font-weight: bold;
-            margin-top: 4px;
+            letter-spacing: 0.5px;
         }
 
         .meta {
             text-align: right;
-            font-size: 8pt;
+            font-size: 7pt;
+            letter-spacing: 0.25px;
         }
 
         table.data-table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 5px;
         }
 
         table.data-table th, 
         table.data-table td {
-            border: 1px solid #333;
-            padding: 4px 6px;
-            font-size: 8.5pt;
+            border: 0.5px solid #333;
+            padding: 1.2px 3px;
+            font-size: 6.5pt;
         }
 
         table.data-table th {
-            background-color: #f0f0f0;
+            background-color: #f3f4f6;
             font-weight: bold;
             text-align: left;
+            font-size: 6.5pt;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .barcode-text {
+            font-size: 6.5pt;
+            color: #000;
+            letter-spacing: 0.25px;
+        }
+
+        .product-name {
+            font-size: 7pt;
+            font-weight: bold;
+            color: #000;
+            text-transform: uppercase;
+            letter-spacing: 0.2px;
+        }
+
+        .category-text {
+            font-size: 6.5pt;
+            color: #000;
+            text-transform: uppercase;
         }
 
         .text-center {
@@ -83,81 +101,58 @@
         .text-right {
             text-align: right;
         }
-
-        .sign-table {
-            width: 100%;
-            margin-top: 15px;
-            border-collapse: collapse;
-            font-size: 8.5pt;
-        }
-
-        .sign-table td {
-            border: none;
-            padding: 2px;
-        }
     </style>
 </head>
 <body>
-    @foreach ($categories as $cat)
-        @if ($cat['products']->isNotEmpty())
-            <div class="category-block">
-                <div class="header">
-                    <table>
-                        <tr>
-                            <td>
-                                <div class="title">LEMBAR PENGISIAN STOK OPNAME</div>
-                                <div class="category-title">KATEGORI: {{ strtoupper($cat['name']) }}</div>
-                            </td>
-                            <td class="meta">
-                                <div>Tanggal: {{ $date }}</div>
-                                <div>Total Item: {{ $cat['products']->count() }}</div>
-                            </td>
-                        </tr>
-                    </table>
-                </div>
+    @php
+        $chunks = $products->chunk(80);
+        $totalPages = $chunks->count();
+    @endphp
 
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 5%;" class="text-center">No</th>
-                            <th style="width: 20%;">Barcode</th>
-                            <th style="width: 40%;">Nama Produk / Merek</th>
-                            <th style="width: 12%;" class="text-right">Stok Sistem</th>
-                            <th style="width: 13%;" class="text-center">Fisik</th>
-                            <th style="width: 10%;" class="text-center">Cek</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($cat['products'] as $index => $product)
-                            <tr>
-                                <td class="text-center">{{ $index + 1 }}</td>
-                                <td>{{ $product->barcode ?: '-' }}</td>
-                                <td>
-                                    <strong>{{ $product->nama }}</strong>
-                                    @if($product->merek)
-                                        <br><small style="color: #444;">Merek: {{ $product->merek }}</small>
-                                    @endif
-                                </td>
-                                <td class="text-right">{{ (float) $product->stok }}</td>
-                                <td></td>
-                                <td></td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-
-                <table class="sign-table">
+    @foreach ($chunks as $pageIndex => $chunk)
+        <div class="page-block">
+            <div class="header-container">
+                <table class="header-table">
                     <tr>
-                        <td style="width: 70%;">
-                            <small><em>* Catat stok fisik sebenarnya pada kolom "Fisik". Beri tanda centang jika sesuai.</em></small>
+                        <td>
+                            <div class="title">LEMBAR PENGISIAN STOK OPNAME</div>
                         </td>
-                        <td style="width: 30%; text-align: right;">
-                            Petugas: ___________________
+                        <td class="meta">
+                            <strong>TANGGAL:</strong> {{ $date }} &nbsp;|&nbsp; 
+                            <strong>TOTAL:</strong> {{ $totalProducts }} ITEM &nbsp;|&nbsp; 
+                            <strong>HAL:</strong> {{ $pageIndex + 1 }}/{{ $totalPages }}
                         </td>
                     </tr>
                 </table>
             </div>
-        @endif
+
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width: 5%;" class="text-center">NO</th>
+                        <th style="width: 18%;">KATEGORI</th>
+                        <th style="width: 18%;">BARCODE</th>
+                        <th style="width: 37%;">NAMA PRODUK</th>
+                        <th style="width: 10%;" class="text-right">SISTEM</th>
+                        <th style="width: 12%;" class="text-center">FISIK</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($chunk as $offset => $product)
+                        <tr>
+                            <td class="text-center">{{ ($pageIndex * 80) + $loop->iteration }}</td>
+                            <td class="category-text">{{ $product->category_nama ?: 'TANPA KATEGORI' }}</td>
+                            <td class="barcode-text">{{ $product->barcode ?: '-' }}</td>
+                            <td>
+                                <div class="product-name">{{ $product->nama }}</div>
+                            </td>
+                            <td class="text-right">{{ (float) $product->stok }}</td>
+                            <td class="text-center"></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
     @endforeach
 </body>
 </html>

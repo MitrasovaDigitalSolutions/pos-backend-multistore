@@ -300,6 +300,8 @@ Route::prefix('v1')->group(function () {
             Route::get('movements', [StockMovementController::class, 'index']);
             Route::get('movements/{product_uid}', [StockMovementController::class, 'showByProduct']);
             Route::get('opname', [StockOpnameController::class, 'index']);
+            Route::get('opname/sheet/pdf', [StockOpnameController::class, 'downloadSheetPdf']);
+            Route::get('opname/sheet/xlsx', [StockOpnameController::class, 'downloadSheetXlsx']);
             Route::get('opname/{opname_uid}', [StockOpnameController::class, 'show']);
             Route::get('opname/{opname_uid}/items', [StockOpnameController::class, 'showItems']);
             Route::get('opname/{opname_uid}/progress', [StockOpnameController::class, 'progress']);
@@ -310,6 +312,8 @@ Route::prefix('v1')->group(function () {
             Route::post('adjustment', [StockAdjustmentController::class, 'store']);
 
             Route::post('opname', [StockOpnameController::class, 'store']);
+            Route::post('opname/import', [StockOpnameController::class, 'import']);
+            Route::post('opname/import/{opname_uid}', [StockOpnameController::class, 'importItems']);
             Route::put('opname/{opname_uid}', [StockOpnameController::class, 'update']);
             Route::put('opname/{opname_uid}/items', [StockOpnameController::class, 'updateItems']);
             Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);

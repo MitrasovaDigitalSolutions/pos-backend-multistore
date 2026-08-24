@@ -615,4 +615,163 @@ class InventoryManagementTest extends TestCase
 
         $this->assertEquals(30, $this->product->fresh()->stok);
     }
+
+    private function makeOpnameSheet(array $rows, array $header = ['NO', 'KATEGORI', 'BARCODE', 'NAMA PRODUK', 'SISTEM', 'FISIK'])
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray([$header], null, 'A1');
+        if (!empty($rows)) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'opname') . '.xlsx';
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($path);
+
+        return \Illuminate\Http\UploadedFile::fake()->createWithContent('opname.xlsx', file_get_contents($path));
+    }
+
+    public function test_import_xlsx_creates_draft_stock_opname_with_partial_skip(): void
+    {
+        $product = Product::create([
+            'nama' => 'Gula Pasir 1kg',
+            'barcode' => '8991002101234',
+            'stok' => 10,
+            'harga' => 15000,
+        ]);
+
+        $file = $this->makeOpnameSheet([
+            [1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 12],   // valid, selisih +2
+            [2, 'Lainnya', '0000000000000', 'Produk Tak Dikenal', 5, 5], // barcode unknown -> skip
+            [3, 'Sembako', '', 'Tanpa Barcode', 1, 1],                   // tanpa barcode -> ignore
+            [4, 'Sembako', '8991002101234', 'Duplikat', 10, 9],          // duplikat -> skip
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname/import', ['file' => $file]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.total_imported', 1)
+            ->assertJsonPath('data.total_skipped', 2);
+
+        $skippedBarcodes = array_column($response->json('data.skipped'), 'barcode');
+        $this->assertEquals(['8991002101234', '0000000000000'], $skippedBarcodes);
+
+        $opnameId = $response->json('data.uid');
+        $this->assertDatabaseHas('stock_opname_items', [
+            'stock_opname_uid' => $opnameId,
+            'product_uid' => $product->uid,
+            'stok_sistem' => 10,
+            'stok_fisik' => 12,
+            'selisih' => 2,
+        ]);
+
+        // Draft belum mengubah stok produk.
+        $this->assertEquals(10, $product->fresh()->stok);
+    }
+
+    public function test_import_xlsx_rejects_changed_format(): void
+    {
+        Product::create(['nama' => 'Gula Pasir 1kg', 'barcode' => '8991002101234', 'stok' => 10, 'harga' => 15000]);
+
+        // Header diubah: kolom BARCODE diganti KODE.
+        $file = $this->makeOpnameSheet(
+            [[1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 12]],
+            ['NO', 'KATEGORI', 'KODE', 'NAMA PRODUK', 'SISTEM', 'FISIK']
+        );
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname/import', ['file' => $file]);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('expected.2', 'BARCODE')
+            ->assertJsonPath('found.2', 'KODE');
+
+        $this->assertDatabaseMissing('stock_opnames', ['status' => 'draft']);
+    }
+
+    public function test_import_xlsx_into_existing_draft_replaces_items(): void
+    {
+        $product = Product::create([
+            'nama' => 'Gula Pasir 1kg',
+            'barcode' => '8991002101234',
+            'stok' => 10,
+            'harga' => 15000,
+        ]);
+
+        // Buat draft dengan 1 item lama (Beras Pandan Wangi, stok_fisik 12)
+        $opnameId = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname', ['catatan' => 'Opname Import'])
+            ->json('data.uid');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
+                'items' => [
+                    ['product_uid' => $this->product->uid, 'stok_fisik' => 12],
+                ],
+            ])->assertOk();
+
+        // Import file berisi produk gula -> item lama harus tergantikan
+        $file = $this->makeOpnameSheet([
+            [1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 7],
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/import/{$opnameId}", ['file' => $file]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.uid', $opnameId)
+            ->assertJsonPath('data.total_imported', 1);
+
+        $this->assertDatabaseMissing('stock_opname_items', [
+            'stock_opname_uid' => $opnameId,
+            'product_uid' => $this->product->uid,
+        ]);
+        $this->assertDatabaseHas('stock_opname_items', [
+            'stock_opname_uid' => $opnameId,
+            'product_uid' => $product->uid,
+            'stok_sistem' => 10,
+            'stok_fisik' => 7,
+            'selisih' => -3,
+        ]);
+
+        // Draft belum mengubah stok produk
+        $this->assertEquals(10, $product->fresh()->stok);
+    }
+
+    public function test_import_xlsx_rejects_non_draft_opname(): void
+    {
+        $opname = StockOpname::create([
+            'nomor_opname' => 'OPN-FINALIZED',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $file = $this->makeOpnameSheet([
+            [1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 7],
+        ]);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/import/{$opname->uid}", ['file' => $file])
+            ->assertStatus(422);
+    }
+
+    public function test_download_opname_sheet_pdf_and_xlsx(): void
+    {
+        $xlsxResponse = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->get('/api/v1/inventory/opname/sheet/xlsx');
+
+        $xlsxResponse->assertStatus(200);
+        $this->assertStringContainsString(
+            'spreadsheetml',
+            $xlsxResponse->headers->get('content-type') ?? ''
+        );
+
+        $pdfResponse = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->get('/api/v1/inventory/opname/sheet/pdf');
+
+        $pdfResponse->assertStatus(200);
+        $this->assertStringContainsString('pdf', $pdfResponse->headers->get('content-type') ?? '');
+    }
 }
