@@ -650,7 +650,17 @@ class InventoryManagementTest extends TestCase
             ->assertJsonPath('meta.total', 3)
             ->assertJsonPath('meta.per_page', 2)
             ->assertJsonPath('meta.current_page', 1)
-            ->assertJsonCount(2, 'data'); // Page 1 has 2 items
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.nama', 'Product 1')
+            ->assertJsonPath('data.1.nama', 'Product 2');
+
+        // Test sorting explicit DESC
+        $descResponse = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}/items?sort_by=nama&sort_order=desc");
+        $descResponse->assertStatus(200)
+            ->assertJsonPath('data.0.nama', 'Product 3')
+            ->assertJsonPath('data.1.nama', 'Product 2')
+            ->assertJsonPath('data.2.nama', 'Product 1');
 
         // 4. Call items endpoint for Page 2
         $response = $this->actingAs($this->supervisorUser, 'sanctum')

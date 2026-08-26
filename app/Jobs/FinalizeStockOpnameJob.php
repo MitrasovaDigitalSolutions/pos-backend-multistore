@@ -15,6 +15,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class FinalizeStockOpnameJob implements ShouldQueue
 {
@@ -112,17 +113,20 @@ class FinalizeStockOpnameJob implements ShouldQueue
 
                     $processed++;
                     if ($processed % self::PROGRESS_BATCH_SIZE === 0 || $processed === $total) {
+                        // Phase 1 occupies 0% - 60% of visible progress
                         $opname->update([
                             'processed_items' => $processed,
-                            'progress'        => $total > 0 ? (int) (($processed / $total) * 100) : 100,
+                            'progress'        => $total > 0 ? (int) (($processed / $total) * 60) : 60,
                         ]);
                     }
                 }
             });
 
             // ── Phase 2: apply stock changes atomically in batches ────────────────
-            DB::transaction(function () use ($opname, $pendingChanges) {
+            DB::transaction(function () use ($opname, $pendingChanges, $total) {
                 $changeChunks = array_chunk($pendingChanges, self::CHUNK_SIZE);
+                $totalChanges = count($pendingChanges);
+                $appliedCount = 0;
 
                 foreach ($changeChunks as $batch) {
                     $productUids = array_column($batch, 'product_uid');
@@ -175,7 +179,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
                             $rec->stok = $stokFisik;
                             $rec->save();
 
-                            StockMovement::create([
+                            $movement = new StockMovement([
                                 'store_uid'      => $this->storeId,
                                 'product_uid'    => $product->uid,
                                 'tipe'           => 'opname',
@@ -187,11 +191,22 @@ class FinalizeStockOpnameJob implements ShouldQueue
                                 'alasan'         => $change['alasan'] ?? 'Penyesuaian hasil stock opname',
                                 'user_uid'       => $this->userId,
                             ]);
+                            $movement->save();
                         }
 
                         if ($shouldSave) {
                             $product->save();
                         }
+
+                        $appliedCount++;
+                    }
+
+                    if ($totalChanges > 0) {
+                        // Phase 2 occupies 60% - 99% of visible progress
+                        $p2Progress = 60 + (int) (($appliedCount / $totalChanges) * 39);
+                        $opname->update([
+                            'progress' => min(99, $p2Progress),
+                        ]);
                     }
                 }
 
