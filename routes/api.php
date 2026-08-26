@@ -315,8 +315,12 @@ Route::prefix('v1')->group(function () {
             Route::post('opname', [StockOpnameController::class, 'store']);
             Route::post('opname/import', [StockOpnameController::class, 'import']);
             Route::post('opname/import/{opname_uid}', [StockOpnameController::class, 'importItems']);
+            Route::post('opname/{opname_uid}/scan', [StockOpnameController::class, 'scanItem']);
             Route::put('opname/{opname_uid}', [StockOpnameController::class, 'update']);
             Route::put('opname/{opname_uid}/items', [StockOpnameController::class, 'updateItems']);
+            Route::patch('opname/{opname_uid}/items/{item_uid}', [StockOpnameController::class, 'updateSingleItem']);
+            Route::delete('opname/{opname_uid}/items/{item_uid}', [StockOpnameController::class, 'destroySingleItem']);
+            Route::delete('opname/{opname_uid}/items', [StockOpnameController::class, 'clearItems']);
             Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);
             Route::delete('opname/{opname_uid}', [StockOpnameController::class, 'destroy']);
         });
