@@ -126,101 +126,9 @@ class StockOpnameController extends Controller
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
-        $perPage = min($request->integer('per_page', 15), 500);
+        $perPage = min($request->integer('per_page', 25), 500);
 
-        $query = DB::table('stock_opname_items')
-            ->where('stock_opname_items.stock_opname_uid', $opname_uid)
-            ->leftJoin('products', 'products.uid', '=', 'stock_opname_items.product_uid')
-            ->leftJoin('categories', 'categories.uid', '=', DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'))
-            ->leftJoin('brands', 'brands.uid', '=', DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'))
-            ->select([
-                'stock_opname_items.uid',
-                'stock_opname_items.product_uid',
-                DB::raw("COALESCE(products.nama, 'Produk Tidak Dikenal') as nama"),
-                'products.barcode',
-                'stock_opname_items.stok_sistem',
-                'stock_opname_items.stok_fisik',
-                'stock_opname_items.selisih',
-                'stock_opname_items.alasan',
-                DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid) as category_uid'),
-                'categories.nama as category_name',
-                DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid) as brand_uid'),
-                'brands.nama as brand_name',
-                'stock_opname_items.updated_at',
-                'stock_opname_items.created_at',
-            ]);
-
-        // Search by name or barcode
-        $search = $request->input('search') ?? $request->input('q');
-        if (! empty($search)) {
-            $keyword = (string) $search;
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($keyword, $likeOp) {
-                $q->where('products.nama', $likeOp, "%{$keyword}%")
-                  ->orWhere('products.barcode', $likeOp, "%{$keyword}%");
-            });
-        }
-
-        // Filter discrepancy / selisih type
-        $filterSelisih = $request->input('filter_selisih') ?? $request->input('selisih_type');
-        if ($filterSelisih === 'diff' || $filterSelisih === 'discrepancy') {
-            $query->where('stock_opname_items.selisih', '!=', 0);
-        } elseif ($filterSelisih === 'match' || $filterSelisih === 'sesuai') {
-            $query->where('stock_opname_items.selisih', '=', 0);
-        } elseif ($filterSelisih === 'plus' || $filterSelisih === 'positive') {
-            $query->where('stock_opname_items.selisih', '>', 0);
-        } elseif ($filterSelisih === 'minus' || $filterSelisih === 'negative') {
-            $query->where('stock_opname_items.selisih', '<', 0);
-        }
-
-        // Category filter
-        if ($request->filled('category_uid')) {
-            $catUid = $request->string('category_uid');
-            $query->where(DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'), $catUid);
-        }
-
-        // Brand filter
-        if ($request->filled('brand_uid')) {
-            $brandUid = $request->string('brand_uid');
-            $query->where(DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'), $brandUid);
-        }
-
-        // Sorting
-        $sortBy = $request->input('sort_by', 'updated_at');
-        $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $allowedSort = [
-            'nama' => 'products.nama',
-            'barcode' => 'products.barcode',
-            'stok_sistem' => 'stock_opname_items.stok_sistem',
-            'stok_fisik' => 'stock_opname_items.stok_fisik',
-            'selisih' => 'stock_opname_items.selisih',
-            'created_at' => 'stock_opname_items.created_at',
-            'updated_at' => 'stock_opname_items.updated_at',
-        ];
-
-        $orderColumn = $allowedSort[$sortBy] ?? 'stock_opname_items.updated_at';
-        $query->orderBy($orderColumn, $sortOrder);
-
-        $paginator = $query->paginate($perPage);
-
-        $paginator->getCollection()->transform(function ($item) {
-            return [
-                'uid' => (string) $item->uid,
-                'product_uid' => (string) $item->product_uid,
-                'nama' => (string) $item->nama,
-                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
-                'stok_sistem' => (float) $item->stok_sistem,
-                'stok_fisik' => (float) $item->stok_fisik,
-                'selisih' => (float) $item->selisih,
-                'alasan' => $item->alasan !== null ? (string) $item->alasan : null,
-                'category_uid' => $item->category_uid !== null ? (string) $item->category_uid : null,
-                'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
-                'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
-                'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
-            ];
-        });
-
-        // Summary counts
+        // 1. Calculate summary counters first via fast index scan on stock_opname_uid
         $summary = DB::table('stock_opname_items')
             ->where('stock_opname_uid', $opname_uid)
             ->selectRaw("
@@ -231,13 +139,160 @@ class StockOpnameController extends Controller
             ")
             ->first();
 
+        $totalCount = (int) ($summary->total_count ?? 0);
+
+        // 2. Base query: Join only stock_opname_items + products (no 19k join overhead on categories/brands)
+        $query = DB::table('stock_opname_items')
+            ->where('stock_opname_items.stock_opname_uid', $opname_uid)
+            ->join('products', 'products.uid', '=', 'stock_opname_items.product_uid')
+            ->select([
+                'stock_opname_items.uid',
+                'stock_opname_items.product_uid',
+                DB::raw("COALESCE(products.nama, 'Produk Tidak Dikenal') as nama"),
+                'products.barcode',
+                'stock_opname_items.stok_sistem',
+                'stock_opname_items.stok_fisik',
+                'stock_opname_items.selisih',
+                'stock_opname_items.alasan',
+                'stock_opname_items.category_uid as item_category_uid',
+                'products.category_uid as product_category_uid',
+                'stock_opname_items.brand_uid as item_brand_uid',
+                'products.brand_uid as product_brand_uid',
+                'stock_opname_items.updated_at',
+                'stock_opname_items.created_at',
+            ]);
+
+        $hasFilters = false;
+
+        // Search by name or barcode (utilizes indexes on products.nama and barcode)
+        $search = $request->input('search') ?? $request->input('q');
+        if (! empty($search)) {
+            $hasFilters = true;
+            $keyword = (string) $search;
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($keyword, $likeOp) {
+                $q->where('products.nama', $likeOp, "%{$keyword}%")
+                  ->orWhere('products.barcode', $likeOp, "%{$keyword}%");
+            });
+        }
+
+        // Filter discrepancy / selisih type (utilizes index so_items_opname_selisih_idx)
+        $filterSelisih = $request->input('filter_selisih') ?? $request->input('selisih_type');
+        if ($filterSelisih === 'diff' || $filterSelisih === 'discrepancy') {
+            $hasFilters = true;
+            $query->where('stock_opname_items.selisih', '!=', 0);
+        } elseif ($filterSelisih === 'match' || $filterSelisih === 'sesuai') {
+            $hasFilters = true;
+            $query->where('stock_opname_items.selisih', '=', 0);
+        } elseif ($filterSelisih === 'plus' || $filterSelisih === 'positive') {
+            $hasFilters = true;
+            $query->where('stock_opname_items.selisih', '>', 0);
+        } elseif ($filterSelisih === 'minus' || $filterSelisih === 'negative') {
+            $hasFilters = true;
+            $query->where('stock_opname_items.selisih', '<', 0);
+        }
+
+        // Category filter
+        if ($request->filled('category_uid')) {
+            $hasFilters = true;
+            $catUid = $request->string('category_uid');
+            $query->where(function ($q) use ($catUid) {
+                $q->where('stock_opname_items.category_uid', $catUid)
+                  ->orWhere(function ($sq) use ($catUid) {
+                      $sq->whereNull('stock_opname_items.category_uid')
+                         ->where('products.category_uid', $catUid);
+                  });
+            });
+        }
+
+        // Brand filter
+        if ($request->filled('brand_uid')) {
+            $hasFilters = true;
+            $brandUid = $request->string('brand_uid');
+            $query->where(function ($q) use ($brandUid) {
+                $q->where('stock_opname_items.brand_uid', $brandUid)
+                  ->orWhere(function ($sq) use ($brandUid) {
+                      $sq->whereNull('stock_opname_items.brand_uid')
+                         ->where('products.brand_uid', $brandUid);
+                  });
+            });
+        }
+
+        // Sorting
+        $sortBy = $request->input('sort_by', 'nama');
+        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSort = [
+            'nama' => 'products.nama',
+            'barcode' => 'products.barcode',
+            'stok_sistem' => 'stock_opname_items.stok_sistem',
+            'stok_fisik' => 'stock_opname_items.stok_fisik',
+            'selisih' => 'stock_opname_items.selisih',
+            'created_at' => 'stock_opname_items.created_at',
+            'updated_at' => 'stock_opname_items.updated_at',
+        ];
+
+        $orderColumn = $allowedSort[$sortBy] ?? 'products.nama';
+        $query->orderBy($orderColumn, $sortOrder);
+
+        // Pagination execution (bypasses redundant count query if no filter is active)
+        $currentPage = max(1, $request->integer('page', 1));
+
+        if (! $hasFilters) {
+            $totalFiltered = $totalCount;
+            $items = $query->forPage($currentPage, $perPage)->get();
+        } else {
+            $totalFiltered = (clone $query)->count();
+            $items = $query->forPage($currentPage, $perPage)->get();
+        }
+
+        // 3. Ultra-fast batch resolution of Category & Brand names ONLY for the current page items (<25 IDs)
+        $categoryUids = [];
+        $brandUids = [];
+        foreach ($items as $item) {
+            $cUid = $item->item_category_uid ?: $item->product_category_uid;
+            if ($cUid) $categoryUids[$cUid] = true;
+
+            $bUid = $item->item_brand_uid ?: $item->product_brand_uid;
+            if ($bUid) $brandUids[$bUid] = true;
+        }
+
+        $categoryMap = ! empty($categoryUids)
+            ? DB::table('categories')->whereIn('uid', array_keys($categoryUids))->pluck('nama', 'uid')->toArray()
+            : [];
+
+        $brandMap = ! empty($brandUids)
+            ? DB::table('brands')->whereIn('uid', array_keys($brandUids))->pluck('nama', 'uid')->toArray()
+            : [];
+
+        $data = $items->map(function ($item) use ($categoryMap, $brandMap) {
+            $catUid = $item->item_category_uid ?: $item->product_category_uid;
+            $bUid = $item->item_brand_uid ?: $item->product_brand_uid;
+
+            return [
+                'uid' => (string) $item->uid,
+                'product_uid' => (string) $item->product_uid,
+                'nama' => (string) $item->nama,
+                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+                'stok_sistem' => (float) $item->stok_sistem,
+                'stok_fisik' => (float) $item->stok_fisik,
+                'selisih' => (float) $item->selisih,
+                'alasan' => $item->alasan !== null ? (string) $item->alasan : null,
+                'category_uid' => $catUid !== null ? (string) $catUid : null,
+                'category_name' => $catUid && isset($categoryMap[$catUid]) ? (string) $categoryMap[$catUid] : null,
+                'brand_uid' => $bUid !== null ? (string) $bUid : null,
+                'brand_name' => $bUid && isset($brandMap[$bUid]) ? (string) $brandMap[$bUid] : null,
+            ];
+        });
+
+        $lastPage = max(1, (int) ceil($totalFiltered / $perPage));
+
         return response()->json([
-            'data' => $paginator->items(),
+            'data' => $data,
             'meta' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'per_page' => $paginator->perPage(),
-                'total' => $paginator->total(),
+                'current_page' => $currentPage,
+                'last_page' => $lastPage,
+                'per_page' => $perPage,
+                'total' => $totalFiltered,
             ],
             'summary' => [
                 'total_count' => (int) ($summary->total_count ?? 0),
