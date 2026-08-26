@@ -70,6 +70,7 @@ class InventoryManagementTest extends TestCase
         $this->product = Product::create([
             'nama' => 'Beras Pandan Wangi 5kg',
             'merek' => 'Cianjur',
+            'barcode' => '89912345678',
             'stok' => 10,
             'harga' => 75000,
         ]);
@@ -346,6 +347,121 @@ class InventoryManagementTest extends TestCase
             'referensi_tipe' => 'opname',
             'user_uid' => $this->managerUser->uid,
         ]);
+    }
+
+    public function test_stock_opname_server_driven_scan_filter_and_item_mutations(): void
+    {
+        // 1. Create a draft stock opname
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname', [
+                'catatan' => 'Opname Direct Scan Test',
+            ]);
+        $response->assertStatus(201);
+        $opnameId = $response->json('data.uid');
+
+        // Create secondary product
+        $prod2 = \App\Models\Product::create([
+            'nama' => 'Minyak Goreng 2L',
+            'merek' => 'Sania',
+            'barcode' => '89999990001',
+            'stok' => 20,
+            'harga' => 35000,
+            'is_jasa' => 0,
+        ]);
+        if (\App\Support\StoreContext::enabled() && \App\Support\StoreContext::uid()) {
+            \App\Models\ProductStore::create([
+                'store_uid' => \App\Support\StoreContext::uid(),
+                'product_uid' => $prod2->uid,
+                'stok' => 20,
+            ]);
+        }
+
+        // 2. Direct Scan product 1 (barcode from this->product) -> should create with stok_fisik=1
+        $scanRes1 = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/scan", [
+                'barcode' => $this->product->barcode,
+            ]);
+        $scanRes1->assertStatus(200)
+            ->assertJsonPath('data.product_uid', $this->product->uid)
+            ->assertJsonPath('data.stok_fisik', 1);
+
+        $item1Uid = $scanRes1->json('data.uid');
+
+        // 3. Scan product 1 again -> should increment stok_fisik to 2
+        $scanRes2 = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/scan", [
+                'barcode' => $this->product->barcode,
+            ]);
+        $scanRes2->assertStatus(200)
+            ->assertJsonPath('data.stok_fisik', 2)
+            ->assertJsonPath('data.selisih', -8); // 2 - 10 = -8
+
+        // 4. Scan product 2 with explicit quantity 25
+        $scanRes3 = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/scan", [
+                'barcode' => $prod2->barcode,
+                'stok_fisik' => 25,
+            ]);
+        $scanRes3->assertStatus(200)
+            ->assertJsonPath('data.stok_fisik', 25)
+            ->assertJsonPath('data.selisih', 5); // 25 - 20 = 5
+
+        $item2Uid = $scanRes3->json('data.uid');
+
+        // 5. Query showItems with summary and filters
+        $itemsRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items");
+        $itemsRes->assertStatus(200)
+            ->assertJsonPath('summary.total_count', 2)
+            ->assertJsonPath('summary.positive_count', 1)
+            ->assertJsonPath('summary.negative_count', 1)
+            ->assertJsonPath('summary.match_count', 0);
+
+        // Filter: only positive discrepancy (selisih > 0)
+        $diffPlusRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items?filter_selisih=plus");
+        $diffPlusRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.product_uid', $prod2->uid);
+
+        // Search: 'Minyak'
+        $searchRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items?search=Minyak");
+        $searchRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.nama', 'Minyak Goreng 2L');
+
+        // 6. Update single item row
+        $patchRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->patchJson("/api/v1/inventory/opname/{$opnameId}/items/{$item1Uid}", [
+                'stok_fisik' => 10,
+                'alasan' => 'Sudah dicek ulang rak belakang',
+            ]);
+        $patchRes->assertStatus(200)
+            ->assertJsonPath('data.stok_fisik', 10)
+            ->assertJsonPath('data.selisih', 0)
+            ->assertJsonPath('data.alasan', 'Sudah dicek ulang rak belakang');
+
+        // Verify summary updated
+        $itemsResUpdated = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items");
+        $itemsResUpdated->assertStatus(200)
+            ->assertJsonPath('summary.match_count', 1)
+            ->assertJsonPath('summary.negative_count', 0);
+
+        // 7. Delete single item row
+        $delItemRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/inventory/opname/{$opnameId}/items/{$item1Uid}");
+        $delItemRes->assertStatus(200);
+
+        $this->assertDatabaseMissing('stock_opname_items', ['uid' => $item1Uid]);
+
+        // 8. Clear all items
+        $clearRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/inventory/opname/{$opnameId}/items");
+        $clearRes->assertStatus(200);
+
+        $this->assertDatabaseMissing('stock_opname_items', ['stock_opname_uid' => $opnameId]);
     }
 
     public function test_stock_opname_cannot_be_modified_or_deleted_after_finalization(): void

@@ -146,8 +146,60 @@ class StockOpnameController extends Controller
                 'categories.nama as category_name',
                 DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid) as brand_uid'),
                 'brands.nama as brand_name',
-            ])
-            ->orderBy('stock_opname_items.created_at', 'asc');
+                'stock_opname_items.updated_at',
+                'stock_opname_items.created_at',
+            ]);
+
+        // Search by name or barcode
+        $search = $request->input('search') ?? $request->input('q');
+        if (! empty($search)) {
+            $keyword = (string) $search;
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($keyword, $likeOp) {
+                $q->where('products.nama', $likeOp, "%{$keyword}%")
+                  ->orWhere('products.barcode', $likeOp, "%{$keyword}%");
+            });
+        }
+
+        // Filter discrepancy / selisih type
+        $filterSelisih = $request->input('filter_selisih') ?? $request->input('selisih_type');
+        if ($filterSelisih === 'diff' || $filterSelisih === 'discrepancy') {
+            $query->where('stock_opname_items.selisih', '!=', 0);
+        } elseif ($filterSelisih === 'match' || $filterSelisih === 'sesuai') {
+            $query->where('stock_opname_items.selisih', '=', 0);
+        } elseif ($filterSelisih === 'plus' || $filterSelisih === 'positive') {
+            $query->where('stock_opname_items.selisih', '>', 0);
+        } elseif ($filterSelisih === 'minus' || $filterSelisih === 'negative') {
+            $query->where('stock_opname_items.selisih', '<', 0);
+        }
+
+        // Category filter
+        if ($request->filled('category_uid')) {
+            $catUid = $request->string('category_uid');
+            $query->where(DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'), $catUid);
+        }
+
+        // Brand filter
+        if ($request->filled('brand_uid')) {
+            $brandUid = $request->string('brand_uid');
+            $query->where(DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'), $brandUid);
+        }
+
+        // Sorting
+        $sortBy = $request->input('sort_by', 'updated_at');
+        $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $allowedSort = [
+            'nama' => 'products.nama',
+            'barcode' => 'products.barcode',
+            'stok_sistem' => 'stock_opname_items.stok_sistem',
+            'stok_fisik' => 'stock_opname_items.stok_fisik',
+            'selisih' => 'stock_opname_items.selisih',
+            'created_at' => 'stock_opname_items.created_at',
+            'updated_at' => 'stock_opname_items.updated_at',
+        ];
+
+        $orderColumn = $allowedSort[$sortBy] ?? 'stock_opname_items.updated_at';
+        $query->orderBy($orderColumn, $sortOrder);
 
         $paginator = $query->paginate($perPage);
 
@@ -173,7 +225,291 @@ class StockOpnameController extends Controller
             ];
         });
 
-        return $this->responsePaginated($paginator);
+        // Summary counts
+        $summary = DB::table('stock_opname_items')
+            ->where('stock_opname_uid', $opname_uid)
+            ->selectRaw("
+                COUNT(*) as total_count,
+                COUNT(CASE WHEN selisih = 0 THEN 1 END) as match_count,
+                COUNT(CASE WHEN selisih > 0 THEN 1 END) as positive_count,
+                COUNT(CASE WHEN selisih < 0 THEN 1 END) as negative_count
+            ")
+            ->first();
+
+        return response()->json([
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+            'summary' => [
+                'total_count' => (int) ($summary->total_count ?? 0),
+                'match_count' => (int) ($summary->match_count ?? 0),
+                'positive_count' => (int) ($summary->positive_count ?? 0),
+                'negative_count' => (int) ($summary->negative_count ?? 0),
+            ],
+        ]);
+    }
+
+    public function scanItem(Request $request, string $opname_uid): JsonResponse
+    {
+        $opname = StockOpname::find($opname_uid);
+
+        if (! $opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($opname);
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat diperbarui.'], 422);
+        }
+
+        $validated = $request->validate([
+            'barcode' => ['required', 'string'],
+            'stok_fisik' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $barcode = trim($validated['barcode']);
+        $product = Product::where('barcode', $barcode)
+            ->whereNull('archived_at')
+            ->where('is_jasa', 0)
+            ->first();
+
+        if (! $product) {
+            return response()->json(['message' => "Produk dengan barcode '{$barcode}' tidak ditemukan."], 404);
+        }
+
+        $existingItem = DB::table('stock_opname_items')
+            ->where('stock_opname_uid', $opname_uid)
+            ->where('product_uid', $product->uid)
+            ->first();
+
+        $storeUid = StoreContext::uid();
+        $now = now();
+
+        if ($existingItem) {
+            $newStokFisik = isset($validated['stok_fisik'])
+                ? (float) $validated['stok_fisik']
+                : ((float) $existingItem->stok_fisik + 1);
+
+            $stokSistem = (float) $existingItem->stok_sistem;
+            $selisih = $newStokFisik - $stokSistem;
+
+            DB::table('stock_opname_items')
+                ->where('uid', $existingItem->uid)
+                ->update([
+                    'stok_fisik' => $newStokFisik,
+                    'selisih' => $selisih,
+                    'updated_at' => $now,
+                ]);
+
+            $itemUid = $existingItem->uid;
+        } else {
+            $stokSistem = (float) $product->stockPriceRecord($storeUid)->stok;
+            $newStokFisik = isset($validated['stok_fisik']) ? (float) $validated['stok_fisik'] : 1.0;
+            $selisih = $newStokFisik - $stokSistem;
+            $itemUid = (string) Str::uuid();
+
+            DB::table('stock_opname_items')->insert([
+                'uid' => $itemUid,
+                'store_uid' => $storeUid,
+                'stock_opname_uid' => $opname->uid,
+                'product_uid' => $product->uid,
+                'brand_uid' => $product->brand_uid,
+                'category_uid' => $product->category_uid,
+                'stok_sistem' => $stokSistem,
+                'stok_fisik' => $newStokFisik,
+                'selisih' => $selisih,
+                'alasan' => 'Opname rutin',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        $item = DB::table('stock_opname_items')
+            ->where('stock_opname_items.uid', $itemUid)
+            ->leftJoin('products', 'products.uid', '=', 'stock_opname_items.product_uid')
+            ->leftJoin('categories', 'categories.uid', '=', DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'))
+            ->leftJoin('brands', 'brands.uid', '=', DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'))
+            ->select([
+                'stock_opname_items.uid',
+                'stock_opname_items.product_uid',
+                DB::raw("COALESCE(products.nama, 'Produk Tidak Dikenal') as nama"),
+                'products.barcode',
+                'stock_opname_items.stok_sistem',
+                'stock_opname_items.stok_fisik',
+                'stock_opname_items.selisih',
+                'stock_opname_items.alasan',
+                DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid) as category_uid'),
+                'categories.nama as category_name',
+                DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid) as brand_uid'),
+                'brands.nama as brand_name',
+            ])
+            ->first();
+
+        $formatted = [
+            'uid' => (string) $item->uid,
+            'product_uid' => (string) $item->product_uid,
+            'nama' => (string) $item->nama,
+            'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+            'stok_sistem' => (float) $item->stok_sistem,
+            'stok_fisik' => (float) $item->stok_fisik,
+            'selisih' => (float) $item->selisih,
+            'alasan' => $item->alasan !== null ? (string) $item->alasan : null,
+            'category_uid' => $item->category_uid !== null ? (string) $item->category_uid : null,
+            'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
+            'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
+            'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
+            'product' => [
+                'uid' => (string) $item->product_uid,
+                'nama' => (string) $item->nama,
+                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+            ],
+        ];
+
+        return $this->responseSuccess($formatted, 'Produk berhasil dicatat dalam opname.');
+    }
+
+    public function updateSingleItem(Request $request, string $opname_uid, string $item_uid): JsonResponse
+    {
+        $opname = StockOpname::find($opname_uid);
+
+        if (! $opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($opname);
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat diperbarui.'], 422);
+        }
+
+        $validated = $request->validate([
+            'stok_fisik' => ['nullable', 'numeric', 'min:0'],
+            'alasan' => ['nullable', 'string', 'max:1000'],
+            'brand_uid' => ['nullable', 'string', Rule::exists('brands', 'uid')],
+            'category_uid' => ['nullable', 'string', Rule::exists('categories', 'uid')],
+        ]);
+
+        $itemRecord = DB::table('stock_opname_items')
+            ->where('uid', $item_uid)
+            ->where('stock_opname_uid', $opname_uid)
+            ->first();
+
+        if (! $itemRecord) {
+            return response()->json(['message' => 'Item stock opname tidak ditemukan.'], 404);
+        }
+
+        $updates = ['updated_at' => now()];
+
+        if (array_key_exists('stok_fisik', $validated)) {
+            $stokFisik = (float) $validated['stok_fisik'];
+            $updates['stok_fisik'] = $stokFisik;
+            $updates['selisih'] = $stokFisik - (float) $itemRecord->stok_sistem;
+        }
+
+        if (array_key_exists('alasan', $validated)) {
+            $updates['alasan'] = $validated['alasan'];
+        }
+
+        if (array_key_exists('brand_uid', $validated)) {
+            $updates['brand_uid'] = $validated['brand_uid'];
+        }
+
+        if (array_key_exists('category_uid', $validated)) {
+            $updates['category_uid'] = $validated['category_uid'];
+        }
+
+        DB::table('stock_opname_items')->where('uid', $item_uid)->update($updates);
+
+        $item = DB::table('stock_opname_items')
+            ->where('stock_opname_items.uid', $item_uid)
+            ->leftJoin('products', 'products.uid', '=', 'stock_opname_items.product_uid')
+            ->leftJoin('categories', 'categories.uid', '=', DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'))
+            ->leftJoin('brands', 'brands.uid', '=', DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'))
+            ->select([
+                'stock_opname_items.uid',
+                'stock_opname_items.product_uid',
+                DB::raw("COALESCE(products.nama, 'Produk Tidak Dikenal') as nama"),
+                'products.barcode',
+                'stock_opname_items.stok_sistem',
+                'stock_opname_items.stok_fisik',
+                'stock_opname_items.selisih',
+                'stock_opname_items.alasan',
+                DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid) as category_uid'),
+                'categories.nama as category_name',
+                DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid) as brand_uid'),
+                'brands.nama as brand_name',
+            ])
+            ->first();
+
+        $formatted = [
+            'uid' => (string) $item->uid,
+            'product_uid' => (string) $item->product_uid,
+            'nama' => (string) $item->nama,
+            'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+            'stok_sistem' => (float) $item->stok_sistem,
+            'stok_fisik' => (float) $item->stok_fisik,
+            'selisih' => (float) $item->selisih,
+            'alasan' => $item->alasan !== null ? (string) $item->alasan : null,
+            'category_uid' => $item->category_uid !== null ? (string) $item->category_uid : null,
+            'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
+            'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
+            'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
+            'product' => [
+                'uid' => (string) $item->product_uid,
+                'nama' => (string) $item->nama,
+                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+            ],
+        ];
+
+        return $this->responseSuccess($formatted, 'Item opname berhasil diperbarui.');
+    }
+
+    public function destroySingleItem(string $opname_uid, string $item_uid): JsonResponse
+    {
+        $opname = StockOpname::find($opname_uid);
+
+        if (! $opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($opname);
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat diperbarui.'], 422);
+        }
+
+        DB::table('stock_opname_items')
+            ->where('uid', $item_uid)
+            ->where('stock_opname_uid', $opname_uid)
+            ->delete();
+
+        return $this->responseSuccess(null, 'Item berhasil dihapus dari opname.');
+    }
+
+    public function clearItems(string $opname_uid): JsonResponse
+    {
+        $opname = StockOpname::find($opname_uid);
+
+        if (! $opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($opname);
+
+        if ($opname->status !== 'draft') {
+            return response()->json(['message' => 'Hanya draft stock opname yang dapat diperbarui.'], 422);
+        }
+
+        DB::table('stock_opname_items')
+            ->where('stock_opname_uid', $opname_uid)
+            ->delete();
+
+        return $this->responseSuccess(null, 'Seluruh item opname berhasil dikosongkan.');
     }
 
     public function showAllItems(string $opname_uid): JsonResponse

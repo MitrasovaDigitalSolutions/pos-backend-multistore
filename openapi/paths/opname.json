@@ -853,5 +853,133 @@
                 }
             }
         }
+    },
+    "/api/v1/inventory/opname/{opname_uid}/scan": {
+        "post": {
+            "tags": [
+                "Opname"
+            ],
+            "summary": "Direct scan barcode into draft opname",
+            "description": "Scans a product by barcode into a draft stock opname. Automatically increments physical count if existing.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "opname_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "barcode"
+                            ],
+                            "properties": {
+                                "barcode": {
+                                    "type": "string"
+                                },
+                                "stok_fisik": {
+                                    "type": "number"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Product scanned successfully."
+                },
+                "404": {
+                    "description": "Product or Opname not found."
+                }
+            }
+        }
+    },
+    "/api/v1/inventory/opname/{opname_uid}/items/{item_uid}": {
+        "patch": {
+            "tags": [
+                "Opname"
+            ],
+            "summary": "Update single item in draft opname",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "opname_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "item_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Item updated successfully."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Opname"
+            ],
+            "summary": "Delete single item in draft opname",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "opname_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "item_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Item deleted."
+                }
+            }
+        }
     }
 }
