@@ -217,11 +217,6 @@ class StockOpnameController extends Controller
                 'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
                 'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
                 'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
-                'product' => [
-                    'uid' => (string) $item->product_uid,
-                    'nama' => (string) $item->nama,
-                    'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
-                ],
             ];
         });
 
@@ -363,11 +358,6 @@ class StockOpnameController extends Controller
             'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
             'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
             'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
-            'product' => [
-                'uid' => (string) $item->product_uid,
-                'nama' => (string) $item->nama,
-                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
-            ],
         ];
 
         return $this->responseSuccess($formatted, 'Produk berhasil dicatat dalam opname.');
@@ -459,11 +449,6 @@ class StockOpnameController extends Controller
             'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
             'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
             'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
-            'product' => [
-                'uid' => (string) $item->product_uid,
-                'nama' => (string) $item->nama,
-                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
-            ],
         ];
 
         return $this->responseSuccess($formatted, 'Item opname berhasil diperbarui.');
