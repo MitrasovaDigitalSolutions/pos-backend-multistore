@@ -146,7 +146,7 @@
                             <td>
                                 <div class="product-name">{{ $product->nama }}</div>
                             </td>
-                            <td class="text-right">{{ (float) $product->stok }}</td>
+                            <td class="text-right">{{ (float) ($product->stok ?? 0) }}</td>
                             <td class="text-center"></td>
                         </tr>
                     @endforeach

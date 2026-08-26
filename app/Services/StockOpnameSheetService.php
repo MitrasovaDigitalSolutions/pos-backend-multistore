@@ -48,7 +48,9 @@ class StockOpnameSheetService
                 \Illuminate\Support\Facades\DB::raw('COALESCE(product_stores.stok, products.stok, 0) as stok'),
             ]);
         } else {
-            $query->addSelect('products.stok');
+            $query->addSelect([
+                \Illuminate\Support\Facades\DB::raw('COALESCE(products.stok, 0) as stok'),
+            ]);
         }
 
         if ($categoryFilter) {

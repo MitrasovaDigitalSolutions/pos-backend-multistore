@@ -602,7 +602,7 @@ class StockOpnameController extends Controller
                 ]);
             } else {
                 $query->addSelect([
-                    'products.stok as stok_sistem',
+                    DB::raw('COALESCE(products.stok, 0) as stok_sistem'),
                 ]);
             }
 
@@ -620,7 +620,7 @@ class StockOpnameController extends Controller
                 continue;
             }
 
-            $stokSistem = (float) $product->stok_sistem;
+            $stokSistem = (float) ($product->stok_sistem ?? 0);
 
             $items[] = [
                 'product_uid' => $product->uid,
