@@ -67,8 +67,8 @@ class StockOpnameSheetExport extends DefaultValueBinder implements FromCollectio
             $product->category_nama ?: 'TANPA KATEGORI',
             $product->barcode ?: '-',
             $product->nama,
-            (float) $product->stok,
-            '',
+            (float) ($product->stok ?? 0),
+            0,
         ];
     }
 }

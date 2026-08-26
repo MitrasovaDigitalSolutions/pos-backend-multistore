@@ -536,7 +536,7 @@ class StockOpnameController extends Controller
             }
 
             if ($fisikRaw === null || trim((string) $fisikRaw) === '') {
-                continue; // belum dihitung fisiknya
+                $fisikRaw = 0;
             }
 
             if (!is_numeric($fisikRaw) || (float) $fisikRaw < 0 || (float) $fisikRaw !== (float) (int) $fisikRaw) {
