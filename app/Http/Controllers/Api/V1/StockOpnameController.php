@@ -355,16 +355,36 @@ class StockOpnameController extends Controller
         }
 
         $opname = DB::transaction(function () use ($items, $request) {
+            $storeUid = StoreContext::uid();
             $opname = StockOpname::create([
-                'store_uid' => StoreContext::uid(),
+                'store_uid' => $storeUid,
                 'nomor_opname' => $this->generateNomorOpname(),
                 'catatan' => 'Import dari file Excel',
                 'status' => 'draft',
                 'user_uid' => $request->user()->uid,
             ]);
 
-            foreach (array_chunk($items, 500) as $chunk) {
-                $opname->items()->createMany($chunk);
+            $now = now();
+            $records = [];
+            foreach ($items as $item) {
+                $records[] = [
+                    'uid' => (string) Str::uuid(),
+                    'store_uid' => $storeUid,
+                    'stock_opname_uid' => $opname->uid,
+                    'product_uid' => $item['product_uid'],
+                    'brand_uid' => $item['brand_uid'] ?? null,
+                    'category_uid' => $item['category_uid'] ?? null,
+                    'stok_sistem' => $item['stok_sistem'],
+                    'stok_fisik' => $item['stok_fisik'],
+                    'selisih' => $item['selisih'],
+                    'alasan' => $item['alasan'] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($records, 1000) as $chunk) {
+                DB::table('stock_opname_items')->insert($chunk);
             }
 
             return $opname;
@@ -421,8 +441,28 @@ class StockOpnameController extends Controller
         DB::transaction(function () use ($opname, $items) {
             $opname->items()->delete();
 
-            foreach (array_chunk($items, 500) as $chunk) {
-                $opname->items()->createMany($chunk);
+            $storeUid = StoreContext::uid();
+            $now = now();
+            $records = [];
+            foreach ($items as $item) {
+                $records[] = [
+                    'uid' => (string) Str::uuid(),
+                    'store_uid' => $storeUid,
+                    'stock_opname_uid' => $opname->uid,
+                    'product_uid' => $item['product_uid'],
+                    'brand_uid' => $item['brand_uid'] ?? null,
+                    'category_uid' => $item['category_uid'] ?? null,
+                    'stok_sistem' => $item['stok_sistem'],
+                    'stok_fisik' => $item['stok_fisik'],
+                    'selisih' => $item['selisih'],
+                    'alasan' => $item['alasan'] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($records, 1000) as $chunk) {
+                DB::table('stock_opname_items')->insert($chunk);
             }
         });
 
@@ -467,7 +507,7 @@ class StockOpnameController extends Controller
             return ['error' => response()->json(['message' => 'File tidak dapat dibaca sebagai XLSX yang valid.'], 422), 'parsed' => [], 'skipped' => []];
         }
 
-        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+        $rows = $spreadsheet->getActiveSheet()->toArray(null, false, false, false);
 
         // Guardrail format: header baris pertama harus persis mengikuti template.
         $header = array_map(
@@ -538,12 +578,35 @@ class StockOpnameController extends Controller
     {
         $barcodes = array_column($parsed, 'barcode');
         $storeUid = StoreContext::uid();
+        $multistore = StoreContext::enabled();
 
         $products = collect();
         foreach (array_chunk($barcodes, 2000) as $chunkBarcodes) {
-            $chunkProducts = Product::whereIn('barcode', $chunkBarcodes)
-                ->whereNull('archived_at')
-                ->get();
+            $query = Product::query()
+                ->whereIn('products.barcode', $chunkBarcodes)
+                ->whereNull('products.archived_at')
+                ->select([
+                    'products.uid',
+                    'products.barcode',
+                    'products.brand_uid',
+                    'products.category_uid',
+                ]);
+
+            if ($multistore && $storeUid) {
+                $query->leftJoin('product_stores', function ($join) use ($storeUid) {
+                    $join->on('product_stores.product_uid', '=', 'products.uid')
+                        ->where('product_stores.store_uid', '=', $storeUid);
+                });
+                $query->addSelect([
+                    DB::raw('COALESCE(product_stores.stok, products.stok, 0) as stok_sistem'),
+                ]);
+            } else {
+                $query->addSelect([
+                    'products.stok as stok_sistem',
+                ]);
+            }
+
+            $chunkProducts = $query->get();
             $products = $products->concat($chunkProducts);
         }
         $products = $products->keyBy('barcode');
@@ -557,7 +620,7 @@ class StockOpnameController extends Controller
                 continue;
             }
 
-            $stokSistem = (float) $product->stockPriceRecord($storeUid)->stok;
+            $stokSistem = (float) $product->stok_sistem;
 
             $items[] = [
                 'product_uid' => $product->uid,
