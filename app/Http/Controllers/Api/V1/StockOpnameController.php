@@ -118,17 +118,119 @@ class StockOpnameController extends Controller
 
     public function showItems(Request $request, string $opname_uid): JsonResponse
     {
+        ini_set('memory_limit', '512M');
+
         $opname = StockOpname::find($opname_uid);
 
         if (! $opname) {
             return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
         }
 
-        $items = $opname->items()
-            ->with(['product'])
-            ->paginate($request->integer('per_page', 15));
+        $perPage = min($request->integer('per_page', 15), 500);
 
-        return $this->responsePaginated($items);
+        $query = DB::table('stock_opname_items')
+            ->where('stock_opname_items.stock_opname_uid', $opname_uid)
+            ->leftJoin('products', 'products.uid', '=', 'stock_opname_items.product_uid')
+            ->leftJoin('categories', 'categories.uid', '=', DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'))
+            ->leftJoin('brands', 'brands.uid', '=', DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'))
+            ->select([
+                'stock_opname_items.uid',
+                'stock_opname_items.product_uid',
+                DB::raw("COALESCE(products.nama, 'Produk Tidak Dikenal') as nama"),
+                'products.barcode',
+                'stock_opname_items.stok_sistem',
+                'stock_opname_items.stok_fisik',
+                'stock_opname_items.selisih',
+                'stock_opname_items.alasan',
+                DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid) as category_uid'),
+                'categories.nama as category_name',
+                DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid) as brand_uid'),
+                'brands.nama as brand_name',
+            ])
+            ->orderBy('stock_opname_items.created_at', 'asc');
+
+        $paginator = $query->paginate($perPage);
+
+        $paginator->getCollection()->transform(function ($item) {
+            return [
+                'uid' => (string) $item->uid,
+                'product_uid' => (string) $item->product_uid,
+                'nama' => (string) $item->nama,
+                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+                'stok_sistem' => (float) $item->stok_sistem,
+                'stok_fisik' => (float) $item->stok_fisik,
+                'selisih' => (float) $item->selisih,
+                'alasan' => $item->alasan !== null ? (string) $item->alasan : null,
+                'category_uid' => $item->category_uid !== null ? (string) $item->category_uid : null,
+                'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
+                'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
+                'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
+                'product' => [
+                    'uid' => (string) $item->product_uid,
+                    'nama' => (string) $item->nama,
+                    'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+                ],
+            ];
+        });
+
+        return $this->responsePaginated($paginator);
+    }
+
+    public function showAllItems(string $opname_uid): JsonResponse
+    {
+        ini_set('memory_limit', '512M');
+        ini_set('max_execution_time', '300');
+
+        $opname = StockOpname::find($opname_uid);
+
+        if (! $opname) {
+            return response()->json(['message' => 'Data stock opname tidak ditemukan.'], 404);
+        }
+
+        $rawItems = DB::table('stock_opname_items')
+            ->where('stock_opname_items.stock_opname_uid', $opname_uid)
+            ->leftJoin('products', 'products.uid', '=', 'stock_opname_items.product_uid')
+            ->leftJoin('categories', 'categories.uid', '=', DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid)'))
+            ->leftJoin('brands', 'brands.uid', '=', DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid)'))
+            ->select([
+                'stock_opname_items.uid',
+                'stock_opname_items.product_uid',
+                DB::raw("COALESCE(products.nama, 'Produk Tidak Dikenal') as nama"),
+                'products.barcode',
+                'stock_opname_items.stok_sistem',
+                'stock_opname_items.stok_fisik',
+                'stock_opname_items.selisih',
+                'stock_opname_items.alasan',
+                DB::raw('COALESCE(stock_opname_items.category_uid, products.category_uid) as category_uid'),
+                'categories.nama as category_name',
+                DB::raw('COALESCE(stock_opname_items.brand_uid, products.brand_uid) as brand_uid'),
+                'brands.nama as brand_name',
+            ])
+            ->orderBy('stock_opname_items.created_at', 'asc')
+            ->get();
+
+        $data = $rawItems->map(function ($item) {
+            return [
+                'uid' => (string) $item->uid,
+                'product_uid' => (string) $item->product_uid,
+                'nama' => (string) $item->nama,
+                'barcode' => $item->barcode !== null ? (string) $item->barcode : null,
+                'stok_sistem' => (float) $item->stok_sistem,
+                'stok_fisik' => (float) $item->stok_fisik,
+                'selisih' => (float) $item->selisih,
+                'alasan' => $item->alasan !== null ? (string) $item->alasan : null,
+                'category_uid' => $item->category_uid !== null ? (string) $item->category_uid : null,
+                'category_name' => $item->category_name !== null ? (string) $item->category_name : null,
+                'brand_uid' => $item->brand_uid !== null ? (string) $item->brand_uid : null,
+                'brand_name' => $item->brand_name !== null ? (string) $item->brand_name : null,
+            ];
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Seluruh data item opname berhasil dimuat',
+            'data' => $data,
+        ]);
     }
 
     public function update(StockOpnameUpdateRequest $request, string $opname_uid): JsonResponse

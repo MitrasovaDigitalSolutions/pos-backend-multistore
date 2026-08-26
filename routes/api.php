@@ -303,6 +303,7 @@ Route::prefix('v1')->group(function () {
             Route::get('opname/sheet/pdf', [StockOpnameController::class, 'downloadSheetPdf']);
             Route::get('opname/sheet/xlsx', [StockOpnameController::class, 'downloadSheetXlsx']);
             Route::get('opname/{opname_uid}', [StockOpnameController::class, 'show']);
+            Route::get('opname/{opname_uid}/items/all', [StockOpnameController::class, 'showAllItems']);
             Route::get('opname/{opname_uid}/items', [StockOpnameController::class, 'showItems']);
             Route::get('opname/{opname_uid}/progress', [StockOpnameController::class, 'progress']);
         });

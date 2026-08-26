@@ -543,6 +543,35 @@ class InventoryManagementTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('meta.current_page', 2)
             ->assertJsonCount(1, 'data'); // Page 2 has 1 item
+
+        // 5. Call all items endpoint (GET /opname/{id}/items/all) without pagination
+        $responseAll = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}/items/all");
+
+        $responseAll->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('message', 'Seluruh data item opname berhasil dimuat')
+            ->assertJsonCount(3, 'data')
+            ->assertJsonStructure([
+                'status',
+                'message',
+                'data' => [
+                    '*' => [
+                        'uid',
+                        'product_uid',
+                        'nama',
+                        'barcode',
+                        'stok_sistem',
+                        'stok_fisik',
+                        'selisih',
+                        'alasan',
+                        'category_uid',
+                        'category_name',
+                        'brand_uid',
+                        'brand_name',
+                    ],
+                ],
+            ]);
     }
 
     // H3: stock adjustment must not drive stock negative.

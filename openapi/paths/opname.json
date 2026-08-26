@@ -283,6 +283,62 @@
             }
         }
     },
+    "/api/v1/inventory/opname/{opname_uid}/items/all": {
+        "get": {
+            "tags": [
+                "Opname"
+            ],
+            "summary": "Get all opname items without pagination",
+            "description": "Retrieves the complete flat list of all items associated with a specific stock opname sheet without pagination.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "opname_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Full flat list of opname items.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Seluruh data item opname berhasil dimuat"
+                                    },
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/StockOpnameItem"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "description": "Not found"
+                }
+            }
+        }
+    },
     "/api/v1/inventory/opname/{opname_uid}/items": {
         "get": {
             "tags": [
