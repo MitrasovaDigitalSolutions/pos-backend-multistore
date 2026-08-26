@@ -85,6 +85,9 @@ class StockOpnameSheetService
 
     public static function xlsxResponse(?string $categoryFilter = null, ?string $storeUid = null): BinaryFileResponse
     {
+        ini_set('memory_limit', '512M');
+        ini_set('max_execution_time', '300');
+
         return Excel::download(
             new StockOpnameSheetExport($categoryFilter, $storeUid),
             'stock_opname_sheet_' . date('Ymd_His') . '.xlsx'

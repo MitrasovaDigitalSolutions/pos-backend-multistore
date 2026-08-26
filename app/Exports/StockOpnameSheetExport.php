@@ -3,9 +3,9 @@
 namespace App\Exports;
 
 use App\Services\StockOpnameSheetService;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
-class StockOpnameSheetExport extends DefaultValueBinder implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize, WithCustomValueBinder, WithStrictNullComparison
+class StockOpnameSheetExport extends DefaultValueBinder implements FromQuery, WithHeadings, WithMapping, WithColumnWidths, WithCustomValueBinder, WithStrictNullComparison
 {
     protected ?string $categoryFilter;
     protected ?string $storeUid;
@@ -26,9 +26,9 @@ class StockOpnameSheetExport extends DefaultValueBinder implements FromCollectio
         $this->storeUid = $storeUid;
     }
 
-    public function collection(): Collection
+    public function query(): Builder
     {
-        return StockOpnameSheetService::productsQuery($this->categoryFilter, $this->storeUid)->get();
+        return StockOpnameSheetService::productsQuery($this->categoryFilter, $this->storeUid);
     }
 
     public function headings(): array
@@ -40,6 +40,18 @@ class StockOpnameSheetExport extends DefaultValueBinder implements FromCollectio
             'NAMA PRODUK',
             'SISTEM',
             'FISIK',
+        ];
+    }
+
+    public function columnWidths(): array
+    {
+        return [
+            'A' => 8,
+            'B' => 25,
+            'C' => 20,
+            'D' => 45,
+            'E' => 12,
+            'F' => 12,
         ];
     }
 
@@ -73,3 +85,4 @@ class StockOpnameSheetExport extends DefaultValueBinder implements FromCollectio
         ];
     }
 }
+
