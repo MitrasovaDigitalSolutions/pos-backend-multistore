@@ -507,7 +507,9 @@ class StockOpnameController extends Controller
             return ['error' => response()->json(['message' => 'File tidak dapat dibaca sebagai XLSX yang valid.'], 422), 'parsed' => [], 'skipped' => []];
         }
 
-        $rows = $spreadsheet->getActiveSheet()->toArray(null, false, false, false);
+        // Kalkulasi formula diaktifkan (parameter kedua = true) agar formula Excel (seperti =E2+1)
+        // dievaluasi menjadi nilai numerik hasil kalkulasi, bukan string rumus mentah.
+        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, false, false);
 
         // Guardrail format: header baris pertama harus persis mengikuti template.
         $header = array_map(
@@ -523,7 +525,7 @@ class StockOpnameController extends Controller
             ], 422), 'parsed' => [], 'skipped' => []];
         }
 
-        // Parse baris data: hanya baris dengan barcode & nilai FISIK terisi.
+        // Parse baris data: hanya baris dengan barcode & nilai FISIK valid.
         $parsed = [];
         $skipped = [];
         foreach (array_slice($rows, 1) as $index => $row) {
@@ -535,16 +537,19 @@ class StockOpnameController extends Controller
                 continue; // baris kosong atau produk tanpa barcode
             }
 
-            if ($fisikRaw === null || trim((string) $fisikRaw) === '') {
-                $fisikRaw = 0;
+            $rawStr = is_string($fisikRaw) ? trim($fisikRaw) : ($fisikRaw === null ? '' : (string) $fisikRaw);
+            if ($fisikRaw === null || $rawStr === '' || $rawStr === '-') {
+                $fisik = 0.0;
+            } else {
+                $normalized = str_replace(',', '.', $rawStr);
+                if (!is_numeric($normalized) || (float) $normalized < 0) {
+                    $skipped[] = ['row' => $lineNumber, 'barcode' => $barcode, 'reason' => 'Nilai FISIK harus berupa angka >= 0.'];
+                    continue;
+                }
+                $fisik = (float) $normalized;
             }
 
-            if (!is_numeric($fisikRaw) || (float) $fisikRaw < 0 || (float) $fisikRaw !== (float) (int) $fisikRaw) {
-                $skipped[] = ['row' => $lineNumber, 'barcode' => $barcode, 'reason' => 'Nilai FISIK harus berupa bilangan bulat >= 0.'];
-                continue;
-            }
-
-            $parsed[] = ['row' => $lineNumber, 'barcode' => $barcode, 'stok_fisik' => (int) $fisikRaw];
+            $parsed[] = ['row' => $lineNumber, 'barcode' => $barcode, 'stok_fisik' => $fisik];
         }
 
         // Guardrail duplikat barcode dalam file: hanya entri pertama yang dipakai.
