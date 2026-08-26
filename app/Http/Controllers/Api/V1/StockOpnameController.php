@@ -337,6 +337,9 @@ class StockOpnameController extends Controller
 
     public function import(Request $request): JsonResponse
     {
+        ini_set('memory_limit', '512M');
+        ini_set('max_execution_time', '300');
+
         $parse = $this->parseImportFile($request);
         if ($parse['error']) {
             return $parse['error'];
@@ -386,6 +389,9 @@ class StockOpnameController extends Controller
 
     public function importItems(Request $request, string $opname_uid): JsonResponse
     {
+        ini_set('memory_limit', '512M');
+        ini_set('max_execution_time', '300');
+
         $opname = StockOpname::find($opname_uid);
 
         if (!$opname) {
@@ -454,7 +460,9 @@ class StockOpnameController extends Controller
         $expectedHeader = ['NO', 'KATEGORI', 'BARCODE', 'NAMA PRODUK', 'SISTEM', 'FISIK'];
 
         try {
-            $spreadsheet = IOFactory::load($request->file('file')->getPathname());
+            $reader = IOFactory::createReaderForFile($request->file('file')->getPathname());
+            $reader->setReadDataOnly(true);
+            $spreadsheet = $reader->load($request->file('file')->getPathname());
         } catch (\Throwable $e) {
             return ['error' => response()->json(['message' => 'File tidak dapat dibaca sebagai XLSX yang valid.'], 422), 'parsed' => [], 'skipped' => []];
         }
@@ -529,12 +537,17 @@ class StockOpnameController extends Controller
     private function matchImportProducts(array $parsed, array &$skipped): array
     {
         $barcodes = array_column($parsed, 'barcode');
-        $products = Product::whereIn('barcode', $barcodes)
-            ->whereNull('archived_at')
-            ->get()
-            ->keyBy('barcode');
-
         $storeUid = StoreContext::uid();
+
+        $products = collect();
+        foreach (array_chunk($barcodes, 2000) as $chunkBarcodes) {
+            $chunkProducts = Product::whereIn('barcode', $chunkBarcodes)
+                ->whereNull('archived_at')
+                ->get();
+            $products = $products->concat($chunkProducts);
+        }
+        $products = $products->keyBy('barcode');
+
         $items = [];
         foreach ($parsed as $entry) {
             $product = $products->get($entry['barcode']);
