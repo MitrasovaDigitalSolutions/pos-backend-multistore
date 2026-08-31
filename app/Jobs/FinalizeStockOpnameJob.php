@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\StockOpname;
+use App\Models\StockOpnameItem;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -14,6 +15,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class FinalizeStockOpnameJob implements ShouldQueue
 {
@@ -23,8 +25,10 @@ class FinalizeStockOpnameJob implements ShouldQueue
     protected string $userId;
     protected ?string $storeId;
 
+    // Batch chunk size for processing and DB operations
+    private const CHUNK_SIZE = 500;
     // Write progress to DB every N items to reduce I/O overhead.
-    private const PROGRESS_BATCH_SIZE = 10;
+    private const PROGRESS_BATCH_SIZE = 100;
 
     /**
      * Create a new job instance.
@@ -39,23 +43,6 @@ class FinalizeStockOpnameJob implements ShouldQueue
 
     /**
      * Execute the job.
-     *
-     * Two-phase strategy
-     * ──────────────────
-     * Phase 1  (outside any transaction)
-     *   Read each item's current system stock, calculate the difference, and write
-     *   that metadata back to the opname item row.  Progress updates are committed
-     *   after every PROGRESS_BATCH_SIZE items so the polling endpoint sees live
-     *   progress without waiting for a long-running transaction to commit.
-     *
-     * Phase 2  (single atomic transaction)
-     *   Re-lock every product that needs adjustment, apply the stock changes, and
-     *   create the corresponding stock-movement records.  Because this is one
-     *   transaction, any failure rolls back ALL stock changes — preserving the
-     *   all-or-nothing guarantee the application relies on.
-     *
-     * On failure the catch block resets processed_items and progress to 0 so the
-     * polling endpoint reflects the failed state correctly.
      */
     public function handle(): void
     {
@@ -79,8 +66,7 @@ class FinalizeStockOpnameJob implements ShouldQueue
         }
 
         try {
-            $items = $opname->items;
-            $total = count($items);
+            $total = $opname->items()->count();
 
             // Initialise counters — committed immediately, visible to the polling endpoint
             $opname->update([
@@ -89,88 +75,137 @@ class FinalizeStockOpnameJob implements ShouldQueue
                 'progress'        => 0,
             ]);
 
-            // ── Phase 1: pre-compute (no stock writes) ────────────────────────────
-            // Collect items that require a stock adjustment so Phase 2 only touches
-            // products with an actual difference.
+            // ── Phase 1: pre-compute (chunked) ───────────────────────────────────
+            $processed = 0;
             $pendingChanges = [];
 
-            $productUids = $items->pluck('product_uid')->unique()->toArray();
-            $products = Product::whereIn('uid', $productUids)->get()->keyBy('uid');
+            $opname->items()->chunkById(self::CHUNK_SIZE, function ($itemsChunk) use ($opname, $total, &$processed, &$pendingChanges) {
+                $productUids = $itemsChunk->pluck('product_uid')->unique()->toArray();
+                $products = Product::whereIn('uid', $productUids)->get()->keyBy('uid');
 
-            foreach ($items as $index => $item) {
-                $product = $products->get($item->product_uid);
+                foreach ($itemsChunk as $item) {
+                    $product = $products->get($item->product_uid);
 
-                if ($product && !$product->is_jasa) {
-                    $stokSistem = (float) $product->stockPriceRecord($this->storeId)->stok;
-                    $stokFisik  = $item->stok_fisik;
-                    $selisih    = $stokFisik - $stokSistem;
+                    if ($product && !$product->is_jasa) {
+                        $stokSistem = (float) $product->stockPriceRecord($this->storeId)->stok;
+                        $stokFisik  = (float) $item->stok_fisik;
+                        $selisih    = $stokFisik - $stokSistem;
 
-                    // Persist metadata on the opname item (not a stock change)
-                    $item->update([
-                        'stok_sistem' => $stokSistem,
-                        'selisih'     => $selisih,
-                    ]);
-
-                    // Queue for Phase 2 only when stock actually differs
-                    if ($selisih !== 0) {
-                        $pendingChanges[] = [
-                            'item'         => $item,
-                            'product_uid'  => $product->uid,
-                            'stok_fisik'   => $stokFisik,
-                            'stok_sistem'  => $stokSistem, // snapshot — used to detect races
-                        ];
-                    }
-                }
-
-                // Throttled progress write — visible to other connections immediately
-                $processed = $index + 1;
-                if ($processed % self::PROGRESS_BATCH_SIZE === 0 || $processed === $total) {
-                    $opname->update([
-                        'processed_items' => $processed,
-                        'progress'        => (int) (($processed / $total) * 100),
-                    ]);
-                }
-            }
-
-            // ── Phase 2: apply stock changes atomically ───────────────────────────
-            DB::transaction(function () use ($opname, $pendingChanges) {
-                foreach ($pendingChanges as $change) {
-                    // Re-lock the product at application time to guard against races
-                    // between Phase 1 and Phase 2.
-                    $product = Product::where('uid', $change['product_uid'])->lockForUpdate()->first();
-
-                    if (!$product) {
-                        continue;
-                    }
-
-                    $stokSistem = (float) $product->stockPriceRecord($this->storeId)->stok; // authoritative value under lock
-                    $stokFisik  = $change['stok_fisik'];
-                    $selisih    = $stokFisik - $stokSistem;
-
-                    // If stock changed between phases, update the metadata we stored earlier
-                    if ($stokSistem !== $change['stok_sistem']) {
-                        $change['item']->update([
+                        // Persist metadata on the opname item
+                        $item->update([
                             'stok_sistem' => $stokSistem,
                             'selisih'     => $selisih,
                         ]);
+
+                        // Queue for Phase 2 when stock differs or brand/category needs update
+                        if ($selisih != 0 || !empty($item->brand_uid) || !empty($item->category_uid)) {
+                            $pendingChanges[] = [
+                                'item_uid'     => $item->uid,
+                                'product_uid'  => $product->uid,
+                                'brand_uid'    => $item->brand_uid,
+                                'category_uid' => $item->category_uid,
+                                'alasan'       => $item->alasan,
+                                'stok_fisik'   => $stokFisik,
+                                'stok_sistem'  => $stokSistem, // snapshot to detect races
+                            ];
+                        }
                     }
 
-                    if ($selisih !== 0) {
-                        $rec = $product->stockPriceRecord($this->storeId);
-                        $rec->stok = $stokFisik;
-                        $rec->save();
+                    $processed++;
+                    if ($processed % self::PROGRESS_BATCH_SIZE === 0 || $processed === $total) {
+                        // Phase 1 occupies 0% - 60% of visible progress
+                        $opname->update([
+                            'processed_items' => $processed,
+                            'progress'        => $total > 0 ? (int) (($processed / $total) * 60) : 60,
+                        ]);
+                    }
+                }
+            });
 
-                        StockMovement::create([
-                            'store_uid'      => $this->storeId,
-                            'product_uid'    => $product->uid,
-                            'tipe'           => 'opname',
-                            'kuantitas'      => $selisih,
-                            'stok_sebelum'   => $stokSistem,
-                            'stok_sesudah'   => $stokFisik,
-                            'referensi_uid'  => $opname->uid,
-                            'referensi_tipe' => 'opname',
-                            'alasan'         => $change['item']->alasan ?? 'Penyesuaian hasil stock opname',
-                            'user_uid'       => $this->userId,
+            // ── Phase 2: apply stock changes atomically in batches ────────────────
+            DB::transaction(function () use ($opname, $pendingChanges, $total) {
+                $changeChunks = array_chunk($pendingChanges, self::CHUNK_SIZE);
+                $totalChanges = count($pendingChanges);
+                $appliedCount = 0;
+
+                foreach ($changeChunks as $batch) {
+                    $productUids = array_column($batch, 'product_uid');
+                    
+                    // Lock only the products in this batch
+                    $products = Product::whereIn('uid', $productUids)
+                        ->lockForUpdate()
+                        ->get()
+                        ->keyBy('uid');
+
+                    $itemUids = array_column($batch, 'item_uid');
+                    $items = StockOpnameItem::whereIn('uid', $itemUids)
+                        ->get()
+                        ->keyBy('uid');
+
+                    foreach ($batch as $change) {
+                        $product = $products->get($change['product_uid']);
+                        $item = $items->get($change['item_uid']);
+
+                        if (!$product || !$item) {
+                            continue;
+                        }
+
+                        $stokSistem = (float) $product->stockPriceRecord($this->storeId)->stok;
+                        $stokFisik  = (float) $change['stok_fisik'];
+                        $selisih    = $stokFisik - $stokSistem;
+
+                        // If stock changed between Phase 1 and Phase 2 lock
+                        if ($stokSistem !== (float) $change['stok_sistem']) {
+                            $item->update([
+                                'stok_sistem' => $stokSistem,
+                                'selisih'     => $selisih,
+                            ]);
+                        }
+
+                        $shouldSave = false;
+
+                        if (!empty($change['brand_uid']) && $product->brand_uid !== $change['brand_uid']) {
+                            $product->brand_uid = $change['brand_uid'];
+                            $shouldSave = true;
+                        }
+
+                        if (!empty($change['category_uid']) && $product->category_uid !== $change['category_uid']) {
+                            $product->category_uid = $change['category_uid'];
+                            $shouldSave = true;
+                        }
+
+                        if ($selisih != 0) {
+                            $rec = $product->stockPriceRecord($this->storeId);
+                            $rec->stok = $stokFisik;
+                            $rec->save();
+
+                            $movement = new StockMovement([
+                                'store_uid'      => $this->storeId,
+                                'product_uid'    => $product->uid,
+                                'tipe'           => 'opname',
+                                'kuantitas'      => $selisih,
+                                'stok_sebelum'   => $stokSistem,
+                                'stok_sesudah'   => $stokFisik,
+                                'referensi_uid'  => $opname->uid,
+                                'referensi_tipe' => 'opname',
+                                'alasan'         => $change['alasan'] ?? 'Penyesuaian hasil stock opname',
+                                'user_uid'       => $this->userId,
+                            ]);
+                            $movement->save();
+                        }
+
+                        if ($shouldSave) {
+                            $product->save();
+                        }
+
+                        $appliedCount++;
+                    }
+
+                    if ($totalChanges > 0) {
+                        // Phase 2 occupies 60% - 99% of visible progress
+                        $p2Progress = 60 + (int) (($appliedCount / $totalChanges) * 39);
+                        $opname->update([
+                            'progress' => min(99, $p2Progress),
                         ]);
                     }
                 }

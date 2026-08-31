@@ -54,6 +54,8 @@ class RolePermissionSeeder extends Seeder
             'view_stock_transfers',
             'manage_consignment',
             'view_consignment',
+            'manage_request_transfers',
+            'view_request_transfers',
         ];
 
         // Create permissions
@@ -62,7 +64,7 @@ class RolePermissionSeeder extends Seeder
         }
 
         // Create roles and assign existing permissions
-        
+
         // Admin: has all permissions
         $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $adminRole->syncPermissions($permissions);
@@ -103,6 +105,8 @@ class RolePermissionSeeder extends Seeder
             'view_stock_transfers',
             'manage_consignment',
             'view_consignment',
+            'manage_request_transfers',
+            'view_request_transfers',
         ]);
 
         // Supervisor: can only read (view) products, inventory, sales, suppliers, and cash drawer
@@ -119,6 +123,7 @@ class RolePermissionSeeder extends Seeder
             'view_purchase',
             'view_expenses',
             'view_manual_journals',
+            'view_request_transfers',
         ]);
 
         // Kasir: can view products, create sales, and operate their own cash drawer

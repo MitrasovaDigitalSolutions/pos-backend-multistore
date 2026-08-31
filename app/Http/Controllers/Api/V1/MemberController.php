@@ -9,7 +9,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 use App\Models\CashDrawerMovement;
 use App\Models\CashDrawerSession;
 use App\Models\Product;
@@ -41,14 +43,31 @@ class MemberController extends Controller
             $query->where('status', $request->string('status'));
         }
 
-        $sortBy = $request->input('sort_by', 'nama');
-        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
-        $allowedSort = ['kode', 'nama', 'email', 'nomor_telepon', 'poin', 'status', 'created_at'];
+// Incremental sync (offline): hanya member yang diubah sejak updated_after.
+        // Pakai >= supaya item dengan timestamp sama dengan watermark ikut ter-fetch
+        // (bulkPut idempotent, duplikat aman). Tiebreaker uid agar pagination stabil.
+        $isIncremental = $request->filled('updated_after');
+        if ($isIncremental) {
+            try {
+                $updatedAfter = Carbon::parse($request->string('updated_after'));
+                $query->where('updated_at', '>=', $updatedAfter);
+            } catch (Throwable) {
+                $isIncremental = false;
+            }
+        }
 
-        if (in_array($sortBy, $allowedSort, true)) {
-            $query->orderBy($sortBy, $sortOrder);
+        if ($isIncremental) {
+            $query->orderBy('updated_at', 'asc')->orderBy('uid', 'asc');
         } else {
-            $query->orderBy('nama', 'asc');
+            $sortBy = $request->input('sort_by', 'nama');
+            $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'asc' ? 'asc' : 'desc';
+            $allowedSort = ['kode', 'nama', 'email', 'nomor_telepon', 'poin', 'status', 'created_at'];
+
+            if (in_array($sortBy, $allowedSort, true)) {
+                $query->orderBy($sortBy, $sortOrder);
+            } else {
+                $query->orderBy('nama', 'asc');
+            }
         }
 
         $members = $query->paginate($request->integer('per_page', 15));
@@ -346,6 +365,7 @@ class MemberController extends Controller
     public function payDebt(Request $request, string $member_uid): JsonResponse
     {
         $validated = $request->validate([
+            'uid' => ['nullable', 'uuid'],
             'amount' => ['required', 'integer', 'min:1'],
             'metode_pembayaran' => ['required', 'string', 'in:cash,card'],
             
@@ -360,6 +380,18 @@ class MemberController extends Controller
             'catatan' => ['nullable', 'string', 'max:500'],
             'tanggal_bayar' => ['nullable', 'date', 'before_or_equal:today'],
         ]);
+
+        // Idempotency: retry offline sync dengan uid yang sama tidak boleh double-process.
+        if (! empty($validated['uid'])) {
+            $existingPayment = MemberPayment::withoutGlobalScopes()->find($validated['uid']);
+            if ($existingPayment) {
+                $existingPayment->load('member', 'user', 'cashAccount');
+                return $this->responseSuccess([
+                    'member' => $existingPayment->member,
+                    'payment' => $existingPayment,
+                ], 'Pembayaran hutang sudah diproses sebelumnya.', 200);
+            }
+        }
 
         return DB::transaction(function () use ($validated, $request, $member_uid) {
             $member = Member::lockForUpdate()->find($member_uid);
@@ -450,7 +482,8 @@ class MemberController extends Controller
                 $paymentAttrs['cash_account_uid'] = AppSetting::resolveCashAccountUid(AppSetting::CASH_ACCOUNT_BANK_UID);
             }
 
-            // Create the MemberPayment record
+            // Create the MemberPayment record (uid dari client untuk idempotency offline)
+            $paymentAttrs['uid'] = $validated['uid'] ?? null;
             $payment = MemberPayment::create($paymentAttrs);
             
             // Record cash ledger, linked to the member payment

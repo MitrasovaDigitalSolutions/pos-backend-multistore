@@ -630,4 +630,41 @@ class ProductPricingTest extends TestCase
         config(['multistore.enabled' => false]);
         app()->forgetInstance(StoreContext::class);
     }
+
+    public function test_unarchive_restores_product_and_pivot_status(): void
+    {
+        $store = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko 1', 'is_active' => true]);
+        $this->setStoreContext($store);
+        $this->product->storeRecordOrCreate($store->uid);
+
+        $barcode = $this->product->barcode;
+
+        // Archive product
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson('/api/v1/products/' . $this->product->uid)
+            ->assertOk();
+
+        $this->assertSame('archived', $this->product->fresh()->status);
+        $this->assertNull($this->product->fresh()->barcode);
+        $this->assertSame($barcode, $this->product->fresh()->archived_barcode);
+
+        // Unarchive product
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/products/' . $this->product->uid . '/unarchive')
+            ->assertOk();
+
+        $fresh = $this->product->fresh();
+        $this->assertSame('active', $fresh->status);
+        $this->assertSame($barcode, $fresh->barcode);
+        $this->assertNull($fresh->archived_barcode);
+
+        $pivot = ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $this->product->uid)
+            ->where('store_uid', $store->uid)
+            ->first();
+        $this->assertSame('active', $pivot->status);
+
+        config(['multistore.enabled' => false]);
+        app()->forgetInstance(StoreContext::class);
+    }
 }

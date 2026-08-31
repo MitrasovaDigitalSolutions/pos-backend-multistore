@@ -84,6 +84,43 @@
             }
         }
     },
+    "/api/v1/consignment/receiving/bulk": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Consignment"
+            ],
+            "summary": "Buat + finalisasi konsinyasi langsung (create + complete satu langkah)",
+            "description": "Satu transaksi: draft dibuat lalu langsung difinalisasi (stok naik + StockMovement consignment_in). Kalau finalisasi gagal (mis. produk punya sesi terbuka), seluruhnya rollback — tidak ada draft tersisa.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ConsignmentReceivingCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created (status completed)"
+                },
+                "422": {
+                    "description": "Validation error / sesi terbuka / produk tanpa stok"
+                }
+            }
+        }
+    },
     "/api/v1/consignment/receiving/{consignment_receiving_uid}": {
         "parameters": [
             {

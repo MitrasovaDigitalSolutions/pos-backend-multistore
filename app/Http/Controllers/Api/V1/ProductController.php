@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use Throwable;
+use App\Exports\ProductExport;
+use App\Exports\ProductTemplate;
 use App\Http\Controllers\Controller;
-use App\Models\Product;
+use App\Imports\ProductImport;
+use App\Jobs\FinishProductImport;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
+use App\Models\Product;
+use App\Models\ProductImportJob;
+use App\Models\ProductPriceLog;
 use App\Models\ProductStore;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseReturnItem;
@@ -19,21 +24,167 @@ use App\Services\BarcodeGenerator;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use App\Exports\ProductExport;
-use App\Exports\ProductTemplate;
-use App\Imports\ProductImport;
-use Maatwebsite\Excel\Facades\Excel;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use App\Jobs\FinishProductImport;
-use App\Models\ProductImportJob;
-use App\Models\ProductPriceLog;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Throwable;
 
 class ProductController extends Controller
 {
+    /**
+     * Fast cursor-based sync endpoint untuk offline catalog sync.
+     *
+     * Keyset pagination di (updated_at, uid) — tanpa COUNT, tanpa OFFSET,
+     * jadi halaman dalam tetap O(1). Hanya kolom yang dibutuhkan checkout
+     * yang dikirim (tanpa relasi category/brand/createdBy, tanpa image_url).
+     */
+    public function sync(Request $request): JsonResponse
+    {
+        $multistore = StoreContext::enabled();
+        $storeUid = $multistore ? StoreContext::uid() : null;
+
+        $limit = min((int) $request->input('limit', 1000), 2000);
+
+        $query = Product::query()
+            ->select([
+                'products.uid',
+                'products.nama',
+                'products.merek',
+                'products.barcode',
+                'products.status',
+                'products.is_jasa',
+                'products.category_uid',
+                'products.brand_uid',
+            ])
+            ->with(['category:uid,nama', 'brand:uid,nama']);
+
+        if ($multistore && $storeUid) {
+            $query->join('product_stores', function ($join) use ($storeUid) {
+                $join->on('product_stores.product_uid', '=', 'products.uid')
+                    ->where('product_stores.store_uid', '=', $storeUid);
+            });
+            // Harga/stok/updated_at per store — konsisten dengan index() yang
+            // me-override nilai master dari product_stores. updated_at per-toko
+            // jadi watermark delta sync benar-benar per store (stok berubah →
+            // product_stores.updated_at ikut berubah → produk ikut ter-sync).
+            $query->addSelect([
+                'product_stores.stok as stok',
+                'product_stores.harga_jual as harga_jual',
+                'product_stores.harga_beli as harga_beli',
+                'product_stores.harga_beli_avg as harga_beli_avg',
+                'product_stores.harga_grosir as harga_grosir',
+                'product_stores.min_qty_grosir as min_qty_grosir',
+                'product_stores.is_grosir as is_grosir',
+                'product_stores.margin as margin',
+                'product_stores.updated_at as updated_at',
+            ]);
+        } else {
+            $query->addSelect([
+                'products.stok',
+                'products.harga_jual',
+                'products.harga_beli',
+                'products.harga_beli_avg',
+                'products.harga_grosir',
+                'products.min_qty_grosir',
+                'products.is_grosir',
+                'products.margin',
+                'products.updated_at',
+            ]);
+        }
+
+        if (! $request->boolean('include_archived')) {
+            $query->where('products.status', '!=', 'archived');
+        }
+
+        if ($request->user() && $request->user()->hasRole('kasir')) {
+            $query->where('products.status', 'active');
+        }
+
+        // Incremental watermark (>= supaya item dengan timestamp sama ikut ter-fetch).
+        // Normalisasi ke timezone app: DB menyimpan timestamp tanpa tz di app timezone,
+        // sementara input bisa ISO UTC (Z) — tanpa konversi, string compare 7 jam meleset.
+        // Multistore: pakai product_stores.updated_at supaya perubahan stok/harga
+        // per toko ikut terdeteksi oleh delta sync.
+        $updatedAtCol = ($multistore && $storeUid) ? 'product_stores.updated_at' : 'products.updated_at';
+
+        if ($request->filled('updated_after')) {
+            try {
+                $updatedAfter = Carbon::parse($request->string('updated_after'))
+                    ->setTimezone(config('app.timezone'));
+                $query->where($updatedAtCol, '>=', $updatedAfter);
+            } catch (Throwable) {
+                // watermark tidak valid → abaikan filter
+            }
+        }
+
+        // Keyset cursor: lanjut dari item terakhir halaman sebelumnya.
+        $afterTs = $request->input('after_ts');
+        $afterUid = $request->input('after_uid');
+        if ($afterTs && $afterUid) {
+            try {
+                $afterTs = Carbon::parse($afterTs)->setTimezone(config('app.timezone'));
+            } catch (Throwable) {
+                $afterTs = null;
+            }
+        }
+        if ($afterTs && $afterUid) {
+            $query->where(function ($q) use ($afterTs, $afterUid, $updatedAtCol) {
+                $q->where($updatedAtCol, '>', $afterTs)
+                    ->orWhere(function ($q2) use ($afterTs, $afterUid, $updatedAtCol) {
+                        $q2->where($updatedAtCol, '=', $afterTs)
+                            ->where('products.uid', '>', $afterUid);
+                    });
+            });
+        }
+
+        $query->orderBy($updatedAtCol, 'asc')->orderBy('products.uid', 'asc');
+
+        // +1 row untuk deteksi has_more tanpa query tambahan.
+        $rows = $query->limit($limit + 1)->get();
+        $hasMore = $rows->count() > $limit;
+        $items = $hasMore ? $rows->take($limit) : $rows;
+
+        $last = $items->last();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'items' => $items->map(fn (Product $p) => [
+                    'uid' => $p->uid,
+                    'nama' => $p->nama,
+                    'merek' => $p->merek,
+                    'barcode' => $p->barcode,
+                    'stok' => (int) ($p->stok ?? 0),
+                    'harga' => (int) $p->harga_jual,
+                    'harga_jual' => (int) $p->harga_jual,
+                    'harga_beli' => (int) $p->harga_beli,
+                    'harga_beli_avg' => (int) $p->harga_beli_avg,
+                    'harga_grosir' => (int) $p->harga_grosir,
+                    'min_qty_grosir' => (int) $p->min_qty_grosir,
+                    'is_grosir' => (bool) $p->is_grosir,
+                    'margin' => (float) $p->margin,
+                    'status' => $p->status,
+                    'is_jasa' => (bool) $p->is_jasa,
+                    'category_uid' => $p->category_uid,
+                    'brand_uid' => $p->brand_uid,
+                    'category' => $p->category
+                        ? ['uid' => $p->category->uid, 'nama' => $p->category->nama]
+                        : null,
+                    'brand' => $p->brand
+                        ? ['uid' => $p->brand->uid, 'nama' => $p->brand->nama]
+                        : null,
+                    'updated_at' => $p->updated_at?->toISOString(),
+                ])->values(),
+                'next_after_ts' => $last?->updated_at?->toISOString(),
+                'next_after_uid' => $last?->uid,
+                'has_more' => $hasMore,
+            ],
+        ]);
+    }
 
     private function countRows(string $fullPath): int
     {
@@ -57,7 +208,7 @@ class ProductController extends Controller
         }
 
         // Archived products are hidden from normal lists unless explicitly requested.
-        if (!$request->boolean('include_archived')) {
+        if (! $request->boolean('include_archived')) {
             $query->where('status', '!=', 'archived');
         }
 
@@ -81,7 +232,7 @@ class ProductController extends Controller
 
         // Support both 'search' and 'q'
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $words = array_filter(explode(' ', $keyword));
 
@@ -92,7 +243,7 @@ class ProductController extends Controller
                         $q->where('nama', 'ilike', "%{$word}%");
                     }
                 });
-                
+
                 // Group 2: Or it can be an exact barcode match
                 $query->orWhere('barcode', 'ilike', "%{$keyword}%");
             });
@@ -106,22 +257,72 @@ class ProductController extends Controller
             }
         }
 
+        // Incremental sync (offline): hanya produk yang diubah sejak updated_after.
+        // Pakai >= supaya item dengan timestamp sama dengan watermark ikut ter-fetch
+        // (bulkPut idempotent, duplikat aman). Tiebreaker uid agar pagination stabil.
+        // Multistore: filter di product_stores.updated_at (per toko), bukan products.
+        $isIncremental = $request->filled('updated_after');
+        if ($isIncremental) {
+            try {
+                $updatedAfter = Carbon::parse($request->string('updated_after'));
+                if ($multistore && $storeUid) {
+                    $query->whereHas('productStores', fn ($q) => $q
+                        ->where('store_uid', $storeUid)
+                        ->where('updated_at', '>=', $updatedAfter));
+                } else {
+                    $query->where('updated_at', '>=', $updatedAfter);
+                }
+            } catch (Throwable) {
+                $isIncremental = false;
+            }
+        }
+
         // Sorting
-        $sortBy = $request->input('sort_by', 'nama');
-        $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
-        
-        $allowedSortColumns = ['nama', 'harga_jual', 'harga_beli', 'margin', 'stok', 'created_at'];
-        if (in_array($sortBy, $allowedSortColumns)) {
-            $query->orderBy($sortBy, $sortOrder);
+        if ($isIncremental) {
+            $query->orderBy('updated_at', 'asc')->orderBy('uid', 'asc');
         } else {
-            $query->orderBy('nama', 'asc');
+            $sortMap = [
+                'nama' => 'nama',
+                'name' => 'nama',
+                'barcode' => 'barcode',
+                'sku' => 'barcode',
+                'merek' => 'merek',
+                'brand' => 'merek',
+                'harga' => 'harga_jual',
+                'harga_jual' => 'harga_jual',
+                'harga_beli' => 'harga_beli',
+                'margin' => 'margin',
+                'stok' => 'stok',
+                'stock' => 'stok',
+                'created_at' => 'created_at',
+                'updated_at' => 'updated_at',
+            ];
+
+            $rawSortBy = (string) $request->input('sort_by', 'nama');
+            $sortBy = $sortMap[$rawSortBy] ?? 'nama';
+            $sortOrder = strtolower($request->input('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+            // Multistore: stok, harga_jual, harga_beli, margin, updated_at adalah kolom per-toko (product_stores)
+            $storeSpecificSorts = ['stok', 'harga_jual', 'harga_beli', 'margin', 'updated_at'];
+            if ($multistore && $storeUid && in_array($sortBy, $storeSpecificSorts)) {
+                $query->orderBy(
+                    ProductStore::withoutGlobalScope('store')
+                        ->select($sortBy)
+                        ->whereColumn('product_stores.product_uid', 'products.uid')
+                        ->where('product_stores.store_uid', $storeUid)
+                        ->limit(1),
+                    $sortOrder
+                );
+            } else {
+                $query->orderBy($sortBy, $sortOrder);
+            }
         }
 
         // Paginate, default to 1000
         $products = $query->paginate($request->integer('per_page', 1000));
 
         if ($multistore && $storeUid) {
-            $products->getCollection()->each(function ($product) use ($storeUid) {
+            $products->getCollection()->each(function ($product) {
                 $ps = $product->productStores->first();
                 if ($ps) {
                     $product->stok = $ps->stok;
@@ -132,6 +333,9 @@ class ProductController extends Controller
                     $product->is_grosir = $ps->is_grosir;
                     $product->harga_grosir = $ps->harga_grosir;
                     $product->min_qty_grosir = $ps->min_qty_grosir;
+                    // updated_at per-toko supaya delta sync konsisten:
+                    // produk yang cuma stoknya berubah tetap ketangkep.
+                    $product->updated_at = $ps->updated_at;
                 }
             });
         }
@@ -149,11 +353,11 @@ class ProductController extends Controller
 
         // Default: exclude product yang sudah ada di store aktif (header).
         // Pass ?include_assigned=1 untuk lihat semua product master.
-        if (!$request->boolean('include_assigned') && $storeUid) {
+        if (! $request->boolean('include_assigned') && $storeUid) {
             $query->whereDoesntHave('productStores', fn ($q) => $q->where('store_uid', $storeUid));
         }
 
-        if (!$request->boolean('include_archived')) {
+        if (! $request->boolean('include_archived')) {
             $query->where('status', '!=', 'archived');
         }
 
@@ -171,7 +375,7 @@ class ProductController extends Controller
         }
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $words = array_filter(explode(' ', $keyword));
             $query->where(function ($query) use ($words, $keyword) {
@@ -226,7 +430,7 @@ class ProductController extends Controller
             ->where('status', '!=', 'archived')
             ->where(function ($q) use ($nama) {
                 $q->whereRaw('nama % ?', [$nama])
-                  ->orWhereRaw('soundex(nama) = soundex(?)', [$nama]);
+                    ->orWhereRaw('soundex(nama) = soundex(?)', [$nama]);
             })
             ->orderByDesc('sim')
             ->limit($limit)
@@ -253,7 +457,7 @@ class ProductController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        if (StoreContext::enabled() && !app(StoreContext::class)->store()->is_central) {
+        if (StoreContext::enabled() && ! app(StoreContext::class)->store()->is_central) {
             $allowed = AppSetting::withoutGlobalScope('store')
                 ->where('key', AppSetting::BRANCH_CAN_CREATE_PRODUCT)
                 ->value('value') ?? 'true';
@@ -264,7 +468,7 @@ class ProductController extends Controller
         $isBulk = $payload !== [] && array_is_list($payload);
 
         $validated = $request->validate($isBulk ? [
-            '*.nama' => ['required', 'string', 'max:255', 'distinct', \Illuminate\Validation\Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
+            '*.nama' => ['required', 'string', 'max:255', 'distinct', Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
             '*.merek' => ['nullable', 'string', 'max:255'],
             '*.barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             '*.harga' => ['required_without:*.harga_jual', 'nullable', 'integer', 'min:0'],
@@ -279,7 +483,7 @@ class ProductController extends Controller
             '*.brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
             '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
-            'nama' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
+            'nama' => ['required', 'string', 'max:255', Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             'harga' => ['required_without:harga_jual', 'nullable', 'integer', 'min:0'],
@@ -304,7 +508,8 @@ class ProductController extends Controller
             }
             $products = collect($validated)->map(function (array $p) use ($request) {
                 $p['created_by_user'] = $request->user()->uid;
-                $p['created_by_toko'] = \App\Support\StoreContext::uid();
+                $p['created_by_toko'] = StoreContext::uid();
+
                 return Product::create($p);
             })->values();
         } else {
@@ -316,7 +521,7 @@ class ProductController extends Controller
                 $validated['image_path'] = $path;
             }
             $validated['created_by_user'] = $request->user()->uid;
-            $validated['created_by_toko'] = \App\Support\StoreContext::uid();
+            $validated['created_by_toko'] = StoreContext::uid();
             $products = collect([Product::create($validated)]);
         }
 
@@ -340,9 +545,9 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product_uid): JsonResponse
     {
-        \Illuminate\Support\Facades\Log::info('Product update payload keys: ' . implode(', ', array_keys($request->all())));
+        Log::info('Product update payload keys: '.implode(', ', array_keys($request->all())));
         $validated = $request->validate([
-            'nama' => ['sometimes', 'required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))->ignore($product_uid->uid, 'uid')],
+            'nama' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))->ignore($product_uid->uid, 'uid')],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid, 'uid')],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
@@ -359,7 +564,7 @@ class ProductController extends Controller
             'is_jasa' => ['sometimes', 'boolean'],
         ]);
 
-        \Illuminate\Support\Facades\Log::info('Validated data: ' . json_encode(array_diff_key($validated, ['image' => ''])));
+        Log::info('Validated data: '.json_encode(array_diff_key($validated, ['image' => ''])));
 
         if ($request->hasFile('image')) {
             // Delete old image file
@@ -376,7 +581,7 @@ class ProductController extends Controller
 
         $changes = $product_uid->getChanges();
         if (empty($changes)) {
-            \Illuminate\Support\Facades\Log::info('Product update produced no changes. Validated: ' . json_encode($validated));
+            Log::info('Product update produced no changes. Validated: '.json_encode($validated));
 
             return response()->json([
                 'message' => 'Tidak ada perubahan yang disimpan. Field tidak dikenali atau nilainya sama.',
@@ -384,11 +589,11 @@ class ProductController extends Controller
             ], 422);
         }
 
-        \Illuminate\Support\Facades\Log::info('Product update changes: ' . json_encode($changes));
+        Log::info('Product update changes: '.json_encode($changes));
 
         ActivityLog::log('update_product', "Product '{$product_uid->nama}' was updated.", $product_uid, [
             'old' => array_intersect_key($oldData, $changes),
-            'new' => $changes
+            'new' => $changes,
         ]);
 
         // Harga per-toko via PUT /products/{uid}/stores/{store_uid}. PATCH ini cuma update master.
@@ -433,12 +638,55 @@ class ProductController extends Controller
 
         $product_uid->refresh();
 
-        ActivityLog::log('archive_product', "Product '{$productName}' was archived." . ($usedIn ? ' Used in: ' . implode(', ', $usedIn) . '.' : ''), $product_uid, [
+        ActivityLog::log('archive_product', "Product '{$productName}' was archived.".($usedIn ? ' Used in: '.implode(', ', $usedIn).'.' : ''), $product_uid, [
             'old' => $oldData,
             'new' => $product_uid->toArray(),
         ]);
 
         return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diarsipkan.');
+    }
+
+    public function unarchive(Request $request, Product $product_uid): JsonResponse
+    {
+        if ($product_uid->status !== 'archived') {
+            return $this->responseError('Produk tidak dalam status diarsipkan.', 422);
+        }
+
+        $oldData = $product_uid->toArray();
+        $targetBarcode = $request->input('barcode') ?? $product_uid->archived_barcode;
+
+        // Verify barcode uniqueness if targetBarcode is present
+        if (!empty($targetBarcode)) {
+            $conflict = Product::where('barcode', $targetBarcode)
+                ->where('uid', '!=', $product_uid->uid)
+                ->first();
+
+            if ($conflict) {
+                return $this->responseError("Barcode '{$targetBarcode}' sudah digunakan oleh produk lain ({$conflict->nama}). Masukkan barcode baru.", 422);
+            }
+        }
+
+        $product_uid->fill([
+            'status' => 'active',
+            'barcode' => $targetBarcode ?: null,
+            'archived_barcode' => null,
+            'archived_at' => null,
+        ])->save();
+
+        // Reactivate the per-store pivot rows too
+        ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product_uid->uid)
+            ->where('status', 'archived')
+            ->update(['status' => 'active']);
+
+        $product_uid->refresh();
+
+        ActivityLog::log('unarchive_product', "Product '{$product_uid->nama}' was unarchived and activated.", $product_uid, [
+            'old' => $oldData,
+            'new' => $product_uid->toArray(),
+        ]);
+
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diaktifkan kembali (unarchive).');
     }
 
     public function changeStatus(Request $request, Product $product_uid): JsonResponse
@@ -453,7 +701,7 @@ class ProductController extends Controller
 
         ActivityLog::log('change_product_status', "Product '{$product_uid->nama}' status changed to '{$validated['status']}'.", $product_uid, [
             'old' => ['status' => $oldStatus],
-            'new' => ['status' => $validated['status']]
+            'new' => ['status' => $validated['status']],
         ]);
 
         return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Status produk berhasil diperbarui.');
@@ -465,13 +713,17 @@ class ProductController extends Controller
         $multistore = StoreContext::enabled();
         $storeUid = $multistore ? StoreContext::uid() : null;
 
+        // ?global=1 dipakai konteks global (mis. katalog Sales Supplier):
+        // cari di SEMUA produk master, tanpa filter store.
+        $global = $request->boolean('global');
+
         // Try exact barcode match first. Archived products have barcode nulled,
         // but keep the explicit archived filter for safety/backfilled data.
         $exactQuery = Product::with(['category', 'brand', 'productStores', 'createdByUser:uid,name', 'createdByToko:uid,nama'])
             ->where('status', '!=', 'archived')
             ->where('barcode', $barcode);
 
-        if ($multistore && $storeUid) {
+        if ($multistore && $storeUid && ! $global) {
             $exactQuery->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
         }
 
@@ -489,7 +741,7 @@ class ProductController extends Controller
                 ->with(['category', 'brand', 'productStores'])
                 ->where('status', '!=', 'archived');
 
-            if ($multistore && $storeUid) {
+            if ($multistore && $storeUid && ! $global) {
                 $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
             }
 
@@ -500,10 +752,10 @@ class ProductController extends Controller
 
             $products = $query->where(function ($q) use ($keyword) {
                 $q->whereRaw('LOWER(barcode) LIKE ?', ["%{$keyword}%"])
-                  ->orWhereRaw('LOWER(nama) LIKE ?', ["%{$keyword}%"]);
+                    ->orWhereRaw('LOWER(nama) LIKE ?', ["%{$keyword}%"]);
             })
-            ->limit(10)
-            ->get();
+                ->limit(10)
+                ->get();
         }
 
         if ($products->isEmpty()) {
@@ -536,7 +788,7 @@ class ProductController extends Controller
     public function printBarcode(Request $request, string $product_uid)
     {
         $product = Product::with('brand')->find($product_uid);
-        if (!$product) {
+        if (! $product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
@@ -544,13 +796,13 @@ class ProductController extends Controller
 
         // Force generate barcode if somehow empty
         $barcodeText = $product->barcode ?: Product::generateUniqueBarcode();
-        if (!$product->barcode) {
+        if (! $product->barcode) {
             $product->update(['barcode' => $barcodeText]);
         }
 
         // Render barcode SVG using our service
         $svg = BarcodeGenerator::getSvg($barcodeText, 40, 2);
-        
+
         $labels = [];
         $hargaJual = (int) $product->stockPriceRecord(StoreContext::uid())->harga_jual;
         for ($i = 0; $i < $qty; $i++) {
@@ -576,26 +828,37 @@ class ProductController extends Controller
             $productsInput = json_decode($productsInput, true);
         }
 
-        if (empty($productsInput) || !is_array($productsInput)) {
+        if (empty($productsInput) || ! is_array($productsInput)) {
             return response()->json(['message' => 'Input produk tidak valid.'], 422);
         }
 
         $labels = [];
+
+        $productIds = [];
+        foreach ($productsInput as $item) {
+            $productId = $item['uid'] ?? $item['id'] ?? null;
+            if ($productId) {
+                $productIds[] = $productId;
+            }
+        }
+
+        $products = Product::with('brand')->whereIn('uid', $productIds)->get()->keyBy('uid');
+
         foreach ($productsInput as $item) {
             $productId = $item['uid'] ?? $item['id'] ?? null;
             $qty = $item['quantity'] ?? 1;
 
-            if (!$productId) {
+            if (! $productId) {
                 continue;
             }
 
-            $product = Product::with('brand')->find($productId);
-            if (!$product) {
+            $product = $products->get($productId);
+            if (! $product) {
                 continue;
             }
 
             $barcodeText = $product->barcode ?: Product::generateUniqueBarcode();
-            if (!$product->barcode) {
+            if (! $product->barcode) {
                 $product->update(['barcode' => $barcodeText]);
             }
 
@@ -645,7 +908,7 @@ class ProductController extends Controller
         }
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $query->whereHas('product', function ($q) use ($keyword) {
                 $q->where('nama', 'ilike', "%{$keyword}%");
@@ -660,7 +923,7 @@ class ProductController extends Controller
     public function itemPriceLogs(string $product_uid, Request $request): JsonResponse
     {
         $product = Product::find($product_uid);
-        if (!$product) {
+        if (! $product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
@@ -685,7 +948,7 @@ class ProductController extends Controller
     public function importTemplate(Request $request)
     {
         $request->validate([
-        'file' => ['required', 'file', 'mimes:xlsx,csv'],
+            'file' => ['required', 'file', 'mimes:xlsx,csv'],
         ]);
 
         $disk = 'local';
@@ -720,7 +983,7 @@ class ProductController extends Controller
             $import = (new ProductImport($importJob->uid))
                 ->queue($path, $disk)
                 ->allOnQueue('importMasterProducts');
-            
+
             // Chain FinishProductImport untuk finalisasi setelah semua chunk selesai
             $import->chain([
                 new FinishProductImport($importJob->uid),
@@ -759,13 +1022,13 @@ class ProductController extends Controller
 
         return response()->json([
             'uid' => $import->uid,
-            'status'         => $import->status,
-            'total_rows'     => $import->total_rows,
+            'status' => $import->status,
+            'total_rows' => $import->total_rows,
             'processed_rows' => $import->processed_rows,
-            'imported_rows'  => $import->imported_rows,
-            'skipped_rows'   => $import->skipped_rows,
-            'percent'        => $percent,
-            'error_message'  => $import->error_message,
+            'imported_rows' => $import->imported_rows,
+            'skipped_rows' => $import->skipped_rows,
+            'percent' => $percent,
+            'error_message' => $import->error_message,
         ]);
     }
 }

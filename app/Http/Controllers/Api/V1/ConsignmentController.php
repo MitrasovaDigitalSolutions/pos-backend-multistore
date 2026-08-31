@@ -8,12 +8,11 @@ use App\Services\ConsignmentService;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ConsignmentController extends Controller
 {
-    public function __construct(private readonly ConsignmentService $consignmentService)
-    {
-    }
+    public function __construct(private readonly ConsignmentService $consignmentService) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -23,7 +22,7 @@ class ConsignmentController extends Controller
             ->when($request->filled('supplier_uid'), fn ($q) => $q->where('supplier_uid', $request->string('supplier_uid')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $search = $request->string('search');
-                $likeOperator = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $likeOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
                 $q->where(function ($sub) use ($search, $likeOperator) {
                     $sub->where('nomor_konsinyasi', $likeOperator, "%{$search}%")
                         ->orWhere('supplier', $likeOperator, "%{$search}%");
@@ -50,7 +49,7 @@ class ConsignmentController extends Controller
         $receiving = ConsignmentReceiving::with(['items.product', 'user', 'supplier_relationship', 'payments.cashAccount'])
             ->find($consignment_receiving_uid);
 
-        if (!$receiving) {
+        if (! $receiving) {
             return response()->json(['message' => 'Data konsinyasi tidak ditemukan.'], 404);
         }
 
@@ -67,6 +66,11 @@ class ConsignmentController extends Controller
     public function store(Request $request): JsonResponse
     {
         return $this->consignmentService->store($request);
+    }
+
+    public function storeAndComplete(Request $request): JsonResponse
+    {
+        return $this->consignmentService->storeAndComplete($request);
     }
 
     public function update(string $consignment_receiving_uid, Request $request): JsonResponse
@@ -106,7 +110,7 @@ class ConsignmentController extends Controller
 
     public function paymentIndex(Request $request): JsonResponse
     {
-        $query = \App\Models\ConsignmentReceiving::query()
+        $query = ConsignmentReceiving::query()
             ->with(['items.product', 'user', 'supplier_relationship', 'payments.cashAccount'])
             ->whereIn('status', ['completed', 'closed']);
 

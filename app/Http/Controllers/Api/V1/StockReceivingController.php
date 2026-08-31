@@ -5,15 +5,16 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StockReceivingBulkRequest;
 use App\Http\Requests\StockReceivingRequest;
+use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\PurchaseOrderItem;
 use App\Models\StockReceiving;
 use App\Models\Supplier;
-use App\Models\ActivityLog;
 use App\Services\StockReceivingService;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StockReceivingController extends Controller
 {
@@ -46,15 +47,15 @@ class StockReceivingController extends Controller
         }
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
                 $q->where('nomor_penerimaan', 'ilike', "%{$keyword}%")
-                  ->orWhere('supplier', 'ilike', "%{$keyword}%")
-                  ->orWhere('nomor_faktur', 'ilike', "%{$keyword}%")
-                  ->orWhereHas('supplier_relationship', function ($supQuery) use ($keyword) {
-                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
-                  });
+                    ->orWhere('supplier', 'ilike', "%{$keyword}%")
+                    ->orWhere('nomor_faktur', 'ilike', "%{$keyword}%")
+                    ->orWhereHas('supplier_relationship', function ($supQuery) use ($keyword) {
+                        $supQuery->where('nama', 'ilike', "%{$keyword}%");
+                    });
             });
         }
 
@@ -81,8 +82,8 @@ class StockReceivingController extends Controller
     public function debtIndex(Request $request): JsonResponse
     {
         $query = StockReceiving::query()
-        ->with(['user', 'supplier_relationship'])
-        ->whereIn('status_pembayaran', ['pending', 'unpaid', 'partial']);
+            ->with(['user', 'supplier_relationship'])
+            ->whereIn('status_pembayaran', ['pending', 'unpaid', 'partial']);
 
         if ($request->filled('supplier_uid')) {
             $query->where('supplier_uid', $request->input('supplier_uid'));
@@ -97,15 +98,15 @@ class StockReceivingController extends Controller
         }
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
                 $q->where('nomor_penerimaan', 'ilike', "%{$keyword}%")
-                  ->orWhere('supplier', 'ilike', "%{$keyword}%")
-                  ->orWhere('nomor_faktur', 'ilike', "%{$keyword}%")
-                  ->orWhereHas('supplier_relationship', function ($supQuery) use ($keyword) {
-                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
-                  });
+                    ->orWhere('supplier', 'ilike', "%{$keyword}%")
+                    ->orWhere('nomor_faktur', 'ilike', "%{$keyword}%")
+                    ->orWhereHas('supplier_relationship', function ($supQuery) use ($keyword) {
+                        $supQuery->where('nama', 'ilike', "%{$keyword}%");
+                    });
             });
         }
 
@@ -141,12 +142,12 @@ class StockReceivingController extends Controller
             });
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
-            $likeOperator = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $likeOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
             $query->where(function ($q) use ($keyword, $likeOperator) {
                 $q->where('nama', $likeOperator, "%{$keyword}%")
-                  ->orWhere('nomor_telepon', $likeOperator, "%{$keyword}%");
+                    ->orWhere('nomor_telepon', $likeOperator, "%{$keyword}%");
             });
         }
 
@@ -277,6 +278,7 @@ class StockReceivingController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_uid' => ['required', 'string', 'exists:products,uid'],
             'items.*.harga_beli' => ['required', 'integer', 'min:0'],
+            'items.*.kuantitas' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $results = [];
@@ -286,7 +288,7 @@ class StockReceivingController extends Controller
 
         foreach ($validated['items'] as $itemData) {
             $product = $products->get($itemData['product_uid']);
-            if (!$product) {
+            if (! $product) {
                 continue;
             }
 
@@ -296,8 +298,15 @@ class StockReceivingController extends Controller
             $hargaJualLama = (int) $rec->harga_jual;
             $marginLama = (float) $rec->margin;
 
-            // Simple average of old and new purchase prices
-            $hargaBeliAvg = (int) round(($hargaBeliLama + $hargaBeliBaru) / 2);
+            // Weighted average: (stok_lama × harga_beli_lama + qty_masuk × harga_beli_baru) / total.
+            // Fallback ke simple average bila qty tidak dikirim atau nol (perilaku lama).
+            $stokLama = (float) $rec->stok;
+            $qtyMasuk = (float) ($itemData['kuantitas'] ?? 0);
+            if ($qtyMasuk > 0 && ($stokLama + $qtyMasuk) > 0) {
+                $hargaBeliAvg = (int) round((($stokLama * $hargaBeliLama) + ($qtyMasuk * $hargaBeliBaru)) / ($stokLama + $qtyMasuk));
+            } else {
+                $hargaBeliAvg = (int) round(($hargaBeliLama + $hargaBeliBaru) / 2);
+            }
 
             if ($marginLama > 0) {
                 $hargaJualSaran = (int) round($hargaBeliBaru * (1 + $marginLama / 100));
@@ -308,7 +317,7 @@ class StockReceivingController extends Controller
             }
 
             $selisihHargaBeli = $hargaBeliBaru - $hargaBeliLama;
-            $perluAlert = $hargaBeliBaru > $hargaBeliLama;
+            $perluAlert = $hargaBeliBaru !== $hargaBeliLama;
 
             $results[] = [
                 'product_uid' => $product->uid,
@@ -326,7 +335,7 @@ class StockReceivingController extends Controller
         }
 
         return response()->json([
-            'data' => $results
+            'data' => $results,
         ]);
     }
 
@@ -345,12 +354,12 @@ class StockReceivingController extends Controller
         $product = Product::where('barcode', $validated['barcode'])
             ->where('status', '!=', 'archived')
             ->first();
-        if (!$product) {
+        if (! $product) {
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
         $poItemInfo = null;
-        if (!empty($validated['purchase_order_uid'])) {
+        if (! empty($validated['purchase_order_uid'])) {
             $poItem = PurchaseOrderItem::where('purchase_order_uid', $validated['purchase_order_uid'])
                 ->where('product_uid', $product->uid)
                 ->first();

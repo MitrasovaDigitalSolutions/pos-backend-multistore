@@ -296,7 +296,7 @@
                     "required": false,
                     "schema": {
                         "type": "string",
-                        "enum": ["nama", "barcode", "status", "created_at"],
+                        "enum": ["nama", "barcode", "harga_jual", "harga_beli", "stok", "margin", "status", "created_at", "updated_at"],
                         "default": "nama"
                     }
                 },
@@ -330,6 +330,92 @@
                                 "items": {
                                     "$ref": "#/components/schemas/Product"
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/products/sync": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Fast cursor-based sync untuk offline catalog",
+            "description": "Keyset pagination di (updated_at, uid) — tanpa COUNT/OFFSET, halaman dalam tetap O(1). Hanya kolom yang dibutuhkan checkout yang dikirim. Loop: kirim after_ts + after_uid dari response sebelumnya sampai has_more=false. updated_after untuk incremental sync (watermark >=). Access: view_products atau manage_products.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "updated_after",
+                    "in": "query",
+                    "required": false,
+                    "description": "Watermark incremental: hanya produk dengan updated_at >= nilai ini (ISO timestamp).",
+                    "schema": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-08-19T00:00:00+07:00"
+                    }
+                },
+                {
+                    "name": "after_ts",
+                    "in": "query",
+                    "required": false,
+                    "description": "Cursor: updated_at item terakhir halaman sebelumnya (dari next_after_ts).",
+                    "schema": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                {
+                    "name": "after_uid",
+                    "in": "query",
+                    "required": false,
+                    "description": "Cursor: uid item terakhir halaman sebelumnya (dari next_after_uid). Tiebreaker saat updated_at sama.",
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "limit",
+                    "in": "query",
+                    "required": false,
+                    "description": "Maksimum item per halaman. Default 1000, maksimum 2000.",
+                    "schema": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2000,
+                        "default": 1000
+                    }
+                },
+                {
+                    "name": "include_archived",
+                    "in": "query",
+                    "required": false,
+                    "description": "Sertakan produk archived. Default false.",
+                    "schema": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Batch produk + cursor lanjutan.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductSyncResponse"
                             }
                         }
                     }
@@ -711,6 +797,76 @@
             "responses": {
                 "200": {
                     "description": "HTML printable page"
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/unarchive": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "description": "Product UID.",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "00000000-0000-0000-0000-000000000001"
+                }
+            }
+        ],
+        "post": {
+            "tags": [
+                "Products"
+            ],
+            "summary": "Unarchive archived product",
+            "description": "Restore and reactivate an archived product. Access is restricted to users with 'manage_products' permission.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "barcode": {
+                                    "type": "string",
+                                    "description": "Optional new barcode. If omitted, previous archived_barcode is restored.",
+                                    "example": "8991234567890"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Produk berhasil diaktifkan kembali (unarchive).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "$ref": "#/components/schemas/Product"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "description": "Validation error or product not in archived status."
                 }
             }
         }
@@ -1242,6 +1398,9 @@
                                             "min_qty_grosir": {
                                                 "type": "integer",
                                                 "minimum": 0
+                                            },
+                                            "is_grosir": {
+                                                "type": "boolean"
                                             },
                                             "margin": {
                                                 "type": "number"

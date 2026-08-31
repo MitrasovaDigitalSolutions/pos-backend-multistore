@@ -9,12 +9,12 @@ use App\Models\Expense;
 use App\Models\GeneralLedger;
 use App\Models\Member;
 use App\Models\MemberPayment;
+use App\Models\OpeningBalance;
 use App\Models\Product;
 use App\Models\ProductStore;
 use App\Models\PurchaseReturn;
 use App\Models\PurchaseReturnSettlement;
 use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\StockTransferItem;
@@ -22,37 +22,49 @@ use App\Models\Store;
 use App\Models\SupplierPayment;
 use App\Services\LedgerPostingService;
 use App\Support\StoreContext;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class LedgerBackfill extends Command
 {
-    protected $signature = 'ledger:backfill';
+    protected $signature = 'ledger:backfill {--refresh-opening : Hitung ulang saldo awal dari kondisi terkini} {--dry-run : Simulate backfill inside a rolled-back transaction without modifying data}';
 
     protected $description = 'Backfill general_ledger from historical operational transactions';
 
     public function handle(LedgerPostingService $ledger): int
     {
-        // ponytail: enable multistore scope so COA/mapping lookups resolve per-store.
-        // Save/restore original config so tests and caller state are not contaminated.
-        $origMultistore = config('multistore.enabled', false);
-        config(['multistore.enabled' => true]);
+        $isDryRun = (bool) $this->option('dry-run');
 
-        // ponytail: preload all stores; bind StoreContext per-source-model so
-        // COA/mapping resolution uses the correct store scope, but model queries
-        // still return all rows (including null store_uid legacy/test data).
-        $stores = Store::all()->keyBy('uid');
-
-        $this->info('Clearing existing general_ledger...');
-        // ponytail: DELETE can hang indefinitely if another session holds a row lock.
-        // TRUNCATE acquires ACCESS EXCLUSIVE lock — if another transaction holds even
-        // a ROW EXCLUSIVE lock on this table, the TRUNCATE will error after 5s instead
-        // of hanging forever. This surfaces the real problem (stale lock) vs silent hang.
-        if (DB::getDriverName() === 'pgsql') {
-            DB::statement("SET lock_timeout = '5s'");
+        if ($isDryRun) {
+            $this->warn('DRY RUN MODE ENABLED — no changes will be committed to the database.');
+            DB::beginTransaction();
         }
-        DB::table('general_ledger')->truncate();
+
+        try {
+            // ponytail: enable multistore scope so COA/mapping lookups resolve per-store.
+            // Save/restore original config so tests and caller state are not contaminated.
+            $origMultistore = config('multistore.enabled', false);
+            config(['multistore.enabled' => true]);
+
+            // ponytail: preload all stores; bind StoreContext per-source-model so
+            // COA/mapping resolution uses the correct store scope, but model queries
+            // still return all rows (including null store_uid legacy/test data).
+            $stores = Store::all()->keyBy('uid');
+
+            $this->info('Clearing existing general_ledger...');
+            // ponytail: DELETE can hang indefinitely if another session holds a row lock.
+            // TRUNCATE acquires ACCESS EXCLUSIVE lock — if another transaction holds even
+            // a ROW EXCLUSIVE lock on this table, the TRUNCATE will error after 5s instead
+            // of hanging forever. This surfaces the real problem (stale lock) vs silent hang.
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement("SET lock_timeout = '5s'");
+            }
+            if ($isDryRun) {
+                DB::table('general_ledger')->delete();
+            } else {
+                DB::table('general_ledger')->truncate();
+            }
 
         $this->info('Backfilling sales (cash and non-cash)...');
         // ponytail: fetch ALL stores. The BelongsToStore global scope keys on the bound
@@ -60,17 +72,17 @@ class LedgerBackfill extends Command
         // scope here, every chunk after the first would only fetch the last-bound store.
         Sale::withoutGlobalScope('store')->with(['items' => fn ($q) => $q->withoutGlobalScope('store')])
             ->chunkById(500, function ($rows) use ($ledger, $stores) {
-            $lines = [];
-            foreach ($rows as $sale) {
-                $this->scopeToStore($sale->store_uid, $stores);
-                $lines = array_merge($lines, $ledger->saleLines($sale, true));
-            }
-            $ledger->insertLines($lines);
-            foreach ($rows as $sale) {
-                $this->scopeToStore($sale->store_uid, $stores);
-                $ledger->linkReferenceGroup('sale', $sale->uid);
-            }
-        });
+                $lines = [];
+                foreach ($rows as $sale) {
+                    $this->scopeToStore($sale->store_uid, $stores);
+                    $lines = array_merge($lines, $ledger->saleLines($sale, true));
+                }
+                $ledger->insertLines($lines);
+                foreach ($rows as $sale) {
+                    $this->scopeToStore($sale->store_uid, $stores);
+                    $ledger->linkReferenceGroup('sale', $sale->uid);
+                }
+            });
 
         $this->info('Backfilling stock receivings...');
         StockReceiving::withoutGlobalScope('store')->chunkById(500, function ($rows) use ($ledger, $stores) {
@@ -132,17 +144,17 @@ class LedgerBackfill extends Command
         PurchaseReturn::withoutGlobalScope('store')
             ->with(['settlements' => fn ($q) => $q->withoutGlobalScope('store')])
             ->where('status', 'completed')->chunkById(500, function ($rows) use ($ledger, $stores) {
-            $lines = [];
-            foreach ($rows as $return) {
-                $this->scopeToStore($return->store_uid, $stores);
-                $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
-            }
-            $ledger->insertLines($lines);
-            foreach ($rows as $return) {
-                $this->scopeToStore($return->store_uid, $stores);
-                $ledger->linkReferenceGroup('purchase_return', $return->uid);
-            }
-        });
+                $lines = [];
+                foreach ($rows as $return) {
+                    $this->scopeToStore($return->store_uid, $stores);
+                    $lines = array_merge($lines, $ledger->purchaseReturnLines($return, true));
+                }
+                $ledger->insertLines($lines);
+                foreach ($rows as $return) {
+                    $this->scopeToStore($return->store_uid, $stores);
+                    $ledger->linkReferenceGroup('purchase_return', $return->uid);
+                }
+            });
 
         // ponytail: stock movements (adjustment/opname/in-transit transfer + transfer_loss)
         // must post BEFORE opening balances, which derive from GL net.
@@ -162,19 +174,29 @@ class LedgerBackfill extends Command
                 'memberPayment' => fn ($q) => $q->withoutGlobalScope('store'),
             ])
             ->chunkById(500, function ($rows) use ($ledger, $stores) {
-            $lines = [];
-            foreach ($rows as $cash) {
-                $this->scopeToStore($cash->store_uid, $stores);
-                $lines = array_merge($lines, $ledger->cashLedgerLines($cash));
-            }
-            $ledger->insertLines($lines);
-        });
+                $lines = [];
+                foreach ($rows as $cash) {
+                    $this->scopeToStore($cash->store_uid, $stores);
+                    $lines = array_merge($lines, $ledger->cashLedgerLines($cash));
+                }
+                $ledger->insertLines($lines);
+            });
 
         // Opening balances: computed per-store so each store gets its own.
+        // Saldo awal dihitung SEKALI dari kondisi terkini (operationalSnapshots), lalu
+        // dibekukan di tabel opening_balances. Re-backfill biasa hanya repost transaksi
+        // operasional + memakai ulang saldo awal tersimpan — perubahan harga pivot tidak
+        // lagi menggeser neraca. --refresh-opening untuk sengaja menghitung ulang.
         // ponytail: CashLedger is NOT backfilled — its entries are single-sided operational
         // records (debit_manual, cash_out etc) with no opposite accounting entry. The opening
         // balance formula (operational - GL net) already captures the net cash effect of all
         // non-backfilled CashLedger movements.
+        $refreshOpening = (bool) $this->option('refresh-opening');
+        if ($refreshOpening) {
+            $this->info('Refresh opening balances dari kondisi terkini...');
+            OpeningBalance::query()->truncate();
+        }
+
         $totalLinked = 0;
         foreach ($stores as $store) {
             app()->instance(StoreContext::class, new StoreContext($store));
@@ -182,88 +204,34 @@ class LedgerBackfill extends Command
 
             $minDate = GeneralLedger::min('transaction_date');
             $openingDate = $minDate
-                ? \Carbon\Carbon::parse($minDate)->subDay()->toDateString()
+                ? Carbon::parse($minDate)->subDay()->toDateString()
                 : now()->subDay()->toDateString();
 
-            $op = $this->operationalSnapshots();
-            $glNet = GeneralLedger::select('chart_of_account_uid', DB::raw('SUM(debit) as d'), DB::raw('SUM(credit) as c'))
-                ->groupBy('chart_of_account_uid')
-                ->get()
-                ->keyBy('chart_of_account_uid');
+            $stored = OpeningBalance::where('store_uid', $store->uid)->get();
 
-            $coas = ChartOfAccount::all()->keyBy('uid');
-            $openingLines = [];
-            $assetsOp = 0;
-            $liabilitiesOp = 0;
-
-            foreach ($coas as $coa) {
-                if (!array_key_exists($coa->kode, $op)) {
-                    continue;
+            if ($stored->isEmpty()) {
+                // Backfill pertama untuk store ini: hitung saldo awal dari kondisi terkini.
+                $openingLines = $this->computeOpeningLines($openingDate);
+                foreach ($openingLines as $line) {
+                    OpeningBalance::updateOrCreate(
+                        [
+                            'store_uid' => $store->uid,
+                            'chart_of_account_uid' => $line['chart_of_account_uid'],
+                        ],
+                        ['debit' => (int) round($line['debit']), 'credit' => (int) round($line['credit'])]
+                    );
                 }
-                $operational = (float) $op[$coa->kode];
-                $g = $glNet[$coa->uid] ?? null;
-                $glNetAmt = $g
-                    ? ($coa->saldo_normal === 'debit' ? ((float) $g->d - (float) $g->c) : ((float) $g->c - (float) $g->d))
-                    : 0.0;
-                $opening = $operational - $glNetAmt;
-
-                if ($coa->tipe === 'asset') {
-                    $assetsOp += $operational;
-                } elseif ($coa->tipe === 'liability') {
-                    $liabilitiesOp += $operational;
-                }
-
-                if (abs($opening) < 0.01) {
-                    continue;
-                }
-
-                if ($coa->saldo_normal === 'debit') {
-                    $debit = $opening > 0 ? $opening : 0;
-                    $credit = $opening < 0 ? -$opening : 0;
-                } else {
-                    $credit = $opening > 0 ? $opening : 0;
-                    $debit = $opening < 0 ? -$opening : 0;
-                }
-
-                $openingLines[] = [
-                    'chart_of_account_uid' => $coa->uid,
+            } else {
+                // Re-backfill: pakai ulang saldo awal yang sudah dibekukan.
+                $openingLines = $stored->map(fn ($row) => [
+                    'chart_of_account_uid' => $row->chart_of_account_uid,
                     'transaction_date' => $openingDate,
-                    'debit' => $debit,
-                    'credit' => $credit,
+                    'debit' => (float) $row->debit,
+                    'credit' => (float) $row->credit,
                     'reference_type' => 'opening_balance',
                     'reference_uid' => null,
                     'description' => 'Saldo awal',
-                ];
-            }
-
-            // Modal = A - L - profit (the beginning capital the old sheet omitted).
-            $profit = $this->computeProfit();
-            $modal = $assetsOp - $liabilitiesOp - $profit;
-            if (abs($modal) >= 0.01) {
-                $modalCoa = ChartOfAccount::where('kode', '3-1000')->firstOrFail();
-                $openingLines[] = [
-                    'chart_of_account_uid' => $modalCoa->uid,
-                    'transaction_date' => $openingDate,
-                    'debit' => $modal < 0 ? -$modal : 0,
-                    'credit' => $modal > 0 ? $modal : 0,
-                    'reference_type' => 'opening_balance',
-                    'reference_uid' => null,
-                    'description' => 'Modal',
-                ];
-            }
-
-            // ponytail: operational snapshots come from different source tables, causing a tiny
-            // formula discrepancy (~0.001%). Adjust modal so opening_balance debits == credits.
-            $totalDebit = array_sum(array_column($openingLines, 'debit'));
-            $totalCredit = array_sum(array_column($openingLines, 'credit'));
-            $diff = round($totalDebit - $totalCredit, 2);
-            if (abs($diff) >= 0.01) {
-                $lastIdx = count($openingLines) - 1;
-                if ($diff > 0) {
-                    $openingLines[$lastIdx]['credit'] = round($openingLines[$lastIdx]['credit'] + $diff, 2);
-                } else {
-                    $openingLines[$lastIdx]['debit'] = round($openingLines[$lastIdx]['debit'] + abs($diff), 2);
-                }
+                ])->all();
             }
 
             $ledger->insertLines($openingLines);
@@ -272,7 +240,7 @@ class LedgerBackfill extends Command
             // opening_balance (reference_uid=NULL) and cash_ledger void rows.
             $storeLinked = $ledger->linkPending();
             $totalLinked += $storeLinked;
-            $this->info("    Opening: {$openingDate}, profit: {$profit}, modal: {$modal}, linked: {$storeLinked}");
+            $this->info("    Opening: {$openingDate}, lines: ".count($openingLines).", linked: {$storeLinked}");
         }
 
         $this->info("Done. {$totalLinked} total linked.");
@@ -381,7 +349,21 @@ class LedgerBackfill extends Command
         config(['multistore.enabled' => $origMultistore]);
         app()->forgetInstance(StoreContext::class);
 
+        if ($isDryRun) {
+            $totalGlRows = DB::table('general_ledger')->count();
+            $this->warn("DRY RUN: Completed simulation with {$totalGlRows} GL entries generated.");
+            DB::rollBack();
+            $this->info('Database rolled back successfully. No permanent changes made.');
+        }
+
         return self::SUCCESS;
+    } catch (\Throwable $e) {
+        if ($isDryRun) {
+            DB::rollBack();
+        }
+        $this->error('Backfill failed: ' . $e->getMessage());
+        throw $e;
+    }
     }
 
     // ponytail: backfill GL for stock movements (adjustment/opname + in-transit transfer
@@ -395,7 +377,7 @@ class LedgerBackfill extends Command
         $stores = Store::all()->keyBy('uid');
 
         $created = 0;
-        StockTransferItem::withoutGlobalScope('store')->whereNotNull('return_validated_at')
+        StockTransferItem::withoutGlobalScope('store')->whereNotNull('validated_at')
             ->whereColumn('kuantitas_diterima', '<', 'kuantitas')
             ->chunkById(500, function ($items) use (&$created) {
                 foreach ($items as $item) {
@@ -404,7 +386,7 @@ class LedgerBackfill extends Command
                         continue;
                     }
                     $transfer = $item->transfer;
-                    if (!$transfer) {
+                    if (! $transfer) {
                         continue;
                     }
                     $exists = StockMovement::withoutGlobalScope('store')->where('referensi_uid', $transfer->uid)
@@ -458,6 +440,97 @@ class LedgerBackfill extends Command
         } else {
             app()->forgetInstance(StoreContext::class);
         }
+    }
+
+    /**
+     * Hitung baris opening balance per store dari kondisi terkini:
+     * opening = operational snapshot − GL net (agar saldo hari ini = opening + GL).
+     * Termasuk Modal (3-1000) = A − L − profit, plus penyesuaian selisih pembulatan.
+     */
+    private function computeOpeningLines(string $openingDate): array
+    {
+        $op = $this->operationalSnapshots();
+        $glNet = GeneralLedger::select('chart_of_account_uid', DB::raw('SUM(debit) as d'), DB::raw('SUM(credit) as c'))
+            ->groupBy('chart_of_account_uid')
+            ->get()
+            ->keyBy('chart_of_account_uid');
+
+        $coas = ChartOfAccount::all()->keyBy('uid');
+        $openingLines = [];
+        $assetsOp = 0;
+        $liabilitiesOp = 0;
+
+        foreach ($coas as $coa) {
+            if (! array_key_exists($coa->kode, $op)) {
+                continue;
+            }
+            $operational = (float) $op[$coa->kode];
+            $g = $glNet[$coa->uid] ?? null;
+            $glNetAmt = $g
+                ? ($coa->saldo_normal === 'debit' ? ((float) $g->d - (float) $g->c) : ((float) $g->c - (float) $g->d))
+                : 0.0;
+            $opening = $operational - $glNetAmt;
+
+            if ($coa->tipe === 'asset') {
+                $assetsOp += $operational;
+            } elseif ($coa->tipe === 'liability') {
+                $liabilitiesOp += $operational;
+            }
+
+            if (abs($opening) < 0.01) {
+                continue;
+            }
+
+            if ($coa->saldo_normal === 'debit') {
+                $debit = $opening > 0 ? $opening : 0;
+                $credit = $opening < 0 ? -$opening : 0;
+            } else {
+                $credit = $opening > 0 ? $opening : 0;
+                $debit = $opening < 0 ? -$opening : 0;
+            }
+
+            $openingLines[] = [
+                'chart_of_account_uid' => $coa->uid,
+                'transaction_date' => $openingDate,
+                'debit' => $debit,
+                'credit' => $credit,
+                'reference_type' => 'opening_balance',
+                'reference_uid' => null,
+                'description' => 'Saldo awal',
+            ];
+        }
+
+        // Modal = A - L - profit (the beginning capital the old sheet omitted).
+        $profit = $this->computeProfit();
+        $modal = $assetsOp - $liabilitiesOp - $profit;
+        if (abs($modal) >= 0.01) {
+            $modalCoa = ChartOfAccount::where('kode', '3-1000')->firstOrFail();
+            $openingLines[] = [
+                'chart_of_account_uid' => $modalCoa->uid,
+                'transaction_date' => $openingDate,
+                'debit' => $modal < 0 ? -$modal : 0,
+                'credit' => $modal > 0 ? $modal : 0,
+                'reference_type' => 'opening_balance',
+                'reference_uid' => null,
+                'description' => 'Modal',
+            ];
+        }
+
+        // ponytail: operational snapshots come from different source tables, causing a tiny
+        // formula discrepancy (~0.001%). Adjust modal so opening_balance debits == credits.
+        $totalDebit = array_sum(array_column($openingLines, 'debit'));
+        $totalCredit = array_sum(array_column($openingLines, 'credit'));
+        $diff = round($totalDebit - $totalCredit, 2);
+        if (abs($diff) >= 0.01) {
+            $lastIdx = count($openingLines) - 1;
+            if ($diff > 0) {
+                $openingLines[$lastIdx]['credit'] = round($openingLines[$lastIdx]['credit'] + $diff, 2);
+            } else {
+                $openingLines[$lastIdx]['debit'] = round($openingLines[$lastIdx]['debit'] + abs($diff), 2);
+            }
+        }
+
+        return $openingLines;
     }
 
     // ponytail: mirror the original BalanceSheetService operational formulas exactly
@@ -522,7 +595,7 @@ class LedgerBackfill extends Command
         $profit = 0.0;
         foreach (ChartOfAccount::all() as $coa) {
             $g = $rows[$coa->uid] ?? null;
-            if (!$g) {
+            if (! $g) {
                 continue;
             }
             $d = (float) $g->d;

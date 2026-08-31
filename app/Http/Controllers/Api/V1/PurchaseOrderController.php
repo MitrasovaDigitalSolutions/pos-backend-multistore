@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\PurchaseOrderRequest;
 use App\Http\Requests\PurchaseOrderBulkRequest;
-use App\Models\PurchaseOrder;
+use App\Http\Requests\PurchaseOrderRequest;
 use App\Models\ActivityLog;
+use App\Models\PurchaseOrder;
 use App\Models\StockReceiving;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
@@ -37,14 +37,14 @@ class PurchaseOrderController extends Controller
         }
 
         $search = $request->input('search') ?? $request->input('q');
-        if (!empty($search)) {
+        if (! empty($search)) {
             $keyword = (string) $search;
             $query->where(function ($q) use ($keyword) {
                 $q->where('nomor_po', 'ilike', "%{$keyword}%")
-                  ->orWhere('supplier_name', 'ilike', "%{$keyword}%")
-                  ->orWhereHas('supplier', function ($supQuery) use ($keyword) {
-                      $supQuery->where('nama', 'ilike', "%{$keyword}%");
-                  });
+                    ->orWhere('supplier_name', 'ilike', "%{$keyword}%")
+                    ->orWhereHas('supplier', function ($supQuery) use ($keyword) {
+                        $supQuery->where('nama', 'ilike', "%{$keyword}%");
+                    });
             });
         }
 
@@ -119,14 +119,19 @@ class PurchaseOrderController extends Controller
                 'user_uid' => $request->user()->uid,
             ]);
 
-            foreach ($validated['items'] as $itemData) {
-                $po->items()->create([
-                    'product_uid' => $itemData['product_uid'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'kuantitas_diterima' => 0,
-                    'harga_estimasi' => $itemData['harga_estimasi'],
-                ]);
-            }
+            $now = now();
+            $rows = collect($validated['items'])->map(fn ($itemData) => [
+                'uid' => (string) Str::uuid(),
+                'store_uid' => StoreContext::uid(),
+                'purchase_order_uid' => $po->uid,
+                'product_uid' => $itemData['product_uid'],
+                'kuantitas' => $itemData['kuantitas'],
+                'kuantitas_diterima' => 0,
+                'harga_estimasi' => $itemData['harga_estimasi'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+            $po->items()->insert($rows);
 
             return $po->load(['items.product', 'user', 'supplier']);
         });
@@ -145,7 +150,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::with(['items.product', 'user', 'supplier'])->find($purchase_order_uid);
 
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -162,7 +167,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::find($purchase_order_uid);
 
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -199,7 +204,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::find($purchase_order_uid);
 
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -226,14 +231,19 @@ class PurchaseOrderController extends Controller
             $po->update(['nilai_estimasi' => $nilaiEstimasi]);
             $po->items()->delete();
 
-            foreach ($validated['items'] as $itemData) {
-                $po->items()->create([
-                    'product_uid' => $itemData['product_uid'],
-                    'kuantitas' => $itemData['kuantitas'],
-                    'kuantitas_diterima' => 0,
-                    'harga_estimasi' => $itemData['harga_estimasi'],
-                ]);
-            }
+            $now = now();
+            $rows = collect($validated['items'])->map(fn ($itemData) => [
+                'uid' => (string) Str::uuid(),
+                'store_uid' => StoreContext::uid(),
+                'purchase_order_uid' => $po->uid,
+                'product_uid' => $itemData['product_uid'],
+                'kuantitas' => $itemData['kuantitas'],
+                'kuantitas_diterima' => 0,
+                'harga_estimasi' => $itemData['harga_estimasi'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+            $po->items()->insert($rows);
 
             return $po->load(['items.product', 'user', 'supplier']);
         });
@@ -252,7 +262,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::find($purchase_order_uid);
 
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -284,7 +294,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::find($purchase_order_uid);
 
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -314,7 +324,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::find($purchase_order_uid);
 
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -363,7 +373,7 @@ class PurchaseOrderController extends Controller
     public function receivings(string $purchase_order_uid): JsonResponse
     {
         $po = PurchaseOrder::find($purchase_order_uid);
-        if (!$po) {
+        if (! $po) {
             return response()->json(['message' => 'Purchase Order tidak ditemukan.'], 404);
         }
 
@@ -378,10 +388,9 @@ class PurchaseOrderController extends Controller
     private function generateNomorPo(): string
     {
         do {
-            $number = 'PO-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
+            $number = 'PO-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         } while (PurchaseOrder::withoutGlobalScopes()->where('nomor_po', $number)->exists());
 
         return $number;
     }
 }
-

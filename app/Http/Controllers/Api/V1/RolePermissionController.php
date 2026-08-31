@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class RolePermissionController extends Controller
@@ -18,6 +18,7 @@ class RolePermissionController extends Controller
     public function indexRoles(): JsonResponse
     {
         $roles = Role::with('permissions')->get();
+
         return $this->responseSuccess($roles, 'Daftar role dan permission berhasil dimuat.');
     }
 
@@ -27,6 +28,7 @@ class RolePermissionController extends Controller
     public function indexPermissions(): JsonResponse
     {
         $permissions = Permission::all();
+
         return $this->responseSuccess($permissions, 'Daftar permission berhasil dimuat.');
     }
 
@@ -40,10 +42,10 @@ class RolePermissionController extends Controller
             ? Role::find($roleIdOrName)
             : Role::where('name', $roleIdOrName)->first();
 
-        if (!$role) {
+        if (! $role) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Role tidak ditemukan.'
+                'message' => 'Role tidak ditemukan.',
             ], 404);
         }
 
@@ -51,7 +53,7 @@ class RolePermissionController extends Controller
         $request->validate([
             'permission' => 'required_without:permissions|string',
             'permissions' => 'nullable|array',
-            'permissions.*' => 'string'
+            'permissions.*' => 'string',
         ]);
 
         $permissionNames = [];
@@ -62,12 +64,19 @@ class RolePermissionController extends Controller
         }
 
         $resolvedPermissions = [];
+
+        // ponytail: resolve semua nama sekali (1 query), hindari lookup per nama.
+        $permissionsByKey = Permission::where('guard_name', $role->guard_name)
+            ->whereIn('name', $permissionNames)
+            ->get()
+            ->keyBy('name');
+
         foreach ($permissionNames as $name) {
-            $permission = Permission::where('name', $name)->where('guard_name', $role->guard_name)->first();
-            if (!$permission) {
+            $permission = $permissionsByKey->get($name);
+            if (! $permission) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => "Permission '{$name}' tidak ditemukan."
+                    'message' => "Permission '{$name}' tidak ditemukan.",
                 ], 404);
             }
             $resolvedPermissions[] = $permission;
@@ -75,9 +84,9 @@ class RolePermissionController extends Controller
 
         // Assign/give permissions
         foreach ($resolvedPermissions as $perm) {
-            if (!$role->hasPermissionTo($perm)) {
+            if (! $role->hasPermissionTo($perm)) {
                 $role->givePermissionTo($perm);
-                
+
                 ActivityLog::log(
                     'assign_permission',
                     "Permission '{$perm->name}' was assigned to role '{$role->name}'.",
@@ -106,10 +115,10 @@ class RolePermissionController extends Controller
             ? Role::find($roleIdOrName)
             : Role::where('name', $roleIdOrName)->first();
 
-        if (!$role) {
+        if (! $role) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Role tidak ditemukan.'
+                'message' => 'Role tidak ditemukan.',
             ], 404);
         }
 
@@ -118,18 +127,18 @@ class RolePermissionController extends Controller
             ? Permission::find($permissionIdOrName)
             : Permission::where('name', $permissionIdOrName)->where('guard_name', $role->guard_name)->first();
 
-        if (!$permission) {
+        if (! $permission) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Permission tidak ditemukan.'
+                'message' => 'Permission tidak ditemukan.',
             ], 404);
         }
 
         // Check if role has the permission
-        if (!$role->hasPermissionTo($permission)) {
+        if (! $role->hasPermissionTo($permission)) {
             return response()->json([
                 'status' => 'error',
-                'message' => "Role '{$role->name}' tidak memiliki permission '{$permission->name}'."
+                'message' => "Role '{$role->name}' tidak memiliki permission '{$permission->name}'.",
             ], 400);
         }
 

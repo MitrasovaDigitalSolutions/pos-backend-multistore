@@ -9,6 +9,7 @@ use App\Models\Member;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Models\User;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -121,10 +122,10 @@ class SaleService
                 'offline_id' => $validated['offline_id'] ?? null,
             ]);
 
-            if (!empty($validated['created_at'])) {
+            if (! empty($validated['created_at'])) {
                 $transaction->created_at = $validated['created_at'];
             }
-            if (!empty($validated['updated_at'])) {
+            if (! empty($validated['updated_at'])) {
                 $transaction->updated_at = $validated['updated_at'];
             }
 
@@ -132,17 +133,25 @@ class SaleService
 
             // Add items
             $debugItems = [];
+
+            // ponytail: prefetch semua produk (by uid / by barcode) sekali, eager load
+            // pivot store supaya storeRecord() di dalam loop tidak query per item.
+            $prefetch = Product::with('productStores')->where(function ($q) use ($validated) {
+                $q->whereIn('uid', collect($validated['items'])->pluck('product_uid')->filter()->all());
+                $q->orWhereIn('barcode', collect($validated['items'])->pluck('barcode')->filter()->all());
+            })->get();
+            $productsByUid = $prefetch->keyBy('uid');
+            $productsByBarcode = $prefetch->where('status', '!=', 'archived')->keyBy('barcode');
+
             foreach ($validated['items'] as $itemData) {
                 $product = null;
-                if (!empty($itemData['product_uid'])) {
-                    $product = Product::find($itemData['product_uid']);
-                } elseif (!empty($itemData['barcode'])) {
-                    $product = Product::where('barcode', $itemData['barcode'])
-                        ->where('status', '!=', 'archived')
-                        ->first();
+                if (! empty($itemData['product_uid'])) {
+                    $product = $productsByUid->get($itemData['product_uid']);
+                } elseif (! empty($itemData['barcode'])) {
+                    $product = $productsByBarcode->get($itemData['barcode']);
                 }
 
-                if (!$product) {
+                if (! $product) {
                     throw ValidationException::withMessages([
                         'items' => ['Produk tidak ditemukan.'],
                     ]);
@@ -155,7 +164,7 @@ class SaleService
                 }
 
                 // If the frontend tries to send a price for a NON-JASA item, block it immediately!
-                if (!$product->is_jasa && isset($itemData['harga_satuan'])) {
+                if (! $product->is_jasa && isset($itemData['harga_satuan'])) {
                     throw ValidationException::withMessages([
                         'items' => ["Produk {$product->nama} bukan jasa. Harga tidak dapat diubah secara manual."],
                     ]);
@@ -179,7 +188,7 @@ class SaleService
                 $minQtyGrosir = 0;
                 $hargaGrosir = 0;
                 $grosirAktif = false;
-                if (!$product->is_jasa) {
+                if (! $product->is_jasa) {
                     $isGrosirEnabled = (bool) ($ps->is_grosir ?? $product->is_grosir ?? false);
                     $minQtyGrosir = (int) ($ps?->min_qty_grosir ?? $product->min_qty_grosir);
                     $hargaGrosir = (int) ($ps?->harga_grosir ?? $product->harga_grosir);
@@ -205,14 +214,14 @@ class SaleService
 
                 // Debug: rincian per barang (untuk error nominal bayar kurang)
                 $debugItems[] = [
-                    'produk'       => $product->nama,
-                    'qty'          => $qty,
+                    'produk' => $product->nama,
+                    'qty' => $qty,
                     'harga_satuan' => $hargaSatuan,
-                    'subtotal'     => $subtotal,
+                    'subtotal' => $subtotal,
                     'min_qty_grosir' => $minQtyGrosir,
-                    'harga_grosir'   => $hargaGrosir,
-                    'grosir_aktif'   => $grosirAktif,
-                    'diskon_item'    => $diskonItem ?? 0,
+                    'harga_grosir' => $hargaGrosir,
+                    'grosir_aktif' => $grosirAktif,
+                    'diskon_item' => $diskonItem ?? 0,
                 ];
             }
 
@@ -257,12 +266,12 @@ class SaleService
                     throw ValidationException::withMessages([
                         'cash_received' => ['Nominal bayar kurang dari total transaksi.'],
                         'debug' => [
-                            'total'      => $total,
-                            'subtotal'   => $transaction->subtotal,
-                            'pajak'      => $transaction->pajak,
-                            'diskon'     => $transaction->diskon,
+                            'total' => $total,
+                            'subtotal' => $transaction->subtotal,
+                            'pajak' => $transaction->pajak,
+                            'diskon' => $transaction->diskon,
                             'nominal_dibayar' => $cashReceived,
-                            'items'      => $debugItems,
+                            'items' => $debugItems,
                         ],
                     ]);
                 }
@@ -283,7 +292,7 @@ class SaleService
                 ];
 
                 $logAction = 'checkout_cash';
-                $logMessage = "Transaction #{$transaction->uid} was paid using Cash. Received: Rp " . number_format($cashReceived, 0, ',', '.') . ", Change: Rp " . number_format($kembalian, 0, ',', '.');
+                $logMessage = "Transaction #{$transaction->uid} was paid using Cash. Received: Rp ".number_format($cashReceived, 0, ',', '.').', Change: Rp '.number_format($kembalian, 0, ',', '.');
             } elseif ($metode === 'card') {
                 $memberId = $validated['member_uid'] ?? null;
 
@@ -303,7 +312,7 @@ class SaleService
                     ?? $validated['reference_number']
                     ?? data_get($validated, 'card_details.referensi_edc')
                     ?? data_get($validated, 'card_details.reference_number')
-                    ?? ('EDC-' . now()->timestamp);
+                    ?? ('EDC-'.now()->timestamp);
 
                 $jenisKartu = $jenisKartu === 'credit' ? 'kredit' : $jenisKartu;
 
@@ -389,7 +398,7 @@ class SaleService
                     ?? data_get($validated, 'card_details.reference_number')
                     ?? data_get($validated, 'split_details.referensi_edc')
                     ?? data_get($validated, 'split_details.reference_number')
-                    ?? ('EDC-' . now()->timestamp);
+                    ?? ('EDC-'.now()->timestamp);
 
                 $jenisKartu = $jenisKartu === 'credit' ? 'kredit' : $jenisKartu;
 
@@ -510,7 +519,7 @@ class SaleService
                         ?? data_get($validated, 'card_details.reference_number')
                         ?? data_get($validated, 'debt_details.referensi_edc')
                         ?? data_get($validated, 'debt_details.reference_number')
-                        ?? ('EDC-' . now()->timestamp);
+                        ?? ('EDC-'.now()->timestamp);
 
                     $jenisKartu = $jenisKartu === 'credit' ? 'kredit' : $jenisKartu;
                 }
@@ -536,7 +545,7 @@ class SaleService
 
             $transaction->update($paymentDetails);
 
-            $finalTrx = $transaction->fresh(['items.product', 'user','member']);
+            $finalTrx = $transaction->fresh(['items.product', 'user', 'member']);
             ActivityLog::log($logAction, $logMessage, $finalTrx, [
                 'total' => $finalTrx->total,
                 'nominal_bayar' => $finalTrx->nominal_bayar,
@@ -559,7 +568,7 @@ class SaleService
     private function allocateConsignment(Sale $transaction): void
     {
         $storeUid = $transaction->store_uid;
-        if (!$storeUid) {
+        if (! $storeUid) {
             return;
         }
 
@@ -568,27 +577,33 @@ class SaleService
             return;
         }
 
+        $productUids = $items->pluck('product_uid')->unique()->all();
+
+        // ponytail: prefetch semua sesi konsinyasi terbuka utk produk2 ini (1 query),
+        // alokasi di memori per item, hindari query per item di dalam loop.
+        $openItemsByProduct = ConsignmentReceivingItem::query()
+            ->whereIn('product_uid', $productUids)
+            ->whereHas('receiving', function ($q) use ($storeUid) {
+                $q->where('store_uid', $storeUid)->where('status', 'completed');
+            })
+            ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
+            ->orderBy('created_at')
+            ->lockForUpdate()
+            ->get()
+            ->groupBy('product_uid');
+
         foreach ($items as $saleItem) {
             if ($saleItem->consignment_receiving_item_uid) {
                 continue;
             }
 
             $product = $saleItem->product;
-            if (!$product || $product->is_jasa) {
+            if (! $product || $product->is_jasa) {
                 continue;
             }
 
             // Sesi terbuka = receiving status completed, item masih punya sisa.
-            // ponytail: lockForUpdate mencegah dua sale bersamaan double-alokasi.
-            $openItems = ConsignmentReceivingItem::query()
-                ->where('product_uid', $product->uid)
-                ->whereHas('receiving', function ($q) use ($storeUid) {
-                    $q->where('store_uid', $storeUid)->where('status', 'completed');
-                })
-                ->whereRaw('(kuantitas - qty_terjual - qty_diretur) > 0')
-                ->orderBy('created_at')
-                ->lockForUpdate()
-                ->get();
+            $openItems = $openItemsByProduct->get($product->uid, collect());
 
             if ($openItems->isEmpty()) {
                 continue;
@@ -626,7 +641,7 @@ class SaleService
 
     private function getActiveSessionId($user): ?string
     {
-        /** @var \App\Models\User|null $user */
+        /** @var User|null $user */
         $authUser = request()->user();
         $userUid = $user ? $user->uid : ($authUser ? $authUser->uid : null);
         $session = CashDrawerSession::query()
@@ -647,10 +662,17 @@ class SaleService
 
         $storeUid = $transaction->store_uid;
 
-        foreach ($transaction->items as $item) {
-            $product = Product::where('uid', $item->product_uid)->lockForUpdate()->first();
+        $productUids = $transaction->items->pluck('product_uid')->unique()->all();
+        $products = Product::with('productStores')
+            ->whereIn('uid', $productUids)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('uid');
 
-            if (!$product) {
+        foreach ($transaction->items as $item) {
+            $product = $products->get($item->product_uid);
+
+            if (! $product) {
                 throw ValidationException::withMessages([
                     'items' => ["Produk {$item->nama_produk} tidak ditemukan."],
                 ]);
@@ -684,7 +706,7 @@ class SaleService
                 'stok_sesudah' => $stokSesudah,
                 'referensi_uid' => $transaction->uid,
                 'referensi_tipe' => 'sale',
-                'alasan' => 'Transaksi penjualan ' . $transaction->nomor_transaksi,
+                'alasan' => 'Transaksi penjualan '.$transaction->nomor_transaksi,
                 'user_uid' => $user->uid,
             ]);
         }
@@ -702,7 +724,7 @@ class SaleService
             ->lockForUpdate()
             ->first();
 
-        if (!$session) {
+        if (! $session) {
             return null;
         }
 
@@ -720,7 +742,7 @@ class SaleService
             $balanceBefore,
             $balanceAfter,
             $user,
-            'Pembayaran tunai transaksi ' . $transaction->nomor_transaksi,
+            'Pembayaran tunai transaksi '.$transaction->nomor_transaksi,
             $transaction->uid,
             'sale'
         );
@@ -766,7 +788,7 @@ class SaleService
     private function generateTransactionNumber(): string
     {
         do {
-            $number = 'TRX-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5));
+            $number = 'TRX-'.now()->format('Ymd').'-'.strtoupper(Str::random(5));
         } while (Sale::withoutGlobalScopes()->where('nomor_transaksi', $number)->exists());
 
         return $number;
@@ -786,4 +808,3 @@ class SaleService
         ], $code);
     }
 }
-

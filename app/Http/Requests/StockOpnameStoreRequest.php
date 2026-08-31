@@ -22,6 +22,8 @@ class StockOpnameStoreRequest extends FormRequest
                 \Illuminate\Validation\Rule::exists('products', 'uid')->where('is_jasa', 0)
             ],
             'items.*.stok_fisik' => ['required_with:items', 'numeric', 'min:0'],
+            'items.*.brand_uid' => ['nullable', 'string', \Illuminate\Validation\Rule::exists('brands', 'uid')],
+            'items.*.category_uid' => ['nullable', 'string', \Illuminate\Validation\Rule::exists('categories', 'uid')],
             'items.*.alasan' => ['nullable', 'string', 'max:1000'],
         ];
     }

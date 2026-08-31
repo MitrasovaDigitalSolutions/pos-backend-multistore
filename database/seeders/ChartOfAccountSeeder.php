@@ -42,7 +42,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '3-0000', 'nama' => 'EKUITAS', 'tipe' => 'equity', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '3-1000', 'nama' => 'Modal', 'tipe' => 'equity', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '3-1100', 'nama' => 'Prive', 'tipe' => 'equity', 'saldo_normal' => 'debit', 'parent_uid' => null],
-            ['kode' => '3-1200', 'nama' => 'Laba Ditahan', 'tipe' => 'equity', 'saldo_normal' => 'kredit', 'parent_uid' => null],
+            ['kode' => '3-1200', 'nama' => 'SHU Tahun Lalu', 'tipe' => 'equity', 'saldo_normal' => 'kredit', 'parent_uid' => null],
             ['kode' => '3-1300', 'nama' => 'Ikhtisar Laba Rugi', 'tipe' => 'equity', 'saldo_normal' => 'kredit', 'parent_uid' => null],
 
             // PENDAPATAN (Revenue)

@@ -70,6 +70,7 @@ class InventoryManagementTest extends TestCase
         $this->product = Product::create([
             'nama' => 'Beras Pandan Wangi 5kg',
             'merek' => 'Cianjur',
+            'barcode' => '89912345678',
             'stok' => 10,
             'harga' => 75000,
         ]);
@@ -289,12 +290,17 @@ class InventoryManagementTest extends TestCase
         $this->assertEquals(10, $this->product->fresh()->stok);
         $this->assertDatabaseMissing('stock_movements', ['tipe' => 'opname']);
 
-        // 3. Update items via the dedicated items endpoint
+        $newBrand = \App\Models\Brand::create(['nama' => 'Brand Baru']);
+        $newCategory = \App\Models\Category::create(['nama' => 'Kategori Baru']);
+
+        // 3. Update items via the dedicated items endpoint (including brand and category update)
         $response = $this->actingAs($this->managerUser, 'sanctum')
             ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
                 'items' => [
                     [
                         'product_uid' => $this->product->uid,
+                        'brand_uid' => $newBrand->uid,
+                        'category_uid' => $newCategory->uid,
                         'stok_fisik' => 12, // Physical has 12 items (discrepancy of +2)
                         'alasan' => 'Selisih temuan di rak',
                     ]
@@ -302,7 +308,9 @@ class InventoryManagementTest extends TestCase
             ]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.items.0.stok_fisik', 12);
+            ->assertJsonPath('data.items.0.stok_fisik', 12)
+            ->assertJsonPath('data.items.0.brand_uid', $newBrand->uid)
+            ->assertJsonPath('data.items.0.category_uid', $newCategory->uid);
 
         // 4. Finalize the stock opname (returns 202 as it's processed in background)
         $response = $this->actingAs($this->managerUser, 'sanctum')
@@ -322,8 +330,11 @@ class InventoryManagementTest extends TestCase
             ->assertJsonPath('data.total_items', 1)
             ->assertJsonPath('data.processed_items', 1);
 
-        // Confirm stock IS updated to physical stock (12)
-        $this->assertEquals(12, $this->product->fresh()->stok);
+        // Confirm stock IS updated to physical stock (12), along with brand and category
+        $freshProduct = $this->product->fresh();
+        $this->assertEquals(12, $freshProduct->stok);
+        $this->assertEquals($newBrand->uid, $freshProduct->brand_uid);
+        $this->assertEquals($newCategory->uid, $freshProduct->category_uid);
 
         // Verify stock movement log is created for the discrepancy (+2)
         $this->assertDatabaseHas('stock_movements', [
@@ -336,6 +347,121 @@ class InventoryManagementTest extends TestCase
             'referensi_tipe' => 'opname',
             'user_uid' => $this->managerUser->uid,
         ]);
+    }
+
+    public function test_stock_opname_server_driven_scan_filter_and_item_mutations(): void
+    {
+        // 1. Create a draft stock opname
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname', [
+                'catatan' => 'Opname Direct Scan Test',
+            ]);
+        $response->assertStatus(201);
+        $opnameId = $response->json('data.uid');
+
+        // Create secondary product
+        $prod2 = \App\Models\Product::create([
+            'nama' => 'Minyak Goreng 2L',
+            'merek' => 'Sania',
+            'barcode' => '89999990001',
+            'stok' => 20,
+            'harga' => 35000,
+            'is_jasa' => 0,
+        ]);
+        if (\App\Support\StoreContext::enabled() && \App\Support\StoreContext::uid()) {
+            \App\Models\ProductStore::create([
+                'store_uid' => \App\Support\StoreContext::uid(),
+                'product_uid' => $prod2->uid,
+                'stok' => 20,
+            ]);
+        }
+
+        // 2. Direct Scan product 1 (barcode from this->product) -> should create with stok_fisik=1
+        $scanRes1 = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/scan", [
+                'barcode' => $this->product->barcode,
+            ]);
+        $scanRes1->assertStatus(200)
+            ->assertJsonPath('data.product_uid', $this->product->uid)
+            ->assertJsonPath('data.stok_fisik', 1);
+
+        $item1Uid = $scanRes1->json('data.uid');
+
+        // 3. Scan product 1 again -> should increment stok_fisik to 2
+        $scanRes2 = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/scan", [
+                'barcode' => $this->product->barcode,
+            ]);
+        $scanRes2->assertStatus(200)
+            ->assertJsonPath('data.stok_fisik', 2)
+            ->assertJsonPath('data.selisih', -8); // 2 - 10 = -8
+
+        // 4. Scan product 2 with explicit quantity 25
+        $scanRes3 = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/{$opnameId}/scan", [
+                'barcode' => $prod2->barcode,
+                'stok_fisik' => 25,
+            ]);
+        $scanRes3->assertStatus(200)
+            ->assertJsonPath('data.stok_fisik', 25)
+            ->assertJsonPath('data.selisih', 5); // 25 - 20 = 5
+
+        $item2Uid = $scanRes3->json('data.uid');
+
+        // 5. Query showItems with summary and filters
+        $itemsRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items");
+        $itemsRes->assertStatus(200)
+            ->assertJsonPath('summary.total_count', 2)
+            ->assertJsonPath('summary.positive_count', 1)
+            ->assertJsonPath('summary.negative_count', 1)
+            ->assertJsonPath('summary.match_count', 0);
+
+        // Filter: only positive discrepancy (selisih > 0)
+        $diffPlusRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items?filter_selisih=plus");
+        $diffPlusRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.product_uid', $prod2->uid);
+
+        // Search: 'Minyak'
+        $searchRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items?search=Minyak");
+        $searchRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.nama', 'Minyak Goreng 2L');
+
+        // 6. Update single item row
+        $patchRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->patchJson("/api/v1/inventory/opname/{$opnameId}/items/{$item1Uid}", [
+                'stok_fisik' => 10,
+                'alasan' => 'Sudah dicek ulang rak belakang',
+            ]);
+        $patchRes->assertStatus(200)
+            ->assertJsonPath('data.stok_fisik', 10)
+            ->assertJsonPath('data.selisih', 0)
+            ->assertJsonPath('data.alasan', 'Sudah dicek ulang rak belakang');
+
+        // Verify summary updated
+        $itemsResUpdated = $this->actingAs($this->managerUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opnameId}/items");
+        $itemsResUpdated->assertStatus(200)
+            ->assertJsonPath('summary.match_count', 1)
+            ->assertJsonPath('summary.negative_count', 0);
+
+        // 7. Delete single item row
+        $delItemRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/inventory/opname/{$opnameId}/items/{$item1Uid}");
+        $delItemRes->assertStatus(200);
+
+        $this->assertDatabaseMissing('stock_opname_items', ['uid' => $item1Uid]);
+
+        // 8. Clear all items
+        $clearRes = $this->actingAs($this->managerUser, 'sanctum')
+            ->deleteJson("/api/v1/inventory/opname/{$opnameId}/items");
+        $clearRes->assertStatus(200);
+
+        $this->assertDatabaseMissing('stock_opname_items', ['stock_opname_uid' => $opnameId]);
     }
 
     public function test_stock_opname_cannot_be_modified_or_deleted_after_finalization(): void
@@ -524,7 +650,17 @@ class InventoryManagementTest extends TestCase
             ->assertJsonPath('meta.total', 3)
             ->assertJsonPath('meta.per_page', 2)
             ->assertJsonPath('meta.current_page', 1)
-            ->assertJsonCount(2, 'data'); // Page 1 has 2 items
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.nama', 'Product 1')
+            ->assertJsonPath('data.1.nama', 'Product 2');
+
+        // Test sorting explicit DESC
+        $descResponse = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}/items?sort_by=nama&sort_order=desc");
+        $descResponse->assertStatus(200)
+            ->assertJsonPath('data.0.nama', 'Product 3')
+            ->assertJsonPath('data.1.nama', 'Product 2')
+            ->assertJsonPath('data.2.nama', 'Product 1');
 
         // 4. Call items endpoint for Page 2
         $response = $this->actingAs($this->supervisorUser, 'sanctum')
@@ -533,6 +669,35 @@ class InventoryManagementTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('meta.current_page', 2)
             ->assertJsonCount(1, 'data'); // Page 2 has 1 item
+
+        // 5. Call all items endpoint (GET /opname/{id}/items/all) without pagination
+        $responseAll = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->getJson("/api/v1/inventory/opname/{$opname->uid}/items/all");
+
+        $responseAll->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('message', 'Seluruh data item opname berhasil dimuat')
+            ->assertJsonCount(3, 'data')
+            ->assertJsonStructure([
+                'status',
+                'message',
+                'data' => [
+                    '*' => [
+                        'uid',
+                        'product_uid',
+                        'nama',
+                        'barcode',
+                        'stok_sistem',
+                        'stok_fisik',
+                        'selisih',
+                        'alasan',
+                        'category_uid',
+                        'category_name',
+                        'brand_uid',
+                        'brand_name',
+                    ],
+                ],
+            ]);
     }
 
     // H3: stock adjustment must not drive stock negative.
@@ -604,5 +769,164 @@ class InventoryManagementTest extends TestCase
             ->assertStatus(422);
 
         $this->assertEquals(30, $this->product->fresh()->stok);
+    }
+
+    private function makeOpnameSheet(array $rows, array $header = ['NO', 'KATEGORI', 'BARCODE', 'NAMA PRODUK', 'SISTEM', 'FISIK'])
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray([$header], null, 'A1');
+        if (!empty($rows)) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'opname') . '.xlsx';
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($path);
+
+        return \Illuminate\Http\UploadedFile::fake()->createWithContent('opname.xlsx', file_get_contents($path));
+    }
+
+    public function test_import_xlsx_creates_draft_stock_opname_with_partial_skip(): void
+    {
+        $product = Product::create([
+            'nama' => 'Gula Pasir 1kg',
+            'barcode' => '8991002101234',
+            'stok' => 10,
+            'harga' => 15000,
+        ]);
+
+        $file = $this->makeOpnameSheet([
+            [1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 12],   // valid, selisih +2
+            [2, 'Lainnya', '0000000000000', 'Produk Tak Dikenal', 5, 5], // barcode unknown -> skip
+            [3, 'Sembako', '', 'Tanpa Barcode', 1, 1],                   // tanpa barcode -> ignore
+            [4, 'Sembako', '8991002101234', 'Duplikat', 10, 9],          // duplikat -> skip
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname/import', ['file' => $file]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.total_imported', 1)
+            ->assertJsonPath('data.total_skipped', 2);
+
+        $skippedBarcodes = array_column($response->json('data.skipped'), 'barcode');
+        $this->assertEquals(['8991002101234', '0000000000000'], $skippedBarcodes);
+
+        $opnameId = $response->json('data.uid');
+        $this->assertDatabaseHas('stock_opname_items', [
+            'stock_opname_uid' => $opnameId,
+            'product_uid' => $product->uid,
+            'stok_sistem' => 10,
+            'stok_fisik' => 12,
+            'selisih' => 2,
+        ]);
+
+        // Draft belum mengubah stok produk.
+        $this->assertEquals(10, $product->fresh()->stok);
+    }
+
+    public function test_import_xlsx_rejects_changed_format(): void
+    {
+        Product::create(['nama' => 'Gula Pasir 1kg', 'barcode' => '8991002101234', 'stok' => 10, 'harga' => 15000]);
+
+        // Header diubah: kolom BARCODE diganti KODE.
+        $file = $this->makeOpnameSheet(
+            [[1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 12]],
+            ['NO', 'KATEGORI', 'KODE', 'NAMA PRODUK', 'SISTEM', 'FISIK']
+        );
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname/import', ['file' => $file]);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('expected.2', 'BARCODE')
+            ->assertJsonPath('found.2', 'KODE');
+
+        $this->assertDatabaseMissing('stock_opnames', ['status' => 'draft']);
+    }
+
+    public function test_import_xlsx_into_existing_draft_replaces_items(): void
+    {
+        $product = Product::create([
+            'nama' => 'Gula Pasir 1kg',
+            'barcode' => '8991002101234',
+            'stok' => 10,
+            'harga' => 15000,
+        ]);
+
+        // Buat draft dengan 1 item lama (Beras Pandan Wangi, stok_fisik 12)
+        $opnameId = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson('/api/v1/inventory/opname', ['catatan' => 'Opname Import'])
+            ->json('data.uid');
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->putJson("/api/v1/inventory/opname/{$opnameId}/items", [
+                'items' => [
+                    ['product_uid' => $this->product->uid, 'stok_fisik' => 12],
+                ],
+            ])->assertOk();
+
+        // Import file berisi produk gula -> item lama harus tergantikan
+        $file = $this->makeOpnameSheet([
+            [1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 7],
+        ]);
+
+        $response = $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/import/{$opnameId}", ['file' => $file]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.uid', $opnameId)
+            ->assertJsonPath('data.total_imported', 1);
+
+        $this->assertDatabaseMissing('stock_opname_items', [
+            'stock_opname_uid' => $opnameId,
+            'product_uid' => $this->product->uid,
+        ]);
+        $this->assertDatabaseHas('stock_opname_items', [
+            'stock_opname_uid' => $opnameId,
+            'product_uid' => $product->uid,
+            'stok_sistem' => 10,
+            'stok_fisik' => 7,
+            'selisih' => -3,
+        ]);
+
+        // Draft belum mengubah stok produk
+        $this->assertEquals(10, $product->fresh()->stok);
+    }
+
+    public function test_import_xlsx_rejects_non_draft_opname(): void
+    {
+        $opname = StockOpname::create([
+            'nomor_opname' => 'OPN-FINALIZED',
+            'status' => 'completed',
+            'user_uid' => $this->managerUser->uid,
+        ]);
+
+        $file = $this->makeOpnameSheet([
+            [1, 'Sembako', '8991002101234', 'Gula Pasir 1kg', 10, 7],
+        ]);
+
+        $this->actingAs($this->managerUser, 'sanctum')
+            ->postJson("/api/v1/inventory/opname/import/{$opname->uid}", ['file' => $file])
+            ->assertStatus(422);
+    }
+
+    public function test_download_opname_sheet_pdf_and_xlsx(): void
+    {
+        $xlsxResponse = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->get('/api/v1/inventory/opname/sheet/xlsx');
+
+        $xlsxResponse->assertStatus(200);
+        $this->assertStringContainsString(
+            'spreadsheetml',
+            $xlsxResponse->headers->get('content-type') ?? ''
+        );
+
+        $pdfResponse = $this->actingAs($this->supervisorUser, 'sanctum')
+            ->get('/api/v1/inventory/opname/sheet/pdf');
+
+        $pdfResponse->assertStatus(200);
+        $this->assertStringContainsString('pdf', $pdfResponse->headers->get('content-type') ?? '');
     }
 }

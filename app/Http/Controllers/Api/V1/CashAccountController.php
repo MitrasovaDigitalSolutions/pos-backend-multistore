@@ -221,12 +221,13 @@ class CashAccountController extends Controller
 
         if ($request->filled('from') || $request->filled('start_date')) {
             $from = $request->string('from') ?: $request->string('start_date');
-            $query->whereDate('created_at', '>=', $from);
+            // Range timestamp (bukan whereDate) supaya index (store_uid, created_at) bisa dipakai.
+            $query->where('created_at', '>=', $from . ' 00:00:00');
         }
 
         if ($request->filled('to') || $request->filled('end_date')) {
             $to = $request->string('to') ?: $request->string('end_date');
-            $query->whereDate('created_at', '<=', $to);
+            $query->where('created_at', '<=', $to . ' 23:59:59');
         }
 
         if ($request->filled('search')) {
@@ -266,6 +267,11 @@ class CashAccountController extends Controller
         } else {
             $query->orderBy('created_at', 'desc');
         }
+
+        // Tiebreaker uid: stabilkan urutan antar halaman saat banyak row
+        // ber-created_at identik (mis. transfer mencatat 2 ledger sekaligus),
+        // supaya tidak ada item duplikat/terlewat saat pindah halaman.
+        $query->orderBy('uid');
 
         return $query;
     }

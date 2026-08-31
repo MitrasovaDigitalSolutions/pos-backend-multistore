@@ -16,7 +16,6 @@ class CashLedger extends Model
 
     protected $primaryKey = 'uid';
     use HasFactory;
-    use BelongsToStore;
 
     protected $table = 'cash_ledger';
 

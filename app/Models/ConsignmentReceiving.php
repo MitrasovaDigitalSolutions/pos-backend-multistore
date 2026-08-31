@@ -2,13 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
 
 class ConsignmentReceiving extends Model
 {
@@ -16,6 +15,7 @@ class ConsignmentReceiving extends Model
     use HasUuids;
 
     protected $primaryKey = 'uid';
+
     use HasFactory;
 
     protected $fillable = [
@@ -25,6 +25,7 @@ class ConsignmentReceiving extends Model
         'supplier_uid',
         'supplier',
         'tanggal_terima',
+        'tanggal_jatuh_tempo',
         'catatan',
         'status',
         'voided_at',
@@ -37,11 +38,12 @@ class ConsignmentReceiving extends Model
             'user_uid' => 'string',
             'supplier_uid' => 'string',
             'tanggal_terima' => 'date',
+            'tanggal_jatuh_tempo' => 'date',
             'voided_at' => 'datetime',
         ];
     }
 
-    protected $appends = ['sisa_hutang'];
+    protected $appends = ['sisa_hutang', 'is_overdue'];
 
     /**
      * Sisa hutang konsinyasi = nilai barang yang sudah laku (qty_terjual x harga_beli)
@@ -64,7 +66,20 @@ class ConsignmentReceiving extends Model
     public function getSisaTitipanAttribute(): float
     {
         $this->loadMissing('items');
+
         return (float) $this->items->sum(fn ($i) => max(0, $i->kuantitas - $i->qty_terjual - $i->qty_diretur));
+    }
+
+    /**
+     * Terlambat bayar: jatuh tempo sudah lewat dan masih ada sisa hutang.
+     * Dihitung saat serialisasi, bukan kolom tersimpan.
+     */
+    public function getIsOverdueAttribute(): bool
+    {
+        return $this->tanggal_jatuh_tempo !== null
+            && $this->tanggal_jatuh_tempo->isPast()
+            && ! $this->tanggal_jatuh_tempo->isToday()
+            && $this->sisa_hutang > 0;
     }
 
     public function items(): HasMany

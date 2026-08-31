@@ -26,14 +26,16 @@ class MultistoreDemoSeeder extends Seeder
     public function run(): void
     {
         // ── Stores ──────────────────────────────────────────────────────
+        // ponytail: lookup by nama (bukan uid eksplisit) supaya uid
+        // auto-generate UUID via HasUuids; idempotent selama nama sama.
         $pusat = Store::firstOrCreate(
-            ['uid' => 'pusat-001'],
-            ['nama' => 'Pusat', 'is_active' => true, 'is_central' => true],
+            ['nama' => 'Pusat'],
+            ['is_active' => true, 'is_central' => true],
         );
 
         $cabang = Store::firstOrCreate(
-            ['uid' => 'cabang-001'],
-            ['nama' => 'Cabang Jakarta', 'is_active' => true, 'is_central' => false],
+            ['nama' => 'Cabang Jakarta'],
+            ['is_active' => true, 'is_central' => false],
         );
 
         // ── Admin user (assigned to both stores) ────────────────────────

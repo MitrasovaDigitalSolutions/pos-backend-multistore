@@ -1,0 +1,255 @@
+{
+    "/api/v1/request-transfer": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Buat request transfer (1 submit = 1 request, qty 0 diabaikan, request_to default pusat)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/RequestTransferCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/request-transfer/incoming": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Summary permintaan masuk: saya = request_to (toko sumber)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 1
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 15
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    },
+    "/api/v1/request-transfer/outgoing": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Summary permintaan keluar: saya = request_by (peminta)",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "supplier_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 1
+                    }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "integer",
+                        "default": 15
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                }
+            }
+        }
+    },
+    "/api/v1/request-transfer/summary/{summary_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "summary_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string"
+                }
+            }
+        ],
+        "get": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Detail summary: request + item gabungan (barcode, harga beli/jual pivot store viewer) + stok toko sumber + kecukupan",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
+                }
+            }
+        }
+    },
+    "/api/v1/request-transfer/summary/{summary_uid}/reject": {
+        "post": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Reject semua request pending dalam summary",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Success"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/request-transfer/summary/{summary_uid}/order": {
+        "post": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Order: buat 1 PO qty selisih stok (store = toko sumber), semua request → ordered. Supplier wajib di body kalau request dibuat tanpa supplier",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "supplier_uid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Created"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    },
+    "/api/v1/request-transfer/summary/{summary_uid}/send": {
+        "post": {
+            "tags": [
+                "Request Transfer"
+            ],
+            "summary": "Kirim: buat StockTransfer draft per cabang (source = request_to), semua → transferred",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "201": {
+                    "description": "Created"
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
+                }
+            }
+        }
+    }
+}

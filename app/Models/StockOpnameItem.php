@@ -13,14 +13,15 @@ class StockOpnameItem extends Model
 {
     use BelongsToStore;
     use HasUuids;
+    use HasFactory;
 
     protected $primaryKey = 'uid';
-    use HasFactory;
-    use BelongsToStore;
 
     protected $fillable = [
         'stock_opname_uid',
         'product_uid',
+        'brand_uid',
+        'category_uid',
         'stok_sistem',
         'stok_fisik',
         'selisih',
@@ -41,6 +42,16 @@ class StockOpnameItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_uid', 'uid');
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class, 'brand_uid', 'uid');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class, 'category_uid', 'uid');
     }
 }
 

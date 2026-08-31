@@ -35,6 +35,22 @@ class AppSetting extends Model
     public const BRANCH_CAN_CREATE_PRODUCT = 'branch_can_create_product';
     public const CASH_IN_OUT_ENABLED = 'cash_in_out_enabled';
 
+    /**
+     * Key yang berlaku untuk semua toko (store_uid = null),
+     * dipakai bersama oleh SettingController (seed, normalisasi, update).
+     */
+    public static function globalSettingKeys(): array
+    {
+        return [
+            self::BRANCH_CAN_CREATE_PRODUCT,
+            self::CASH_IN_OUT_ENABLED,
+            self::TAX_RATE_PPN,
+            self::POINT_RATE,
+            self::POINT_SYSTEM_ENABLED,
+            self::HPP_ADJUSTMENT_METHOD,
+        ];
+    }
+
     protected $fillable = [
         'key',
         'value',
@@ -147,6 +163,38 @@ class AppSetting extends Model
     public static function getValue(string $key, mixed $default = null): mixed
     {
         return static::query()->where('key', $key)->value('value') ?? $default;
+    }
+
+    /**
+     * Normalisasi row setting global: sisakan TEPAT 1 row (store_uid = null) per key,
+     * hapus semua row lain — baik yang per-store (store_uid terisi) maupun duplikat
+     * global (store_uid null; unique constraint Postgres tidak mengunci NULL duplikat).
+     * Row yang dipertahankan: row global yang paling baru di-update, atau row
+     * per-store terbaru yang dinull-kan. Return jumlah row yang dihapus.
+     */
+    public static function normalizeGlobalKey(string $key): int
+    {
+        $rows = static::withoutGlobalScope('store')
+            ->where('key', $key)
+            ->orderByRaw('store_uid IS NULL DESC')
+            ->orderByDesc('updated_at')
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return 0;
+        }
+
+        $keep = $rows->shift();
+        if ($keep->store_uid !== null) {
+            static::withoutGlobalScope('store')
+                ->where('uid', $keep->uid)
+                ->update(['store_uid' => null]);
+        }
+
+        return static::withoutGlobalScope('store')
+            ->where('key', $key)
+            ->where('uid', '!=', $keep->uid)
+            ->delete();
     }
 
     public static function setValue(string $key, ?string $value, array $attributes = []): self

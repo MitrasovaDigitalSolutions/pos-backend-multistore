@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\V1\TransactionController;
 use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
 use App\Models\ConsignmentPayment;
 use App\Models\ConsignmentReceiving;
@@ -23,6 +25,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class KonsignmentGlTest extends TestCase
@@ -30,9 +33,13 @@ class KonsignmentGlTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+
     protected Store $storeA;
+
     protected Product $product;
+
     protected Supplier $supplier;
+
     protected CashAccount $cashAccount;
 
     protected function setUp(): void
@@ -54,7 +61,7 @@ class KonsignmentGlTest extends TestCase
 
         // Per-store COA tree + mappings (incl. consignment slots) like a fresh production store.
         config(['multistore.enabled' => true]);
-        (new StoreSeeder())->seed($this->storeA);
+        (new StoreSeeder)->seed($this->storeA);
         config(['multistore.enabled' => false]);
         app()->forgetInstance(StoreContext::class);
         app(LedgerPostingService::class)->clearCaches();
@@ -107,6 +114,7 @@ class KonsignmentGlTest extends TestCase
         $storeReq = new Request([
             'supplier_uid' => $this->supplier->uid,
             'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
             'items' => [[
                 'product_uid' => $this->product->uid,
                 'kuantitas' => $qty,
@@ -117,7 +125,7 @@ class KonsignmentGlTest extends TestCase
         $this->service()->store($storeReq);
 
         $receiving = ConsignmentReceiving::first();
-        $completeReq = new Request();
+        $completeReq = new Request;
         $completeReq->setUserResolver(fn () => $this->admin);
         $this->service()->complete($receiving->uid, $completeReq);
 
@@ -162,6 +170,40 @@ class KonsignmentGlTest extends TestCase
         return ConsignmentPayment::first();
     }
 
+    /** compare-prices konsinyasi: weighted avg pakai kuantitas + alert naik/turun. */
+    public function test_compare_prices_weighted_average_and_alert(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $rec = $this->product->storeRecord($this->storeA->uid);
+        $rec->stok = 40;
+        $rec->harga_beli = 8000;
+        $rec->harga_jual = 12000;
+        $rec->margin = 50.0;
+        $rec->save();
+
+        // Naik: qty 10 harga 10000 → avg = (40×8000 + 10×10000)/50 = 8400, alert true.
+        $up = $this->postJson('/api/v1/consignment/receiving/compare-prices', [
+            'items' => [
+                ['product_uid' => $this->product->uid, 'harga_beli' => 10000, 'kuantitas' => 10],
+            ],
+        ])->assertStatus(200)->json('data.0');
+
+        $this->assertSame(8400, (int) $up['harga_beli_avg']);
+        $this->assertTrue($up['perlu_alert']);
+
+        // Turun tanpa qty: simple avg fallback, alert tetap true (harga berubah turun).
+        $down = $this->postJson('/api/v1/consignment/receiving/compare-prices', [
+            'items' => [
+                ['product_uid' => $this->product->uid, 'harga_beli' => 7000],
+            ],
+        ])->assertStatus(200)->json('data.0');
+
+        $this->assertSame(7500, (int) $down['harga_beli_avg']);
+        $this->assertTrue($down['perlu_alert']);
+    }
+
     /** Terima konsinyasi: stok naik, TANPA GL, movement consignment_in. */
     public function test_receive_is_off_book(): void
     {
@@ -181,6 +223,7 @@ class KonsignmentGlTest extends TestCase
 
         $storeReq = new Request([
             'supplier_uid' => $this->supplier->uid,
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
             'items' => [[
                 'product_uid' => $this->product->uid,
                 'kuantitas' => 5,
@@ -193,7 +236,7 @@ class KonsignmentGlTest extends TestCase
         $this->service()->store($storeReq);
 
         $receiving = ConsignmentReceiving::first();
-        $completeReq = new Request();
+        $completeReq = new Request;
         $completeReq->setUserResolver(fn () => $this->admin);
         $this->service()->complete($receiving->uid, $completeReq);
 
@@ -296,8 +339,31 @@ class KonsignmentGlTest extends TestCase
         $this->createCompletedReceiving();
         $this->checkout(4);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         $this->pay(50000);
+    }
+
+    /** Pelunasan 0 (tanpa penjualan): retur semua sisa + tutup sesi, tanpa ledger/GL. */
+    public function test_payment_zero_closes_without_ledger(): void
+    {
+        $receiving = $this->createCompletedReceiving();
+        $this->assertEquals(0, $receiving->sisa_hutang);
+
+        $payment = $this->pay(0);
+
+        $this->assertEquals(0, $payment->jumlah_bayar);
+
+        // Auto-return: semua sisa dikembalikan
+        $consItem = $receiving->items()->first();
+        $this->assertEquals(10, $consItem->qty_diretur);
+        $this->assertEquals(0, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        // Tanpa ledger/GL (pembayaran 0 tidak menyentuh kas)
+        $this->assertEquals(0, CashLedger::where('consignment_payment_uid', $payment->uid)->count());
+        $this->assertEquals(0, GeneralLedger::where('reference_type', 'consignment_payment')->where('reference_uid', $payment->uid)->count());
+
+        // Sesi tertutup
+        $this->assertEquals('closed', $receiving->fresh()->status);
     }
 
     /** Void receiving diblokir setelah ada pembayaran. */
@@ -309,7 +375,7 @@ class KonsignmentGlTest extends TestCase
 
         $this->actingAs($this->admin);
         $this->bindStore();
-        $res = $this->service()->void($receiving->uid, new Request());
+        $res = $this->service()->void($receiving->uid, new Request);
         $this->assertEquals(422, $res->getStatusCode());
     }
 
@@ -328,7 +394,7 @@ class KonsignmentGlTest extends TestCase
         // Void via controller flow (status transition triggers Sale::booted)
         $request = new Request(['void_reason' => 'salah input']);
         $request->setUserResolver(fn () => $this->admin);
-        $controller = app(\App\Http\Controllers\Api\V1\TransactionController::class);
+        $controller = app(TransactionController::class);
         $controller->void($request, $sale->uid);
 
         $this->assertEquals(0, $consItem->fresh()->qty_terjual);
@@ -345,7 +411,7 @@ class KonsignmentGlTest extends TestCase
         $this->bindStore();
         $request = new Request(['void_reason' => 'salah input']);
         $request->setUserResolver(fn () => $this->admin);
-        app(\App\Http\Controllers\Api\V1\TransactionController::class)->void($request, $sale->uid);
+        app(TransactionController::class)->void($request, $sale->uid);
 
         // ponytail: GeneralLedgerObserver skips re-post on sale void (audit trail kept);
         // reversal handled via CashLedger kategori sale_void.
@@ -356,5 +422,140 @@ class KonsignmentGlTest extends TestCase
             'sale_uid' => $sale->uid,
             'kategori' => 'sale_void',
         ]);
+    }
+
+    /** tanggal_jatuh_tempo wajib diisi saat store. */
+    public function test_store_requires_due_date(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $storeReq = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 5,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $storeReq->setUserResolver(fn () => $this->admin);
+
+        $this->expectException(ValidationException::class);
+        $this->service()->store($storeReq);
+    }
+
+    /** Jatuh tempo tersimpan dan belum overdue. */
+    public function test_due_date_stored_and_not_overdue_when_future(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $storeReq = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 5,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $storeReq->setUserResolver(fn () => $this->admin);
+        $this->service()->store($storeReq);
+
+        $receiving = ConsignmentReceiving::first();
+        $this->assertNotNull($receiving->tanggal_jatuh_tempo);
+        $this->assertFalse($receiving->is_overdue);
+    }
+
+    /** Overdue hanya jika jatuh tempo lewat DAN sisa hutang > 0. */
+    public function test_overdue_when_due_date_passed_and_debt_remaining(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $storeReq = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->subDays(40)->toDateString(),
+            'tanggal_jatuh_tempo' => now()->subDays(10)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 10,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $storeReq->setUserResolver(fn () => $this->admin);
+        $this->service()->store($storeReq);
+
+        $receiving = ConsignmentReceiving::first();
+        $completeReq = new Request;
+        $completeReq->setUserResolver(fn () => $this->admin);
+        $this->service()->complete($receiving->uid, $completeReq);
+
+        // Sisa hutang > 0 (barang laku 4 x 8000, belum dibayar)
+        $this->checkout(4);
+        $this->assertEquals(32000, $receiving->fresh()->sisa_hutang);
+
+        $this->assertTrue($receiving->fresh()->is_overdue);
+    }
+
+    /** storeAndComplete: langsung completed, stok naik, tanpa draft tersisa. */
+    public function test_store_and_complete_direct(): void
+    {
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $req = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 5,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $req->setUserResolver(fn () => $this->admin);
+        $res = $this->service()->storeAndComplete($req);
+
+        $this->assertEquals(201, $res->getStatusCode());
+
+        $receiving = ConsignmentReceiving::first();
+        $this->assertEquals('completed', $receiving->status);
+        $this->assertEquals(5, $this->product->storeRecord($this->storeA->uid)->stok);
+        $this->assertEquals(1, StockMovement::where('tipe', 'consignment_in')->count());
+        $this->assertEquals(1, ConsignmentReceiving::count()); // tidak ada draft tersisa
+    }
+
+    /** storeAndComplete gagal saat produk punya sesi terbuka: rollback total, tidak ada draft. */
+    public function test_store_and_complete_rolls_back_when_open_session(): void
+    {
+        // Sesi pertama normal: completed, sisa titipan 5 (belum laku)
+        $this->createCompletedReceiving(5);
+        $this->assertEquals(5, $this->product->storeRecord($this->storeA->uid)->stok);
+
+        $this->actingAs($this->admin);
+        $this->bindStore();
+
+        $req = new Request([
+            'supplier_uid' => $this->supplier->uid,
+            'tanggal_terima' => now()->toDateString(),
+            'tanggal_jatuh_tempo' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_uid' => $this->product->uid,
+                'kuantitas' => 3,
+                'harga_beli' => 8000,
+            ]],
+        ]);
+        $req->setUserResolver(fn () => $this->admin);
+
+        $this->expectException(ValidationException::class);
+        $this->service()->storeAndComplete($req);
+
+        // Rollback: tidak ada receiving baru, stok tidak berubah
+        $this->assertEquals(1, ConsignmentReceiving::count());
+        $this->assertEquals(5, $this->product->storeRecord($this->storeA->uid)->stok);
+        $this->assertEquals(1, StockMovement::where('tipe', 'consignment_in')->count());
     }
 }

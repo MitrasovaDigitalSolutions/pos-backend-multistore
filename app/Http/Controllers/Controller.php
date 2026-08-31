@@ -31,4 +31,16 @@ abstract class Controller
             'status' => 'success',
         ], $code);
     }
+
+    /**
+     * Return a standardized error response.
+     */
+    protected function responseError(string $message = 'Operation failed.', int $code = 400, $errors = null): \Illuminate\Http\JsonResponse
+    {
+        $response = ['message' => $message];
+        if ($errors !== null) {
+            $response['errors'] = $errors;
+        }
+        return response()->json($response, $code);
+    }
 }

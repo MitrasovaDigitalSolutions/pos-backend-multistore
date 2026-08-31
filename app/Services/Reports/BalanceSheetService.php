@@ -19,6 +19,19 @@ class BalanceSheetService
         return collect($rows)->filter(fn($r) => ($r->coa_kode ?? '5-1000') === '5-1000');
     }
 
+    private function getShuLaluCoaUid(): ?string
+    {
+        $mappedCoaUid = TransactionCoaMapping::where('transaction_type', 'equity')
+            ->where('slot', 'shu_prior_years')
+            ->value('chart_of_account_uid');
+
+        if ($mappedCoaUid) {
+            return $mappedCoaUid;
+        }
+
+        return ChartOfAccount::where('kode', '3-1200')->value('uid');
+    }
+
     public function getBalanceSheetData(Request $request): array
     {
         $asOfDate = $request->filled('as_of_date')
@@ -292,9 +305,65 @@ class BalanceSheetService
         $assets = []; $liabilities = []; $equity = []; $revenue = []; $expense = [];
         $totalAssets = 0; $totalLiabilities = 0; $totalEquity = 0; $totalRevenue = 0; $totalExpense = 0;
 
+        // Hitung akumulasi kalkulasi SHU tahun-tahun sebelumnya untuk akun 3-1200
+        $shuLaluPrior = 0;
+        $lastYearEnd = \Carbon\Carbon::parse($asOfDate)->startOfYear()->subDay()->toDateString();
+        if ($asOfDate > $lastYearEnd) {
+            $priorRevenue = 0;
+            $priorExpense = 0;
+            $priorGl = GeneralLedger::select(
+                    DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) as coa_key'),
+                    DB::raw('SUM(debit) as d'),
+                    DB::raw('SUM(credit) as c')
+                )
+                ->whereDate('transaction_date', '<=', $lastYearEnd)
+                ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
+                ->get();
+
+            $priorMj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
+                ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+                ->whereDate('manual_journals.transaction_date', '<=', $lastYearEnd)
+                ->where('manual_journals.status', 'posted')
+                ->groupBy('manual_journal_lines.chart_of_account_uid')
+                ->get()
+                ->keyBy('chart_of_account_uid');
+
+            $priorGlByCoa = [];
+            foreach ($priorGl as $row) {
+                $coaUid = $mappingMap[$row->coa_key] ?? $row->coa_key;
+                if (!isset($priorGlByCoa[$coaUid])) {
+                    $priorGlByCoa[$coaUid] = ['d' => 0, 'c' => 0];
+                }
+                $priorGlByCoa[$coaUid]['d'] += (float) $row->d;
+                $priorGlByCoa[$coaUid]['c'] += (float) $row->c;
+            }
+
+            foreach ($coas as $coa) {
+                if ($coa->tipe === 'revenue' || $coa->tipe === 'expense') {
+                    $d = (float) ($priorGlByCoa[$coa->uid]['d'] ?? 0) + (float) ($priorMj[$coa->uid]->d ?? 0);
+                    $c = (float) ($priorGlByCoa[$coa->uid]['c'] ?? 0) + (float) ($priorMj[$coa->uid]->c ?? 0);
+                    $amount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
+                    if ($coa->tipe === 'revenue') {
+                        $priorRevenue += $amount;
+                    } else {
+                        $priorExpense += $amount;
+                    }
+                }
+            }
+            $shuLaluPrior = $priorRevenue - $priorExpense;
+        }
+
+        $shuLaluCoaUid = $this->getShuLaluCoaUid();
+
         foreach ($coas as $coa) {
             $d = (float) ($glByCoa[$coa->uid]['d'] ?? 0) + (float) ($mj[$coa->uid]->d ?? 0);
             $c = (float) ($glByCoa[$coa->uid]['c'] ?? 0) + (float) ($mj[$coa->uid]->c ?? 0);
+
+            // Auto-kredit akumulasi SHU tahun lalu ke akun penampung SHU (default 3-1200 / sesuai mapping)
+            if ($coa->uid === $shuLaluCoaUid || (!$shuLaluCoaUid && $coa->kode === '3-1200')) {
+                $c += $shuLaluPrior;
+            }
+
             $amount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
             
             $item = ['kode' => $coa->kode, 'nama' => $coa->nama, 'amount' => $amount];

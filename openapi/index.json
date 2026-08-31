@@ -111,6 +111,14 @@
         {
             "name": "Consignment",
             "description": "Konsinyasi (barang titipan): terima (KSG), jual (FIFO otomatis), bayar+retur sisa (KSP). Off-book saat terima/retur; hutang konsinyasi (2-1150) timbul saat barang laku."
+        },
+        {
+            "name": "Supplier Sales",
+            "description": "Katalog Sales Supplier (global): daftar produk + harga estimasi per supplier untuk mempermudah request transfer."
+        },
+        {
+            "name": "Request Transfer",
+            "description": "Permintaan stok antar cabang: cabang submit request per supplier/katalog, admin lihat summary, lalu reject/order (PO) / kirim (StockTransfer draft)."
         }
     ],
     "components": {

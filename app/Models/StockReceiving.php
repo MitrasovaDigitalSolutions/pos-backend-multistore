@@ -45,7 +45,7 @@ class StockReceiving extends Model
             'user_uid' => 'string',
             'nilai_faktur' => 'integer',
             'nominal_bayar' => 'integer',
-            'tanggal_terima' => 'date',
+            'tanggal_terima' => 'datetime',
             'cash_account_uid' => 'string',
         ];
     }

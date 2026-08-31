@@ -437,11 +437,23 @@
                                                          "format":  "uuid",
                                                          "example":  "123e4567-e89b-12d3-a456-426614174000"
                                                      },
-                                        "product_uid":  {
-                                                            "type":  "string",
-                                                            "format":  "uuid",
-                                                            "example":  "123e4567-e89b-12d3-a456-426614174000"
-                                                        },
+                                                "product_uid":  {
+                                                                    "type":  "string",
+                                                                    "format":  "uuid",
+                                                                    "example":  "123e4567-e89b-12d3-a456-426614174000"
+                                                                },
+                                                "brand_uid":  {
+                                                                  "type":  "string",
+                                                                  "format":  "uuid",
+                                                                  "nullable":  true,
+                                                                  "example":  "123e4567-e89b-12d3-a456-426614174000"
+                                                              },
+                                                "category_uid":  {
+                                                                     "type":  "string",
+                                                                     "format":  "uuid",
+                                                                     "nullable":  true,
+                                                                     "example":  "123e4567-e89b-12d3-a456-426614174000"
+                                                                 },
                                         "product_name":  {
                                                              "type":  "string",
                                                              "example":  "Beras 1kg"
@@ -3153,11 +3165,16 @@
                                                                    "format":  "date",
                                                                    "nullable":  true
                                                                },
-                                             "tanggal_terima":  {
-                                                                    "type":  "string",
-                                                                    "format":  "date",
-                                                                    "nullable":  true
-                                                                },
+                                                    "tanggal_terima":  {
+                                                                            "type":  "string",
+                                                                            "format":  "date",
+                                                                            "nullable":  true
+                                                                        },
+                                                    "tanggal_jatuh_tempo":  {
+                                                                            "type":  "string",
+                                                                            "format":  "date",
+                                                                            "nullable":  true
+                                                                        },
                                              "created_at":  {
                                                                 "type":  "string",
                                                                 "format":  "date-time",
@@ -3309,6 +3326,10 @@
                                                                         "example":  32000,
                                                                         "description":  "Nilai barang laku dikurangi pembayaran"
                                                                     },
+                                                    "is_overdue":  {
+                                                                        "type":  "boolean",
+                                                                        "description":  "Jatuh tempo lewat dan sisa hutang > 0"
+                                                                    },
                                                     "sisa_titipan":  {
                                                                          "type":  "number",
                                                                          "example":  6,
@@ -3389,17 +3410,23 @@
     "ConsignmentReceivingCreate":  {
                                        "type":  "object",
                                        "properties":  {
-                                                          "supplier_uid":  {
-                                                                               "type":  "string",
-                                                                               "format":  "uuid"
-                                                                           },
+                                                      "supplier_uid":  {
+                                                                           "type":  "string",
+                                                                           "format":  "uuid",
+                                                                           "nullable":  true,
+                                                                           "description":  "Opsional; wajib diisi saat order kalau request dibuat tanpa supplier"
+                                                                       },
                                                           "supplier":  {
                                                                            "type":  "string"
                                                                        },
-                                                          "tanggal_terima":  {
-                                                                                 "type":  "string",
-                                                                                 "format":  "date"
-                                                                             },
+                                                           "tanggal_terima":  {
+                                                                                  "type":  "string",
+                                                                                  "format":  "date"
+                                                                              },
+                                                           "tanggal_jatuh_tempo":  {
+                                                                                  "type":  "string",
+                                                                                  "format":  "date"
+                                                                              },
                                                           "catatan":  {
                                                                           "type":  "string"
                                                                       },
@@ -3442,9 +3469,10 @@
                                                                     }
                                                       },
                                        "required":  [
-                                                        "items"
+                                                        "items",
+                                                        "tanggal_jatuh_tempo"
                                                     ]
-                                   },
+                                    },
     "ConsignmentPayment":  {
                                "type":  "object",
                                "properties":  {
@@ -3501,7 +3529,7 @@
                                      "properties":  {
                                                         "jumlah_bayar":  {
                                                                              "type":  "integer",
-                                                                             "minimum":  1
+                                                                             "minimum":  0
                                                                          },
                                                         "cash_account_uid":  {
                                                                                  "type":  "string",
@@ -3516,8 +3544,221 @@
                                                                     }
                                                     },
                                      "required":  [
-                                                      "jumlah_bayar",
-                                                      "cash_account_uid"
-                                                  ]
-                                 }
+                                                       "jumlah_bayar",
+                                                       "cash_account_uid"
+                                                   ]
+                                  },
+    "SupplierSaleCreate":  {
+                               "type":  "object",
+                               "properties":  {
+                                                  "supplier_uid":  {
+                                                                       "type":  "string",
+                                                                       "format":  "uuid"
+                                                                   },
+                                                  "nama":  {
+                                                              "type":  "string"
+                                                          },
+                                                  "keterangan":  {
+                                                                     "type":  "string"
+                                                                 },
+                                                  "status":  {
+                                                                 "type":  "string",
+                                                                 "enum":  [
+                                                                              "active",
+                                                                              "inactive"
+                                                                          ]
+                                                             }
+                                              },
+                               "required":  [
+                                                "supplier_uid",
+                                                "nama"
+                                            ]
+                           },
+    "SupplierSaleItemCreate":  {
+                                   "type":  "object",
+                                   "properties":  {
+                                                      "product_uid":  {
+                                                                          "type":  "string",
+                                                                          "format":  "uuid"
+                                                                      },
+                                                      "harga_estimasi":  {
+                                                                            "type":  "integer",
+                                                                            "minimum":  0
+                                                                        }
+                                                  },
+                                   "required":  [
+                                                    "product_uid"
+                                                ]
+                               },
+    "RequestTransferCreate":  {
+                                  "type":  "object",
+                                  "properties":  {
+                                                     "supplier_uid":  {
+                                                                          "type":  "string",
+                                                                          "format":  "uuid"
+                                                                      },
+                                                      "supplier_sales_uid":  {
+                                                                                 "type":  "string",
+                                                                                 "format":  "uuid",
+                                                                                 "nullable":  true
+                                                                             },
+                                                      "request_to":  {
+                                                                         "type":  "string",
+                                                                         "description":  "Toko sumber (default: pusat)",
+                                                                         "nullable":  true
+                                                                     },
+                                                     "catatan":  {
+                                                                     "type":  "string"
+                                                                 },
+                                                     "tanggal_request":  {
+                                                                             "type":  "string",
+                                                                             "format":  "date"
+                                                                         },
+                                                     "items":  {
+                                                                  "type":  "array",
+                                                                  "items":  {
+                                                                                "type":  "object",
+                                                                                "properties":  {
+                                                                                                   "product_uid":  {
+                                                                                                                       "type":  "string",
+                                                                                                                       "format":  "uuid"
+                                                                                                                   },
+                                                                                                   "kuantitas":  {
+                                                                                                                     "type":  "number",
+                                                                                                                     "minimum":  0
+                                                                                                                 }
+                                                                                               },
+                                                                                "required":  [
+                                                                                                 "product_uid",
+                                                                                                 "kuantitas"
+                                                                                             ]
+                                                                            }
+                                                              }
+                                                 },
+"required":  [
+                                                    "supplier_uid",
+                                                    "items"
+                                                ]
+                               },
+    "ProductSyncItem":  {
+                            "type":  "object",
+                            "properties":  {
+                                               "uid":  {
+                                                           "type":  "string",
+                                                           "format":  "uuid"
+                                                       },
+                                               "nama":  {
+                                                            "type":  "string"
+                                                        },
+                                               "merek":  {
+                                                            "type":  "string",
+                                                            "nullable":  true
+                                                        },
+                                               "barcode":  {
+                                                                "type":  "string",
+                                                                "nullable":  true
+                                                            },
+                                               "stok":  {
+                                                             "type":  "integer"
+                                                         },
+                                               "harga":  {
+                                                             "type":  "integer"
+                                                         },
+                                               "harga_jual":  {
+                                                                   "type":  "integer"
+                                                               },
+                                               "harga_beli":  {
+                                                                   "type":  "integer"
+                                                               },
+                                               "harga_beli_avg":  {
+                                                                       "type":  "integer"
+                                                                   },
+                                               "harga_grosir":  {
+                                                                     "type":  "integer"
+                                                                 },
+                                               "min_qty_grosir":  {
+                                                                        "type":  "integer"
+                                                                    },
+                                               "is_grosir":  {
+                                                                  "type":  "boolean"
+                                                              },
+                                               "margin":  {
+                                                               "type":  "number"
+                                                           },
+                                               "status":  {
+                                                               "type":  "string"
+                                                           },
+                                               "is_jasa":  {
+                                                               "type":  "boolean"
+                                                           },
+                                               "category_uid":  {
+                                                                     "type":  "string",
+                                                                     "nullable":  true
+                                                                 },
+                                               "brand_uid":  {
+                                                                  "type":  "string",
+                                                                  "nullable":  true
+                                                              },
+                                               "category":  {
+                                                               "type":  "object",
+                                                               "nullable":  true,
+                                                               "properties":  {
+                                                                                 "uid":  {
+                                                                                             "type":  "string"
+                                                                                         },
+                                                                                 "nama":  {
+                                                                                             "type":  "string"
+                                                                                         }
+                                                                             }
+                                                           },
+                                               "brand":  {
+                                                             "type":  "object",
+                                                             "nullable":  true,
+                                                             "properties":  {
+                                                                               "uid":  {
+                                                                                           "type":  "string"
+                                                                                       },
+                                                                               "nama":  {
+                                                                                           "type":  "string"
+                                                                                       }
+                                                                           }
+                                                         },
+                                               "updated_at":  {
+                                                                   "type":  "string",
+                                                                   "format":  "date-time"
+                                                               }
+                                           }
+                        },
+    "ProductSyncResponse":  {
+                                "type":  "object",
+                                "properties":  {
+                                                   "success":  {
+                                                                   "type":  "boolean"
+                                                               },
+                                                   "data":  {
+                                                                "type":  "object",
+                                                                "properties":  {
+                                                                                   "items":  {
+                                                                                                 "type":  "array",
+                                                                                                 "items":  {
+                                                                                                               "$ref":  "#/components/schemas/ProductSyncItem"
+                                                                                                           }
+                                                                                             },
+                                                                                   "next_after_ts":  {
+                                                                                                          "type":  "string",
+                                                                                                          "format":  "date-time",
+                                                                                                          "nullable":  true
+                                                                                                      },
+                                                                                   "next_after_uid":  {
+                                                                                                           "type":  "string",
+                                                                                                           "format":  "uuid",
+                                                                                                           "nullable":  true
+                                                                                                       },
+                                                                                   "has_more":  {
+                                                                                                    "type":  "boolean"
+                                                                                                }
+                                                                               }
+                                                            }
+                                               }
+                            }
 }

@@ -39,7 +39,7 @@ class StockTransferTest extends TestCase
     {
         $user = User::create([
             'name' => 'Admin',
-            'username' => 'admin_' . uniqid(),
+            'username' => 'admin_'.uniqid(),
             'password' => Hash::make('password'),
             'status' => 'active',
         ]);
@@ -62,7 +62,7 @@ class StockTransferTest extends TestCase
     {
         $product = Product::create([
             'nama' => $nama,
-            'barcode' => '200' . str_pad((string) random_int(0, 9999999999), 10, '0', STR_PAD_LEFT),
+            'barcode' => '200'.str_pad((string) random_int(0, 9999999999), 10, '0', STR_PAD_LEFT),
             'stok' => 0,
             'harga_beli' => 10000,
             'harga_jual' => 15000,
@@ -70,16 +70,19 @@ class StockTransferTest extends TestCase
             'status' => 'active',
         ]);
 
-        ProductStore::create([
-            'product_uid' => $product->uid,
-            'store_uid' => $storeUid,
-            'stok' => $stok,
-            'harga_beli' => 10000,
-            'harga_jual' => 15000,
-            'harga_beli_avg' => 10000,
-            'margin' => 50,
-            'status' => 'active',
-        ]);
+        // ponytail: ProductObserver sudah mendistribusikan pivot ke semua store aktif
+        // saat multistore enabled, jadi updateOrCreate (bukan create) biar tidak duplikat.
+        ProductStore::withoutGlobalScope('store')->updateOrCreate(
+            ['product_uid' => $product->uid, 'store_uid' => $storeUid],
+            [
+                'stok' => $stok,
+                'harga_beli' => 10000,
+                'harga_jual' => 15000,
+                'harga_beli_avg' => 10000,
+                'margin' => 50,
+                'status' => 'active',
+            ]
+        );
 
         return $product;
     }
@@ -120,32 +123,28 @@ class StockTransferTest extends TestCase
         $this->assertEquals(100, (float) ProductStore::withoutGlobalScope('store')->where('product_uid', $product->uid)->where('store_uid', $pusat->uid)->value('stok'));
     }
 
-    public function test_non_central_store_cannot_create_transfer(): void
+    public function test_branch_to_branch_transfer_allowed(): void
     {
         $pusat = $this->makeStore('Pusat', true);
-        $cabang = $this->makeStore('Cabang', false);
-        $cabang2 = $this->makeStore('Cabang 2', false);
+        $cabang = $this->makeStore('Cabang');
+        $cabang2 = $this->makeStore('Cabang 2');
 
         $admin = $this->makeAdmin();
-        $admin->stores()->sync([$pusat->uid, $cabang->uid]);
+        $admin->stores()->sync([$pusat->uid, $cabang->uid, $cabang2->uid]);
         $admin->store_uid = $cabang->uid;
         $admin->save();
 
-        // Create another cabang so the transfer is cabang→cabang (blocked per business rule)
-
         $product = $this->makeProduct('Kopi Hitam', 100, $cabang->uid);
 
-        $response = $this->actingAs($admin, 'sanctum')
+        $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $cabang->uid)
             ->postJson('/api/v1/inventory/stock-transfers', [
                 'store_uid_destination' => $cabang2->uid,
                 'items' => [
                     ['product_uid' => $product->uid, 'kuantitas' => 10],
                 ],
-            ]);
-
-        $response->assertStatus(422);
-        $response->assertJsonValidationErrors(['store_uid_source']);
+            ])
+            ->assertStatus(201);
     }
 
     public function test_finalize_decrements_source_stock(): void
@@ -178,7 +177,7 @@ class StockTransferTest extends TestCase
             ->assertStatus(200);
 
         $this->assertEquals(30, (float) ProductStore::withoutGlobalScope('store')->where('product_uid', $product->uid)->where('store_uid', $pusat->uid)->value('stok'));
-        $this->assertDatabaseHas('stock_transfers', ['uid' => $transferUid, 'status' => 'in_transit']);
+        $this->assertDatabaseHas('stock_transfers', ['uid' => $transferUid, 'status' => 'sent']);
         $this->assertDatabaseHas('stock_movements', [
             'store_uid' => $pusat->uid,
             'product_uid' => $product->uid,
@@ -201,7 +200,7 @@ class StockTransferTest extends TestCase
         $product = $this->makeProduct('Gula Pasir', 100, $pusat->uid);
 
         // Create + finalize
-        $transferUid = $this->actingAs($admin, 'sanctum')
+        $transfer = $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $pusat->uid)
             ->postJson('/api/v1/inventory/stock-transfers', [
                 'store_uid_destination' => $cabang->uid,
@@ -209,8 +208,9 @@ class StockTransferTest extends TestCase
                     ['product_uid' => $product->uid, 'kuantitas' => 30],
                 ],
             ])
-            ->assertStatus(201)
-            ->json('data.uid');
+            ->assertStatus(201);
+        $transferUid = $transfer->json('data.uid');
+        $itemUid = $transfer->json('data.items.0.uid');
 
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $pusat->uid)
@@ -220,7 +220,7 @@ class StockTransferTest extends TestCase
         // Receive at destination (header = cabang)
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $cabang->uid)
-            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/receive")
+            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/items/{$itemUid}/receive", ['status' => 'received'])
             ->assertStatus(200);
 
         // Source decreased by 30
@@ -230,7 +230,7 @@ class StockTransferTest extends TestCase
         $destStock = ProductStore::withoutGlobalScope('store')->where('product_uid', $product->uid)->where('store_uid', $cabang->uid)->value('stok');
         $this->assertEquals(30, (float) $destStock);
 
-        $this->assertDatabaseHas('stock_transfers', ['uid' => $transferUid, 'status' => 'received']);
+        $this->assertDatabaseHas('stock_transfers', ['uid' => $transferUid, 'status' => 'finished']);
         $this->assertDatabaseHas('stock_movements', [
             'store_uid' => $cabang->uid,
             'product_uid' => $product->uid,
@@ -238,6 +238,68 @@ class StockTransferTest extends TestCase
             'referensi_tipe' => 'stock_transfer',
             'referensi_uid' => $transferUid,
         ]);
+    }
+
+    /** Receive: HPP tujuan = weighted avg, harga beli/jual/margin tujuan TIDAK ditimpa. */
+    public function test_receive_updates_destination_avg_without_overwriting_prices(): void
+    {
+        $pusat = $this->makeStore('Pusat', true);
+        $cabang = $this->makeStore('Cabang');
+
+        $admin = $this->makeAdmin();
+        $admin->stores()->sync([$pusat->uid, $cabang->uid]);
+        $admin->store_uid = $pusat->uid;
+        $admin->save();
+
+        $product = $this->makeProduct('Gula Pasir', 100, $pusat->uid); // harga_beli pusat 10000
+
+        // Cabang sudah punya pivot dengan harga sendiri (beda dari pusat).
+        ProductStore::withoutGlobalScope('store')->updateOrCreate(
+            ['product_uid' => $product->uid, 'store_uid' => $cabang->uid],
+            [
+                'stok' => 40,
+                'harga_beli' => 8000,
+                'harga_jual' => 12000,
+                'harga_beli_avg' => 8000,
+                'margin' => 50,
+                'status' => 'active',
+            ]
+        );
+
+        $transfer = $this->actingAs($admin, 'sanctum')
+            ->withHeader('X-Store-UID', $pusat->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', [
+                'store_uid_destination' => $cabang->uid,
+                'items' => [
+                    ['product_uid' => $product->uid, 'kuantitas' => 10],
+                ],
+            ])
+            ->assertStatus(201);
+        $transferUid = $transfer->json('data.uid');
+        $itemUid = $transfer->json('data.items.0.uid');
+
+        $this->actingAs($admin, 'sanctum')
+            ->withHeader('X-Store-UID', $pusat->uid)
+            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/finalize")
+            ->assertStatus(200);
+
+        $this->actingAs($admin, 'sanctum')
+            ->withHeader('X-Store-UID', $cabang->uid)
+            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/items/{$itemUid}/receive", ['status' => 'received'])
+            ->assertStatus(200);
+
+        $dest = ProductStore::withoutGlobalScope('store')
+            ->where('product_uid', $product->uid)
+            ->where('store_uid', $cabang->uid)
+            ->first();
+
+        // avg = (40 × 8000 + 10 × 10000) / 50 = 8400
+        $this->assertEquals(50, (float) $dest->stok);
+        $this->assertEquals(8400, (int) $dest->harga_beli_avg);
+        // harga milik toko tujuan tidak ikut tertimpa harga pusat.
+        $this->assertEquals(8000, (int) $dest->harga_beli);
+        $this->assertEquals(12000, (int) $dest->harga_jual);
+        $this->assertEquals(50, (int) $dest->margin);
     }
 
     public function test_cancel_restores_source_stock(): void
@@ -365,7 +427,7 @@ class StockTransferTest extends TestCase
 
         $product = $this->makeProduct('Kecap', 100, $pusat->uid);
 
-        $transferUid = $this->actingAs($admin, 'sanctum')
+        $transfer = $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $pusat->uid)
             ->postJson('/api/v1/inventory/stock-transfers', [
                 'store_uid_destination' => $cabang->uid,
@@ -373,8 +435,9 @@ class StockTransferTest extends TestCase
                     ['product_uid' => $product->uid, 'kuantitas' => 10],
                 ],
             ])
-            ->assertStatus(201)
-            ->json('data.uid');
+            ->assertStatus(201);
+        $transferUid = $transfer->json('data.uid');
+        $itemUid = $transfer->json('data.items.0.uid');
 
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $pusat->uid)
@@ -383,7 +446,7 @@ class StockTransferTest extends TestCase
 
         $this->actingAs($admin, 'sanctum')
             ->withHeader('X-Store-UID', $cabang->uid)
-            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/receive")
+            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/items/{$itemUid}/receive", ['status' => 'received'])
             ->assertStatus(200);
 
         // No GL lines for transfer movements (only adjustment/opname post GL)

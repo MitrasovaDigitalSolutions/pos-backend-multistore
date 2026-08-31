@@ -38,7 +38,7 @@ class PurchaseOrder extends Model
             'supplier_uid' => 'string',
             'nilai_estimasi' => 'integer',
             'user_uid' => 'string',
-            'tanggal_po' => 'date',
+            'tanggal_po' => 'datetime',
         ];
     }
 

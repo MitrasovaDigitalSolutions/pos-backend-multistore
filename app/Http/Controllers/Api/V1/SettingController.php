@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\Store;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class SettingController extends Controller
 {
@@ -22,14 +24,42 @@ class SettingController extends Controller
             array_keys($generalSettings)
         );
 
-        // Auto-seed if not exists
-        foreach ($allowed as $key) {
-            $this->findEditableSettingOrFail($key);
+        // Auto-seed yang belum ada: 1 query cek + 1 bulk insert (bukan firstOrCreate per key).
+        $globalKeys = AppSetting::globalSettingKeys();
+
+        // Normalisasi row global legacy → TEPAT 1 row store_uid null per key.
+        // Menghapus row per-store DAN duplikat global (Postgres mengizinkan NULL duplikat).
+        foreach ($globalKeys as $key) {
+            AppSetting::normalizeGlobalKey($key);
+        }
+
+        $existing = AppSetting::withoutGlobalScope('store')->whereIn('key', $allowed)->pluck('key')->all();
+        $missing = array_diff($allowed, $existing);
+        if ($missing) {
+            $definitions = $cashAccountSettings + $generalSettings;
+            $storeUid = StoreContext::enabled() ? StoreContext::uid() : null;
+            $now = now();
+
+            AppSetting::withoutGlobalScope('store')->insert(array_map(
+                fn (string $key) => [
+                    'uid' => (string) Str::uuid(),
+                    'key' => $key,
+                    'value' => $definitions[$key]['default'] ?? null,
+                    'label' => $definitions[$key]['label'] ?? null,
+                    'description' => $definitions[$key]['description'] ?? null,
+                    'group_name' => $definitions[$key]['group_name'] ?? 'general',
+                    'value_type' => 'string',
+                    'store_uid' => in_array($key, $globalKeys, true) ? null : $storeUid,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+                $missing
+            ));
         }
 
         // Jika bukan admin, hanya kembalikan pengaturan grup 'general'
         $query = AppSetting::query()->withoutGlobalScope('store');
-        if (!$request->user() || !$request->user()->hasRole('admin')) {
+        if (! $request->user() || ! $request->user()->hasRole('admin')) {
             $query->where('group_name', 'general');
         }
 
@@ -63,12 +93,12 @@ class SettingController extends Controller
 
     public function update(Request $request, string $key): JsonResponse
     {
-        if ($key !== AppSetting::PRINTER_ID && !$request->user()->can('manage_settings')) {
+        if ($key !== AppSetting::PRINTER_ID && ! $request->user()->can('manage_settings')) {
             abort(403, 'You do not have permission to manage this setting.');
         }
 
         $setting = $this->findEditableSettingOrFail($key);
-        if (!in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+        if (! in_array($key, AppSetting::globalSettingKeys(), true)) {
             StoreContext::assertOwns($setting);
         }
 
@@ -76,16 +106,16 @@ class SettingController extends Controller
             abort_unless($key === AppSetting::APP_LOGO_URL, 422, 'This setting does not accept file uploads.');
 
             $request->validate([
-                'value' => ['image', 'max:2048']
+                'value' => ['image', 'max:2048'],
             ]);
             $path = $request->file('value')->store('settings', 'public');
-            $value = \Illuminate\Support\Facades\Storage::url($path);
+            $value = Storage::url($path);
         } else {
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
             } elseif (in_array($key, [AppSetting::POINT_SYSTEM_ENABLED, AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
-                $valueRules[] = \Illuminate\Validation\Rule::in(['true', 'false']);
+                $valueRules[] = Rule::in(['true', 'false']);
             }
             $validated = $request->validate([
                 'value' => $valueRules,
@@ -96,6 +126,18 @@ class SettingController extends Controller
         $setting->update([
             'value' => $value,
         ]);
+
+        // Sync balik ke tabel stores: nama/alamat/telepon toko aktif
+        // (arah sebaliknya dari StoreController::update yang menulis AppSetting).
+        $storeColumn = match ($key) {
+            AppSetting::APP_NAME => 'nama',
+            AppSetting::APP_ADDRESS => 'alamat',
+            AppSetting::APP_PHONE => 'telepon',
+            default => null,
+        };
+        if ($storeColumn !== null && StoreContext::enabled()) {
+            Store::where('uid', StoreContext::uid())->update([$storeColumn => $value]);
+        }
 
         return $this->responseSuccess($setting->fresh(), 'System setting berhasil diperbarui.');
     }
@@ -116,17 +158,24 @@ class SettingController extends Controller
 
         // Setting global (tanpa store_uid) hidup di row store_uid=null,
         // supaya berlaku untuk semua toko dan bisa dibaca semua user.
-        if (in_array($key, [AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+        if (in_array($key, AppSetting::globalSettingKeys(), true)) {
             return $this->findOrCreateGlobalSetting($key, $definition);
         }
 
-        return AppSetting::query()->withoutGlobalScope('store')->firstOrCreate(
-            ['key' => $key],
-            array_merge($definition, [
-                'value_type' => 'string',
-                'value' => $definition['default'] ?? null,
-            ])
-        );
+        // Setting per-toko: scope ke store aktif, supaya assertOwns di update()
+        // selalu lolos dan tidak salah mengambil/menimpa row milik toko lain.
+        $storeUid = StoreContext::enabled() ? StoreContext::uid() : null;
+
+        return AppSetting::query()->withoutGlobalScope('store')
+            ->where('store_uid', $storeUid)
+            ->firstOrCreate(
+                ['key' => $key],
+                array_merge($definition, [
+                    'value_type' => 'string',
+                    'value' => $definition['default'] ?? null,
+                    'store_uid' => $storeUid,
+                ])
+            );
     }
 
     /**
@@ -138,16 +187,16 @@ class SettingController extends Controller
      */
     private function findOrCreateGlobalSetting(string $key, array $definition): AppSetting
     {
-        $existing = AppSetting::withoutGlobalScope('store')->where('key', $key)->first();
+        // Normalisasi dulu: tepat 1 row global (store_uid null) tersisa.
+        AppSetting::normalizeGlobalKey($key);
+
+        $existing = AppSetting::withoutGlobalScope('store')
+            ->where('key', $key)
+            ->whereNull('store_uid')
+            ->first();
 
         if ($existing) {
-            if ($existing->store_uid !== null) {
-                AppSetting::withoutGlobalScope('store')
-                    ->where('uid', $existing->uid)
-                    ->update(['store_uid' => null]);
-            }
-
-            return $existing->fresh();
+            return $existing;
         }
 
         $setting = new AppSetting(array_merge($definition, [

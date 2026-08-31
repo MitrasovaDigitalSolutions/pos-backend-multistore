@@ -125,6 +125,88 @@ class ProductStoreAssignmentTest extends TestCase
         ]);
     }
 
+    public function test_bulk_assign_supports_upsert_and_wholesale_fields(): void
+    {
+        Config::set('multistore.enabled', true);
+
+        $admin = $this->makeUser('admin');
+        $storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'A', 'is_active' => true]);
+        $storeB = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'B', 'is_active' => true]);
+        $admin->stores()->syncWithoutDetaching([$storeA->uid, $storeB->uid]);
+        $admin->store_uid = $storeA->uid;
+        $admin->save();
+
+        $product = $this->makeProduct();
+
+        // 1. Initial bulk assign with stock and selling price
+        $this->actingAs($admin, 'sanctum')
+            ->withHeader('X-Store-UID', $storeA->uid)
+            ->postJson('/api/v1/products/' . $product->uid . '/stores/bulk', [
+                'assignments' => [
+                    [
+                        'store_uid' => $storeA->uid,
+                        'stok' => 20,
+                        'harga_jual' => 17000,
+                    ],
+                    [
+                        'store_uid' => $storeB->uid,
+                        'stok' => 15,
+                        'harga_jual' => 18000,
+                    ],
+                ],
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('product_stores', [
+            'product_uid' => $product->uid,
+            'store_uid' => $storeA->uid,
+            'stok' => 20,
+            'harga_jual' => 17000,
+        ]);
+
+        // 2. Bulk update: modify only wholesale fields without passing stock or harga_jual
+        // Stok and harga_jual must NOT be reset to 0 or overwritten.
+        $this->actingAs($admin, 'sanctum')
+            ->withHeader('X-Store-UID', $storeA->uid)
+            ->postJson('/api/v1/products/' . $product->uid . '/stores/bulk', [
+                'assignments' => [
+                    [
+                        'store_uid' => $storeA->uid,
+                        'is_grosir' => true,
+                        'harga_grosir' => 16000,
+                        'min_qty_grosir' => 6,
+                    ],
+                    [
+                        'store_uid' => $storeB->uid,
+                        'is_grosir' => true,
+                        'harga_grosir' => 17500,
+                        'min_qty_grosir' => 12,
+                    ],
+                ],
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('product_stores', [
+            'product_uid' => $product->uid,
+            'store_uid' => $storeA->uid,
+            'stok' => 20,
+            'harga_jual' => 17000,
+            'is_grosir' => true,
+            'harga_grosir' => 16000,
+            'min_qty_grosir' => 6,
+        ]);
+
+        $this->assertDatabaseHas('product_stores', [
+            'product_uid' => $product->uid,
+            'store_uid' => $storeB->uid,
+            'stok' => 15,
+            'harga_jual' => 18000,
+            'is_grosir' => true,
+            'harga_grosir' => 17500,
+            'min_qty_grosir' => 12,
+        ]);
+    }
+
     public function test_non_member_cannot_assign_to_store(): void
     {
         Config::set('multistore.enabled', true);
