@@ -57,6 +57,7 @@ class ProductController extends Controller
                 'products.barcode',
                 'products.status',
                 'products.is_jasa',
+                'products.is_raw_material',
                 'products.category_uid',
                 'products.brand_uid',
             ])
@@ -102,6 +103,9 @@ class ProductController extends Controller
 
         if ($request->user() && $request->user()->hasRole('kasir')) {
             $query->where('products.status', 'active');
+            // Raw materials are never sold at the cashier, so exclude them from the
+            // offline catalog sync (keeps the kasir IndexedDB clean).
+            $query->where('products.is_raw_material', false);
         }
 
         // Incremental watermark (>= supaya item dengan timestamp sama ikut ter-fetch).
@@ -169,6 +173,7 @@ class ProductController extends Controller
                     'margin' => (float) $p->margin,
                     'status' => $p->status,
                     'is_jasa' => (bool) $p->is_jasa,
+                    'is_raw_material' => (bool) $p->is_raw_material,
                     'category_uid' => $p->category_uid,
                     'brand_uid' => $p->brand_uid,
                     'category' => $p->category
@@ -477,7 +482,7 @@ class ProductController extends Controller
             '*.harga_grosir' => ['nullable', 'integer', 'min:0'],
             '*.min_qty_grosir' => ['nullable', 'integer', 'min:0'],
             '*.is_grosir' => ['nullable', 'boolean'],
-            '*.margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            '*.margin' => ['nullable', 'numeric', 'min:0'],
             '*.status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             '*.category_uid' => ['nullable', 'string', 'exists:categories,uid'],
             '*.brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
@@ -492,7 +497,7 @@ class ProductController extends Controller
             'harga_grosir' => ['nullable', 'integer', 'min:0'],
             'min_qty_grosir' => ['nullable', 'integer', 'min:0'],
             'is_grosir' => ['nullable', 'boolean'],
-            'margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'margin' => ['nullable', 'numeric', 'min:0'],
             'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['nullable', 'string', 'exists:categories,uid'],
             'brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
@@ -556,7 +561,7 @@ class ProductController extends Controller
             'harga_grosir' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'min_qty_grosir' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'is_grosir' => ['sometimes', 'boolean'],
-            'margin' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
+            'margin' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'status' => ['sometimes', 'required', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['sometimes', 'nullable', 'string', 'exists:categories,uid'],
             'brand_uid' => ['sometimes', 'nullable', 'string', 'exists:brands,uid'],
@@ -731,8 +736,14 @@ class ProductController extends Controller
 
         if ($exactProduct) {
             // Rejection if cashier views inactive product
-            if ($request->user() && $request->user()->hasRole('kasir') && $exactProduct->status !== 'active') {
-                return response()->json(['message' => 'Produk tidak aktif.'], 403);
+            if ($request->user() && $request->user()->hasRole('kasir')) {
+                if ($exactProduct->status !== 'active') {
+                    return response()->json(['message' => 'Produk tidak aktif.'], 403);
+                }
+                // Raw materials cannot be sold at the cashier.
+                if ($exactProduct->is_raw_material) {
+                    return response()->json(['message' => 'Bahan baku tidak dijual.'], 403);
+                }
             }
             $products = collect([$exactProduct]);
         } else {
@@ -745,9 +756,10 @@ class ProductController extends Controller
                 $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
             }
 
-            // Kasir can only see active products in search
+            // Kasir can only see active, sellable products in search
             if ($request->user() && $request->user()->hasRole('kasir')) {
                 $query->where('status', 'active');
+                $query->where('is_raw_material', false);
             }
 
             $products = $query->where(function ($q) use ($keyword) {

@@ -163,6 +163,13 @@ class SaleService
                     ]);
                 }
 
+                // Raw materials are not sellable at the cashier.
+                if ($product->is_raw_material) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Produk {$product->nama} adalah bahan baku dan tidak dapat dijual."],
+                    ]);
+                }
+
                 // If the frontend tries to send a price for a NON-JASA item, block it immediately!
                 if (! $product->is_jasa && isset($itemData['harga_satuan'])) {
                     throw ValidationException::withMessages([

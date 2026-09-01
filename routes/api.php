@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\Api\ManualJournalController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
+use App\Http\Controllers\Api\V1\AssetCategoryController;
+use App\Http\Controllers\Api\V1\AssetController;
+use App\Http\Controllers\Api\V1\AssetPenyusutanController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\CashAccountController;
@@ -10,6 +13,7 @@ use App\Http\Controllers\Api\V1\CashDrawerController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\CentralReportController;
 use App\Http\Controllers\Api\V1\ChartOfAccountController;
+use App\Http\Controllers\Api\V1\CoaCounterpartMappingController;
 use App\Http\Controllers\Api\V1\CoaMappingController;
 use App\Http\Controllers\Api\V1\ConsignmentController;
 use App\Http\Controllers\Api\V1\ExpenseCategoryController;
@@ -21,6 +25,7 @@ use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductStoreController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
+use App\Http\Controllers\Api\V1\ProductionController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\ReportController;
@@ -487,7 +492,7 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // 4c. Supplier Sales (katalog) + Request Transfer (permintaan stok antar cabang)
+    // 4c. Supplier Sales (katalog)
     Route::middleware(['auth:sanctum', 'store.context'])->prefix('supplier-sales')->group(function () {
         Route::middleware(['permission:view_request_transfers|manage_request_transfers'])->group(function () {
             Route::get('/', [SupplierSalesController::class, 'index']);
@@ -501,6 +506,17 @@ Route::prefix('v1')->group(function () {
             Route::post('{supplier_sales_uid}/items', [SupplierSalesController::class, 'addItem']);
             Route::put('{supplier_sales_uid}/items/{product_uid}', [SupplierSalesController::class, 'updateItem']);
             Route::delete('{supplier_sales_uid}/items/{product_uid}', [SupplierSalesController::class, 'removeItem']);
+        });
+    });
+
+    // 4d. Production (produksi harian konveksi/manufaktur)
+    Route::middleware(['auth:sanctum', 'store.context'])->prefix('productions')->group(function () {
+        Route::middleware(['permission:view_production|manage_production'])->group(function () {
+            Route::get('/', [ProductionController::class, 'index']);
+            Route::get('{production_uid}', [ProductionController::class, 'show']);
+        });
+        Route::middleware(['permission:manage_production'])->group(function () {
+            Route::post('/', [ProductionController::class, 'store']);
         });
     });
 
@@ -539,6 +555,34 @@ Route::prefix('v1')->group(function () {
         });
     });
 
+    // 5b. Asset Management & Depreciation
+    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
+        Route::middleware(['permission:view_assets|manage_assets'])->group(function () {
+            Route::get('asset-categories', [AssetCategoryController::class, 'index']);
+            Route::get('asset-categories/{uid}', [AssetCategoryController::class, 'show']);
+
+            Route::get('assets', [AssetController::class, 'index']);
+            Route::get('assets/summary', [AssetController::class, 'summary']);
+            Route::get('assets/{uid}', [AssetController::class, 'show']);
+
+            Route::get('assets/{asset_uid}/penyusutan', [AssetPenyusutanController::class, 'index']);
+        });
+
+        Route::middleware(['permission:manage_assets'])->group(function () {
+            Route::post('asset-categories', [AssetCategoryController::class, 'store']);
+            Route::put('asset-categories/{uid}', [AssetCategoryController::class, 'update']);
+            Route::delete('asset-categories/{uid}', [AssetCategoryController::class, 'destroy']);
+
+            Route::post('assets', [AssetController::class, 'store']);
+            Route::put('assets/{uid}', [AssetController::class, 'update']);
+            Route::delete('assets/{uid}', [AssetController::class, 'destroy']);
+
+            Route::post('assets/{asset_uid}/penyusutan', [AssetPenyusutanController::class, 'store']);
+            Route::post('assets/penyusutan/bulk', [AssetPenyusutanController::class, 'bulkStore']);
+            Route::delete('assets/penyusutan/{penyusutan_uid}', [AssetPenyusutanController::class, 'destroy']);
+        });
+    });
+
     // 6. Chart of Accounts
     Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
         Route::middleware(['permission:view_chart_of_accounts'])->group(function () {
@@ -554,6 +598,10 @@ Route::prefix('v1')->group(function () {
             Route::delete('chart-of-accounts/{chart_of_account_uid}', [ChartOfAccountController::class, 'destroy']);
             Route::get('coa-mappings', [CoaMappingController::class, 'index']);
             Route::put('coa-mappings', [CoaMappingController::class, 'update']);
+            Route::get('coa-counterpart-mappings', [CoaCounterpartMappingController::class, 'index']);
+            Route::post('coa-counterpart-mappings', [CoaCounterpartMappingController::class, 'store']);
+            Route::put('coa-counterpart-mappings/{uid}', [CoaCounterpartMappingController::class, 'update']);
+            Route::delete('coa-counterpart-mappings/{uid}', [CoaCounterpartMappingController::class, 'destroy']);
             Route::post('ledger/backfill', [LedgerController::class, 'backfill']);
             Route::get('ledger/backfill/status', [LedgerController::class, 'backfillStatus']);
         });

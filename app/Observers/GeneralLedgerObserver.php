@@ -2,6 +2,8 @@
 
 namespace App\Observers;
 
+use App\Models\Asset;
+use App\Models\AssetPenyusutan;
 use App\Models\CashLedger;
 use App\Models\ConsignmentPayment;
 use App\Models\Expense;
@@ -31,7 +33,7 @@ class GeneralLedgerObserver
         // supplier_payment → supplier_payment_void) skip re-post on void transition.
         // The CashLedger's own created event handles the reversal GL lines;
         // clearing the originals would lose the audit trail.
-        if (($model instanceof Sale || $model instanceof Expense || $model instanceof MemberPayment || $model instanceof SupplierPayment)
+        if (($model instanceof Sale || $model instanceof Expense || $model instanceof MemberPayment || $model instanceof SupplierPayment || $model instanceof Asset)
             && $model->getAttribute('status') === 'void'
             && $model->getOriginal('status') !== 'void'
         ) {
@@ -72,6 +74,8 @@ class GeneralLedgerObserver
             $model instanceof PurchaseReturn => 'purchase_return',
             $model instanceof CashLedger => 'cash_ledger',
             $model instanceof StockMovement => 'stock_movement',
+            $model instanceof Asset => 'asset_acquisition',
+            $model instanceof AssetPenyusutan => 'asset_penyusutan',
         };
     }
 }

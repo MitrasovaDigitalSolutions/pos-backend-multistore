@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Asset;
+use App\Models\AssetPenyusutan;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
@@ -9,6 +11,7 @@ use App\Models\ConsignmentPayment;
 use App\Models\Expense;
 use App\Models\GeneralLedger;
 use App\Models\MemberPayment;
+use App\Models\Production;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockMovement;
@@ -144,14 +147,16 @@ class LedgerPostingService
             return;
         }
         
-        $storeUid = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() ? app(\App\Support\StoreContext::class)->uid() : null;
+        $storeUid = \Illuminate\Support\Facades\App::bound(\App\Support\StoreContext::class) && \App\Support\StoreContext::enabled() 
+            ? app(\App\Support\StoreContext::class)->uid() 
+            : \App\Support\StoreContext::uid();
 
         $now = now();
         foreach ($lines as &$line) {
             $line['uid'] = (string) Str::uuid();
             $line['created_at'] = $now;
             $line['updated_at'] = $now;
-            if ($storeUid !== null && !array_key_exists('store_uid', $line)) { 
+            if (!array_key_exists('store_uid', $line) || $line['store_uid'] === null) { 
                 $line['store_uid'] = $storeUid; 
             }
         }
@@ -400,7 +405,7 @@ class LedgerPostingService
         // variant whose GL is already posted by expenseLines — including it here would
         // double-count the cash credit. consignment_payment is posted by
         // consignmentPaymentLines (void payment is blocked, so no void variant exists).
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out'], true)) {
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out', 'asset_purchase'], true)) {
             return $lines;
         }
 
@@ -440,9 +445,80 @@ class LedgerPostingService
             $pfx = $l->sale?->nomor_transaksi ? $l->sale->nomor_transaksi . ' — ' : '';
             $coaPenjualan = $this->coaUidForSlot('sale', 'sale_revenue', '4-1000');
             $this->addLine($lines, $coaPenjualan, $date, $credit, 0, 'cash_ledger', $l->uid, $pfx . 'Pendapatan (void)', $this->mappingUidForSlot('sale', 'sale_revenue'));
+        } elseif ($l->kategori === 'asset_purchase_void') {
+            $px = $l->asset?->nomor_aset ? $l->asset->nomor_aset . ' — ' : '';
+            $assetCoa = $l->asset?->category?->coa_asset_uid ?: '1-1500';
+            // ponytail: asset purchase void = cash returned (debit Kas), reverse asset (credit CoA Aset)
+            $this->addLine($lines, $assetCoa, $date, 0, $debit, 'cash_ledger', $l->uid, $px . 'Aset (void)');
         }
 
         foreach ($lines as &$ln) $ln['store_uid'] = $l->store_uid;
+        return $lines;
+    }
+
+    public function assetLines(Asset $asset, bool $withCash = true): array
+    {
+        $lines = [];
+
+        if (in_array($asset->status, ['dihapus', 'void'], true)) {
+            return $lines;
+        }
+
+        $amount = (float) $asset->harga_perolehan;
+        if ($amount <= 0) {
+            return $lines;
+        }
+
+        $date = $asset->tanggal_perolehan->toDateString();
+        $px = $asset->nomor_aset . ' — ';
+        $assetCoa = $asset->category?->coa_asset_uid;
+        if (!$assetCoa) {
+            return $lines;
+        }
+
+        // Debit: CoA Aset Kategori (e.g. 1-1500 Peralatan, 1-1600 Kendaraan, 1-1700 Gedung)
+        $this->addLine($lines, $assetCoa, $date, $amount, 0, 'asset_acquisition', $asset->uid, $px . $asset->nama);
+
+        if ($asset->sumber_perolehan === 'kas' && $withCash && $asset->cash_account_uid) {
+            // Kredit: Kas / Bank
+            $cashSlot = $this->cashSlot('asset', $asset->cash_account_uid);
+            $this->addLine($lines, $this->coaUidForSlot('asset_acquisition', $cashSlot, $this->cashCoaUid($asset->cash_account_uid), $asset->store_uid), $date, 0, $amount, 'asset_acquisition', $asset->uid, $px . 'Kas (Perolehan Aset)', $this->mappingUidForSlot('asset_acquisition', $cashSlot, $asset->store_uid));
+        } elseif ($asset->sumber_perolehan === 'non_kas' && $asset->offset_coa_uid) {
+            // Kredit: Akun Pengimbang (Modal 3-1000, Hutang, dsb)
+            $this->addLine($lines, $asset->offset_coa_uid, $date, 0, $amount, 'asset_acquisition', $asset->uid, $px . 'Non-Kas (Perolehan Aset)');
+        }
+
+        foreach ($lines as &$ln) $ln['store_uid'] = $asset->store_uid;
+        return $lines;
+    }
+
+    public function assetPenyusutanLines(AssetPenyusutan $pys): array
+    {
+        $lines = [];
+
+        $amount = (float) $pys->nominal;
+        if ($amount <= 0) {
+            return $lines;
+        }
+
+        $asset = $pys->asset;
+        if (!$asset || !$asset->category) {
+            return $lines;
+        }
+
+        $date = $pys->tanggal->toDateString();
+        $px = $pys->nomor_transaksi . ' (' . $asset->nomor_aset . ') — ';
+        $bebanCoa = $asset->category->coa_beban_penyusutan_uid;
+        $akumulasiCoa = $asset->category->coa_akumulasi_penyusutan_uid;
+
+        if ($bebanCoa && $akumulasiCoa) {
+            // Debit: Beban Penyusutan (5-14xx)
+            $this->addLine($lines, $bebanCoa, $date, $amount, 0, 'asset_penyusutan', $pys->uid, $px . 'Beban Penyusutan ' . $asset->nama);
+            // Kredit: Akumulasi Penyusutan (1-1xx9)
+            $this->addLine($lines, $akumulasiCoa, $date, 0, $amount, 'asset_penyusutan', $pys->uid, $px . 'Akumulasi Penyusutan ' . $asset->nama);
+        }
+
+        foreach ($lines as &$ln) $ln['store_uid'] = $pys->store_uid ?: $asset->store_uid;
         return $lines;
     }
 
@@ -530,6 +606,40 @@ class LedgerPostingService
         return $lines;
     }
 
+    // ponytail: production converts raw-material value into finished-goods value
+    // without creating/destroying value. Both sides post to the same inventory
+    // COA (1-1300) so the net effect on the balance sheet is zero — the journal
+    // line itself documents the material→finished-goods transfer. Manual HPP
+    // overrides on outputs only affect future COGS at time of sale, not here.
+    public function postProduction(Production $production): void
+    {
+        $nilai = (int) $production->total_biaya_bahan;
+        if ($nilai <= 0) {
+            return;
+        }
+
+        $date = $production->tanggal?->toDateString() ?? $production->created_at->toDateString();
+        $prefix = $production->nomor_produksi . ' — ';
+
+        $lines = [];
+        $coa = $this->coaUidForSlot('production', 'production_inventory', '1-1300', $production->store_uid);
+        $mappingUid = $this->mappingUidForSlot('production', 'production_inventory', $production->store_uid);
+
+        // Finished goods received: Debit inventory.
+        $this->addLine($lines, $coa, $date, $nilai, 0, 'production', $production->uid, $prefix . 'Barang jadi', $mappingUid);
+        // Raw materials consumed: Credit inventory.
+        $this->addLine($lines, $coa, $date, 0, $nilai, 'production', $production->uid, $prefix . 'Bahan baku', $mappingUid);
+
+        if ($production->store_uid) {
+            foreach ($lines as &$ln) {
+                $ln['store_uid'] = $production->store_uid;
+            }
+            unset($ln);
+        }
+
+        $this->insertLines($lines);
+    }
+
     // ponytail: a voided source must leave NO GL rows. Soft-void types set status='void'
     // or voided_at; hard-deleted types are cleared via the observer's deleted() event.
     private function isVoided(Model $model): bool
@@ -556,6 +666,8 @@ class LedgerPostingService
             $model instanceof PurchaseReturn => $this->purchaseReturnLines($model),
             $model instanceof CashLedger => $this->cashLedgerLines($model),
             $model instanceof StockMovement => $this->stockMovementLines($model),
+            $model instanceof Asset => $this->assetLines($model),
+            $model instanceof AssetPenyusutan => $this->assetPenyusutanLines($model),
             default => [],
         };
 
@@ -569,6 +681,8 @@ class LedgerPostingService
             $model instanceof PurchaseReturn => 'purchase_return',
             $model instanceof CashLedger => 'cash_ledger',
             $model instanceof StockMovement => 'stock_movement',
+            $model instanceof Asset => 'asset_acquisition',
+            $model instanceof AssetPenyusutan => 'asset_penyusutan',
         };
 
         $this->clear($refType, $model->uid);

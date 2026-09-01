@@ -33,6 +33,7 @@ class CashLedger extends Model
         'cash_drawer_session_uid',
         'cash_drawer_movement_uid',
         'expense_uid',
+        'asset_uid',
         'chart_of_account_uid',
         'user_uid',
     ];
@@ -51,6 +52,7 @@ class CashLedger extends Model
             'cash_drawer_session_uid' => 'string',
             'cash_drawer_movement_uid' => 'string',
             'expense_uid' => 'string',
+            'asset_uid' => 'string',
             'user_uid' => 'string',
         ];
     }
@@ -134,6 +136,11 @@ class CashLedger extends Model
     public function expense(): BelongsTo
     {
         return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
+    }
+
+    public function asset(): BelongsTo
+    {
+        return $this->belongsTo(Asset::class, 'asset_uid', 'uid');
     }
 
     public function memberPayment(): BelongsTo
