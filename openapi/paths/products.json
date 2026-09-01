@@ -262,6 +262,15 @@
                     }
                 },
                 {
+                    "name": "is_raw_material",
+                    "in": "query",
+                    "description": "Filter by raw material flag (true = raw material only, false = finished goods only).",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean"
+                    }
+                },
+                {
                     "name": "status",
                     "in": "query",
                     "required": false,
@@ -448,6 +457,15 @@
                     "required": true,
                     "schema": {
                         "type": "string"
+                    }
+                },
+                {
+                    "name": "is_raw_material",
+                    "in": "query",
+                    "description": "Filter by raw material flag (true = raw material only, false = finished goods only).",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean"
                     }
                 }
             ],

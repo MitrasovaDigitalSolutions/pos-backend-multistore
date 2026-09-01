@@ -118,6 +118,10 @@
                 "type": "boolean",
                 "example": false
             },
+            "is_raw_material": {
+                "type": "boolean",
+                "example": false
+            },
             "image_url": {
                 "type": "string",
                 "nullable": true,
@@ -273,6 +277,10 @@
                 "example": "123e4567-e89b-12d3-a456-426614174000"
             },
             "is_jasa": {
+                "type": "boolean",
+                "example": false
+            },
+            "is_raw_material": {
                 "type": "boolean",
                 "example": false
             },
