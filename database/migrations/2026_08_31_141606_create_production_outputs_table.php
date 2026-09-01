@@ -12,10 +12,10 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('production_outputs', function (Blueprint $table) {
-            $table->string('uid', 36)->primary();
-            $table->string('production_uid', 36);
+            $table->uuid('uid')->primary();
+            $table->uuid('production_uid');
             $table->foreign('production_uid')->references('uid')->on('productions')->onDelete('cascade');
-            $table->string('product_uid', 36);
+            $table->uuid('product_uid');
             $table->foreign('product_uid')->references('uid')->on('products')->onDelete('cascade');
             $table->decimal('kuantitas', 12, 3)->default(0);
             $table->bigInteger('hpp_satuan')->default(0);

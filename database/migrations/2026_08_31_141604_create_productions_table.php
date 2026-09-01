@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('productions', function (Blueprint $table) {
-            $table->string('uid', 36)->primary();
+            $table->uuid('uid')->primary();
             $table->string('store_uid', 36);
             $table->string('nomor_produksi')->unique();
             $table->date('tanggal')->nullable();
@@ -21,7 +21,7 @@ return new class extends Migration
             $table->text('catatan')->nullable();
             $table->string('status', 20)->default('completed'); // draft, completed, void
             $table->timestamp('voided_at')->nullable();
-            $table->string('created_by_user', 36)->nullable();
+            $table->uuid('created_by_user')->nullable();
             $table->foreign('created_by_user')->references('uid')->on('users')->onDelete('set null');
             $table->timestamps();
 
