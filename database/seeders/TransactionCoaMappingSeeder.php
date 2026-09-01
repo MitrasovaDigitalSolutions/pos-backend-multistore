@@ -46,6 +46,7 @@ class TransactionCoaMappingSeeder extends Seeder
             ['stock_movement', 'movement_surplus', '4-1400'],
             ['stock_movement', 'movement_loss', '5-1900'],
             ['stock_movement', 'movement_intransit', '1-1350'],
+            ['production', 'production_inventory', '1-1300'],
             ['consignment', 'sale_consignment_ap', '2-1150'],
             ['consignment_payment', 'consignment_payment_ap', '2-1150'],
             ['consignment_payment', 'consignment_payment_cash', '1-1000'],

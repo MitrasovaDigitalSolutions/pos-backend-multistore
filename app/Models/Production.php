@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToStore;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Production extends Model
+{
+    use BelongsToStore;
+    use HasUuids;
+    use HasFactory;
+
+    protected $primaryKey = 'uid';
+
+    protected $fillable = [
+        'store_uid',
+        'nomor_produksi',
+        'tanggal',
+        'total_biaya_bahan',
+        'total_qty_output',
+        'catatan',
+        'status',
+        'voided_at',
+        'created_by_user',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'store_uid' => 'string',
+            'tanggal' => 'date',
+            'total_biaya_bahan' => 'integer',
+            'total_qty_output' => 'float',
+            'voided_at' => 'datetime',
+            'created_by_user' => 'string',
+        ];
+    }
+
+    public function materials(): HasMany
+    {
+        return $this->hasMany(ProductionMaterial::class, 'production_uid', 'uid');
+    }
+
+    public function outputs(): HasMany
+    {
+        return $this->hasMany(ProductionOutput::class, 'production_uid', 'uid');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user', 'uid');
+    }
+}

@@ -1,0 +1,351 @@
+{
+    "/api/v1/asset-categories": {
+        "get": {
+            "tags": ["Asset Management"],
+            "summary": "List all asset categories",
+            "description": "Retrieve all asset categories along with their linked 3 CoA accounts and asset count.",
+            "operationId": "getAssetCategories",
+            "security": [{ "bearerAuth": [] }],
+            "responses": {
+                "200": {
+                    "description": "List of asset categories",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "message": { "type": "string" },
+                                    "data": {
+                                        "type": "array",
+                                        "items": { "$ref": "#/components/schemas/AssetCategory" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "post": {
+            "tags": ["Asset Management"],
+            "summary": "Create asset category",
+            "description": "Create a new asset category linked to 3 CoAs (Asset, Akumulasi Penyusutan, Beban Penyusutan).",
+            "operationId": "createAssetCategory",
+            "security": [{ "bearerAuth": [] }],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["kode", "nama", "coa_asset_uid", "coa_akumulasi_penyusutan_uid", "coa_beban_penyusutan_uid"],
+                            "properties": {
+                                "kode": { "type": "string", "example": "KAT-AST-01" },
+                                "nama": { "type": "string", "example": "Gedung" },
+                                "coa_asset_uid": { "type": "string", "format": "uuid" },
+                                "coa_akumulasi_penyusutan_uid": { "type": "string", "format": "uuid" },
+                                "coa_beban_penyusutan_uid": { "type": "string", "format": "uuid" },
+                                "keterangan": { "type": "string", "nullable": true, "example": "Aset bangunan" }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Category created successfully"
+                }
+            }
+        }
+    },
+    "/api/v1/asset-categories/{uid}": {
+        "get": {
+            "tags": ["Asset Management"],
+            "summary": "Get asset category detail",
+            "operationId": "getAssetCategoryDetail",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": { "type": "string", "format": "uuid" }
+                }
+            ],
+            "responses": {
+                "200": { "description": "Category detail" },
+                "404": { "$ref": "#/components/schemas/Error" }
+            }
+        },
+        "put": {
+            "tags": ["Asset Management"],
+            "summary": "Update asset category",
+            "operationId": "updateAssetCategory",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": { "type": "string", "format": "uuid" }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "kode": { "type": "string" },
+                                "nama": { "type": "string" },
+                                "coa_asset_uid": { "type": "string", "format": "uuid" },
+                                "coa_akumulasi_penyusutan_uid": { "type": "string", "format": "uuid" },
+                                "coa_beban_penyusutan_uid": { "type": "string", "format": "uuid" },
+                                "keterangan": { "type": "string", "nullable": true }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": { "description": "Category updated" }
+            }
+        },
+        "delete": {
+            "tags": ["Asset Management"],
+            "summary": "Delete asset category",
+            "operationId": "deleteAssetCategory",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": { "type": "string", "format": "uuid" }
+                }
+            ],
+            "responses": {
+                "200": { "description": "Category deleted" },
+                "422": { "description": "Cannot delete if category has assets" }
+            }
+        }
+    },
+    "/api/v1/assets": {
+        "get": {
+            "tags": ["Asset Management"],
+            "summary": "List assets with pagination and filters",
+            "operationId": "getAssets",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "asset_category_uid", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+                { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["aktif", "habis_susut", "dijual", "dihapus"] } },
+                { "name": "sumber_perolehan", "in": "query", "schema": { "type": "string", "enum": ["kas", "non_kas"] } },
+                { "name": "search", "in": "query", "schema": { "type": "string" } },
+                { "name": "date_start", "in": "query", "schema": { "type": "string", "format": "date" } },
+                { "name": "date_end", "in": "query", "schema": { "type": "string", "format": "date" } },
+                { "name": "per_page", "in": "query", "schema": { "type": "integer", "default": 15 } }
+            ],
+            "responses": {
+                "200": { "description": "Paginated assets" }
+            }
+        },
+        "post": {
+            "tags": ["Asset Management"],
+            "summary": "Record new asset acquisition",
+            "description": "Record asset purchase via cash/bank (reduces cash, posts GL) or non-cash/equity.",
+            "operationId": "createAsset",
+            "security": [{ "bearerAuth": [] }],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["nama", "asset_category_uid", "tanggal_perolehan", "harga_perolehan", "sumber_perolehan"],
+                            "properties": {
+                                "nama": { "type": "string", "example": "Motor Beat Operasional" },
+                                "asset_category_uid": { "type": "string", "format": "uuid" },
+                                "kode_aset": { "type": "string", "example": "MTR-001" },
+                                "tanggal_perolehan": { "type": "string", "format": "date", "example": "2026-08-01" },
+                                "harga_perolehan": { "type": "integer", "example": 18000000 },
+                                "nilai_residu": { "type": "integer", "default": 0, "example": 2000000 },
+                                "sumber_perolehan": { "type": "string", "enum": ["kas", "non_kas"] },
+                                "cash_account_uid": { "type": "string", "format": "uuid", "description": "Required if sumber_perolehan=kas" },
+                                "offset_coa_uid": { "type": "string", "format": "uuid", "description": "Required if sumber_perolehan=non_kas" },
+                                "catatan": { "type": "string" }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": { "description": "Asset created and GL posted" }
+            }
+        }
+    },
+    "/api/v1/assets/summary": {
+        "get": {
+            "tags": ["Asset Management"],
+            "summary": "Get asset metrics summary",
+            "description": "Total acquisition cost, total depreciation, and current book value.",
+            "operationId": "getAssetSummary",
+            "security": [{ "bearerAuth": [] }],
+            "responses": {
+                "200": { "description": "Asset summary statistics" }
+            }
+        }
+    },
+    "/api/v1/assets/{uid}": {
+        "get": {
+            "tags": ["Asset Management"],
+            "summary": "Get asset detail and depreciation history",
+            "operationId": "getAssetDetail",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "uid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+            ],
+            "responses": {
+                "200": { "description": "Asset detail with history" },
+                "404": { "$ref": "#/components/schemas/Error" }
+            }
+        },
+        "put": {
+            "tags": ["Asset Management"],
+            "summary": "Update asset info",
+            "operationId": "updateAsset",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "uid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "nama": { "type": "string" },
+                                "kode_aset": { "type": "string" },
+                                "nilai_residu": { "type": "integer" },
+                                "catatan": { "type": "string" }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": { "description": "Asset updated" }
+            }
+        },
+        "delete": {
+            "tags": ["Asset Management"],
+            "summary": "Delete asset",
+            "operationId": "deleteAsset",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "uid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+            ],
+            "responses": {
+                "200": { "description": "Asset deleted" },
+                "422": { "description": "Cannot delete if asset has depreciation logs" }
+            }
+        }
+    },
+    "/api/v1/assets/{asset_uid}/penyusutan": {
+        "get": {
+            "tags": ["Asset Management"],
+            "summary": "Get depreciation logs for an asset",
+            "operationId": "getAssetPenyusutans",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "asset_uid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+            ],
+            "responses": {
+                "200": { "description": "List of depreciation transactions" }
+            }
+        },
+        "post": {
+            "tags": ["Asset Management"],
+            "summary": "Record manual depreciation on an asset",
+            "description": "Records depreciation, updates asset book value, and automatically posts GL (Debit Beban Penyusutan, Credit Akumulasi Penyusutan).",
+            "operationId": "createAssetPenyusutan",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "asset_uid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["tanggal", "nominal"],
+                            "properties": {
+                                "tanggal": { "type": "string", "format": "date", "example": "2026-08-31" },
+                                "nominal": { "type": "integer", "example": 500000 },
+                                "keterangan": { "type": "string", "example": "Penyusutan Agustus 2026" }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": { "description": "Depreciation recorded" },
+                "422": { "description": "Validation error or exceeds remaining depreciable value" }
+            }
+        }
+    },
+    "/api/v1/assets/penyusutan/bulk": {
+        "post": {
+            "tags": ["Asset Management"],
+            "summary": "Record bulk depreciation across multiple assets",
+            "operationId": "createBulkAssetPenyusutan",
+            "security": [{ "bearerAuth": [] }],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["tanggal", "items"],
+                            "properties": {
+                                "tanggal": { "type": "string", "format": "date" },
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["asset_uid", "nominal"],
+                                        "properties": {
+                                            "asset_uid": { "type": "string", "format": "uuid" },
+                                            "nominal": { "type": "integer" },
+                                            "keterangan": { "type": "string" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": { "description": "Bulk depreciation recorded" }
+            }
+        }
+    },
+    "/api/v1/assets/penyusutan/{penyusutan_uid}": {
+        "delete": {
+            "tags": ["Asset Management"],
+            "summary": "Delete / Void depreciation transaction",
+            "description": "Deletes depreciation log, restores asset book value, and clears corresponding GL entries.",
+            "operationId": "deleteAssetPenyusutan",
+            "security": [{ "bearerAuth": [] }],
+            "parameters": [
+                { "name": "penyusutan_uid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+            ],
+            "responses": {
+                "200": { "description": "Depreciation transaction deleted" }
+            }
+        }
+    }
+}

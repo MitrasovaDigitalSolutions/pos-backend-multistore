@@ -1,10 +1,5 @@
 {
     "/api/v1/chart-of-accounts": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Chart of Accounts"
@@ -49,11 +44,6 @@
         }
     },
     "/api/v1/chart-of-accounts/flat": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Chart of Accounts"
@@ -72,11 +62,6 @@
         }
     },
     "/api/v1/chart-of-accounts/type/{tipe}": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Chart of Accounts"
@@ -105,11 +90,6 @@
         }
     },
     "/api/v1/chart-of-accounts/{chart_of_account_uid}": {
-        "parameters": [
-            {
-                "$ref": "#/components/parameters/XStoreUID"
-            }
-        ],
         "get": {
             "tags": [
                 "Chart of Accounts"
@@ -198,6 +178,303 @@
             "responses": {
                 "200": {
                     "description": "Successful operation"
+                }
+            }
+        }
+    },
+    "/api/v1/coa-counterpart-mappings": {
+        "get": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "List COA counterpart mappings",
+            "description": "Daftar semua mapping 1 akun COA dengan akun COA lawannya. Akses dibatasi untuk pengguna dengan permission 'manage_chart_of_accounts'.",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar mapping akun coa dan lawannya.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/CoaCounterpartMapping"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": {
+                    "description": "Tidak terautentikasi.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Error"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Create COA counterpart mapping",
+            "description": "Buat mapping baru: 1 akun COA dilawankan dengan 1 akun COA lain. Akses dibatasi untuk pengguna dengan permission 'manage_chart_of_accounts'.",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "coa_uid",
+                                "counterpart_coa_uid"
+                            ],
+                            "properties": {
+                                "coa_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID akun utama (harus ada di chart_of_accounts)."
+                                },
+                                "counterpart_coa_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID akun lawan (harus berbeda dari coa_uid)."
+                                },
+                                "keterangan": {
+                                    "type": "string",
+                                    "maxLength": 1000,
+                                    "nullable": true
+                                }
+                            },
+                            "example": {
+                                "coa_uid": "0f2c1b6e-7a3d-4c5e-9b1a-2d3e4f5a6b7c",
+                                "counterpart_coa_uid": "9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
+                                "keterangan": "Penandingan kas vs HPP untuk penjualan tunai"
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Mapping COA berhasil dibuat.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/CoaCounterpartMapping"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "description": "Validasi gagal (pair duplikat, akun tidak ditemukan, atau coa_uid sama dengan counterpart_coa_uid).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ValidationError"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/coa-counterpart-mappings/{uid}": {
+        "put": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Update COA counterpart mapping",
+            "description": "Perbarui mapping akun lawan. Akses dibatasi untuk pengguna dengan permission 'manage_chart_of_accounts'.",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "description": "UID pemetaan.",
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "coa_uid",
+                                "counterpart_coa_uid"
+                            ],
+                            "properties": {
+                                "coa_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID akun utama (harus ada di chart_of_accounts)."
+                                },
+                                "counterpart_coa_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID akun lawan (harus berbeda dari coa_uid)."
+                                },
+                                "keterangan": {
+                                    "type": "string",
+                                    "maxLength": 1000,
+                                    "nullable": true
+                                }
+                            },
+                            "example": {
+                                "coa_uid": "0f2c1b6e-7a3d-4c5e-9b1a-2d3e4f5a6b7c",
+                                "counterpart_coa_uid": "9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
+                                "keterangan": "Penandingan kas vs HPP untuk penjualan tunai"
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Mapping COA berhasil diperbarui.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/CoaCounterpartMapping"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "description": "Mapping tidak ditemukan.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Error"
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "description": "Validasi gagal (pair duplikat, akun tidak ditemukan, atau coa_uid sama dengan counterpart_coa_uid).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ValidationError"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Chart of Accounts"
+            ],
+            "summary": "Delete COA counterpart mapping",
+            "description": "Hapus mapping akun lawan. Akses dibatasi untuk pengguna dengan permission 'manage_chart_of_accounts'.",
+            "security": [
+                {
+                    "bearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "uid",
+                    "in": "path",
+                    "required": true,
+                    "description": "UID mapping.",
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Mapping COA berhasil dihapus.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "description": "Mapping tidak ditemukan.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Error"
+                            }
+                        }
+                    }
                 }
             }
         }

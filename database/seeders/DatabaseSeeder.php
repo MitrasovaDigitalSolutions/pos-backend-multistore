@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             MemberSeeder::class,
             StoreSeeder::class,
+            AssetCategorySeeder::class,
             MultistoreDemoSeeder::class,
         ]);
 

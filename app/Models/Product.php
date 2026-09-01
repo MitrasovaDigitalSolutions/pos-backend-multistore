@@ -39,6 +39,7 @@ class Product extends Model
         'status',
         'image_path',
         'is_jasa',
+        'is_raw_material',
         'created_by_user',
         'created_by_toko',
     ];
@@ -60,6 +61,7 @@ class Product extends Model
             'is_grosir' => 'boolean',
             'margin' => 'float',
             'is_jasa' => 'boolean',
+            'is_raw_material' => 'boolean',
             'archived_at' => 'datetime',
         ];
     }

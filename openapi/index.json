@@ -30,7 +30,7 @@
         },
         {
             "name": "Central Reports",
-            "description": "Centralized multi-store reporting for HQ — aggregates data across all branches (overview KPI, per-store comparison, sales trend, inventory). Requires view_reports; no X-Store-UID header needed."
+            "description": "Centralized multi-store reporting for HQ \u2014 aggregates data across all branches (overview KPI, per-store comparison, sales trend, inventory). Requires view_reports; no X-Store-UID header needed."
         },
         {
             "name": "Inventory",
@@ -102,11 +102,11 @@
         },
         {
             "name": "Stock Transfers",
-            "description": "Inter-store stock transfer (draft, finalize, receive, cancel). Pusat ↔ cabang only."
+            "description": "Inter-store stock transfer (draft, finalize, receive, cancel). Pusat \u2194 cabang only."
         },
         {
             "name": "Stores",
-            "description": "Multi-store management — store CRUD, user assignment, product-to-store assignment"
+            "description": "Multi-store management \u2014 store CRUD, user assignment, product-to-store assignment"
         },
         {
             "name": "Consignment",
@@ -119,6 +119,14 @@
         {
             "name": "Request Transfer",
             "description": "Permintaan stok antar cabang: cabang submit request per supplier/katalog, admin lihat summary, lalu reject/order (PO) / kirim (StockTransfer draft)."
+        },
+        {
+            "name": "Production",
+            "description": "Produksi harian (konveksi/manufaktur): kurangi bahan baku, tambah barang jadi, hitung HPP otomatis."
+        },
+        {
+            "name": "Asset Management",
+            "description": "Manajemen aset tetap & penyusutan/amortisasi (perolehan kas/non-kas, penyusutan manual/bulk, nilai buku, dan jurnal otomatis)."
         }
     ],
     "components": {
