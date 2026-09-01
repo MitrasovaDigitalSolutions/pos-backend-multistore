@@ -126,7 +126,7 @@ class ProductionTest extends TestCase
 
         $res = $this->postProduction();
         $res->assertStatus(201);
-        $res->assertJsonPath('success', true);
+        $res->assertJsonPath('status', 'success');
 
         // Nomor produksi terbentuk.
         $this->assertNotNull($res->json('data.nomor_produksi'));

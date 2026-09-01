@@ -35,10 +35,7 @@ class ProductionController extends Controller
 
         $productions = $query->paginate($request->integer('per_page', 20));
 
-        return response()->json([
-            'success' => true,
-            'data' => $productions,
-        ]);
+        return $this->responsePaginated($productions);
     }
 
     public function show(string $production_uid): JsonResponse
@@ -48,13 +45,10 @@ class ProductionController extends Controller
             ->first();
 
         if (! $production) {
-            return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
+            return $this->responseError('Produksi tidak ditemukan.', 404);
         }
 
-        return response()->json([
-            'success' => true,
-            'data' => $production,
-        ]);
+        return $this->responseSuccess($production, 'Detail produksi berhasil dimuat.');
     }
 
     public function store(Request $request): JsonResponse

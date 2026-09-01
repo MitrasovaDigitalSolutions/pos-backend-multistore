@@ -251,7 +251,11 @@ class ProductionService
             ['new' => $production->toArray()]
         );
 
-        return response()->json(['success' => true, 'message' => 'Produksi berhasil dibuat.', 'data' => $production], 201);
+        return response()->json([
+            'data' => $production,
+            'message' => 'Produksi berhasil dibuat.',
+            'status' => 'success',
+        ], 201);
     }
 
     /**

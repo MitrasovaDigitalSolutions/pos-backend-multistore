@@ -68,7 +68,25 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Success"
+                    "description": "Daftar riwayat produksi",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    },
+                                    "meta": {
+                                        "$ref": "#/components/schemas/PaginationMeta"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -130,7 +148,27 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Success"
+                    "description": "Detail produksi",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Detail produksi berhasil dimuat."
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/Production"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
                 "404": {
                     "$ref": "#/components/responses/NotFound"
