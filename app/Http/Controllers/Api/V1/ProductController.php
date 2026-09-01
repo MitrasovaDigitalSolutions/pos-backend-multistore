@@ -231,6 +231,10 @@ class ProductController extends Controller
             $query->where('is_jasa', $request->boolean('is_jasa'));
         }
 
+        if ($request->has('is_raw_material')) {
+            $query->where('is_raw_material', $request->boolean('is_raw_material'));
+        }
+
         if ($request->filled('brand_uid')) {
             $query->where('brand_uid', $request->input('brand_uid'));
         }
@@ -503,6 +507,7 @@ class ProductController extends Controller
             'brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
             'image' => ['nullable', 'image', 'max:2048'],
             'is_jasa' => ['nullable', 'boolean'],
+            'is_raw_material' => ['nullable', 'boolean'],
         ]);
 
         if ($isBulk) {
@@ -567,6 +572,7 @@ class ProductController extends Controller
             'brand_uid' => ['sometimes', 'nullable', 'string', 'exists:brands,uid'],
             'image' => ['sometimes', 'nullable', 'image', 'max:2048'],
             'is_jasa' => ['sometimes', 'boolean'],
+            'is_raw_material' => ['sometimes', 'boolean'],
         ]);
 
         Log::info('Validated data: '.json_encode(array_diff_key($validated, ['image' => ''])));
