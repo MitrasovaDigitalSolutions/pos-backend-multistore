@@ -332,6 +332,10 @@ class StockOpnameController extends Controller
             return response()->json(['message' => "Produk dengan barcode '{$barcode}' tidak ditemukan."], 404);
         }
 
+        if ($request->has('is_raw_material') && (bool) $product->is_raw_material !== $request->boolean('is_raw_material')) {
+            return response()->json(['message' => "Produk dengan tipe tersebut tidak sesuai."], 422);
+        }
+
         $existingItem = DB::table('stock_opname_items')
             ->where('stock_opname_uid', $opname_uid)
             ->where('product_uid', $product->uid)

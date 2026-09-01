@@ -780,6 +780,14 @@ class ProductController extends Controller
             return response()->json(['message' => 'Produk dengan barcode tersebut tidak ditemukan.'], 404);
         }
 
+        if ($request->has('is_raw_material')) {
+            $isRawMaterial = $request->boolean('is_raw_material');
+            $products = $products->filter(fn ($p) => (bool) $p->is_raw_material === $isRawMaterial)->values();
+            if ($products->isEmpty()) {
+                return response()->json(['message' => 'Produk dengan tipe tersebut tidak ditemukan.'], 404);
+            }
+        }
+
         if (StoreContext::enabled()) {
             $storeUid = StoreContext::uid();
             $products->each(function ($product) use ($storeUid) {

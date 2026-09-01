@@ -379,6 +379,8 @@ class StockReceivingController extends Controller
                 'uid' => $product->uid,
                 'nama' => $product->nama,
                 'barcode' => $product->barcode,
+                'is_raw_material' => (bool) $product->is_raw_material,
+                'is_jasa' => (bool) $product->is_jasa,
                 'harga_beli_terakhir' => $product->stockPriceRecord(StoreContext::uid())->harga_beli,
                 'harga_jual' => $product->stockPriceRecord(StoreContext::uid())->harga_jual,
             ],
