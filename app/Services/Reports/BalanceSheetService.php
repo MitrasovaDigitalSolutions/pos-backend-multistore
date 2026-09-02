@@ -126,21 +126,33 @@ class BalanceSheetService
         $prevEqByKode = array_column($prev['equity'], null, 'kode');
         $currEqByKode = array_column($curr['equity'], null, 'kode');
         $equityItems = [];
+        $shuLaluItems = [];
+        $shuLaluCoaUid = $this->getShuLaluCoaUid();
+        $shuLaluKode = $shuLaluCoaUid ? (ChartOfAccount::where('uid', $shuLaluCoaUid)->value('kode') ?? '3-1200') : '3-1200';
+
         foreach ($allEquityCoas as $kode) {
             $p = $prevEqByKode[$kode] ?? ['nama' => $currEqByKode[$kode]['nama'], 'amount' => 0];
             $c = $currEqByKode[$kode] ?? ['nama' => $prevEqByKode[$kode]['nama'], 'amount' => 0];
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
-                $equityItems[] = [
+                $isShuLalu = $kode === $shuLaluKode;
+                $row = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
                     'curr' => (int) round($c['amount']),
-                    'is_shu_lalu' => $kode === '3-1200',
+                    'is_shu_lalu' => $isShuLalu,
                 ];
+
+                if ($isShuLalu) {
+                    $shuLaluItems[] = $row;
+                } else {
+                    $equityItems[] = $row;
+                }
             }
         }
         usort($equityItems, fn($a, $b) => strcmp($a['kode'], $b['kode']));
         foreach ($equityItems as $item) $pasiva[] = $item;
+        foreach ($shuLaluItems as $item) $pasiva[] = $item;
 
         // 3. SHU Tahun Lalu (accumulated from prior fiscal years)
         $pasiva[] = [

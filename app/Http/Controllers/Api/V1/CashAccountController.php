@@ -30,28 +30,32 @@ class CashAccountController extends Controller
             'amount' => ['required', 'integer', 'min:1'],
             'kategori' => ['nullable', 'string', 'max:50'],
             'catatan' => ['nullable', 'string', 'max:500'],
+            'chart_of_account_uid' => ['nullable', 'string', 'exists:chart_of_accounts,uid'],
         ]);
 
         $amount = (int) $validated['amount'];
         $kategori = $validated['kategori'] ?? 'debit_manual';
         $catatan = $validated['catatan'] ?? null;
+        $chartOfAccountUid = $validated['chart_of_account_uid'] ?? null;
 
-        DB::transaction(function () use ($account, $amount, $kategori, $catatan) {
+        DB::transaction(function () use ($account, $amount, $kategori, $catatan, $chartOfAccountUid) {
             CashLedger::create([
                 'cash_account_uid' => $account->uid,
                 'amount' => $amount,
                 'tipe' => 'inflow',
                 'kategori' => $kategori,
+                'chart_of_account_uid' => $chartOfAccountUid,
             ]);
 
             ActivityLog::log(
                 'debit_cash_account',
-                "Debit manual sebesar Rp " . number_format($amount, 0, ',', '.') . " pada akun kas {$account->nama}.",
+                "Debit kas manual '{$account->nama}' sejumlah Rp " . number_format($amount, 0, ',', '.'),
                 $account,
                 [
                     'amount' => $amount,
                     'kategori' => $kategori,
                     'catatan' => $catatan,
+                    'chart_of_account_uid' => $chartOfAccountUid,
                 ]
             );
         });
@@ -68,13 +72,15 @@ class CashAccountController extends Controller
             'amount' => ['required', 'integer', 'min:1'],
             'kategori' => ['nullable', 'string', 'max:50'],
             'catatan' => ['nullable', 'string', 'max:500'],
+            'chart_of_account_uid' => ['nullable', 'string', 'exists:chart_of_accounts,uid'],
         ]);
 
         $amount = (int) $validated['amount'];
         $kategori = $validated['kategori'] ?? 'credit_manual';
         $catatan = $validated['catatan'] ?? null;
+        $chartOfAccountUid = $validated['chart_of_account_uid'] ?? null;
 
-        DB::transaction(function () use ($cash_account_uid, $amount, $kategori, $catatan) {
+        DB::transaction(function () use ($cash_account_uid, $amount, $kategori, $catatan, $chartOfAccountUid) {
             $account = CashAccount::where('uid', $cash_account_uid)->lockForUpdate()->firstOrFail();
 
             if ($amount > $account->saldo) {
@@ -88,6 +94,7 @@ class CashAccountController extends Controller
                 'amount' => -$amount,
                 'tipe' => 'outflow',
                 'kategori' => $kategori,
+                'chart_of_account_uid' => $chartOfAccountUid,
             ]);
 
             ActivityLog::log(
@@ -98,6 +105,7 @@ class CashAccountController extends Controller
                     'amount' => $amount,
                     'kategori' => $kategori,
                     'catatan' => $catatan,
+                    'chart_of_account_uid' => $chartOfAccountUid,
                 ]
             );
         });

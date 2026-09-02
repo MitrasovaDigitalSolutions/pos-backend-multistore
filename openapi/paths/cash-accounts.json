@@ -346,6 +346,13 @@
                                     "type": "string",
                                     "maxLength": 500,
                                     "example": "Pembelian ATK"
+                                },
+                                "chart_of_account_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "nullable": true,
+                                    "description": "Optional balancing Chart of Account UID (e.g. operational expense 5-xxxx). If provided, General Ledger entry is balanced automatically.",
+                                    "example": "123e4567-e89b-12d3-a456-426614174000"
                                 }
                             }
                         }
@@ -434,6 +441,13 @@
                                     "type": "string",
                                     "maxLength": 500,
                                     "example": "Koreksi selisih saldo"
+                                },
+                                "chart_of_account_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "nullable": true,
+                                    "description": "Optional balancing Chart of Account UID (e.g. capital 3-xxxx or other income 4-xxxx). If provided, General Ledger entry is balanced automatically.",
+                                    "example": "123e4567-e89b-12d3-a456-426614174000"
                                 }
                             }
                         }

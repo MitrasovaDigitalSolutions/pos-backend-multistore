@@ -19,11 +19,43 @@ class CoaCounterpartMappingController extends Controller
             'data' => $mappings->map(fn ($m) => [
                 'uid' => $m->uid,
                 'coa_uid' => $m->coa_uid,
+                'coa_nama' => $m->coa?->nama,
                 'counterpart_coa_uid' => $m->counterpart_coa_uid,
+                'counterpart_coa_nama' => $m->counterpart?->nama,
                 'keterangan' => $m->keterangan,
                 'created_at' => $m->created_at,
                 'updated_at' => $m->updated_at,
             ]),
+        ]);
+    }
+
+    public function getByUid(string $uid): JsonResponse
+    {
+        $mapping = CoaCounterpartMapping::with(['coa', 'counterpart'])
+            ->where('coa_uid', $uid)
+            ->first();
+
+        if (! $mapping) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Mapping COA tidak ditemukan.',
+                'data' => null,
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Mapping COA ditemukan.',
+            'data' => [
+                'uid' => $mapping->uid,
+                'coa_uid' => $mapping->coa_uid,
+                'coa' => $mapping->coa?->kode . ' ' . $mapping->coa?->nama,
+                'counterpart_coa_uid' => $mapping->counterpart_coa_uid,
+                'counterpart_coa' => $mapping->counterpart?->kode . ' ' . $mapping->counterpart?->nama,
+                'keterangan' => $mapping->keterangan,
+                'created_at' => $mapping->created_at,
+                'updated_at' => $mapping->updated_at,
+            ],
         ]);
     }
 

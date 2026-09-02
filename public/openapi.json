@@ -6962,6 +6962,13 @@
                                         "type": "string",
                                         "maxLength": 500,
                                         "example": "Pembelian ATK"
+                                    },
+                                    "chart_of_account_uid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true,
+                                        "description": "Optional balancing Chart of Account UID (e.g. operational expense 5-xxxx). If provided, General Ledger entry is balanced automatically.",
+                                        "example": "123e4567-e89b-12d3-a456-426614174000"
                                     }
                                 }
                             }
@@ -7050,6 +7057,13 @@
                                         "type": "string",
                                         "maxLength": 500,
                                         "example": "Koreksi selisih saldo"
+                                    },
+                                    "chart_of_account_uid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true,
+                                        "description": "Optional balancing Chart of Account UID (e.g. capital 3-xxxx or other income 4-xxxx). If provided, General Ledger entry is balanced automatically.",
+                                        "example": "123e4567-e89b-12d3-a456-426614174000"
                                     }
                                 }
                             }
@@ -8856,6 +8870,101 @@
             }
         },
         "/api/v1/coa-counterpart-mappings/{uid}": {
+            "get": {
+                "tags": [
+                    "Chart of Accounts"
+                ],
+                "summary": "Get COA counterpart mapping by COA uid",
+                "description": "Ambil satu mapping akun lawan berdasarkan UID akun COA utama. Akses dibatasi untuk pengguna dengan permission 'manage_chart_of_accounts'.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "uid",
+                        "in": "path",
+                        "required": true,
+                        "description": "UID akun COA utama (coa_uid).",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Mapping COA ditemukan, atau data null jika tidak ada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                                "uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "coa_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "coa": {
+                                                    "type": "string",
+                                                    "description": "Kode dan nama akun utama."
+                                                },
+                                                "counterpart_coa_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "counterpart_coa": {
+                                                    "type": "string",
+                                                    "description": "Kode dan nama akun lawan."
+                                                },
+                                                "keterangan": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "created_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "nullable": true
+                                                },
+                                                "updated_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Tidak terautentikasi.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "put": {
                 "tags": [
                     "Chart of Accounts"

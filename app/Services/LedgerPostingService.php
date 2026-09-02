@@ -427,6 +427,18 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_shortage', '5-2000'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Kekurangan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_shortage'));
         } elseif ($l->kategori === 'overage') {
             $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_overage', '4-1500'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Kelebihan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_overage'));
+        } elseif ($l->chart_of_account_uid) {
+            // Counterbalancing GL entry for manual debit/credit or custom cash movements
+            $this->addLine(
+                $lines,
+                $l->chart_of_account_uid,
+                $date,
+                $credit, // If cash was credited ($amount < 0), balancing account is debited
+                $debit,  // If cash was debited ($amount > 0), balancing account is credited
+                'cash_ledger',
+                $l->uid,
+                'Pengimbang Kas (' . $l->kategori . ')'
+            );
         } elseif ($l->kategori === 'debt_payment_void') {
             // ponytail: member payment void = cash refund (credit), restore AR (debit 1-1200)
             $pfx = $l->memberPayment?->nomor_pembayaran ? $l->memberPayment->nomor_pembayaran . ' — ' : '';

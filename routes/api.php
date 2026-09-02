@@ -599,6 +599,7 @@ Route::prefix('v1')->group(function () {
             Route::get('coa-mappings', [CoaMappingController::class, 'index']);
             Route::put('coa-mappings', [CoaMappingController::class, 'update']);
             Route::get('coa-counterpart-mappings', [CoaCounterpartMappingController::class, 'index']);
+            Route::get('coa-counterpart-mappings/{uid}', [CoaCounterpartMappingController::class, 'getByUid']);
             Route::post('coa-counterpart-mappings', [CoaCounterpartMappingController::class, 'store']);
             Route::put('coa-counterpart-mappings/{uid}', [CoaCounterpartMappingController::class, 'update']);
             Route::delete('coa-counterpart-mappings/{uid}', [CoaCounterpartMappingController::class, 'destroy']);
