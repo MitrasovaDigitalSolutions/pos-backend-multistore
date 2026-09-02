@@ -274,4 +274,44 @@ class ProductTypeTest extends TestCase
         $this->assertTrue($profitProducts->contains('Oli Mobil Castrol'));
         $this->assertFalse($profitProducts->contains('Jasa Service Super'));
     }
+
+    public function test_barcode_lookup_can_filter_by_is_jasa(): void
+    {
+        Product::create([
+            'nama' => 'Jasa Cuci Karpet',
+            'barcode' => 'SRV-001',
+            'harga_beli' => 0,
+            'harga_jual' => 50000,
+            'is_jasa' => true,
+            'is_raw_material' => false,
+            'status' => 'active',
+        ]);
+
+        Product::create([
+            'nama' => 'Sabun Cuci Karpet',
+            'barcode' => 'SRV-002',
+            'harga_beli' => 10000,
+            'harga_jual' => 20000,
+            'is_jasa' => false,
+            'is_raw_material' => false,
+            'status' => 'active',
+        ]);
+
+        // Search without filter returns matches
+        $resAll = $this->actingAs($this->adminUser, 'sanctum')->getJson('/api/v1/products/barcode/SRV?global=1');
+        $resAll->assertOk();
+        $this->assertCount(2, $resAll->json('data'));
+
+        // Search with is_jasa=1
+        $resJasa = $this->actingAs($this->adminUser, 'sanctum')->getJson('/api/v1/products/barcode/SRV?global=1&is_jasa=1');
+        $resJasa->assertOk();
+        $this->assertCount(1, $resJasa->json('data'));
+        $this->assertSame('Jasa Cuci Karpet', $resJasa->json('data.0.nama'));
+
+        // Search with is_jasa=0
+        $resBarang = $this->actingAs($this->adminUser, 'sanctum')->getJson('/api/v1/products/barcode/SRV?global=1&is_jasa=0');
+        $resBarang->assertOk();
+        $this->assertCount(1, $resBarang->json('data'));
+        $this->assertSame('Sabun Cuci Karpet', $resBarang->json('data.0.nama'));
+    }
 }

@@ -783,9 +783,15 @@ class ProductController extends Controller
         if ($request->has('is_raw_material')) {
             $isRawMaterial = $request->boolean('is_raw_material');
             $products = $products->filter(fn ($p) => (bool) $p->is_raw_material === $isRawMaterial)->values();
-            if ($products->isEmpty()) {
-                return response()->json(['message' => 'Produk dengan tipe tersebut tidak ditemukan.'], 404);
-            }
+        }
+
+        if ($request->has('is_jasa')) {
+            $isJasa = $request->boolean('is_jasa');
+            $products = $products->filter(fn ($p) => (bool) $p->is_jasa === $isJasa)->values();
+        }
+
+        if ($products->isEmpty()) {
+            return response()->json(['message' => 'Produk dengan kriteria tersebut tidak ditemukan.'], 404);
         }
 
         if (StoreContext::enabled()) {

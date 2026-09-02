@@ -13313,6 +13313,15 @@
                         "schema": {
                             "type": "boolean"
                         }
+                    },
+                    {
+                        "name": "is_jasa",
+                        "in": "query",
+                        "description": "Filter by service product flag (true = service only, false = physical product only).",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
                     }
                 ],
                 "responses": {
