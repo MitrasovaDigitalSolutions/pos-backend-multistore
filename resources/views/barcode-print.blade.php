@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cetak Barcode — MSG POS</title>
+    <title>Cetak Barcode</title>
     <style>
         @page {
             size: A4;
@@ -93,7 +93,7 @@
     <div class="grid-container">
         @foreach($labels as $label)
             <div class="label-card">
-                <p class="brand-text">{{ $label['brand'] ?: 'MSG POS' }}</p>
+                <p class="brand-text">{{ $label['brand'] ?: \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Mitrasova POS') }}</p>
                 <p class="product-name">{{ $label['nama'] }}</p>
                 <div class="barcode-container">
                     {!! $label['svg'] !!}

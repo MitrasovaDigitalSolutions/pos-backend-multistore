@@ -196,12 +196,6 @@ class AssetController extends Controller
         }
 
         DB::transaction(function () use ($asset) {
-            // Restore cash ledger if was paid by cash
-            if ($asset->sumber_perolehan === 'kas' && $asset->cash_account_uid) {
-                // Remove or reverse cash ledger
-                $asset->cashLedger()->delete();
-            }
-
             $nomorAset = $asset->nomor_aset;
             $nama = $asset->nama;
             $asset->delete();

@@ -98,5 +98,9 @@ class Asset extends Model
                 $asset->created_by = auth('sanctum')->id();
             }
         });
+
+        static::deleting(function (Asset $asset) {
+            $asset->cashLedger?->delete();
+        });
     }
 }

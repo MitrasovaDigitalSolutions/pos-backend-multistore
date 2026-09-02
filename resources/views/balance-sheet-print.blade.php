@@ -289,16 +289,19 @@
                     <tr class="total-row">
                         <td colspan="6">AKTIVA</td>
                     </tr>
-                    @foreach($assets as $row)
-                        <tr>
-                            <td>{{ $row['kode'] }}</td>
-                            <td>{{ $row['nama'] }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
-                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
-                        </tr>
-                    @endforeach
+            @foreach($assets as $row)
+                @php
+                    $isContra = ($row['saldo_normal'] ?? '') === 'kredit';
+                @endphp
+                <tr>
+                    <td>{{ $row['kode'] }}</td>
+                    <td>{{ $row['nama'] }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev'] == 0 ? 0 : ($isContra ? -$row['prev'] : $row['prev'])) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
+                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr'] == 0 ? 0 : ($isContra ? -$row['curr'] : $row['curr'])) }}</td>
+                </tr>
+            @endforeach
                     <tr class="total-row">
                         <td colspan="2" class="text-right">JUMLAH AKTIVA</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_assets['prev']) }}</td>

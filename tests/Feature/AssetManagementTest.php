@@ -423,4 +423,44 @@ class AssetManagementTest extends TestCase
         $this->assertEquals(900000, $asset1->fresh()->nilai_buku);
         $this->assertEquals(1800000, $asset2->fresh()->nilai_buku);
     }
+
+    public function test_delete_asset_restores_cash_and_clears_gl(): void
+    {
+        Sanctum::actingAs($this->manager);
+
+        $category = AssetCategory::where('nama', 'Kendaraan')->first();
+
+        $initialCash = $this->bankAccount->fresh()->saldo;
+
+        $response = $this->postJson('/api/v1/assets', [
+            'nama' => 'Motor Honda Vario',
+            'asset_category_uid' => $category->uid,
+            'kode_aset' => 'MTR-002',
+            'tanggal_perolehan' => '2026-08-01',
+            'harga_perolehan' => 20000000,
+            'nilai_residu' => 2000000,
+            'sumber_perolehan' => 'kas',
+            'cash_account_uid' => $this->bankAccount->uid,
+            'catatan' => 'Beli tunai',
+        ]);
+
+        $response->assertStatus(201);
+        $assetUid = $response->json('data.uid');
+
+        $this->assertEquals($initialCash - 20000000, $this->bankAccount->fresh()->saldo);
+
+        // Delete asset
+        $deleteResponse = $this->deleteJson("/api/v1/assets/{$assetUid}");
+        $deleteResponse->assertStatus(200);
+
+        $this->assertDatabaseMissing('assets', ['uid' => $assetUid]);
+        $this->assertDatabaseMissing('cash_ledger', ['asset_uid' => $assetUid]);
+        $this->assertDatabaseMissing('general_ledger', [
+            'reference_type' => 'asset_acquisition',
+            'reference_uid' => $assetUid,
+        ]);
+
+        // Cash balance should be restored
+        $this->assertEquals($initialCash, $this->bankAccount->fresh()->saldo);
+    }
 }

@@ -3,9 +3,9 @@
 @section('content')
 @php
     $formatCurrency = static fn ($amount) => 'Rp ' . number_format((int) $amount, 0, ',', '.');
-    $storeName = config('app.store_name', env('STORE_NAME', 'Mitra Buana Motor'));
-    $storeAddress = config('app.store_address', env('STORE_ADDRESS'));
-    $storePhone = config('app.store_phone', env('STORE_PHONE'));
+    $storeName = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Mitrasova POS');
+    $storeAddress = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_ADDRESS);
+    $storePhone = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_PHONE);
 @endphp
 
 <table class="report-header-table">

@@ -196,7 +196,7 @@
 <body>
 @php
     $formatCurrency = static fn ($amount) => number_format((int) $amount, 0, ',', '.');
-    $storeName = $app_setting['app_name'] ?? '' ;
+    $storeName = $app_setting['app_name'] ?? 'Mitrasova POS';
     $storeAddress = $app_setting['app_address'] ?? '';
     $storePhone = $app_setting['app_phone'] ?? '';
 

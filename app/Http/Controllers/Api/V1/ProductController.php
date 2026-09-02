@@ -842,8 +842,8 @@ class ProductController extends Controller
                 'nama' => $product->nama,
                 'barcode' => $barcodeText,
                 'svg' => $svg,
-                'harga' => $hargaJual,
-                'brand' => $product->brand?->nama ?: $product->merek ?: 'MSG POS',
+                'harga' => $product->harga,
+                'brand' => $product->brand?->nama ?: $product->merek ?: \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Mitrasova POS'),
             ];
         }
 
@@ -902,8 +902,8 @@ class ProductController extends Controller
                     'nama' => $product->nama,
                     'barcode' => $barcodeText,
                     'svg' => $svg,
-                    'harga' => $hargaJual,
-                    'brand' => $product->brand?->nama ?: $product->merek ?: 'MSG POS',
+                    'harga' => $product->harga,
+                    'brand' => $product->brand?->nama ?: $product->merek ?: \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Mitrasova POS'),
                 ];
             }
         }

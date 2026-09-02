@@ -113,6 +113,8 @@ class BalanceSheetService
                 $assets[] = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
+                    'tipe' => $c['tipe'] ?? 'asset',
+                    'saldo_normal' => $c['saldo_normal'] ?? 'debit',
                     'prev' => (int) round($p['amount']),
                     'debit' => $debit,
                     'credit' => $credit,
@@ -316,7 +318,7 @@ class BalanceSheetService
         }
         usort($expense, fn($a, $b) => strcmp($a['kode'], $b['kode']));
 
-        $storeName = \App\Models\AppSetting::where('key', 'app_name')->value('value') ?? 'Tumbas POS';
+        $storeName = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Mitrasova POS');
 
         return [
             'store_name' => $storeName,
@@ -464,23 +466,29 @@ class BalanceSheetService
 
             $amount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
             
-            $item = ['kode' => $coa->kode, 'nama' => $coa->nama, 'amount' => $amount];
+            $item = [
+                'kode' => $coa->kode,
+                'nama' => $coa->nama,
+                'tipe' => $coa->tipe,
+                'saldo_normal' => $coa->saldo_normal,
+                'amount' => $amount,
+            ];
 
             if ($coa->tipe === 'asset') {
                 $assets[] = $item;
-                $totalAssets += $amount;
+                $totalAssets += ($coa->saldo_normal === 'debit' ? $amount : -$amount);
             } elseif ($coa->tipe === 'liability') {
                 $liabilities[] = $item;
-                $totalLiabilities += $amount;
+                $totalLiabilities += ($coa->saldo_normal === 'kredit' ? $amount : -$amount);
             } elseif ($coa->tipe === 'equity') {
                 $equity[] = $item;
-                $totalEquity += $amount;
+                $totalEquity += ($coa->saldo_normal === 'kredit' ? $amount : -$amount);
             } elseif ($coa->tipe === 'revenue') {
                 $revenue[] = $item;
-                $totalRevenue += $amount;
+                $totalRevenue += ($coa->saldo_normal === 'kredit' ? $amount : -$amount);
             } elseif ($coa->tipe === 'expense') {
                 $expense[] = $item;
-                $totalExpense += $amount;
+                $totalExpense += ($coa->saldo_normal === 'debit' ? $amount : -$amount);
             }
         }
 
@@ -796,30 +804,23 @@ class BalanceSheetService
         $fyDetail = $this->categoryBreakdown($endDate, $fyStart);
 
         foreach ($rows as $r) {
+            $coaSaldoNormal = $r['saldo_normal'] ?? 'debit';
             if ($r['tipe'] === 'asset') {
                 $r['detail'] = $r['kode'] === '1-1350' ? $this->formatStoreDetail($this->mutasiStokStoreBreakdown($endDate)) : [];
                 $assets[] = $r;
-                $totalAssets += $r['amount'];
+                $totalAssets += ($coaSaldoNormal === 'debit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'liability') {
                 $liabilities[] = $r;
-                $totalLiabilities += $r['amount'];
+                $totalLiabilities += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'equity') {
                 $equity[] = $r;
-                $totalEquity += $r['amount'];
+                $totalEquity += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'revenue') {
-                $totalRevenue += $r['amount'];
-            } elseif ($r['tipe'] === 'expense') {
-                $totalExpense += $r['amount'];
-            }
-        }
-
-        foreach ($fyRows as $r) {
-            if ($r['tipe'] === 'revenue') {
                 $r['detail'] = $r['kode'] === '4-1000'
                     ? $this->formatApiDetail($fyDetail['revenue'], 'credit')
                     : [];
                 $revenue[] = $r;
-                $fyTotalRevenue += $r['amount'];
+                $totalRevenue += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'expense') {
                 $r['detail'] = match($r['kode']) {
                     '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($fyDetail['expense']), 'debit'),
@@ -827,7 +828,26 @@ class BalanceSheetService
                     default => [],
                 };
                 $expense[] = $r;
-                $fyTotalExpense += $r['amount'];
+                $totalExpense += ($coaSaldoNormal === 'debit' ? $r['amount'] : -$r['amount']);
+            }
+        }
+
+        foreach ($fyRows as $r) {
+            $coaSaldoNormal = $r['saldo_normal'] ?? 'debit';
+            if ($r['tipe'] === 'revenue') {
+                $r['detail'] = $r['kode'] === '4-1000'
+                    ? $this->formatApiDetail($fyDetail['revenue'], 'credit')
+                    : [];
+                $revenue[] = $r;
+                $fyTotalRevenue += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
+            } elseif ($r['tipe'] === 'expense') {
+                $r['detail'] = match($r['kode']) {
+                    '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($fyDetail['expense']), 'debit'),
+                    '5-1800' => $this->formatApiDetail($fyDetail['cogs'], 'debit'),
+                    default => [],
+                };
+                $expense[] = $r;
+                $fyTotalExpense += ($coaSaldoNormal === 'debit' ? $r['amount'] : -$r['amount']);
             }
         }
 

@@ -95,7 +95,7 @@ class AppSetting extends Model
                 'label' => 'Nama Toko',
                 'description' => 'Nama aplikasi atau toko yang akan ditampilkan di struk dan aplikasi.',
                 'group_name' => 'general',
-                'default' => 'Mitra Buana Motor',
+                'default' => 'Mitrasova POS',
             ],
             self::APP_ADDRESS => [
                 'label' => 'Alamat Toko',
