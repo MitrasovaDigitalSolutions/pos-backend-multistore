@@ -74,9 +74,27 @@ class BalanceSheetService
         $prevShuLalu = $prevPrior['total_revenue'] - $prevPrior['total_expense'];
         $prevShuBerjalan = $prevShu - $prevShuLalu;
 
+        // Current month movement (from start of current month to as_of_date)
+        $monthStart = \Carbon\Carbon::parse($asOfDate)->startOfMonth()->toDateString();
+        $monthRows = $this->ledgerRows($asOfDate, $monthStart);
+        $monthRowsByKode = [];
+        $monthRevenueTotal = 0;
+        $monthExpenseTotal = 0;
+
+        foreach ($monthRows as $r) {
+            $monthRowsByKode[$r['kode']] = $r;
+            if ($r['tipe'] === 'revenue') {
+                $monthRevenueTotal += $r['amount'];
+            } elseif ($r['tipe'] === 'expense') {
+                $monthExpenseTotal += $r['amount'];
+            }
+        }
+
         $priorYear = \Carbon\Carbon::parse($asOfDate)->subYear()->year;
 
         $assets = [];
+        $totalAssetsDebit = 0;
+        $totalAssetsCredit = 0;
         $allAssetCoas = array_unique(array_merge(array_column($prev['assets'], 'kode'), array_column($curr['assets'], 'kode')));
         $prevAssetsByKode = array_column($prev['assets'], null, 'kode');
         $currAssetsByKode = array_column($curr['assets'], null, 'kode');
@@ -84,12 +102,20 @@ class BalanceSheetService
         foreach ($allAssetCoas as $kode) {
             $p = $prevAssetsByKode[$kode] ?? ['nama' => $currAssetsByKode[$kode]['nama'], 'amount' => 0];
             $c = $currAssetsByKode[$kode] ?? ['nama' => $prevAssetsByKode[$kode]['nama'], 'amount' => 0];
+            $m = $monthRowsByKode[$kode] ?? ['debit' => 0, 'credit' => 0];
+
+            $debit = (int) round($m['debit']);
+            $credit = (int) round($m['credit']);
+            $totalAssetsDebit += $debit;
+            $totalAssetsCredit += $credit;
             
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
                 $assets[] = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
+                    'debit' => $debit,
+                    'credit' => $credit,
                     'curr' => (int) round($c['amount']),
                     'detail' => $kode === '1-1350' ? $this->mergeStorePeriods($prevStokBreakdown, $currStokBreakdown) : [],
                 ];
@@ -100,6 +126,8 @@ class BalanceSheetService
         usort($assets, fn($a, $b) => strcmp($a['kode'], $b['kode']));
 
         $pasiva = [];
+        $totalPasivaDebit = 0;
+        $totalPasivaCredit = 0;
         
         // 1. Liabilities
         $allLiabCoas = array_unique(array_merge(array_column($prev['liabilities'], 'kode'), array_column($curr['liabilities'], 'kode')));
@@ -109,11 +137,20 @@ class BalanceSheetService
         foreach ($allLiabCoas as $kode) {
             $p = $prevLiabByKode[$kode] ?? ['nama' => $currLiabByKode[$kode]['nama'], 'amount' => 0];
             $c = $currLiabByKode[$kode] ?? ['nama' => $prevLiabByKode[$kode]['nama'], 'amount' => 0];
+            $m = $monthRowsByKode[$kode] ?? ['debit' => 0, 'credit' => 0];
+
+            $debit = (int) round($m['debit']);
+            $credit = (int) round($m['credit']);
+            $totalPasivaDebit += $debit;
+            $totalPasivaCredit += $credit;
+
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
                 $liabilitiesItems[] = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
+                    'debit' => $debit,
+                    'credit' => $credit,
                     'curr' => (int) round($c['amount']),
                 ];
             }
@@ -133,12 +170,21 @@ class BalanceSheetService
         foreach ($allEquityCoas as $kode) {
             $p = $prevEqByKode[$kode] ?? ['nama' => $currEqByKode[$kode]['nama'], 'amount' => 0];
             $c = $currEqByKode[$kode] ?? ['nama' => $prevEqByKode[$kode]['nama'], 'amount' => 0];
+            $m = $monthRowsByKode[$kode] ?? ['debit' => 0, 'credit' => 0];
+
+            $debit = (int) round($m['debit']);
+            $credit = (int) round($m['credit']);
+            $totalPasivaDebit += $debit;
+            $totalPasivaCredit += $credit;
+
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
                 $isShuLalu = $kode === $shuLaluKode;
                 $row = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
+                    'debit' => $debit,
+                    'credit' => $credit,
                     'curr' => (int) round($c['amount']),
                     'is_shu_lalu' => $isShuLalu,
                 ];
@@ -188,27 +234,46 @@ class BalanceSheetService
         }
 
         // 4. SHU Tahun Berjalan (current fiscal year)
+        // Movement of SHU in current month = current month's expenses (debit impact) & revenue (credit impact)
+        $monthShuDebit = (int) round($monthExpenseTotal);
+        $monthShuCredit = (int) round($monthRevenueTotal);
+        $totalPasivaDebit += $monthShuDebit;
+        $totalPasivaCredit += $monthShuCredit;
+
         $pasiva[] = [
             'kode' => '',
             'nama' => 'SHU Tahun Berjalan',
             'prev' => (int) round($prevShuBerjalan),
+            'debit' => $monthShuDebit,
+            'credit' => $monthShuCredit,
             'curr' => (int) round($currShuBerjalan),
             'is_shu' => true,
         ];
         
         $revenue = [];
+        $totalRevenueDebit = 0;
+        $totalRevenueCredit = 0;
         $allRevCoas = array_unique(array_merge(array_column($prevFy['revenue'], 'kode'), array_column($currFy['revenue'], 'kode')));
         $prevRevByKode = array_column($prevFy['revenue'], null, 'kode');
         $currRevByKode = array_column($currFy['revenue'], null, 'kode');
         foreach ($allRevCoas as $kode) {
             $p = $prevRevByKode[$kode] ?? ['nama' => $currRevByKode[$kode]['nama'], 'amount' => 0];
             $c = $currRevByKode[$kode] ?? ['nama' => $prevRevByKode[$kode]['nama'], 'amount' => 0];
+            $m = $monthRowsByKode[$kode] ?? ['debit' => 0, 'credit' => 0];
+
+            $debit = (int) round($m['debit']);
+            $credit = (int) round($m['credit']);
+            $totalRevenueDebit += $debit;
+            $totalRevenueCredit += $credit;
+
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
                 $detail = $kode === '4-1000' ? $this->mergeDetailPeriods($prevDetail['revenue'], $currDetail['revenue']) : [];
                 $revenue[] = [
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
+                    'debit' => $debit,
+                    'credit' => $credit,
                     'curr' => (int) round($c['amount']),
                     'detail' => $detail,
                 ];
@@ -217,12 +282,21 @@ class BalanceSheetService
         usort($revenue, fn($a, $b) => strcmp($a['kode'], $b['kode']));
 
         $expense = [];
+        $totalExpenseDebit = 0;
+        $totalExpenseCredit = 0;
         $allExpCoas = array_unique(array_merge(array_column($prevFy['expense'], 'kode'), array_column($currFy['expense'], 'kode')));
         $prevExpByKode = array_column($prevFy['expense'], null, 'kode');
         $currExpByKode = array_column($currFy['expense'], null, 'kode');
         foreach ($allExpCoas as $kode) {
             $p = $prevExpByKode[$kode] ?? ['nama' => $currExpByKode[$kode]['nama'], 'amount' => 0];
             $c = $currExpByKode[$kode] ?? ['nama' => $prevExpByKode[$kode]['nama'], 'amount' => 0];
+            $m = $monthRowsByKode[$kode] ?? ['debit' => 0, 'credit' => 0];
+
+            $debit = (int) round($m['debit']);
+            $credit = (int) round($m['credit']);
+            $totalExpenseDebit += $debit;
+            $totalExpenseCredit += $credit;
+
             if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
                 $detail = match($kode) {
                     '5-1000' => $this->mergeDetailPeriods($this->filterExpenseDetail($prevDetail['expense']), $this->filterExpenseDetail($currDetail['expense'])),
@@ -233,6 +307,8 @@ class BalanceSheetService
                     'kode' => $kode,
                     'nama' => $c['nama'],
                     'prev' => (int) round($p['amount']),
+                    'debit' => $debit,
+                    'credit' => $credit,
                     'curr' => (int) round($c['amount']),
                     'detail' => $detail,
                 ];
@@ -250,22 +326,30 @@ class BalanceSheetService
             'assets' => $assets,
             'total_assets' => [
                 'prev' => (int) round($prev['total_assets']),
+                'debit' => $totalAssetsDebit,
+                'credit' => $totalAssetsCredit,
                 'curr' => (int) round($curr['total_assets']),
             ],
             'pasiva' => $pasiva,
             'shu_lalu_detail' => $shuLaluDetail,
             'total_pasiva' => [
-                'prev' => (int) round($prev['total_liabilities'] + $prev['total_equity'] + $prevShu),
-                'curr' => (int) round($curr['total_liabilities'] + $curr['total_equity'] + $currShu),
+                'prev' => (int) round($prev['total_liabilities'] + $prev['total_equity'] + $prevShuBerjalan),
+                'debit' => $totalPasivaDebit,
+                'credit' => $totalPasivaCredit,
+                'curr' => (int) round($curr['total_liabilities'] + $curr['total_equity'] + $currShuBerjalan),
             ],
             'revenue' => $revenue,
             'total_revenue' => [
                 'prev' => (int) round($prevFy['total_revenue']),
+                'debit' => $totalRevenueDebit,
+                'credit' => $totalRevenueCredit,
                 'curr' => (int) round($currFy['total_revenue']),
             ],
             'expense' => $expense,
             'total_expense' => [
                 'prev' => (int) round($prevFy['total_expense']),
+                'debit' => $totalExpenseDebit,
+                'credit' => $totalExpenseCredit,
                 'curr' => (int) round($currFy['total_expense']),
             ],
             'shu' => [
@@ -274,6 +358,8 @@ class BalanceSheetService
                 'prev_lalu' => (int) round($prevShuLalu),
                 'curr_lalu' => (int) round($currShuLalu),
                 'prev_berjalan' => (int) round($prevShuBerjalan),
+                'debit_berjalan' => $monthShuDebit,
+                'credit_berjalan' => $monthShuCredit,
                 'curr_berjalan' => (int) round($currShuBerjalan),
                 'prior_year_label' => "Tahun {$priorYear} & sebelumnya",
             ],
@@ -684,21 +770,143 @@ class BalanceSheetService
             : ($request->filled('end_date') ? $request->date('end_date')->toDateString() : now()->toDateString());
         $startDate = $request->filled('start_date') ? $request->date('start_date')->toDateString() : null;
 
-        // ponytail: operational rows reference their mapping; group by the resolved CoA
-        // (COALESCE of mapping CoA vs direct CoA), then fold into per-CoA buckets in PHP.
+        // ponytail: fiscal-year boundary for the laba rugi section — prior years end at Dec 31 of previous year
+        $fyYear = (int) \Carbon\Carbon::parse($endDate)->year;
+        $lastYearEnd = \Carbon\Carbon::parse($endDate)->startOfYear()->subDay()->toDateString();
+        $fyStart = \Carbon\Carbon::parse($endDate)->startOfYear()->toDateString();
+
+        // balance-sheet positions + SHU totals span the full ledger history (or explicit start_date)
+        $rows = $this->ledgerRows($endDate, $startDate);
+        // ponytail: laba rugi section shows only the current fiscal year (matches print blade)
+        $fyRows = $this->ledgerRows($endDate, $fyStart);
+
+        $assets = [];
+        $liabilities = [];
+        $equity = [];
+        $revenue = [];
+        $expense = [];
+        $totalAssets = 0;
+        $totalLiabilities = 0;
+        $totalEquity = 0;
+        $totalRevenue = 0;
+        $totalExpense = 0;
+        $fyTotalRevenue = 0;
+        $fyTotalExpense = 0;
+
+        $fyDetail = $this->categoryBreakdown($endDate, $fyStart);
+
+        foreach ($rows as $r) {
+            if ($r['tipe'] === 'asset') {
+                $r['detail'] = $r['kode'] === '1-1350' ? $this->formatStoreDetail($this->mutasiStokStoreBreakdown($endDate)) : [];
+                $assets[] = $r;
+                $totalAssets += $r['amount'];
+            } elseif ($r['tipe'] === 'liability') {
+                $liabilities[] = $r;
+                $totalLiabilities += $r['amount'];
+            } elseif ($r['tipe'] === 'equity') {
+                $equity[] = $r;
+                $totalEquity += $r['amount'];
+            } elseif ($r['tipe'] === 'revenue') {
+                $totalRevenue += $r['amount'];
+            } elseif ($r['tipe'] === 'expense') {
+                $totalExpense += $r['amount'];
+            }
+        }
+
+        foreach ($fyRows as $r) {
+            if ($r['tipe'] === 'revenue') {
+                $r['detail'] = $r['kode'] === '4-1000'
+                    ? $this->formatApiDetail($fyDetail['revenue'], 'credit')
+                    : [];
+                $revenue[] = $r;
+                $fyTotalRevenue += $r['amount'];
+            } elseif ($r['tipe'] === 'expense') {
+                $r['detail'] = match($r['kode']) {
+                    '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($fyDetail['expense']), 'debit'),
+                    '5-1800' => $this->formatApiDetail($fyDetail['cogs'], 'debit'),
+                    default => [],
+                };
+                $expense[] = $r;
+                $fyTotalExpense += $r['amount'];
+            }
+        }
+
+        // ponytail: extended equation with mapped SHU account as prior SHU:
+        // A + B_fy = L + E + R_fy where E already includes mapped SHU (prior revenue - prior expense)
+        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity + $fyTotalRevenue;
+        $totalAssetsAndExpenses = $totalAssets + $fyTotalExpense;
+
+        // Compute prior-years SHU (everything up to Dec 31 of last year)
+        $priorBalances = $this->computeBalances($lastYearEnd);
+        $shuLalu = ($priorBalances['total_revenue'] ?? 0) - ($priorBalances['total_expense'] ?? 0);
+        $shuTotal = $totalRevenue - $totalExpense;
+        $shuBerjalan = $shuTotal - $shuLalu;
+
+        // Ambil saldo akun SHU Tahun Lalu aktual (yang sudah mencakup auto-kredit + jurnal manual)
+        $shuLaluCoaUid = $this->getShuLaluCoaUid();
+        $shuLaluKode = $shuLaluCoaUid ? (ChartOfAccount::where('uid', $shuLaluCoaUid)->value('kode') ?? '3-1200') : '3-1200';
+        $shuLaluActual = 0;
+        foreach ($equity as $eq) {
+            if ($eq['kode'] === $shuLaluKode) {
+                $shuLaluActual = $eq['amount'];
+                break;
+            }
+        }
+
+        return response()->json([
+            'data' => [
+                'as_of_date' => $endDate,
+                'assets' => [
+                    'items' => $assets,
+                    'total_assets' => $totalAssets,
+                ],
+                'liabilities' => [
+                    'items' => $liabilities,
+                    'total_liabilities' => $totalLiabilities,
+                ],
+                'equity' => [
+                    'items' => $equity,
+                    'total_equity' => $totalEquity,
+                ],
+                'revenue' => [
+                    'items' => $revenue,
+                    'total_revenue' => (float) $fyTotalRevenue,
+                ],
+                'expense' => [
+                    'items' => $expense,
+                    'total_expense' => (float) $fyTotalExpense,
+                ],
+                'shu' => [
+                    'total' => (float) ($shuLaluActual + $shuBerjalan),
+                    'berjalan' => (float) $shuBerjalan,
+                    'lalu' => (float) $shuLaluActual,
+                    'lalu_label' => "Tahun " . ($fyYear - 1) . " & sebelumnya",
+                    'lalu_detail' => $this->computeShuByYear($endDate),
+                ],
+                'is_balanced' => abs($totalAssetsAndExpenses - $totalLiabilitiesAndEquity) < 0.01,
+            ],
+            'message' => 'Neraca berhasil diambil.',
+            'status' => 'success',
+        ], 200);
+    }
+
+    // ponytail: operational rows reference their mapping; group by the resolved CoA
+    // (COALESCE of mapping CoA vs direct CoA), then fold into per-CoA buckets in PHP.
+    private function ledgerRows(string $endDate, ?string $fromDate): array
+    {
         $gl = GeneralLedger::select(
                 DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) as coa_key'),
                 DB::raw('SUM(debit) as d'),
                 DB::raw('SUM(credit) as c')
             )
-            ->when($startDate, fn($q) => $q->where('transaction_date', '>=', $startDate))
+            ->when($fromDate, fn($q) => $q->where('transaction_date', '>=', $fromDate))
             ->whereDate('transaction_date', '<=', $endDate)
             ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
             ->get();
 
         $mj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
             ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
-            ->when($startDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $startDate))
+            ->when($fromDate, fn($q) => $q->where('manual_journals.transaction_date', '>=', $fromDate))
             ->whereDate('manual_journals.transaction_date', '<=', $endDate)
             ->where('manual_journals.status', 'posted')
             ->groupBy('manual_journal_lines.chart_of_account_uid')
@@ -720,10 +928,67 @@ class BalanceSheetService
         }
 
         $coas = ChartOfAccount::all();
+
+        // Hitung akumulasi kalkulasi SHU tahun-tahun sebelumnya untuk akun 3-1200 (hanya untuk saldo kumulatif)
+        $shuLaluPrior = 0;
+        $lastYearEnd = \Carbon\Carbon::parse($endDate)->startOfYear()->subDay()->toDateString();
+        if (!$fromDate && $endDate > $lastYearEnd) {
+            $priorRevenue = 0;
+            $priorExpense = 0;
+            $priorGl = GeneralLedger::select(
+                    DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid) as coa_key'),
+                    DB::raw('SUM(debit) as d'),
+                    DB::raw('SUM(credit) as c')
+                )
+                ->whereDate('transaction_date', '<=', $lastYearEnd)
+                ->groupBy(DB::raw('COALESCE(transaction_coa_mapping_uid, chart_of_account_uid)'))
+                ->get();
+
+            $priorMj = ManualJournalLine::select('manual_journal_lines.chart_of_account_uid', DB::raw('SUM(manual_journal_lines.debit) as d'), DB::raw('SUM(manual_journal_lines.credit) as c'))
+                ->join('manual_journals', 'manual_journals.uid', '=', 'manual_journal_lines.manual_journal_uid')
+                ->whereDate('manual_journals.transaction_date', '<=', $lastYearEnd)
+                ->where('manual_journals.status', 'posted')
+                ->groupBy('manual_journal_lines.chart_of_account_uid')
+                ->get()
+                ->keyBy('chart_of_account_uid');
+
+            $priorGlByCoa = [];
+            foreach ($priorGl as $row) {
+                $coaUid = $mappingMap[$row->coa_key] ?? $row->coa_key;
+                if (!isset($priorGlByCoa[$coaUid])) {
+                    $priorGlByCoa[$coaUid] = ['d' => 0, 'c' => 0];
+                }
+                $priorGlByCoa[$coaUid]['d'] += (float) $row->d;
+                $priorGlByCoa[$coaUid]['c'] += (float) $row->c;
+            }
+
+            foreach ($coas as $coa) {
+                if ($coa->tipe === 'revenue' || $coa->tipe === 'expense') {
+                    $d = (float) ($priorGlByCoa[$coa->uid]['d'] ?? 0) + (float) ($priorMj[$coa->uid]->d ?? 0);
+                    $c = (float) ($priorGlByCoa[$coa->uid]['c'] ?? 0) + (float) ($priorMj[$coa->uid]->c ?? 0);
+                    $amount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
+                    if ($coa->tipe === 'revenue') {
+                        $priorRevenue += $amount;
+                    } else {
+                        $priorExpense += $amount;
+                    }
+                }
+            }
+            $shuLaluPrior = $priorRevenue - $priorExpense;
+        }
+
         $rows = [];
+        $shuLaluCoaUid = $this->getShuLaluCoaUid();
+
         foreach ($coas as $coa) {
             $d = (float) ($glByCoa[$coa->uid]['d'] ?? 0) + (float) ($mj[$coa->uid]->d ?? 0);
             $c = (float) ($glByCoa[$coa->uid]['c'] ?? 0) + (float) ($mj[$coa->uid]->c ?? 0);
+
+            // Auto-kredit akumulasi SHU tahun lalu ke akun penampung SHU (default 3-1200 / sesuai mapping) hanya pada saldo kumulatif
+            if (!$fromDate && ($coa->uid === $shuLaluCoaUid || (!$shuLaluCoaUid && $coa->kode === '3-1200'))) {
+                $c += $shuLaluPrior;
+            }
+
             $rows[$coa->uid] = [
                 'kode' => $coa->kode,
                 'nama' => $coa->nama,
@@ -735,95 +1000,6 @@ class BalanceSheetService
             ];
         }
 
-        $assets = [];
-        $liabilities = [];
-        $equity = [];
-        $revenue = [];
-        $expense = [];
-        $totalAssets = 0;
-        $totalLiabilities = 0;
-        $totalEquity = 0;
-        $totalRevenue = 0;
-        $totalExpense = 0;
-
-        $fyStart = \Carbon\Carbon::parse($endDate)->startOfYear()->toDateString();
-        $detailBreakdown = $this->categoryBreakdown($endDate, $fyStart);
-
-        foreach ($rows as $r) {
-            if ($r['tipe'] === 'asset') {
-                $r['detail'] = $r['kode'] === '1-1350' ? $this->formatStoreDetail($this->mutasiStokStoreBreakdown($endDate)) : [];
-                $assets[] = $r;
-                $totalAssets += $r['amount'];
-            } elseif ($r['tipe'] === 'liability') {
-                $liabilities[] = $r;
-                $totalLiabilities += $r['amount'];
-            } elseif ($r['tipe'] === 'equity') {
-                $equity[] = $r;
-                $totalEquity += $r['amount'];
-            } elseif ($r['tipe'] === 'revenue') {
-                $r['detail'] = $r['kode'] === '4-1000' 
-                    ? $this->formatApiDetail($detailBreakdown['revenue'], 'credit') 
-                    : [];
-                $revenue[] = $r;
-                $totalRevenue += $r['amount'];
-            } elseif ($r['tipe'] === 'expense') {
-                $r['detail'] = match($r['kode']) {
-                    '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($detailBreakdown['expense']), 'debit'),
-                    '5-1800' => $this->formatApiDetail($detailBreakdown['cogs'], 'debit'),
-                    default => [],
-                };
-                $expense[] = $r;
-                $totalExpense += $r['amount'];
-            }
-        }
-
-        // ponytail: extended equation A + B = K + E + R (assets + expenses = liabilities + equity + revenue)
-        $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity + $totalRevenue;
-
-        // ponytail: fiscal-year SHU split — prior years end at Dec 31 of previous year
-        $fyYear = (int) \Carbon\Carbon::parse($endDate)->year;
-        $lastYearEnd = \Carbon\Carbon::parse($endDate)->startOfYear()->subDay()->toDateString();
-        
-        // Compute prior-years SHU (everything up to Dec 31 of last year)
-        $priorBalances = $this->computeBalances($lastYearEnd);
-        $shuLalu = ($priorBalances['total_revenue'] ?? 0) - ($priorBalances['total_expense'] ?? 0);
-        $shuTotal = $totalRevenue - $totalExpense;
-        $shuBerjalan = $shuTotal - $shuLalu;
-
-        return response()->json([
-            'data' => [
-                'as_of_date' => $endDate,
-                'assets' => [
-                    'items' => $assets,
-                    'total_assets' => $totalAssets,
-                ],
-                'liabilities' => [
-                    'items' => $liabilities,
-                    'total_liabilities' => $totalLiabilities,
-                ],
-                'equity' => [
-                    'items' => $equity,
-                    'total_equity' => $totalEquity,
-                ],
-                'revenue' => [
-                    'items' => $revenue,
-                    'total_revenue' => $totalRevenue,
-                ],
-                'expense' => [
-                    'items' => $expense,
-                    'total_expense' => $totalExpense,
-                ],
-                'shu' => [
-                    'total' => (float) $shuTotal,
-                    'berjalan' => (float) $shuBerjalan,
-                    'lalu' => (float) $shuLalu,
-                    'lalu_label' => "Tahun " . ($fyYear - 1) . " & sebelumnya",
-                    'lalu_detail' => $this->computeShuByYear($endDate),
-                ],
-                'is_balanced' => abs(($totalAssets + $totalExpense) - $totalLiabilitiesAndEquity) < 0.01,
-            ],
-            'message' => 'Neraca berhasil diambil.',
-            'status' => 'success',
-        ], 200);
+        return $rows;
     }
 }

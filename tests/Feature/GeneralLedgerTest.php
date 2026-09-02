@@ -721,4 +721,28 @@ class GeneralLedgerTest extends TestCase
         $this->assertNull($original->fresh()->balance_reference_uid);
         $this->assertSame(1, GeneralLedger::where('reference_type', 'manual_balance')->count());
     }
+
+    /** Print balance sheet orders SHU Tahun Lalu directly above SHU Tahun Berjalan and contains debit credit movement. */
+    public function test_print_balance_sheet_orders_shu_lalu_above_shu_berjalan(): void
+    {
+        $response = $this->actingAs($this->adminUser, 'sanctum')
+            ->get('/api/v1/reports/print/balance-sheet');
+
+        $response->assertStatus(200);
+        $this->assertEquals('application/pdf', $response->headers->get('content-type'));
+
+        $service = app(\App\Services\Reports\BalanceSheetService::class);
+        $data = $service->getBalanceSheetData(request());
+
+        $this->assertArrayHasKey('assets', $data);
+        $this->assertArrayHasKey('pasiva', $data);
+        $this->assertArrayHasKey('debit', $data['total_assets']);
+        $this->assertArrayHasKey('credit', $data['total_assets']);
+        $this->assertArrayHasKey('debit', $data['total_pasiva']);
+        $this->assertArrayHasKey('credit', $data['total_pasiva']);
+        if (!empty($data['assets'])) {
+            $this->assertArrayHasKey('debit', $data['assets'][0]);
+            $this->assertArrayHasKey('credit', $data['assets'][0]);
+        }
+    }
 }

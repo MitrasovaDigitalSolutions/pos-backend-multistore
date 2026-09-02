@@ -132,103 +132,125 @@
     </tr>
 </table>
 
-<table class="report-table report-table-striped" style="margin-top: 5px;">
-    <thead>
-        <tr>
-            <th style="width:15%">KODE</th>
-            <th style="width:45%">NAMA REKENING</th>
-            <th style="width:20%" class="text-right">{{ $prev_label }}</th>
-            <th style="width:20%" class="text-right">{{ $curr_label }}</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr class="total-row">
-            <td colspan="4">PENDAPATAN</td>
-        </tr>
-        @foreach($revenue as $row)
+    <table class="report-table report-table-striped" style="margin-top: 5px;">
+        <thead>
             <tr>
-                <td>{{ $row['kode'] }}</td>
-                <td>{{ $row['nama'] }}</td>
+                <th style="width:12%">KODE</th>
+                <th style="width:36%">NAMA REKENING</th>
+                <th style="width:13%" class="text-right">{{ $prev_label }}</th>
+                <th style="width:13%" class="text-right">DEBIT</th>
+                <th style="width:13%" class="text-right">KREDIT</th>
+                <th style="width:13%" class="text-right">{{ $curr_label }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr class="total-row">
+                <td colspan="6">PENDAPATAN</td>
+            </tr>
+            @foreach($revenue as $row)
+                <tr>
+                    <td>{{ $row['kode'] }}</td>
+                    <td>{{ $row['nama'] }}</td>
+                    @if($orientation === 'portrait' && !empty($row['detail']))
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    @else
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                    @endif
+                </tr>
                 @if($orientation === 'portrait' && !empty($row['detail']))
-                    <td></td>
-                    <td></td>
-                @else
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                    @foreach($row['detail'] as $d)
+                    <tr>
+                        <td></td>
+                        <td style="padding-left:20px;">Penjualan {{ $d['kategori'] }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">-</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr'] - $d['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
+                    </tr>
+                    @endforeach
                 @endif
+            @endforeach
+            <tr class="total-row">
+                <td colspan="2" class="text-right">JUMLAH PENDAPATAN</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['prev']) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['debit'] ?? 0) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['credit'] ?? 0) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['curr']) }}</td>
             </tr>
-            @if($orientation === 'portrait' && !empty($row['detail']))
-                @foreach($row['detail'] as $d)
-                <tr>
-                    <td></td>
-                    <td style="padding-left:20px;">Penjualan {{ $d['kategori'] }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                </tr>
-                @endforeach
-            @endif
-        @endforeach
-        <tr class="total-row">
-            <td colspan="2" class="text-right">JUMLAH PENDAPATAN</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['prev']) }}</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['curr']) }}</td>
-        </tr>
 
-        <tr class="total-row">
-            <td colspan="4">BIAYA-BIAYA</td>
-        </tr>
-        @foreach($expense as $row)
-            @php
-                // ponytail: landscape lite shows sub-rows only for Beban Operasional
-                $showDetail = !empty($row['detail']) && ($orientation === 'portrait' || ($orientation === 'landscape' && $row['kode'] === '5-1000'));
-                $subRows = $showDetail ? array_slice($row['detail'], 0, $landscapeCap) : [];
-                $sisaRows = $showDetail ? array_slice($row['detail'], $landscapeCap) : [];
-                $sisaPrev = (int) array_sum(array_column($sisaRows, 'prev'));
-                $sisaCurr = (int) array_sum(array_column($sisaRows, 'curr'));
-            @endphp
-            <tr>
-                <td>{{ $row['kode'] }}</td>
-                <td>{{ $row['nama'] }}</td>
+            <tr class="total-row">
+                <td colspan="6">BIAYA-BIAYA</td>
+            </tr>
+            @foreach($expense as $row)
+                @php
+                    // ponytail: landscape lite shows sub-rows only for Beban Operasional
+                    $showDetail = !empty($row['detail']) && ($orientation === 'portrait' || ($orientation === 'landscape' && $row['kode'] === '5-1000'));
+                    $subRows = $showDetail ? array_slice($row['detail'], 0, $landscapeCap) : [];
+                    $sisaRows = $showDetail ? array_slice($row['detail'], $landscapeCap) : [];
+                    $sisaPrev = (int) array_sum(array_column($sisaRows, 'prev'));
+                    $sisaCurr = (int) array_sum(array_column($sisaRows, 'curr'));
+                @endphp
+                <tr>
+                    <td>{{ $row['kode'] }}</td>
+                    <td>{{ $row['nama'] }}</td>
+                    @if($showDetail)
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    @else
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                    @endif
+                </tr>
                 @if($showDetail)
-                    <td></td>
-                    <td></td>
-                @else
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
+                    @foreach($subRows as $d)
+                    <tr>
+                        <td></td>
+                        <td style="padding-left:20px;">{{ $row['kode'] === '5-1800' ? 'Pembelian ' . $d['kategori'] : $d['kategori'] }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr'] - $d['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">-</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
+                    </tr>
+                    @endforeach
+                    @if($sisaRows)
+                    <tr>
+                        <td></td>
+                        <td style="padding-left:20px;">Lainnya (+{{ count($sisaRows) }} kategori)</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaPrev) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaCurr - $sisaPrev) }}</td>
+                        <td class="text-right tabular-nums nowrap">-</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaCurr) }}</td>
+                    </tr>
+                    @endif
                 @endif
+            @endforeach
+            <tr class="total-row">
+                <td colspan="2" class="text-right">JUMLAH BIAYA-BIAYA</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['prev']) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['debit'] ?? 0) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['credit'] ?? 0) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['curr']) }}</td>
             </tr>
-            @if($showDetail)
-                @foreach($subRows as $d)
-                <tr>
-                    <td></td>
-                    <td style="padding-left:20px;">{{ $row['kode'] === '5-1800' ? 'Pembelian ' . $d['kategori'] : $d['kategori'] }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
-                </tr>
-                @endforeach
-                @if($sisaRows)
-                <tr>
-                    <td></td>
-                    <td style="padding-left:20px;">Lainnya (+{{ count($sisaRows) }} kategori)</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaPrev) }}</td>
-                    <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaCurr) }}</td>
-                </tr>
-                @endif
-            @endif
-        @endforeach
-        <tr class="total-row">
-            <td colspan="2" class="text-right">JUMLAH BIAYA-BIAYA</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['prev']) }}</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['curr']) }}</td>
-        </tr>
 
-        <tr class="total-row" style="border-bottom: 3px double #059669 !important;">
-            <td colspan="2" class="text-right">S.H.U TAHUN BERJALAN</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['prev_berjalan']) }}</td>
-            <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['curr_berjalan']) }}</td>
-        </tr>
-    </tbody>
-</table>
+            <tr class="total-row" style="border-bottom: 3px double #059669 !important;">
+                <td colspan="2" class="text-right">S.H.U TAHUN BERJALAN</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['prev_berjalan']) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['debit_berjalan'] ?? 0) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['credit_berjalan'] ?? 0) }}</td>
+                <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['curr_berjalan']) }}</td>
+            </tr>
+        </tbody>
+    </table>
 
 @else
 
@@ -255,27 +277,33 @@
             <table class="report-table report-table-striped" style="margin-top: 5px;">
                 <thead>
                     <tr>
-                        <th style="width:15%">KODE</th>
-                        <th style="width:45%">NAMA REKENING</th>
-                        <th style="width:20%" class="text-right">{{ $prev_label }}</th>
-                        <th style="width:20%" class="text-right">{{ $curr_label }}</th>
+                        <th style="width:12%">KODE</th>
+                        <th style="width:36%">NAMA REKENING</th>
+                        <th style="width:13%" class="text-right">{{ $prev_label }}</th>
+                        <th style="width:13%" class="text-right">DEBIT</th>
+                        <th style="width:13%" class="text-right">KREDIT</th>
+                        <th style="width:13%" class="text-right">{{ $curr_label }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr class="total-row">
-                        <td colspan="4">AKTIVA</td>
+                        <td colspan="6">AKTIVA</td>
                     </tr>
                     @foreach($assets as $row)
                         <tr>
                             <td>{{ $row['kode'] }}</td>
                             <td>{{ $row['nama'] }}</td>
                             <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
                             <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
                         </tr>
                     @endforeach
                     <tr class="total-row">
                         <td colspan="2" class="text-right">JUMLAH AKTIVA</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_assets['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_assets['debit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_assets['credit'] ?? 0) }}</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_assets['curr']) }}</td>
                     </tr>
                 </tbody>
@@ -285,27 +313,33 @@
             <table class="report-table report-table-striped" style="margin-top: 5px;">
                 <thead>
                     <tr>
-                        <th style="width:15%">KODE</th>
-                        <th style="width:45%">NAMA REKENING</th>
-                        <th style="width:20%" class="text-right">{{ $prev_label }}</th>
-                        <th style="width:20%" class="text-right">{{ $curr_label }}</th>
+                        <th style="width:12%">KODE</th>
+                        <th style="width:36%">NAMA REKENING</th>
+                        <th style="width:13%" class="text-right">{{ $prev_label }}</th>
+                        <th style="width:13%" class="text-right">DEBIT</th>
+                        <th style="width:13%" class="text-right">KREDIT</th>
+                        <th style="width:13%" class="text-right">{{ $curr_label }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr class="total-row">
-                        <td colspan="4">PASIVA</td>
+                        <td colspan="6">PASIVA</td>
                     </tr>
                     @foreach($pasiva as $row)
                         <tr>
                             <td>{{ $row['kode'] }}</td>
                             <td style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $row['nama'] }}</td>
                             <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['prev']) }}</td>
+                            <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                            <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['credit'] ?? 0) }}</td>
                             <td class="text-right tabular-nums nowrap" style="{{ (!empty($row['is_shu']) || !empty($row['is_shu_lalu'])) ? 'font-weight: bold;' : '' }}">{{ $formatNum($row['curr']) }}</td>
                         </tr>
                     @endforeach
                     <tr class="total-row" style="border-bottom: 3px double #059669 !important;">
                         <td colspan="2" class="text-right">JUMLAH PASIVA</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_pasiva['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_pasiva['debit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_pasiva['credit'] ?? 0) }}</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_pasiva['curr']) }}</td>
                     </tr>
                 </tbody>
@@ -337,27 +371,33 @@
             <table class="report-table report-table-striped" style="margin-top: 5px;">
                 <thead>
                     <tr>
-                        <th style="width:15%">KODE</th>
-                        <th style="width:45%">NAMA REKENING</th>
-                        <th style="width:20%" class="text-right">{{ $prev_label }}</th>
-                        <th style="width:20%" class="text-right">{{ $curr_label }}</th>
+                        <th style="width:12%">KODE</th>
+                        <th style="width:36%">NAMA REKENING</th>
+                        <th style="width:13%" class="text-right">{{ $prev_label }}</th>
+                        <th style="width:13%" class="text-right">DEBIT</th>
+                        <th style="width:13%" class="text-right">KREDIT</th>
+                        <th style="width:13%" class="text-right">{{ $curr_label }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr class="total-row">
-                        <td colspan="4">PENDAPATAN</td>
+                        <td colspan="6">PENDAPATAN</td>
                     </tr>
                     @foreach($revenue as $row)
                         <tr>
                             <td>{{ $row['kode'] }}</td>
                             <td>{{ $row['nama'] }}</td>
                             <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                            <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
                             <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
                         </tr>
                     @endforeach
                     <tr class="total-row">
                         <td colspan="2" class="text-right">JUMLAH PENDAPATAN</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['debit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['credit'] ?? 0) }}</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_revenue['curr']) }}</td>
                     </tr>
                 </tbody>
@@ -367,15 +407,17 @@
             <table class="report-table report-table-striped" style="margin-top: 5px;">
                 <thead>
                     <tr>
-                        <th style="width:15%">KODE</th>
-                        <th style="width:45%">NAMA REKENING</th>
-                        <th style="width:20%" class="text-right">{{ $prev_label }}</th>
-                        <th style="width:20%" class="text-right">{{ $curr_label }}</th>
+                        <th style="width:12%">KODE</th>
+                        <th style="width:36%">NAMA REKENING</th>
+                        <th style="width:13%" class="text-right">{{ $prev_label }}</th>
+                        <th style="width:13%" class="text-right">DEBIT</th>
+                        <th style="width:13%" class="text-right">KREDIT</th>
+                        <th style="width:13%" class="text-right">{{ $curr_label }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr class="total-row">
-                        <td colspan="4">BIAYA-BIAYA</td>
+                        <td colspan="6">BIAYA-BIAYA</td>
                     </tr>
                     @foreach($expense as $row)
                         @php
@@ -392,8 +434,12 @@
                             @if($showDetail)
                                 <td></td>
                                 <td></td>
+                                <td></td>
+                                <td></td>
                             @else
                                 <td class="text-right tabular-nums nowrap">{{ $formatNum($row['prev']) }}</td>
+                                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['debit'] ?? 0) }}</td>
+                                <td class="text-right tabular-nums nowrap">{{ $formatNum($row['credit'] ?? 0) }}</td>
                                 <td class="text-right tabular-nums nowrap">{{ $formatNum($row['curr']) }}</td>
                             @endif
                         </tr>
@@ -403,6 +449,8 @@
                                 <td></td>
                                 <td style="padding-left:20px;">{{ $row['kode'] === '5-1800' ? 'Pembelian ' . $d['kategori'] : $d['kategori'] }}</td>
                                 <td class="text-right tabular-nums nowrap">{{ $formatNum($d['prev']) }}</td>
+                                <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr'] - $d['prev']) }}</td>
+                                <td class="text-right tabular-nums nowrap">-</td>
                                 <td class="text-right tabular-nums nowrap">{{ $formatNum($d['curr']) }}</td>
                             </tr>
                             @endforeach
@@ -411,6 +459,8 @@
                                 <td></td>
                                 <td style="padding-left:20px;">Lainnya (+{{ count($sisaRows) }} kategori)</td>
                                 <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaPrev) }}</td>
+                                <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaCurr - $sisaPrev) }}</td>
+                                <td class="text-right tabular-nums nowrap">-</td>
                                 <td class="text-right tabular-nums nowrap">{{ $formatNum($sisaCurr) }}</td>
                             </tr>
                             @endif
@@ -419,12 +469,16 @@
                     <tr class="total-row">
                         <td colspan="2" class="text-right">JUMLAH BIAYA-BIAYA</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['prev']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['debit'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['credit'] ?? 0) }}</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($total_expense['curr']) }}</td>
                     </tr>
 
                     <tr class="total-row" style="border-bottom: 3px double #059669 !important;">
                         <td colspan="2" class="text-right">S.H.U TAHUN BERJALAN</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['prev_berjalan']) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['debit_berjalan'] ?? 0) }}</td>
+                        <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['credit_berjalan'] ?? 0) }}</td>
                         <td class="text-right tabular-nums nowrap">{{ $formatNum($shu['curr_berjalan']) }}</td>
                     </tr>
                 </tbody>
