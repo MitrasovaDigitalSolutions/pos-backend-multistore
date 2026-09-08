@@ -117,27 +117,19 @@ class AssetManagementTest extends TestCase
         $this->assertEquals('5-4300', $kendaraan->coaBebanPenyusutan->kode);
     }
 
-    public function test_manager_can_create_new_asset_category(): void
+    public function test_manager_can_create_new_asset_category_with_auto_created_coa(): void
     {
         Sanctum::actingAs($this->manager);
 
-        $coaAsset = ChartOfAccount::where('kode', '1-2300')->first();
-        $coaAkumulasi = ChartOfAccount::where('kode', '1-2390')->first();
-        $coaBeban = ChartOfAccount::where('kode', '5-4200')->first();
-
         $response = $this->postJson('/api/v1/asset-categories', [
-            'kode' => 'KAT-AST-99',
-            'nama' => 'Mesin Produksi',
-            'coa_asset_uid' => $coaAsset->uid,
-            'coa_akumulasi_penyusutan_uid' => $coaAkumulasi->uid,
-            'coa_beban_penyusutan_uid' => $coaBeban->uid,
-            'keterangan' => 'Mesin-mesin pabrik / produksi',
+            'nama' => 'Peralatan Kantor Baru',
+            'keterangan' => 'Peralatan dan elektronik kantor baru',
         ], $this->headers());
 
         $response->assertStatus(201);
-        $this->assertDatabaseHas('asset_categories', ['nama' => 'Mesin Produksi']);
+        $this->assertDatabaseHas('asset_categories', ['nama' => 'Peralatan Kantor Baru']);
 
-        $category = AssetCategory::where('nama', 'Mesin Produksi')->first();
+        $category = AssetCategory::where('nama', 'Peralatan Kantor Baru')->first();
         $this->assertNotNull($category->coaAsset);
         $this->assertNotNull($category->coaAkumulasiPenyusutan);
         $this->assertNotNull($category->coaBebanPenyusutan);

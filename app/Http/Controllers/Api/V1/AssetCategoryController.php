@@ -8,6 +8,7 @@ use App\Models\AssetCategory;
 use App\Models\ChartOfAccount;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AssetCategoryController extends Controller
@@ -55,23 +56,72 @@ class AssetCategoryController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'kode' => ['required', 'string', 'max:50', Rule::unique('asset_categories', 'kode')],
+            'kode' => ['nullable', 'string', 'max:50', Rule::unique('asset_categories', 'kode')],
             'nama' => ['required', 'string', 'max:150'],
-            'coa_asset_uid' => ['required', 'exists:chart_of_accounts,uid'],
-            'coa_akumulasi_penyusutan_uid' => ['required', 'exists:chart_of_accounts,uid'],
-            'coa_beban_penyusutan_uid' => ['required', 'exists:chart_of_accounts,uid'],
+            'coa_asset_uid' => ['nullable', 'exists:chart_of_accounts,uid'],
+            'coa_akumulasi_penyusutan_uid' => ['nullable', 'exists:chart_of_accounts,uid'],
+            'coa_beban_penyusutan_uid' => ['nullable', 'exists:chart_of_accounts,uid'],
             'keterangan' => ['nullable', 'string'],
         ]);
 
         $this->validateCoaTypes($validated);
 
-        if (empty($validated['store_uid']) && \App\Support\StoreContext::uid()) {
-            $validated['store_uid'] = \App\Support\StoreContext::uid();
-        }
+        $category = DB::transaction(function () use ($validated) {
+            $nama = trim($validated['nama']);
 
-        $category = AssetCategory::create($validated);
+            $parentAsetTetap = ChartOfAccount::where('kode', '1-2000')->first();
+            $parentBebanPenyusutan = ChartOfAccount::where('kode', '5-4000')->first();
 
-        ActivityLog::log('create_asset_category', "Membuat kategori aset '{$category->nama}' ({$category->kode}).", $category);
+            // 1. Resolve / Auto-create COA Aset (1-2xxx)
+            $coaAssetUid = $validated['coa_asset_uid'] ?? null;
+            if (!$coaAssetUid) {
+                $coaAsset = $this->findOrCreateCoaForAsset($nama, 'asset', 'debit', false, $parentAsetTetap?->uid);
+                $coaAssetUid = $coaAsset->uid;
+            }
+
+            // 2. Resolve / Auto-create COA Akumulasi Penyusutan (1-2xx9)
+            $coaAkumulasiUid = $validated['coa_akumulasi_penyusutan_uid'] ?? null;
+            if (!$coaAkumulasiUid) {
+                $coaAkumulasi = $this->findOrCreateCoaForAsset("Akumulasi Penyusutan {$nama}", 'asset', 'kredit', true, $parentAsetTetap?->uid);
+                $coaAkumulasiUid = $coaAkumulasi->uid;
+            }
+
+            // 3. Resolve / Auto-create COA Beban Penyusutan (5-4xxx)
+            $coaBebanUid = $validated['coa_beban_penyusutan_uid'] ?? null;
+            if (!$coaBebanUid) {
+                $coaBeban = $this->findOrCreateCoaForExpense("Beban Penyusutan {$nama}", $parentBebanPenyusutan?->uid);
+                $coaBebanUid = $coaBeban->uid;
+            }
+
+            $kode = $validated['kode'] ?? null;
+            if (empty($kode)) {
+                $count = AssetCategory::count() + 1;
+                $kode = 'KAT-AST-' . str_pad($count, 2, '0', STR_PAD_LEFT);
+                while (AssetCategory::where('kode', $kode)->exists()) {
+                    $count++;
+                    $kode = 'KAT-AST-' . str_pad($count, 2, '0', STR_PAD_LEFT);
+                }
+            }
+
+            $catData = [
+                'kode' => $kode,
+                'nama' => $nama,
+                'coa_asset_uid' => $coaAssetUid,
+                'coa_akumulasi_penyusutan_uid' => $coaAkumulasiUid,
+                'coa_beban_penyusutan_uid' => $coaBebanUid,
+                'keterangan' => $validated['keterangan'] ?? null,
+            ];
+
+            if (\App\Support\StoreContext::uid()) {
+                $catData['store_uid'] = \App\Support\StoreContext::uid();
+            }
+
+            $category = AssetCategory::create($catData);
+
+            ActivityLog::log('create_asset_category', "Membuat kategori aset '{$category->nama}' ({$category->kode}).", $category);
+
+            return $category;
+        });
 
         return response()->json([
             'message' => 'Kategori aset berhasil dibuat.',
@@ -158,5 +208,70 @@ class AssetCategoryController extends Controller
                 ]);
             }
         }
+    }
+
+    private function findOrCreateCoaForAsset(string $nama, string $tipe, string $saldoNormal, bool $isAkumulasi = false, ?string $parentUid = null): ChartOfAccount
+    {
+        $existing = ChartOfAccount::where('nama', $nama)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        for ($i = 0; $i < 40; $i++) {
+            $slot = $isAkumulasi ? (2500 + ($i * 10) + 9) : (2500 + ($i * 10));
+            $kode = '1-' . $slot;
+            if (!ChartOfAccount::where('kode', $kode)->exists()) {
+                return ChartOfAccount::create([
+                    'kode' => $kode,
+                    'nama' => $nama,
+                    'tipe' => $tipe,
+                    'saldo_normal' => $saldoNormal,
+                    'parent_uid' => $parentUid,
+                    'is_active' => true,
+                ]);
+            }
+        }
+
+        $kode = '1-' . rand(2900, 2999);
+        return ChartOfAccount::create([
+            'kode' => $kode,
+            'nama' => $nama,
+            'tipe' => $tipe,
+            'saldo_normal' => $saldoNormal,
+            'parent_uid' => $parentUid,
+            'is_active' => true,
+        ]);
+    }
+
+    private function findOrCreateCoaForExpense(string $nama, ?string $parentUid = null): ChartOfAccount
+    {
+        $existing = ChartOfAccount::where('nama', $nama)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        for ($i = 1; $i <= 99; $i++) {
+            $kode = '5-44' . str_pad($i, 2, '0', STR_PAD_LEFT);
+            if (!ChartOfAccount::where('kode', $kode)->exists()) {
+                return ChartOfAccount::create([
+                    'kode' => $kode,
+                    'nama' => $nama,
+                    'tipe' => 'expense',
+                    'saldo_normal' => 'debit',
+                    'parent_uid' => $parentUid,
+                    'is_active' => true,
+                ]);
+            }
+        }
+
+        $kode = '5-44' . rand(10, 99);
+        return ChartOfAccount::create([
+            'kode' => $kode,
+            'nama' => $nama,
+            'tipe' => 'expense',
+            'saldo_normal' => 'debit',
+            'parent_uid' => $parentUid,
+            'is_active' => true,
+        ]);
     }
 }
