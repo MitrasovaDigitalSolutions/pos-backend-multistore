@@ -4,16 +4,12 @@ namespace Database\Seeders;
 
 use App\Models\AssetCategory;
 use App\Models\ChartOfAccount;
-use App\Support\StoreContext;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\App;
 
 class AssetCategorySeeder extends Seeder
 {
     public function run(): void
     {
-        $storeUid = App::bound(StoreContext::class) ? App::make(StoreContext::class)->uid() : null;
-
         $categories = [
             [
                 'kode' => 'KAT-AST-01',
@@ -102,20 +98,14 @@ class AssetCategorySeeder extends Seeder
                 $cat['coa_beban']
             );
 
-            $searchCat = ['kode' => $cat['kode']];
-            if ($storeUid !== null) {
-                $searchCat['store_uid'] = $storeUid;
-            }
-
-            $assetCat = AssetCategory::withoutGlobalScopes()->firstOrCreate(
-                $searchCat,
+            AssetCategory::firstOrCreate(
+                ['kode' => $cat['kode']],
                 [
                     'nama' => $cat['nama'],
                     'coa_asset_uid' => $coaAsset->uid,
                     'coa_akumulasi_penyusutan_uid' => $coaAkumulasi->uid,
                     'coa_beban_penyusutan_uid' => $coaBeban->uid,
                     'keterangan' => $cat['keterangan'],
-                    'store_uid' => $storeUid,
                 ]
             );
         }
