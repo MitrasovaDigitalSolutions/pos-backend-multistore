@@ -326,10 +326,10 @@ class KonsignmentGlTest extends TestCase
         $this->assertEquals(0, $this->product->storeRecord($this->storeA->uid)->stok);
         $this->assertEquals(1, StockMovement::where('tipe', 'consignment_return')->count());
 
-        // GL: Dr 2-1150 / Cr kas (1-1000)
+        // GL: Dr 2-1150 / Cr kas (1-1100)
         $rows = GeneralLedger::where('reference_type', 'consignment_payment')->where('reference_uid', $payment->uid)->get();
         $coaAp = $this->coaUid('2-1150');
-        $coaKas = $this->coaUid('1-1000');
+        $coaKas = $this->coaUid('1-1100');
         $this->assertTrue($rows->contains(fn ($r) => $r->chart_of_account_uid === $coaAp && $r->debit == 32000));
         $this->assertTrue($rows->contains(fn ($r) => $r->chart_of_account_uid === $coaKas && $r->credit == 32000));
 

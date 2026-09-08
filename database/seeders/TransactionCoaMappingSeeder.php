@@ -4,14 +4,10 @@ namespace Database\Seeders;
 
 use App\Models\ChartOfAccount;
 use App\Models\TransactionCoaMapping;
-use App\Support\StoreContext;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\App;
 
 class TransactionCoaMappingSeeder extends Seeder
 {
-    // ponytail: seed the current hardcoded CoA choices so behavior is unchanged
-    // until the user remaps. Idempotent via updateOrCreate on (type, slot).
     public function run(): void
     {
         $rows = [
@@ -19,8 +15,8 @@ class TransactionCoaMappingSeeder extends Seeder
             ['sale', 'sale_card', '1-1200'],
             ['sale', 'sale_receivable', '1-1300'],
             ['sale', 'sale_revenue', '4-1100'],
-            ['sale', 'sale_residual', '4-1300'],
-            ['sale', 'sale_vat', '2-1300'],
+            ['sale', 'sale_residual', '4-1200'],
+            ['sale', 'sale_vat', '2-1200'],
             ['sale', 'sale_cogs', '5-1100'],
             ['sale', 'sale_inventory', '1-1400'],
             ['stock_receiving', 'receiving_inventory', '1-1400'],
@@ -32,22 +28,26 @@ class TransactionCoaMappingSeeder extends Seeder
             ['expense', 'expense_cash', '1-1100'],
             ['expense', 'expense_bank', '1-1200'],
             ['member_payment', 'memberpayment_receivable', '1-1300'],
+            ['member_payment', 'memberpayment_cash', '1-1100'],
+            ['member_payment', 'memberpayment_bank', '1-1200'],
             ['purchase_return', 'return_ap', '2-1100'],
             ['purchase_return', 'return_inventory', '1-1400'],
+            ['purchase_return', 'return_cash', '1-1100'],
+            ['purchase_return', 'return_bank', '1-1200'],
             ['cash_ledger', 'cashledger_cash', '1-1100'],
             ['cash_ledger', 'cashledger_bank', '1-1200'],
-            ['cash_ledger', 'cashledger_shortage', '5-9200'],
+            ['cash_ledger', 'cashledger_shortage', '5-6100'],
             ['cash_ledger', 'cashledger_overage', '4-2300'],
             ['stock_movement', 'movement_inventory', '1-1400'],
             ['stock_movement', 'movement_surplus', '4-2200'],
             ['stock_movement', 'movement_loss', '5-1300'],
             ['stock_movement', 'movement_intransit', '1-1350'],
-            ['production', 'production_inventory', '1-1300'],
+            ['production', 'production_inventory', '1-1400'],
             ['consignment', 'sale_consignment_ap', '2-1150'],
             ['consignment_payment', 'consignment_payment_ap', '2-1150'],
-            ['consignment_payment', 'consignment_payment_cash', '1-1000'],
-            ['consignment_payment', 'consignment_payment_bank', '1-1100'],
-            ['equity', 'shu_prior_years', '3-1200'],
+            ['consignment_payment', 'consignment_payment_cash', '1-1100'],
+            ['consignment_payment', 'consignment_payment_bank', '1-1200'],
+            ['equity', 'shu_prior_years', '3-3200'],
         ];
 
         foreach ($rows as [$type, $slot, $kode]) {

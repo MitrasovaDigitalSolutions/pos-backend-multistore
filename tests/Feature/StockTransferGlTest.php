@@ -37,7 +37,11 @@ class StockTransferGlTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(RolePermissionSeeder::class);
+        $this->seed([
+            RolePermissionSeeder::class,
+            \Database\Seeders\ChartOfAccountSeeder::class,
+            \Database\Seeders\TransactionCoaMappingSeeder::class,
+        ]);
 
         $this->admin = User::create([
             'uid' => (string) Str::uuid(),
@@ -51,9 +55,6 @@ class StockTransferGlTest extends TestCase
         $this->storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko A', 'is_active' => true]);
         $this->storeB = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko B', 'is_active' => true]);
 
-        // Per-store COA tree + mappings (incl. movement_intransit) like a fresh production store.
-        // Must run with multistore enabled so the BelongsToStore scope keeps each
-        // store's seed from overwriting the other's store_uid.
         config(['multistore.enabled' => true]);
         (new StoreSeeder())->seed($this->storeA);
         (new StoreSeeder())->seed($this->storeB);

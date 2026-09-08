@@ -198,13 +198,13 @@ class LedgerPostingService
         $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_revenue', '4-1100'), $date, 0, $subtotal, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Pendapatan penjualan', $this->mappingUidForSlot('sale', 'sale_revenue'));
 
         if ($pajak > 0) {
-            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_vat', '2-1300'), $date, 0, $pajak, 'sale', $sale->uid, $sale->nomor_transaksi . ' — PPN Penjualan', $this->mappingUidForSlot('sale', 'sale_vat'));
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_vat', '2-1200'), $date, 0, $pajak, 'sale', $sale->uid, $sale->nomor_transaksi . ' — PPN Penjualan', $this->mappingUidForSlot('sale', 'sale_vat'));
         }
         $totalDiskon = $diskon + $diskonGrosir;
         if ($totalDiskon > 0) {
-            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1300'), $date, $totalDiskon, 0, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, $totalDiskon, 0, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Diskon penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
         } elseif ($totalDiskon < 0) {
-            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1300'), $date, 0, -$totalDiskon, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Penyesuaian penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_residual', '4-1200'), $date, 0, -$totalDiskon, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Penyesuaian penjualan', $this->mappingUidForSlot('sale', 'sale_residual'));
         }
 
         $cogs = 0;
@@ -414,7 +414,7 @@ class LedgerPostingService
         // ponytail: cash drawer shortage/overage get their own GL lines
         // so the drawer shortfall/surplus is tracked as expense/revenue, not just a cash delta.
         if ($l->kategori === 'shortage') {
-            $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_shortage', '5-9200'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Kekurangan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_shortage'));
+            $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_shortage', '5-6100'), $date, $credit, 0, 'cash_ledger', $l->uid, 'Kekurangan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_shortage'));
         } elseif ($l->kategori === 'overage') {
             $this->addLine($lines, $this->coaUidForSlot('cash_ledger', 'cashledger_overage', '4-2300'), $date, 0, $debit, 'cash_ledger', $l->uid, 'Kelebihan Kas', $this->mappingUidForSlot('cash_ledger', 'cashledger_overage'));
         } elseif ($l->chart_of_account_uid) {
