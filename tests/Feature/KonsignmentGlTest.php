@@ -59,7 +59,11 @@ class KonsignmentGlTest extends TestCase
 
         $this->storeA = Store::create(['uid' => (string) Str::uuid(), 'nama' => 'Toko A', 'is_active' => true]);
 
-        // Per-store COA tree + mappings (incl. consignment slots) like a fresh production store.
+        // Seed COA tree + mappings globally
+        (new \Database\Seeders\ChartOfAccountSeeder)->run();
+        (new \Database\Seeders\TransactionCoaMappingSeeder)->run();
+
+        // Per-store cash account + settings
         config(['multistore.enabled' => true]);
         (new StoreSeeder)->seed($this->storeA);
         config(['multistore.enabled' => false]);

@@ -3,13 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
 class TransactionCoaMapping extends Model
 {
-    use BelongsToStore;
     use HasUuids;
 
     protected $table = 'transaction_coa_mappings';

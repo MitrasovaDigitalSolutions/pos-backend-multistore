@@ -87,28 +87,19 @@ class AssetCategorySeeder extends Seeder
         ];
 
         foreach ($categories as $cat) {
-            $searchAsset = ['kode' => $cat['coa_asset']['kode']];
-            $searchAkum = ['kode' => $cat['coa_akumulasi']['kode']];
-            $searchBeban = ['kode' => $cat['coa_beban']['kode']];
-            if ($storeUid !== null) {
-                $searchAsset['store_uid'] = $storeUid;
-                $searchAkum['store_uid'] = $storeUid;
-                $searchBeban['store_uid'] = $storeUid;
-            }
-
-            $coaAsset = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
-                $searchAsset,
-                array_merge($cat['coa_asset'], ['store_uid' => $storeUid])
+            $coaAsset = ChartOfAccount::firstOrCreate(
+                ['kode' => $cat['coa_asset']['kode']],
+                $cat['coa_asset']
             );
 
-            $coaAkumulasi = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
-                $searchAkum,
-                array_merge($cat['coa_akumulasi'], ['store_uid' => $storeUid])
+            $coaAkumulasi = ChartOfAccount::firstOrCreate(
+                ['kode' => $cat['coa_akumulasi']['kode']],
+                $cat['coa_akumulasi']
             );
 
-            $coaBeban = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
-                $searchBeban,
-                array_merge($cat['coa_beban'], ['store_uid' => $storeUid])
+            $coaBeban = ChartOfAccount::firstOrCreate(
+                ['kode' => $cat['coa_beban']['kode']],
+                $cat['coa_beban']
             );
 
             $searchCat = ['kode' => $cat['kode']];

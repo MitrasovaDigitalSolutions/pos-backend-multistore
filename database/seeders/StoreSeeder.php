@@ -22,11 +22,6 @@ class StoreSeeder extends Seeder
         // Bind the store context so the sub-seeders stamp/query store_uid.
         App::instance(StoreContext::class, new StoreContext($store));
 
-        // ponytail: call run() directly (not $this->call) so this method is
-        // reusable outside artisan, e.g. when a new store is created.
-        (new ChartOfAccountSeeder())->run();
-        (new TransactionCoaMappingSeeder())->run();
-
         $register = $this->stamp($store, CashAccount::firstOrCreate(
             ['tipe' => 'register'],
             ['nama' => 'Kas Kasir', 'saldo' => 0],

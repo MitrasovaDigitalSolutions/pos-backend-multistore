@@ -14,10 +14,6 @@ class TransactionCoaMappingSeeder extends Seeder
     // until the user remaps. Idempotent via updateOrCreate on (type, slot).
     public function run(): void
     {
-        // ponytail: WithoutModelEvents disables the BelongsToStore creating
-        // stamp during seeding, so stamp store_uid explicitly when bound.
-        $storeUid = App::bound(StoreContext::class) ? App::make(StoreContext::class)->uid() : null;
-
         $rows = [
             ['sale', 'sale_cash', '1-1100'],
             ['sale', 'sale_card', '1-1200'],
@@ -59,19 +55,10 @@ class TransactionCoaMappingSeeder extends Seeder
             if (!$coa) {
                 continue;
             }
-            $search = ['transaction_type' => $type, 'slot' => $slot];
-            if ($storeUid !== null) {
-                $search['store_uid'] = $storeUid;
-            }
-            $mapping = TransactionCoaMapping::updateOrCreate(
-                $search,
+            TransactionCoaMapping::updateOrCreate(
+                ['transaction_type' => $type, 'slot' => $slot],
                 ['chart_of_account_uid' => $coa->uid],
             );
-
-            if ($storeUid !== null && $mapping->store_uid !== $storeUid) {
-                $mapping->store_uid = $storeUid;
-                $mapping->saveQuietly();
-            }
         }
     }
 }

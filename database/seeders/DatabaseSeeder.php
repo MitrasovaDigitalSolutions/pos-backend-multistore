@@ -22,6 +22,8 @@ class DatabaseSeeder extends Seeder
             RolePermissionSeeder::class,
             UserSeeder::class,
             MemberSeeder::class,
+            ChartOfAccountSeeder::class,
+            TransactionCoaMappingSeeder::class,
             StoreSeeder::class,
             AssetCategorySeeder::class,
             MultistoreDemoSeeder::class,

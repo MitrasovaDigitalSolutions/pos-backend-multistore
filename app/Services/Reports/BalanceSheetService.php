@@ -1009,8 +1009,8 @@ class BalanceSheetService
     // opposite routes fold into one "Pusat ↔ Cabang" row carrying the net balance.
     private function mutasiStokStoreBreakdown(string $asOfDate): array
     {
-        $intransitMappingUids = TransactionCoaMapping::withoutGlobalScopes()->where('slot', 'movement_intransit')->pluck('uid');
-        $intransitCoaUids = ChartOfAccount::withoutGlobalScopes()->where('kode', '1-1350')->pluck('uid');
+        $intransitMappingUids = TransactionCoaMapping::where('slot', 'movement_intransit')->pluck('uid');
+        $intransitCoaUids = ChartOfAccount::where('kode', '1-1350')->pluck('uid');
 
         $query = GeneralLedger::select(
                 'st.store_uid_source', 'src.nama as source_nama',

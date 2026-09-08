@@ -11,11 +11,6 @@ class ChartOfAccountSeeder extends Seeder
 {
     public function run(): void
     {
-        // ponytail: WithoutModelEvents disables the BelongsToStore creating
-        // stamp during seeding, so stamp store_uid explicitly when a store
-        // context is bound (per-store seeding); null keeps legacy global rows.
-        $storeUid = App::bound(StoreContext::class) ? App::make(StoreContext::class)->uid() : null;
-
         $tree = [
             // ==========================================
             // 1. ASET (Asset)
@@ -179,10 +174,10 @@ class ChartOfAccountSeeder extends Seeder
             ],
         ];
 
-        $this->seedRecursive($tree, null, $storeUid);
+        $this->seedRecursive($tree, null);
     }
 
-    private function seedRecursive(array $nodes, ?string $parentUid, ?string $storeUid): void
+    private function seedRecursive(array $nodes, ?string $parentUid): void
     {
         foreach ($nodes as $node) {
             $children = $node['children'] ?? [];
@@ -190,33 +185,18 @@ class ChartOfAccountSeeder extends Seeder
 
             $node['parent_uid'] = $parentUid;
 
-            $search = ['kode' => $node['kode']];
-            if ($storeUid !== null) {
-                $search['store_uid'] = $storeUid;
-            }
-            $nodeData = array_merge($node, ['store_uid' => $storeUid]);
-            $coa = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
-                $search,
-                $nodeData
+            $coa = ChartOfAccount::firstOrCreate(
+                ['kode' => $node['kode']],
+                $node
             );
 
-            // Make sure parent_uid and store_uid are synced
-            $changed = false;
             if ($coa->parent_uid !== $parentUid) {
                 $coa->parent_uid = $parentUid;
-                $changed = true;
-            }
-            if ($storeUid !== null && $coa->store_uid !== $storeUid) {
-                $coa->store_uid = $storeUid;
-                $changed = true;
-            }
-
-            if ($changed) {
                 $coa->saveQuietly();
             }
 
             if (!empty($children)) {
-                $this->seedRecursive($children, $coa->uid, $storeUid);
+                $this->seedRecursive($children, $coa->uid);
             }
         }
     }

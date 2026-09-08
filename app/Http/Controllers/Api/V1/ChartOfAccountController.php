@@ -75,8 +75,6 @@ class ChartOfAccountController extends Controller
             return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
         }
 
-        StoreContext::assertOwns($account);
-
         $validated = $request->validate([
             'kode' => ['sometimes', 'required', 'string', 'max:20', "unique:chart_of_accounts,kode,{$chart_of_account_uid},uid"],
             'nama' => ['sometimes', 'required', 'string', 'max:200'],
@@ -102,8 +100,6 @@ class ChartOfAccountController extends Controller
         if (!$account) {
             return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
         }
-
-        StoreContext::assertOwns($account);
 
         if ($account->children()->exists()) {
             return response()->json(['message' => 'Akun tidak dapat dihapus karena masih memiliki sub-akun.'], 422);
