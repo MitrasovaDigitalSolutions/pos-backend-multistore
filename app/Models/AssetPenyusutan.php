@@ -54,10 +54,32 @@ class AssetPenyusutan extends Model
         static::creating(function (AssetPenyusutan $pys) {
             if (empty($pys->nomor_transaksi)) {
                 $datePrefix = Carbon::parse($pys->tanggal)->format('Ym');
-                $count = static::whereDate('tanggal', '>=', Carbon::parse($pys->tanggal)->startOfMonth())
-                    ->whereDate('tanggal', '<=', Carbon::parse($pys->tanggal)->endOfMonth())
-                    ->count() + 1;
-                $pys->nomor_transaksi = 'SUSUT-' . $datePrefix . '-' . str_pad((string) $count, 4, '0', STR_PAD_LEFT);
+                $prefix = 'SUSUT-' . $datePrefix . '-';
+
+                $maxSeq = static::withoutGlobalScopes()
+                    ->where('nomor_transaksi', 'LIKE', $prefix . '%')
+                    ->get(['nomor_transaksi'])
+                    ->map(function ($item) use ($prefix) {
+                        if (preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $item->nomor_transaksi, $matches)) {
+                            return (int) $matches[1];
+                        }
+                        return 0;
+                    })
+                    ->max() ?? 0;
+
+                $seq = $maxSeq + 1;
+                $guard = 0;
+
+                do {
+                    $candidate = $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                    $exists = static::withoutGlobalScopes()->where('nomor_transaksi', $candidate)->exists();
+                    if ($exists) {
+                        $seq++;
+                    }
+                    $guard++;
+                } while ($exists && $guard < 1000);
+
+                $pys->nomor_transaksi = $candidate;
             }
 
             if (empty($pys->created_by) && auth('sanctum')->check()) {

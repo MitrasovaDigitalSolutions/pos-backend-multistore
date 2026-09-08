@@ -257,9 +257,9 @@ class KonsignmentGlTest extends TestCase
         $this->assertEquals(8000, $item->harga_beli);
 
         $rows = GeneralLedger::where('reference_type', 'sale')->where('reference_uid', $sale->uid)->get();
-        $coaCogs = $this->coaUid('5-1800');
+        $coaCogs = $this->coaUid('5-1100');
         $coaAp = $this->coaUid('2-1150');
-        $coaInventory = $this->coaUid('1-1300');
+        $coaInventory = $this->coaUid('1-1400');
 
         $this->assertTrue($rows->contains(fn ($r) => $r->chart_of_account_uid === $coaCogs && $r->debit == 32000));
         $this->assertTrue($rows->contains(fn ($r) => $r->chart_of_account_uid === $coaAp && $r->credit == 32000));
@@ -300,7 +300,7 @@ class KonsignmentGlTest extends TestCase
 
         $sale = Sale::latest('created_at')->first();
         $rows = GeneralLedger::where('reference_type', 'sale')->where('reference_uid', $sale->uid)->get();
-        $coaInventory = $this->coaUid('1-1300');
+        $coaInventory = $this->coaUid('1-1400');
         $coaAp = $this->coaUid('2-1150');
 
         $this->assertTrue($rows->contains(fn ($r) => $r->chart_of_account_uid === $coaInventory && $r->credit == 10000));

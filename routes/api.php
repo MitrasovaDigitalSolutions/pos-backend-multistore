@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ParentCategoryController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductStoreController;
+use App\Http\Controllers\Api\V1\PublicCatalogController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\ProductionController;
@@ -43,6 +44,12 @@ use App\Http\Controllers\Api\V1\SupplierSalesController;
 use App\Http\Controllers\Api\V1\TransactionController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
+
+// Public Routes
+Route::prefix('v1/public')->middleware('throttle:60,1')->group(function () {
+    Route::get('items', [PublicCatalogController::class, 'items']);
+    Route::get('categories', [PublicCatalogController::class, 'categories']);
+});
 
 // API Routes V1
 Route::prefix('v1')->group(function () {
@@ -228,6 +235,10 @@ Route::prefix('v1')->group(function () {
         Route::get('cash-accounts', [CashAccountController::class, 'index']);
 
         Route::middleware(['permission:manage_cash_accounts'])->group(function () {
+            Route::post('cash-accounts', [CashAccountController::class, 'store']);
+            Route::get('cash-accounts/{cash_account_uid}', [CashAccountController::class, 'show']);
+            Route::put('cash-accounts/{cash_account_uid}', [CashAccountController::class, 'update']);
+            Route::delete('cash-accounts/{cash_account_uid}', [CashAccountController::class, 'destroy']);
             Route::get('cash-flow', [CashAccountController::class, 'cashFlow']);
             Route::get('cash-accounts/{cash_account_uid}/cashflow', [CashAccountController::class, 'accountCashFlow']);
             Route::post('cash-accounts/transfer', [CashAccountController::class, 'transfer']);

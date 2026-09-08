@@ -16,7 +16,7 @@ class AssetController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Asset::with(['category', 'cashAccount', 'offsetCoa', 'creator']);
+        $query = Asset::with(['category', 'cashAccount', 'offsetCoa', 'creator'])->withCount('penyusutan');
 
         if ($request->filled('asset_category_uid')) {
             $query->where('asset_category_uid', $request->asset_category_uid);
@@ -75,7 +75,7 @@ class AssetController extends Controller
             'offsetCoa',
             'creator',
             'penyusutan.creator',
-        ])->find($uid);
+        ])->withCount('penyusutan')->find($uid);
 
         if (!$asset) {
             return response()->json(['message' => 'Data aset tidak ditemukan.'], 404);
@@ -93,11 +93,39 @@ class AssetController extends Controller
             'tanggal_perolehan' => ['required', 'date'],
             'harga_perolehan' => ['required', 'integer', 'min:1'],
             'nilai_residu' => ['nullable', 'integer', 'min:0'],
-            'sumber_perolehan' => ['required', 'in:kas,non_kas'],
+            'sumber_perolehan' => ['required', 'in:kas,non_kas,existing'],
             'cash_account_uid' => ['required_if:sumber_perolehan,kas', 'nullable', 'exists:cash_accounts,uid'],
             'offset_coa_uid' => ['required_if:sumber_perolehan,non_kas', 'nullable', 'exists:chart_of_accounts,uid'],
+            'akumulasi_penyusutan_awal' => ['nullable', 'integer', 'min:0'],
             'catatan' => ['nullable', 'string'],
         ]);
+
+        $category = AssetCategory::findOrFail($validated['asset_category_uid']);
+
+        if ($validated['sumber_perolehan'] === 'existing') {
+            $quota = $category->getExistingQuota();
+            $hargaPerolehan = (int) $validated['harga_perolehan'];
+            $akumulasiAwal = (int) ($validated['akumulasi_penyusutan_awal'] ?? 0);
+            $nilaiResidu = (int) ($validated['nilai_residu'] ?? 0);
+
+            if ($hargaPerolehan > $quota['harga_perolehan_tersedia']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'harga_perolehan' => ["Harga perolehan melebihi kuota tersedia (Maks Rp " . number_format($quota['harga_perolehan_tersedia']) . ")."],
+                ]);
+            }
+
+            if ($akumulasiAwal > $quota['akumulasi_penyusutan_tersedia']) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'akumulasi_penyusutan_awal' => ["Akumulasi penyusutan awal melebihi kuota tersedia (Maks Rp " . number_format($quota['akumulasi_penyusutan_tersedia']) . ")."],
+                ]);
+            }
+
+            if ($akumulasiAwal > ($hargaPerolehan - $nilaiResidu)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'akumulasi_penyusutan_awal' => ["Akumulasi penyusutan awal tidak boleh melebihi (Harga Perolehan - Nilai Residu)."],
+                ]);
+            }
+        }
 
         if ($validated['sumber_perolehan'] === 'kas') {
             $account = CashAccount::find($validated['cash_account_uid']);
@@ -119,9 +147,18 @@ class AssetController extends Controller
             }
 
             $validated['nilai_residu'] = $validated['nilai_residu'] ?? 0;
-            $validated['total_penyusutan'] = 0;
-            $validated['nilai_buku'] = $validated['harga_perolehan'];
-            $validated['status'] = 'aktif';
+            
+            if ($validated['sumber_perolehan'] === 'existing') {
+                $akumulasiAwal = (int) ($validated['akumulasi_penyusutan_awal'] ?? 0);
+                $validated['total_penyusutan'] = $akumulasiAwal;
+                $validated['nilai_buku'] = (int) $validated['harga_perolehan'] - $akumulasiAwal;
+                $validated['status'] = ($validated['nilai_buku'] <= $validated['nilai_residu']) ? 'habis_susut' : 'aktif';
+            } else {
+                $validated['total_penyusutan'] = 0;
+                $validated['nilai_buku'] = $validated['harga_perolehan'];
+                $validated['status'] = 'aktif';
+            }
+
             if (empty($validated['store_uid']) && \App\Support\StoreContext::uid()) {
                 $validated['store_uid'] = \App\Support\StoreContext::uid();
             }

@@ -28,6 +28,7 @@ class Asset extends Model
         'tanggal_perolehan',
         'harga_perolehan',
         'nilai_residu',
+        'akumulasi_penyusutan_awal',
         'total_penyusutan',
         'nilai_buku',
         'sumber_perolehan',
@@ -38,15 +39,27 @@ class Asset extends Model
         'created_by',
     ];
 
+    protected $appends = ['can_delete'];
+
     protected function casts(): array
     {
         return [
             'tanggal_perolehan' => 'date',
             'harga_perolehan' => 'integer',
             'nilai_residu' => 'integer',
+            'akumulasi_penyusutan_awal' => 'integer',
             'total_penyusutan' => 'integer',
             'nilai_buku' => 'integer',
         ];
+    }
+
+    public function getCanDeleteAttribute(): bool
+    {
+        if ($this->status === 'dihapus' || $this->status === 'void') {
+            return false;
+        }
+
+        return $this->penyusutan()->count() === 0;
     }
 
     public function category(): BelongsTo
@@ -84,10 +97,32 @@ class Asset extends Model
         static::creating(function (Asset $asset) {
             if (empty($asset->nomor_aset)) {
                 $datePrefix = Carbon::parse($asset->tanggal_perolehan)->format('Ym');
-                $count = static::whereDate('tanggal_perolehan', '>=', Carbon::parse($asset->tanggal_perolehan)->startOfMonth())
-                    ->whereDate('tanggal_perolehan', '<=', Carbon::parse($asset->tanggal_perolehan)->endOfMonth())
-                    ->count() + 1;
-                $asset->nomor_aset = 'AST-' . $datePrefix . '-' . str_pad((string) $count, 4, '0', STR_PAD_LEFT);
+                $prefix = 'AST-' . $datePrefix . '-';
+
+                $maxSeq = static::withoutGlobalScopes()
+                    ->where('nomor_aset', 'LIKE', $prefix . '%')
+                    ->get(['nomor_aset'])
+                    ->map(function ($item) use ($prefix) {
+                        if (preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $item->nomor_aset, $matches)) {
+                            return (int) $matches[1];
+                        }
+                        return 0;
+                    })
+                    ->max() ?? 0;
+
+                $seq = $maxSeq + 1;
+                $guard = 0;
+
+                do {
+                    $candidate = $prefix . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                    $exists = static::withoutGlobalScopes()->where('nomor_aset', $candidate)->exists();
+                    if ($exists) {
+                        $seq++;
+                    }
+                    $guard++;
+                } while ($exists && $guard < 1000);
+
+                $asset->nomor_aset = $candidate;
             }
 
             if (empty($asset->nilai_buku)) {

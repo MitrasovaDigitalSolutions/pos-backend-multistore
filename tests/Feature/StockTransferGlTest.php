@@ -81,6 +81,7 @@ class StockTransferGlTest extends TestCase
     {
         config(['multistore.enabled' => true]);
         app()->instance(StoreContext::class, new StoreContext($store));
+        app(LedgerPostingService::class)->clearCaches();
     }
 
     private function service(): StockTransferService
@@ -91,6 +92,20 @@ class StockTransferGlTest extends TestCase
     private function coaUid(string $kode): string
     {
         return ChartOfAccount::where('kode', $kode)->firstOrFail()->uid;
+    }
+
+    private function findCoaInTree(array $items, string $kode): ?array
+    {
+        foreach ($items as $item) {
+            if (($item['kode'] ?? '') === $kode) {
+                return $item;
+            }
+            if (!empty($item['children'])) {
+                $found = $this->findCoaInTree($item['children'], $kode);
+                if ($found) return $found;
+            }
+        }
+        return null;
     }
 
     private function assertGlBalanced(string $movementUid, string $storeUid): void
@@ -132,7 +147,7 @@ class StockTransferGlTest extends TestCase
         $glOut = GeneralLedger::where('reference_type', 'stock_movement')->where('reference_uid', $out->uid)->get();
         $this->assertEquals(100000, $glOut->sum('debit'));
         $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1350') && $r->debit > 0));
-        $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1300') && $r->credit > 0));
+        $this->assertTrue($glOut->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1400') && $r->credit > 0));
         foreach ($glOut as $row) {
             $this->assertStringContainsString($transfer->nomor_transfer, $row->description);
         }
@@ -151,7 +166,7 @@ class StockTransferGlTest extends TestCase
         $this->assertGlBalanced($inB->uid, $this->storeB->uid);
         $glIn = GeneralLedger::where('reference_type', 'stock_movement')->where('reference_uid', $inB->uid)->get();
         $this->assertEquals(80000, $glIn->sum('debit'));
-        $this->assertTrue($glIn->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1300') && $r->debit > 0));
+        $this->assertTrue($glIn->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1400') && $r->debit > 0));
 
         // 4. Return 1 of 2 missing (source A): transfer_in +1 and transfer_loss -1
         $this->bindStore($this->storeA);
@@ -171,7 +186,7 @@ class StockTransferGlTest extends TestCase
         $this->assertGlBalanced($loss->uid, $this->storeA->uid);
         $glLoss = GeneralLedger::where('reference_type', 'stock_movement')->where('reference_uid', $loss->uid)->get();
         $this->assertEquals(10000, $glLoss->sum('debit'));
-        $this->assertTrue($glLoss->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('5-1900') && $r->debit > 0));
+        $this->assertTrue($glLoss->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('5-1300') && $r->debit > 0));
         $this->assertTrue($glLoss->contains(fn ($r) => $r->chart_of_account_uid === $this->coaUid('1-1350') && $r->credit > 0));
 
         // 5. Every store's ledger stays balanced overall.
@@ -250,9 +265,7 @@ class StockTransferGlTest extends TestCase
         $item = $item->fresh();
         $this->assertEquals(2, $item->kuantitas_koreksi);
         $this->assertEquals('koreksi', $item->jenis_validasi);
-        
 
-        fwrite(STDERR, PHP_EOL . 'DEBUG-COA: ' . json_encode(ChartOfAccount::withoutGlobalScopes()->where('kode','1-1350')->get(['uid','store_uid','kode'])->toArray()) . PHP_EOL . 'DEBUG-GL: ' . json_encode(GeneralLedger::withoutGlobalScopes()->where('reference_type','stock_movement')->get(['store_uid','chart_of_account_uid','debit','credit'])->toArray()) . PHP_EOL);
         // Assert 1-1350 is net 0 across both stores for this transfer
         $glIntransit = GeneralLedger::withoutGlobalScopes()->where('reference_type', 'stock_movement')
             ->whereIn('chart_of_account_uid', ChartOfAccount::withoutGlobalScopes()->where('kode', '1-1350')->pluck('uid'))
@@ -400,7 +413,7 @@ class StockTransferGlTest extends TestCase
 
         // API payload: same per-pair detail via balanceSheet().
         $res = app(BalanceSheetService::class)->balanceSheet($request);
-        $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
+        $apiRow = $this->findCoaInTree($res->getData(true)['data']['assets']['items'], '1-1350');
         $this->assertNotNull($apiRow);
         $this->assertCount(1, $apiRow['detail']);
         $this->assertEquals('Toko A ↔ Toko B', $apiRow['detail'][0]['kategori']);
@@ -453,7 +466,7 @@ class StockTransferGlTest extends TestCase
 
         // API payload keeps each leg's debit/credit visible inside the one pair row.
         $res = app(BalanceSheetService::class)->balanceSheet($request);
-        $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
+        $apiRow = $this->findCoaInTree($res->getData(true)['data']['assets']['items'], '1-1350');
         $this->assertNotNull($apiRow);
         $this->assertCount(1, $apiRow['detail']);
         $this->assertEquals('Toko A ↔ Toko B', $apiRow['detail'][0]['kategori']);
@@ -500,7 +513,7 @@ class StockTransferGlTest extends TestCase
         $res = app(BalanceSheetService::class)->balanceSheet(
             Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()])
         );
-        $apiRow = collect($res->getData(true)['data']['assets']['items'])->firstWhere('kode', '1-1350');
+        $apiRow = $this->findCoaInTree($res->getData(true)['data']['assets']['items'], '1-1350');
         $this->assertNotNull($apiRow);
         $this->assertCount(1, $apiRow['detail'], 'fully completed transfer must stay in detail');
         $this->assertEquals('Toko A ↔ Toko B', $apiRow['detail'][0]['kategori']);
@@ -536,7 +549,7 @@ class StockTransferGlTest extends TestCase
         $data = app(BalanceSheetService::class)->getBalanceSheetData(
             Request::create('/api/balance-sheet', 'GET', ['as_of_date' => now()->toDateString()])
         );
-        $persediaan = collect($data['assets'])->firstWhere('kode', '1-1300');
+        $persediaan = collect($data['assets'])->firstWhere('kode', '1-1400');
         $this->assertNotNull($persediaan, 'Persediaan must appear in assets');
         $this->assertEquals(70000, $persediaan['curr']);
     }

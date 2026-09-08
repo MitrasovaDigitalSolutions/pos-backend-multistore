@@ -19,32 +19,32 @@ class TransactionCoaMappingSeeder extends Seeder
         $storeUid = App::bound(StoreContext::class) ? App::make(StoreContext::class)->uid() : null;
 
         $rows = [
-            ['sale', 'sale_cash', '1-1000'],
-            ['sale', 'sale_card', '1-1100'],
-            ['sale', 'sale_receivable', '1-1200'],
-            ['sale', 'sale_revenue', '4-1000'],
-            ['sale', 'sale_residual', '4-1200'],
-            ['sale', 'sale_vat', '2-1400'],
-            ['sale', 'sale_cogs', '5-1800'],
-            ['sale', 'sale_inventory', '1-1300'],
-            ['stock_receiving', 'receiving_inventory', '1-1300'],
-            ['stock_receiving', 'receiving_ap', '2-1000'],
-            ['supplier_payment', 'payment_ap', '2-1000'],
-            ['supplier_payment', 'payment_cash', '1-1000'],
-            ['supplier_payment', 'payment_bank', '1-1100'],
-            ['expense', 'expense_account', '5-1000'],
-            ['expense', 'expense_cash', '1-1000'],
-            ['expense', 'expense_bank', '1-1100'],
-            ['member_payment', 'memberpayment_receivable', '1-1200'],
-            ['purchase_return', 'return_ap', '2-1000'],
-            ['purchase_return', 'return_inventory', '1-1300'],
-            ['cash_ledger', 'cashledger_cash', '1-1000'],
-            ['cash_ledger', 'cashledger_bank', '1-1100'],
-            ['cash_ledger', 'cashledger_shortage', '5-2000'],
-            ['cash_ledger', 'cashledger_overage', '4-1500'],
-            ['stock_movement', 'movement_inventory', '1-1300'],
-            ['stock_movement', 'movement_surplus', '4-1400'],
-            ['stock_movement', 'movement_loss', '5-1900'],
+            ['sale', 'sale_cash', '1-1100'],
+            ['sale', 'sale_card', '1-1200'],
+            ['sale', 'sale_receivable', '1-1300'],
+            ['sale', 'sale_revenue', '4-1100'],
+            ['sale', 'sale_residual', '4-1300'],
+            ['sale', 'sale_vat', '2-1300'],
+            ['sale', 'sale_cogs', '5-1100'],
+            ['sale', 'sale_inventory', '1-1400'],
+            ['stock_receiving', 'receiving_inventory', '1-1400'],
+            ['stock_receiving', 'receiving_ap', '2-1100'],
+            ['supplier_payment', 'payment_ap', '2-1100'],
+            ['supplier_payment', 'payment_cash', '1-1100'],
+            ['supplier_payment', 'payment_bank', '1-1200'],
+            ['expense', 'expense_account', '5-3100'],
+            ['expense', 'expense_cash', '1-1100'],
+            ['expense', 'expense_bank', '1-1200'],
+            ['member_payment', 'memberpayment_receivable', '1-1300'],
+            ['purchase_return', 'return_ap', '2-1100'],
+            ['purchase_return', 'return_inventory', '1-1400'],
+            ['cash_ledger', 'cashledger_cash', '1-1100'],
+            ['cash_ledger', 'cashledger_bank', '1-1200'],
+            ['cash_ledger', 'cashledger_shortage', '5-9200'],
+            ['cash_ledger', 'cashledger_overage', '4-2300'],
+            ['stock_movement', 'movement_inventory', '1-1400'],
+            ['stock_movement', 'movement_surplus', '4-2200'],
+            ['stock_movement', 'movement_loss', '5-1300'],
             ['stock_movement', 'movement_intransit', '1-1350'],
             ['production', 'production_inventory', '1-1300'],
             ['consignment', 'sale_consignment_ap', '2-1150'],
@@ -59,8 +59,12 @@ class TransactionCoaMappingSeeder extends Seeder
             if (!$coa) {
                 continue;
             }
+            $search = ['transaction_type' => $type, 'slot' => $slot];
+            if ($storeUid !== null) {
+                $search['store_uid'] = $storeUid;
+            }
             $mapping = TransactionCoaMapping::updateOrCreate(
-                ['transaction_type' => $type, 'slot' => $slot],
+                $search,
                 ['chart_of_account_uid' => $coa->uid],
             );
 

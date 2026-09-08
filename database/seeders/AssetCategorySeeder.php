@@ -19,19 +19,19 @@ class AssetCategorySeeder extends Seeder
                 'kode' => 'KAT-AST-01',
                 'nama' => 'Gedung',
                 'coa_asset' => [
-                    'kode' => '1-1700',
-                    'nama' => 'Gedung',
+                    'kode' => '1-2200',
+                    'nama' => 'Gedung & Bangunan',
                     'tipe' => 'asset',
                     'saldo_normal' => 'debit',
                 ],
                 'coa_akumulasi' => [
-                    'kode' => '1-1790',
+                    'kode' => '1-2290',
                     'nama' => 'Akumulasi Penyusutan Gedung',
                     'tipe' => 'asset',
                     'saldo_normal' => 'kredit',
                 ],
                 'coa_beban' => [
-                    'kode' => '5-1410',
+                    'kode' => '5-4100',
                     'nama' => 'Beban Penyusutan Gedung',
                     'tipe' => 'expense',
                     'saldo_normal' => 'debit',
@@ -42,19 +42,19 @@ class AssetCategorySeeder extends Seeder
                 'kode' => 'KAT-AST-02',
                 'nama' => 'Kendaraan',
                 'coa_asset' => [
-                    'kode' => '1-1600',
-                    'nama' => 'Kendaraan',
+                    'kode' => '1-2400',
+                    'nama' => 'Kendaraan Operasional',
                     'tipe' => 'asset',
                     'saldo_normal' => 'debit',
                 ],
                 'coa_akumulasi' => [
-                    'kode' => '1-1690',
+                    'kode' => '1-2490',
                     'nama' => 'Akumulasi Penyusutan Kendaraan',
                     'tipe' => 'asset',
                     'saldo_normal' => 'kredit',
                 ],
                 'coa_beban' => [
-                    'kode' => '5-1420',
+                    'kode' => '5-4300',
                     'nama' => 'Beban Penyusutan Kendaraan',
                     'tipe' => 'expense',
                     'saldo_normal' => 'debit',
@@ -65,87 +65,68 @@ class AssetCategorySeeder extends Seeder
                 'kode' => 'KAT-AST-03',
                 'nama' => 'Inventaris',
                 'coa_asset' => [
-                    'kode' => '1-1500',
+                    'kode' => '1-2300',
                     'nama' => 'Peralatan & Inventaris',
                     'tipe' => 'asset',
                     'saldo_normal' => 'debit',
                 ],
                 'coa_akumulasi' => [
-                    'kode' => '1-1590',
+                    'kode' => '1-2390',
                     'nama' => 'Akumulasi Penyusutan Peralatan & Inventaris',
                     'tipe' => 'asset',
                     'saldo_normal' => 'kredit',
                 ],
                 'coa_beban' => [
-                    'kode' => '5-1430',
-                    'nama' => 'Beban Penyusutan Inventaris',
+                    'kode' => '5-4200',
+                    'nama' => 'Beban Penyusutan Peralatan & Inventaris',
                     'tipe' => 'expense',
                     'saldo_normal' => 'debit',
                 ],
                 'keterangan' => 'Aset berupa komputer kasir, printer, rak display, scanner, AC, dsb',
             ],
-            [
-                'kode' => 'KAT-AST-04',
-                'nama' => 'BDD',
-                'coa_asset' => [
-                    'kode' => '1-1800',
-                    'nama' => 'Biaya Ditangguhkan (BDD)',
-                    'tipe' => 'asset',
-                    'saldo_normal' => 'debit',
-                ],
-                'coa_akumulasi' => [
-                    'kode' => '1-1890',
-                    'nama' => 'Akumulasi Amortisasi BDD',
-                    'tipe' => 'asset',
-                    'saldo_normal' => 'kredit',
-                ],
-                'coa_beban' => [
-                    'kode' => '5-1440',
-                    'nama' => 'Beban Amortisasi BDD',
-                    'tipe' => 'expense',
-                    'saldo_normal' => 'debit',
-                ],
-                'keterangan' => 'Biaya yang ditangguhkan / amortisasi jangka panjang',
-            ],
         ];
 
         foreach ($categories as $cat) {
-            $coaAsset = ChartOfAccount::firstOrCreate(
-                ['kode' => $cat['coa_asset']['kode']],
-                $cat['coa_asset']
-            );
-
-            $coaAkumulasi = ChartOfAccount::firstOrCreate(
-                ['kode' => $cat['coa_akumulasi']['kode']],
-                $cat['coa_akumulasi']
-            );
-
-            $coaBeban = ChartOfAccount::firstOrCreate(
-                ['kode' => $cat['coa_beban']['kode']],
-                $cat['coa_beban']
-            );
-
+            $searchAsset = ['kode' => $cat['coa_asset']['kode']];
+            $searchAkum = ['kode' => $cat['coa_akumulasi']['kode']];
+            $searchBeban = ['kode' => $cat['coa_beban']['kode']];
             if ($storeUid !== null) {
-                if ($coaAsset->store_uid !== $storeUid) { $coaAsset->store_uid = $storeUid; $coaAsset->saveQuietly(); }
-                if ($coaAkumulasi->store_uid !== $storeUid) { $coaAkumulasi->store_uid = $storeUid; $coaAkumulasi->saveQuietly(); }
-                if ($coaBeban->store_uid !== $storeUid) { $coaBeban->store_uid = $storeUid; $coaBeban->saveQuietly(); }
+                $searchAsset['store_uid'] = $storeUid;
+                $searchAkum['store_uid'] = $storeUid;
+                $searchBeban['store_uid'] = $storeUid;
             }
 
-            $assetCat = AssetCategory::firstOrCreate(
-                ['kode' => $cat['kode']],
+            $coaAsset = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
+                $searchAsset,
+                array_merge($cat['coa_asset'], ['store_uid' => $storeUid])
+            );
+
+            $coaAkumulasi = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
+                $searchAkum,
+                array_merge($cat['coa_akumulasi'], ['store_uid' => $storeUid])
+            );
+
+            $coaBeban = ChartOfAccount::withoutGlobalScopes()->firstOrCreate(
+                $searchBeban,
+                array_merge($cat['coa_beban'], ['store_uid' => $storeUid])
+            );
+
+            $searchCat = ['kode' => $cat['kode']];
+            if ($storeUid !== null) {
+                $searchCat['store_uid'] = $storeUid;
+            }
+
+            $assetCat = AssetCategory::withoutGlobalScopes()->firstOrCreate(
+                $searchCat,
                 [
                     'nama' => $cat['nama'],
                     'coa_asset_uid' => $coaAsset->uid,
                     'coa_akumulasi_penyusutan_uid' => $coaAkumulasi->uid,
                     'coa_beban_penyusutan_uid' => $coaBeban->uid,
                     'keterangan' => $cat['keterangan'],
+                    'store_uid' => $storeUid,
                 ]
             );
-
-            if ($storeUid !== null && $assetCat->store_uid !== $storeUid) {
-                $assetCat->store_uid = $storeUid;
-                $assetCat->saveQuietly();
-            }
         }
     }
 }

@@ -103,27 +103,27 @@ class AssetManagementTest extends TestCase
 
     public function test_seeded_asset_categories_exist_with_3_coas(): void
     {
-        $this->assertDatabaseCount('asset_categories', 4);
+        $this->assertDatabaseCount('asset_categories', 3);
 
         $gedung = AssetCategory::where('nama', 'Gedung')->first();
         $this->assertNotNull($gedung);
-        $this->assertEquals('1-1700', $gedung->coaAsset->kode);
-        $this->assertEquals('1-1790', $gedung->coaAkumulasiPenyusutan->kode);
-        $this->assertEquals('5-1410', $gedung->coaBebanPenyusutan->kode);
+        $this->assertEquals('1-2200', $gedung->coaAsset->kode);
+        $this->assertEquals('1-2290', $gedung->coaAkumulasiPenyusutan->kode);
+        $this->assertEquals('5-4100', $gedung->coaBebanPenyusutan->kode);
 
         $kendaraan = AssetCategory::where('nama', 'Kendaraan')->first();
-        $this->assertEquals('1-1600', $kendaraan->coaAsset->kode);
-        $this->assertEquals('1-1690', $kendaraan->coaAkumulasiPenyusutan->kode);
-        $this->assertEquals('5-1420', $kendaraan->coaBebanPenyusutan->kode);
+        $this->assertEquals('1-2400', $kendaraan->coaAsset->kode);
+        $this->assertEquals('1-2490', $kendaraan->coaAkumulasiPenyusutan->kode);
+        $this->assertEquals('5-4300', $kendaraan->coaBebanPenyusutan->kode);
     }
 
     public function test_manager_can_create_new_asset_category(): void
     {
         Sanctum::actingAs($this->manager);
 
-        $coaAsset = ChartOfAccount::where('kode', '1-1500')->first();
-        $coaAkumulasi = ChartOfAccount::where('kode', '1-1590')->first();
-        $coaBeban = ChartOfAccount::where('kode', '5-1400')->first();
+        $coaAsset = ChartOfAccount::where('kode', '1-2300')->first();
+        $coaAkumulasi = ChartOfAccount::where('kode', '1-2390')->first();
+        $coaBeban = ChartOfAccount::where('kode', '5-4200')->first();
 
         $response = $this->postJson('/api/v1/asset-categories', [
             'kode' => 'KAT-AST-99',

@@ -11,7 +11,6 @@ class ManualJournalLine extends Model
 {
     use BelongsToStore;
     use HasFactory, HasUuids;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
     public $incrementing = false;
@@ -28,6 +27,11 @@ class ManualJournalLine extends Model
     public function journal()
     {
         return $this->belongsTo(ManualJournal::class, 'manual_journal_uid', 'uid');
+    }
+
+    public function manualJournal()
+    {
+        return $this->journal();
     }
 
     public function account()

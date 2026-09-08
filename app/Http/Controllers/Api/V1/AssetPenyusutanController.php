@@ -170,7 +170,8 @@ class AssetPenyusutanController extends Controller
             $lockedAsset = Asset::where('uid', $asset->uid)->lockForUpdate()->first();
 
             $nominal = (int) $penyusutan->nominal;
-            $totalSusutBaru = max(0, (int) $lockedAsset->total_penyusutan - $nominal);
+            $minSusut = (int) ($lockedAsset->akumulasi_penyusutan_awal ?? 0);
+            $totalSusutBaru = max($minSusut, (int) $lockedAsset->total_penyusutan - $nominal);
             $nilaiBukuBaru = (int) $lockedAsset->harga_perolehan - $totalSusutBaru;
             $status = ($nilaiBukuBaru <= (int) $lockedAsset->nilai_residu) ? 'habis_susut' : 'aktif';
 

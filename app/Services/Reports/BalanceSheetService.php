@@ -14,9 +14,49 @@ use Illuminate\Support\Facades\DB;
 
 class BalanceSheetService
 {
+    private function getSaleRevenueCoaKode(): string
+    {
+        $mappedCoaUid = TransactionCoaMapping::where('transaction_type', 'sale')
+            ->where('slot', 'sale_revenue')
+            ->value('chart_of_account_uid');
+
+        if ($mappedCoaUid) {
+            return ChartOfAccount::where('uid', $mappedCoaUid)->value('kode') ?? '4-1000';
+        }
+
+        return '4-1000';
+    }
+
+    private function getSaleCogsCoaKode(): string
+    {
+        $mappedCoaUid = TransactionCoaMapping::where('transaction_type', 'sale')
+            ->where('slot', 'sale_cogs')
+            ->value('chart_of_account_uid');
+
+        if ($mappedCoaUid) {
+            return ChartOfAccount::where('uid', $mappedCoaUid)->value('kode') ?? '5-1800';
+        }
+
+        return '5-1800';
+    }
+
+    private function getExpenseAccountCoaKode(): string
+    {
+        $mappedCoaUid = TransactionCoaMapping::where('transaction_type', 'expense')
+            ->where('slot', 'expense_account')
+            ->value('chart_of_account_uid');
+
+        if ($mappedCoaUid) {
+            return ChartOfAccount::where('uid', $mappedCoaUid)->value('kode') ?? '5-1000';
+        }
+
+        return '5-1000';
+    }
+
     private function filterExpenseDetail($rows): \Illuminate\Support\Collection
     {
-        return collect($rows)->filter(fn($r) => ($r->coa_kode ?? '5-1000') === '5-1000');
+        $expAccountKode = $this->getExpenseAccountCoaKode();
+        return collect($rows)->filter(fn($r) => ($r->coa_kode ?? $expAccountKode) === $expAccountKode);
     }
 
     private function getShuLaluCoaUid(): ?string
@@ -59,6 +99,12 @@ class BalanceSheetService
         $currDetail = $this->categoryBreakdown($asOfDate, $currFyStart);
         $prevDetail = $this->categoryBreakdown($previousMonthEnd, $prevFyStart);
 
+        // ponytail: ringkasan omset & perputaran barang comparison = monthly (current month vs previous month)
+        $prevMonthStart = \Carbon\Carbon::parse($previousMonthEnd)->startOfMonth()->toDateString();
+        $currMonthStart = \Carbon\Carbon::parse($asOfDate)->startOfMonth()->toDateString();
+        $currMonthDetail = $this->categoryBreakdown($asOfDate, $currMonthStart);
+        $prevMonthDetail = $this->categoryBreakdown($previousMonthEnd, $prevMonthStart);
+
         // ponytail: in-transit stock (1-1350) is per store, so its row can drill down
         // per toko. Full-history balance (no fromDate) so sub-rows sum to the row.
         $currStokBreakdown = $this->mutasiStokStoreBreakdown($asOfDate);
@@ -93,11 +139,12 @@ class BalanceSheetService
         $priorYear = \Carbon\Carbon::parse($asOfDate)->subYear()->year;
 
         $assets = [];
-        $totalAssetsDebit = 0;
-        $totalAssetsCredit = 0;
         $allAssetCoas = array_unique(array_merge(array_column($prev['assets'], 'kode'), array_column($curr['assets'], 'kode')));
         $prevAssetsByKode = array_column($prev['assets'], null, 'kode');
         $currAssetsByKode = array_column($curr['assets'], null, 'kode');
+
+        $totalAssetsDebit = 0;
+        $totalAssetsCredit = 0;
 
         foreach ($allAssetCoas as $kode) {
             $p = $prevAssetsByKode[$kode] ?? ['nama' => $currAssetsByKode[$kode]['nama'], 'amount' => 0];
@@ -108,25 +155,29 @@ class BalanceSheetService
             $credit = (int) round($m['credit']);
             $totalAssetsDebit += $debit;
             $totalAssetsCredit += $credit;
-            
-            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
-                $assets[] = [
-                    'kode' => $kode,
-                    'nama' => $c['nama'],
-                    'tipe' => $c['tipe'] ?? 'asset',
-                    'saldo_normal' => $c['saldo_normal'] ?? 'debit',
-                    'prev' => (int) round($p['amount']),
-                    'debit' => $debit,
-                    'credit' => $credit,
-                    'curr' => (int) round($c['amount']),
-                    'detail' => $kode === '1-1350' ? $this->mergeStorePeriods($prevStokBreakdown, $currStokBreakdown) : [],
-                ];
+
+            $detail = $kode === '1-1350' ? $this->mergeStorePeriods($prevStokBreakdown, $currStokBreakdown) : [];
+
+            // ponytail: omit 1-1350 from print assets when net balance is 0 and sub-detail is empty
+            if ($kode === '1-1350' && (int) round($p['amount']) === 0 && (int) round($c['amount']) === 0 && empty($detail)) {
+                continue;
             }
+
+            $assets[] = [
+                'kode' => $kode,
+                'nama' => $c['nama'],
+                'tipe' => $c['tipe'] ?? 'asset',
+                'saldo_normal' => $c['saldo_normal'] ?? 'debit',
+                'prev' => (int) round($p['amount']),
+                'debit' => $debit,
+                'credit' => $credit,
+                'curr' => (int) round($c['amount']),
+                'detail' => $detail,
+            ];
         }
         
-        // sort by kode
-        usort($assets, fn($a, $b) => strcmp($a['kode'], $b['kode']));
-
+        // sort assets hierarchically
+        $assets = $this->sortHierarchical($assets);
         $pasiva = [];
         $totalPasivaDebit = 0;
         $totalPasivaCredit = 0;
@@ -146,18 +197,18 @@ class BalanceSheetService
             $totalPasivaDebit += $debit;
             $totalPasivaCredit += $credit;
 
-            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
-                $liabilitiesItems[] = [
-                    'kode' => $kode,
-                    'nama' => $c['nama'],
-                    'prev' => (int) round($p['amount']),
-                    'debit' => $debit,
-                    'credit' => $credit,
-                    'curr' => (int) round($c['amount']),
-                ];
-            }
+            $liabilitiesItems[] = [
+                'kode' => $kode,
+                'nama' => $c['nama'],
+                'tipe' => 'liability',
+                'saldo_normal' => $c['saldo_normal'] ?? 'kredit',
+                'prev' => (int) round($p['amount']),
+                'debit' => $debit,
+                'credit' => $credit,
+                'curr' => (int) round($c['amount']),
+            ];
         }
-        usort($liabilitiesItems, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+        $liabilitiesItems = $this->sortHierarchical($liabilitiesItems);
         foreach ($liabilitiesItems as $item) $pasiva[] = $item;
 
         // 2. Equity
@@ -179,37 +230,28 @@ class BalanceSheetService
             $totalPasivaDebit += $debit;
             $totalPasivaCredit += $credit;
 
-            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
-                $isShuLalu = $kode === $shuLaluKode;
-                $row = [
-                    'kode' => $kode,
-                    'nama' => $c['nama'],
-                    'prev' => (int) round($p['amount']),
-                    'debit' => $debit,
-                    'credit' => $credit,
-                    'curr' => (int) round($c['amount']),
-                    'is_shu_lalu' => $isShuLalu,
-                ];
+            $isShuLalu = $kode === $shuLaluKode;
+            $row = [
+                'kode' => $kode,
+                'nama' => $c['nama'],
+                'tipe' => 'equity',
+                'saldo_normal' => $c['saldo_normal'] ?? 'kredit',
+                'prev' => (int) round($p['amount']),
+                'debit' => $debit,
+                'credit' => $credit,
+                'curr' => (int) round($c['amount']),
+                'is_shu_lalu' => $isShuLalu,
+            ];
 
-                if ($isShuLalu) {
-                    $shuLaluItems[] = $row;
-                } else {
-                    $equityItems[] = $row;
-                }
+            if ($isShuLalu) {
+                $shuLaluItems[] = $row;
+            } else {
+                $equityItems[] = $row;
             }
         }
-        usort($equityItems, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+        $equityItems = $this->sortHierarchical($equityItems);
         foreach ($equityItems as $item) $pasiva[] = $item;
         foreach ($shuLaluItems as $item) $pasiva[] = $item;
-
-        // 3. SHU Tahun Lalu (accumulated from prior fiscal years)
-        $pasiva[] = [
-            'kode' => '',
-            'nama' => 'SHU Tahun Lalu',
-            'prev' => (int) round($prevShuLalu),
-            'curr' => (int) round($currShuLalu),
-            'is_shu_lalu' => true,
-        ];
 
         // ponytail: yearly SHU breakdown goes in a separate detail table, not sub-rows
         // inside the balance sheet. Yearly SHU is a fixed historical fact, so both
@@ -235,7 +277,7 @@ class BalanceSheetService
             ];
         }
 
-        // 4. SHU Tahun Berjalan (current fiscal year)
+        // 3. SHU Tahun Berjalan (current fiscal year)
         // Movement of SHU in current month = current month's expenses (debit impact) & revenue (credit impact)
         $monthShuDebit = (int) round($monthExpenseTotal);
         $monthShuCredit = (int) round($monthRevenueTotal);
@@ -258,6 +300,16 @@ class BalanceSheetService
         $allRevCoas = array_unique(array_merge(array_column($prevFy['revenue'], 'kode'), array_column($currFy['revenue'], 'kode')));
         $prevRevByKode = array_column($prevFy['revenue'], null, 'kode');
         $currRevByKode = array_column($currFy['revenue'], null, 'kode');
+        $prevExpByKode = array_column($prevFy['expense'], null, 'kode');
+        $currExpByKode = array_column($currFy['expense'], null, 'kode');
+
+        $saleRevKode = $this->getSaleRevenueCoaKode();
+        $cogsKode = $this->getSaleCogsCoaKode();
+        $expAccountKode = $this->getExpenseAccountCoaKode();
+
+        $cogsPrev = (int) round($prevExpByKode[$cogsKode]['amount'] ?? 0);
+        $cogsCurr = (int) round($currExpByKode[$cogsKode]['amount'] ?? 0);
+
         foreach ($allRevCoas as $kode) {
             $p = $prevRevByKode[$kode] ?? ['nama' => $currRevByKode[$kode]['nama'], 'amount' => 0];
             $c = $currRevByKode[$kode] ?? ['nama' => $prevRevByKode[$kode]['nama'], 'amount' => 0];
@@ -265,31 +317,43 @@ class BalanceSheetService
 
             $debit = (int) round($m['debit']);
             $credit = (int) round($m['credit']);
-            $totalRevenueDebit += $debit;
-            $totalRevenueCredit += $credit;
 
-            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
-                $detail = $kode === '4-1000' ? $this->mergeDetailPeriods($prevDetail['revenue'], $currDetail['revenue']) : [];
-                $revenue[] = [
-                    'kode' => $kode,
-                    'nama' => $c['nama'],
-                    'prev' => (int) round($p['amount']),
-                    'debit' => $debit,
-                    'credit' => $credit,
-                    'curr' => (int) round($c['amount']),
-                    'detail' => $detail,
-                ];
-            }
+            $detail = ($kode === $saleRevKode)
+                ? $this->mergeProfitDetailPeriods($prevDetail, $currDetail)
+                : [];
+
+            // In Laba Rugi display: sale revenue account reflects gross profit (revenue - COGS)
+            $isSaleRevenue = ($kode === $saleRevKode);
+            $revPrev = $isSaleRevenue ? ((int) round($p['amount']) - $cogsPrev) : (int) round($p['amount']);
+            $revCurr = $isSaleRevenue ? ((int) round($c['amount']) - $cogsCurr) : (int) round($c['amount']);
+
+            $totalRevenueDebit += ($isSaleRevenue ? 0 : $debit);
+            $totalRevenueCredit += ($isSaleRevenue ? ($revCurr - $revPrev) : $credit);
+
+            $revenue[] = [
+                'kode' => $kode,
+                'nama' => $isSaleRevenue ? 'Pendapatan Penjualan (Profit)' : $c['nama'],
+                'tipe' => 'revenue',
+                'saldo_normal' => $c['saldo_normal'] ?? 'kredit',
+                'prev' => $revPrev,
+                'debit' => $isSaleRevenue ? 0 : $debit,
+                'credit' => $isSaleRevenue ? ($revCurr - $revPrev) : $credit,
+                'curr' => $revCurr,
+                'detail' => $detail,
+            ];
         }
-        usort($revenue, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+        $revenue = $this->sortHierarchical($revenue);
 
         $expense = [];
         $totalExpenseDebit = 0;
         $totalExpenseCredit = 0;
         $allExpCoas = array_unique(array_merge(array_column($prevFy['expense'], 'kode'), array_column($currFy['expense'], 'kode')));
-        $prevExpByKode = array_column($prevFy['expense'], null, 'kode');
-        $currExpByKode = array_column($currFy['expense'], null, 'kode');
         foreach ($allExpCoas as $kode) {
+            // Exclude COGS from Laba Rugi display because it is net-off against sale revenue profit
+            if ($kode === $cogsKode) {
+                continue;
+            }
+
             $p = $prevExpByKode[$kode] ?? ['nama' => $currExpByKode[$kode]['nama'], 'amount' => 0];
             $c = $currExpByKode[$kode] ?? ['nama' => $prevExpByKode[$kode]['nama'], 'amount' => 0];
             $m = $monthRowsByKode[$kode] ?? ['debit' => 0, 'credit' => 0];
@@ -299,30 +363,33 @@ class BalanceSheetService
             $totalExpenseDebit += $debit;
             $totalExpenseCredit += $credit;
 
-            if (abs($p['amount']) >= 1 || abs($c['amount']) >= 1) {
-                $detail = match($kode) {
-                    '5-1000' => $this->mergeDetailPeriods($this->filterExpenseDetail($prevDetail['expense']), $this->filterExpenseDetail($currDetail['expense'])),
-                    '5-1800' => $this->mergeDetailPeriods($prevDetail['cogs'], $currDetail['cogs']),
-                    default => [],
-                };
-                $expense[] = [
-                    'kode' => $kode,
-                    'nama' => $c['nama'],
-                    'prev' => (int) round($p['amount']),
-                    'debit' => $debit,
-                    'credit' => $credit,
-                    'curr' => (int) round($c['amount']),
-                    'detail' => $detail,
-                ];
-            }
+            $detail = match($kode) {
+                $expAccountKode => $this->mergeDetailPeriods($this->filterExpenseDetail($prevDetail['expense']), $this->filterExpenseDetail($currDetail['expense'])),
+                default => [],
+            };
+            $expense[] = [
+                'kode' => $kode,
+                'nama' => $c['nama'],
+                'tipe' => 'expense',
+                'saldo_normal' => $c['saldo_normal'] ?? 'debit',
+                'prev' => (int) round($p['amount']),
+                'debit' => $debit,
+                'credit' => $credit,
+                'curr' => (int) round($c['amount']),
+                'detail' => $detail,
+            ];
         }
-        usort($expense, fn($a, $b) => strcmp($a['kode'], $b['kode']));
+        $expense = $this->sortHierarchical($expense);
+
+        $omsetComparison = $this->buildOmsetComparison($prevMonthDetail, $currMonthDetail);
 
         $storeName = \App\Models\AppSetting::getValue(\App\Models\AppSetting::APP_NAME, 'Mitrasova POS');
 
         return [
             'store_name' => $storeName,
             'as_of_date' => \Carbon\Carbon::parse($asOfDate)->translatedFormat('d F Y'),
+            'prev_date' => \Carbon\Carbon::parse($previousMonthEnd)->format('d/m/Y'),
+            'curr_date' => \Carbon\Carbon::parse($asOfDate)->format('d/m/Y'),
             'prev_label' => \Carbon\Carbon::parse($previousMonthEnd)->format('M-y'),
             'curr_label' => \Carbon\Carbon::parse($asOfDate)->format('M-y'),
             'assets' => $assets,
@@ -342,18 +409,19 @@ class BalanceSheetService
             ],
             'revenue' => $revenue,
             'total_revenue' => [
-                'prev' => (int) round($prevFy['total_revenue']),
+                'prev' => (int) round($prevFy['total_revenue'] - $cogsPrev),
                 'debit' => $totalRevenueDebit,
                 'credit' => $totalRevenueCredit,
-                'curr' => (int) round($currFy['total_revenue']),
+                'curr' => (int) round($currFy['total_revenue'] - $cogsCurr),
             ],
             'expense' => $expense,
             'total_expense' => [
-                'prev' => (int) round($prevFy['total_expense']),
+                'prev' => (int) round($prevFy['total_expense'] - $cogsPrev),
                 'debit' => $totalExpenseDebit,
                 'credit' => $totalExpenseCredit,
-                'curr' => (int) round($currFy['total_expense']),
+                'curr' => (int) round($currFy['total_expense'] - $cogsCurr),
             ],
+            'omset_comparison' => $omsetComparison,
             'shu' => [
                 'prev' => (int) round($prevShu),
                 'curr' => (int) round($currShu),
@@ -465,30 +533,31 @@ class BalanceSheetService
             }
 
             $amount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
+            $roundedAmount = (int) round($amount);
             
             $item = [
                 'kode' => $coa->kode,
                 'nama' => $coa->nama,
                 'tipe' => $coa->tipe,
                 'saldo_normal' => $coa->saldo_normal,
-                'amount' => $amount,
+                'amount' => $roundedAmount,
             ];
 
             if ($coa->tipe === 'asset') {
                 $assets[] = $item;
-                $totalAssets += ($coa->saldo_normal === 'debit' ? $amount : -$amount);
+                $totalAssets += ($coa->saldo_normal === 'debit' ? $roundedAmount : -$roundedAmount);
             } elseif ($coa->tipe === 'liability') {
                 $liabilities[] = $item;
-                $totalLiabilities += ($coa->saldo_normal === 'kredit' ? $amount : -$amount);
+                $totalLiabilities += ($coa->saldo_normal === 'kredit' ? $roundedAmount : -$roundedAmount);
             } elseif ($coa->tipe === 'equity') {
                 $equity[] = $item;
-                $totalEquity += ($coa->saldo_normal === 'kredit' ? $amount : -$amount);
+                $totalEquity += ($coa->saldo_normal === 'kredit' ? $roundedAmount : -$roundedAmount);
             } elseif ($coa->tipe === 'revenue') {
                 $revenue[] = $item;
-                $totalRevenue += ($coa->saldo_normal === 'kredit' ? $amount : -$amount);
+                $totalRevenue += ($coa->saldo_normal === 'kredit' ? $roundedAmount : -$roundedAmount);
             } elseif ($coa->tipe === 'expense') {
                 $expense[] = $item;
-                $totalExpense += ($coa->saldo_normal === 'debit' ? $amount : -$amount);
+                $totalExpense += ($coa->saldo_normal === 'debit' ? $roundedAmount : -$roundedAmount);
             }
         }
 
@@ -511,23 +580,17 @@ class BalanceSheetService
     private function computeShuByYear(string $asOfDate): array
     {
         $fyYear = (int) \Carbon\Carbon::parse($asOfDate)->year;
-
-        // ponytail: portable year expression — EXTRACT on postgres, strftime on sqlite
-        // (tests run on sqlite). Same result, keeps computeShuByYear() runnable in CI.
-        $yearGl = DB::connection()->getDriverName() === 'sqlite'
-            ? "CAST(strftime('%Y', general_ledger.transaction_date) AS INTEGER)"
-            : "EXTRACT(YEAR FROM general_ledger.transaction_date)::int";
-        $yearMj = DB::connection()->getDriverName() === 'sqlite'
-            ? "CAST(strftime('%Y', manual_journals.transaction_date) AS INTEGER)"
-            : "EXTRACT(YEAR FROM manual_journals.transaction_date)::int";
+        $yearExpr = fn (string $col) => DB::getDriverName() === 'pgsql'
+            ? "EXTRACT(YEAR FROM {$col})::int"
+            : "CAST(STRFTIME('%Y', {$col}) AS INTEGER)";
 
         $gl = GeneralLedger::join('transaction_coa_mappings as tcm', 'tcm.uid', '=', 'general_ledger.transaction_coa_mapping_uid', 'left')
             ->join('chart_of_accounts as coa', DB::raw('coa.uid'), '=', DB::raw('COALESCE(tcm.chart_of_account_uid, general_ledger.chart_of_account_uid)'))
             ->whereIn('coa.tipe', ['revenue', 'expense'])
             ->whereYear('general_ledger.transaction_date', '<', $fyYear)
-            ->groupBy(DB::raw($yearGl), 'coa.tipe')
+            ->groupBy(DB::raw($yearExpr('general_ledger.transaction_date')), 'coa.tipe')
             ->select(
-                DB::raw("$yearGl as tahun"),
+                DB::raw($yearExpr('general_ledger.transaction_date') . ' as tahun'),
                 'coa.tipe',
                 DB::raw('SUM(general_ledger.debit) as d'),
                 DB::raw('SUM(general_ledger.credit) as c')
@@ -539,9 +602,9 @@ class BalanceSheetService
             ->where('manual_journals.status', 'posted')
             ->whereIn('coa.tipe', ['revenue', 'expense'])
             ->whereYear('manual_journals.transaction_date', '<', $fyYear)
-            ->groupBy(DB::raw($yearMj), 'coa.tipe')
+            ->groupBy(DB::raw($yearExpr('manual_journals.transaction_date')), 'coa.tipe')
             ->select(
-                DB::raw("$yearMj as tahun"),
+                DB::raw($yearExpr('manual_journals.transaction_date') . ' as tahun'),
                 'coa.tipe',
                 DB::raw('SUM(manual_journal_lines.debit) as d'),
                 DB::raw('SUM(manual_journal_lines.credit) as c')
@@ -572,7 +635,7 @@ class BalanceSheetService
 
     private function categoryBreakdown(string $asOfDate, ?string $fromDate = null): array
     {
-        $kategori = "CASE WHEN categories.uid IS NULL THEN 'Tanpa Kategori' ELSE COALESCE(initcap(parent_categories.nama), 'Lain Lain') END";
+        $kategori = "CASE WHEN categories.uid IS NULL THEN 'Lain Lain' ELSE COALESCE(" . (DB::getDriverName() === 'pgsql' ? "initcap(parent_categories.nama)" : "parent_categories.nama") . ", 'Lain Lain') END";
 
         $storeUid = \App\Support\StoreContext::uid();
 
@@ -606,13 +669,15 @@ class BalanceSheetService
             ->select(DB::raw("$kategori as kategori"), DB::raw('SUM(sale_items.harga_beli * sale_items.kuantitas) as amount'))
             ->get();
 
+        $expNamaExpr = DB::getDriverName() === 'pgsql' ? 'initcap(expense_categories.nama)' : 'expense_categories.nama';
+
         $expense = Expense::join('expense_categories', 'expenses.expense_category_uid', '=', 'expense_categories.uid')
             ->leftJoin('chart_of_accounts as exp_coa', 'exp_coa.uid', '=', 'expense_categories.chart_of_account_uid')
             ->where('expenses.status', '!=', 'void')
             ->whereDate('expenses.tanggal', '<=', $asOfDate)
             ->when($fromDate, fn($q) => $q->whereDate('expenses.tanggal', '>=', $fromDate))
-            ->groupBy('expense_categories.uid', DB::raw('initcap(expense_categories.nama)'), 'exp_coa.kode')
-            ->select(DB::raw('initcap(expense_categories.nama) as kategori'), DB::raw('exp_coa.kode as coa_kode'), DB::raw('SUM(expenses.amount) as amount'))
+            ->groupBy('expense_categories.uid', DB::raw($expNamaExpr), 'exp_coa.kode')
+            ->select(DB::raw("$expNamaExpr as kategori"), DB::raw('exp_coa.kode as coa_kode'), DB::raw('SUM(expenses.amount) as amount'))
             ->get();
 
         return [
@@ -620,6 +685,292 @@ class BalanceSheetService
             'cogs' => $cogs,
             'expense' => $expense,
         ];
+    }
+
+    private function mergeProfitDetailPeriods(array $prevDetail, array $currDetail): array
+    {
+        $prevRevMap = $prevDetail['revenue']->keyBy('kategori');
+        $currRevMap = $currDetail['revenue']->keyBy('kategori');
+        $prevCogsMap = $prevDetail['cogs']->keyBy('kategori');
+        $currCogsMap = $currDetail['cogs']->keyBy('kategori');
+
+        $allCategories = $prevDetail['revenue']->pluck('kategori')
+            ->merge($currDetail['revenue']->pluck('kategori'))
+            ->merge($prevDetail['cogs']->pluck('kategori'))
+            ->merge($currDetail['cogs']->pluck('kategori'))
+            ->unique();
+
+        $result = [];
+        foreach ($allCategories as $cat) {
+            $pRev = (float) ($prevRevMap[$cat]->amount ?? 0);
+            $cRev = (float) ($currRevMap[$cat]->amount ?? 0);
+            $pCogs = (float) ($prevCogsMap[$cat]->amount ?? 0);
+            $cCogs = (float) ($currCogsMap[$cat]->amount ?? 0);
+
+            $pProfit = $pRev - $pCogs;
+            $cProfit = $cRev - $cCogs;
+
+            $result[] = [
+                'kategori' => $cat,
+                'prev' => (int) round($pProfit),
+                'curr' => (int) round($cProfit),
+            ];
+        }
+
+        usort($result, function($a, $b) {
+            if ($a['kategori'] === 'Lain Lain') return 1;
+            if ($b['kategori'] === 'Lain Lain') return -1;
+            if ($b['curr'] !== $a['curr']) {
+                return $b['curr'] <=> $a['curr'];
+            }
+            return strcmp($a['kategori'], $b['kategori']);
+        });
+
+        return $result;
+    }
+
+    private function buildOmsetComparison(array $prevDetail, array $currDetail): array
+    {
+        $prevRevMap = $prevDetail['revenue']->keyBy('kategori');
+        $currRevMap = $currDetail['revenue']->keyBy('kategori');
+        $prevCogsMap = $prevDetail['cogs']->keyBy('kategori');
+        $currCogsMap = $currDetail['cogs']->keyBy('kategori');
+
+        $allCategories = $prevDetail['revenue']->pluck('kategori')
+            ->merge($currDetail['revenue']->pluck('kategori'))
+            ->merge($prevDetail['cogs']->pluck('kategori'))
+            ->merge($currDetail['cogs']->pluck('kategori'))
+            ->unique();
+
+        $rows = [];
+        $totalPrevOmset = 0; $totalPrevHpp = 0; $totalPrevProfit = 0;
+        $totalCurrOmset = 0; $totalCurrHpp = 0; $totalCurrProfit = 0;
+
+        foreach ($allCategories as $cat) {
+            $pOmset = (int) round($prevRevMap[$cat]->amount ?? 0);
+            $cOmset = (int) round($currRevMap[$cat]->amount ?? 0);
+            $pHpp = (int) round($prevCogsMap[$cat]->amount ?? 0);
+            $cHpp = (int) round($currCogsMap[$cat]->amount ?? 0);
+
+            $pProfit = $pOmset - $pHpp;
+            $cProfit = $cOmset - $cHpp;
+
+            $pMargin = $pOmset > 0 ? round(($pProfit / $pOmset) * 100, 1) : 0.0;
+            $cMargin = $cOmset > 0 ? round(($cProfit / $cOmset) * 100, 1) : 0.0;
+
+            $totalPrevOmset += $pOmset; $totalPrevHpp += $pHpp; $totalPrevProfit += $pProfit;
+            $totalCurrOmset += $cOmset; $totalCurrHpp += $cHpp; $totalCurrProfit += $cProfit;
+
+            $rows[] = [
+                'kategori' => $cat,
+                'prev_omset' => $pOmset,
+                'prev_hpp' => $pHpp,
+                'prev_profit' => $pProfit,
+                'prev_margin' => $pMargin,
+                'curr_omset' => $cOmset,
+                'curr_hpp' => $cHpp,
+                'curr_profit' => $cProfit,
+                'curr_margin' => $cMargin,
+            ];
+        }
+
+        usort($rows, function($a, $b) {
+            if ($a['kategori'] === 'Lain Lain') return 1;
+            if ($b['kategori'] === 'Lain Lain') return -1;
+            if ($b['curr_omset'] !== $a['curr_omset']) {
+                return $b['curr_omset'] <=> $a['curr_omset'];
+            }
+            return strcmp($a['kategori'], $b['kategori']);
+        });
+
+        $totalPrevMargin = $totalPrevOmset > 0 ? round(($totalPrevProfit / $totalPrevOmset) * 100, 1) : 0.0;
+        $totalCurrMargin = $totalCurrOmset > 0 ? round(($totalCurrProfit / $totalCurrOmset) * 100, 1) : 0.0;
+
+        return [
+            'rows' => $rows,
+            'totals' => [
+                'prev_omset' => $totalPrevOmset,
+                'prev_hpp' => $totalPrevHpp,
+                'prev_profit' => $totalPrevProfit,
+                'prev_margin' => $totalPrevMargin,
+                'curr_omset' => $totalCurrOmset,
+                'curr_hpp' => $totalCurrHpp,
+                'curr_profit' => $totalCurrProfit,
+                'curr_margin' => $totalCurrMargin,
+            ],
+        ];
+    }
+
+    private function sortHierarchical(array $items): array
+    {
+        // Filter out Level 1 header accounts (e.g. 1-0000, 2-0000, 3-0000, 4-0000, 5-0000)
+        $items = array_values(array_filter($items, fn($item) => !preg_match('/^[1-5]-0000$/', $item['kode'] ?? '')));
+
+        $allCoas = ChartOfAccount::select('uid', 'kode', 'parent_uid')->get();
+        $coaByUid = $allCoas->keyBy('uid');
+
+        // Identify parent-child relationships
+        $parentKodeMap = [];
+        $childrenMap = [];
+        foreach ($allCoas as $c) {
+            $parent = $c->parent_uid ? ($coaByUid[$c->parent_uid] ?? null) : null;
+            $pKode = $parent ? $parent->kode : null;
+            $parentKodeMap[$c->kode] = $pKode;
+            if ($pKode && !preg_match('/^[1-5]-0000$/', $pKode)) {
+                $childrenMap[$pKode][] = $c->kode;
+            }
+        }
+
+        // Calculate level for each item
+        $calculateLevel = function(string $kode) use ($parentKodeMap): int {
+            $level = 2;
+            $curr = $parentKodeMap[$kode] ?? null;
+            while ($curr && !preg_match('/^[1-5]-0000$/', $curr)) {
+                $level++;
+                $curr = $parentKodeMap[$curr] ?? null;
+            }
+            return $level;
+        };
+
+        // Attach level and is_parent flag
+        foreach ($items as &$item) {
+            $k = $item['kode'] ?? '';
+            $item['level'] = !empty($k) ? $calculateLevel($k) : 2;
+            $item['is_parent'] = !empty($k) && !empty($childrenMap[$k]);
+            $item['parent_kode'] = !empty($k) ? ($parentKodeMap[$k] ?? null) : null;
+        }
+        unset($item);
+
+        // Map items by kode (after level & is_parent attached)
+        $itemsByKode = [];
+        foreach ($items as $item) {
+            $itemsByKode[$item['kode']] = $item;
+        }
+
+        // Build tree order (Depth-First Search)
+        $rootKodes = [];
+        foreach ($items as $item) {
+            $k = $item['kode'] ?? '';
+            $p = !empty($k) ? ($parentKodeMap[$k] ?? null) : null;
+            if (!$p || preg_match('/^[1-5]-0000$/', $p) || !isset($itemsByKode[$p])) {
+                $rootKodes[] = $k;
+            }
+        }
+        usort($rootKodes, fn($a, $b) => strcmp($a, $b));
+
+        $ordered = [];
+        $visited = [];
+        $traverse = function(string $kode) use (&$traverse, &$ordered, &$visited, &$itemsByKode, &$childrenMap) {
+            if (isset($visited[$kode])) return;
+            $visited[$kode] = true;
+            if (isset($itemsByKode[$kode])) {
+                $ordered[] = $itemsByKode[$kode];
+            }
+            if (!empty($childrenMap[$kode])) {
+                $childKodes = $childrenMap[$kode];
+                usort($childKodes, fn($a, $b) => strcmp($a, $b));
+                foreach ($childKodes as $ck) {
+                    $traverse($ck);
+                }
+            }
+        };
+
+        foreach ($rootKodes as $rk) {
+            $prevCount = count($ordered);
+            $traverse($rk);
+            $newCount = count($ordered);
+            if ($newCount > $prevCount) {
+                $ordered[$newCount - 1]['is_last_in_group'] = true;
+            }
+        }
+
+        // Append any items that were not visited (fallback)
+        foreach ($items as $item) {
+            $k = $item['kode'] ?? '';
+            if (!isset($visited[$k])) {
+                $ordered[] = $item;
+            }
+        }
+
+        return $ordered;
+    }
+
+    private function buildTree(array $items): array
+    {
+        // Filter out Level 1 header accounts (e.g. 1-0000, 2-0000, 3-0000, 4-0000, 5-0000)
+        $items = array_values(array_filter($items, fn($item) => !preg_match('/^[1-5]-0000$/', $item['kode'] ?? '')));
+
+        $allCoas = ChartOfAccount::select('uid', 'kode', 'parent_uid')->get();
+        $coaByUid = $allCoas->keyBy('uid');
+
+        // Identify parent-child relationships
+        $parentKodeMap = [];
+        $childrenMap = [];
+        foreach ($allCoas as $c) {
+            $parent = $c->parent_uid ? ($coaByUid[$c->parent_uid] ?? null) : null;
+            $pKode = $parent ? $parent->kode : null;
+            $parentKodeMap[$c->kode] = $pKode;
+            if ($pKode && !preg_match('/^[1-5]-0000$/', $pKode)) {
+                $childrenMap[$pKode][] = $c->kode;
+            }
+        }
+
+        // Calculate level for each item
+        $calculateLevel = function(string $kode) use ($parentKodeMap): int {
+            $level = 2;
+            $curr = $parentKodeMap[$kode] ?? null;
+            while ($curr && !preg_match('/^[1-5]-0000$/', $curr)) {
+                $level++;
+                $curr = $parentKodeMap[$curr] ?? null;
+            }
+            return $level;
+        };
+
+        // Attach level, is_parent flag, parent_kode, and empty children array
+        $itemsByKode = [];
+        foreach ($items as $item) {
+            $k = (string) ($item['kode'] ?? '');
+            $item['level'] = !empty($k) ? $calculateLevel($k) : 2;
+            $item['is_parent'] = !empty($k) && !empty($childrenMap[$k]);
+            $item['parent_kode'] = !empty($k) ? ($parentKodeMap[$k] ?? null) : null;
+            $item['children'] = [];
+            $itemsByKode[$k] = $item;
+        }
+
+        // Build nested tree structure
+        $childKodes = [];
+        foreach ($itemsByKode as $kode => $item) {
+            $p = $item['parent_kode'];
+            if ($p && !preg_match('/^[1-5]-0000$/', $p) && isset($itemsByKode[$p])) {
+                $itemsByKode[$p]['children'][] = &$itemsByKode[$kode];
+                $childKodes[$kode] = true;
+            }
+        }
+
+        $tree = [];
+        foreach ($itemsByKode as $kode => $item) {
+            if (!isset($childKodes[$kode])) {
+                $tree[] = $item;
+            }
+        }
+
+        $sortChildren = function(&$node) use (&$sortChildren) {
+            if (!empty($node['children'])) {
+                usort($node['children'], fn($a, $b) => strcmp($a['kode'] ?? '', $b['kode'] ?? ''));
+                foreach ($node['children'] as &$child) {
+                    $sortChildren($child);
+                }
+                unset($child);
+            }
+        };
+
+        usort($tree, fn($a, $b) => strcmp($a['kode'] ?? '', $b['kode'] ?? ''));
+        foreach ($tree as &$rootNode) {
+            $sortChildren($rootNode);
+        }
+        unset($rootNode);
+
+        return $tree;
     }
 
     private function mergeDetailPeriods($prevRows, $currRows): array
@@ -630,6 +981,8 @@ class BalanceSheetService
 
         $result = [];
         foreach ($allCategories as $cat) {
+            // ponytail: show every category even when 0 (renders as "-"); user wants
+            // the full CoA list in the print, not just active buckets.
             $result[] = [
                 'kategori' => $cat,
                 'prev' => (int) round($prevMap[$cat]->amount ?? 0),
@@ -638,8 +991,8 @@ class BalanceSheetService
         }
 
         usort($result, function($a, $b) {
-            if ($a['kategori'] === 'Tanpa Kategori') return 1;
-            if ($b['kategori'] === 'Tanpa Kategori') return -1;
+            if ($a['kategori'] === 'Lain Lain') return 1;
+            if ($b['kategori'] === 'Lain Lain') return -1;
             if ($b['curr'] !== $a['curr']) {
                 return $b['curr'] <=> $a['curr'];
             }
@@ -656,7 +1009,8 @@ class BalanceSheetService
     // opposite routes fold into one "Pusat ↔ Cabang" row carrying the net balance.
     private function mutasiStokStoreBreakdown(string $asOfDate): array
     {
-        $intransitUids = TransactionCoaMapping::where('slot', 'movement_intransit')->pluck('uid');
+        $intransitMappingUids = TransactionCoaMapping::withoutGlobalScopes()->where('slot', 'movement_intransit')->pluck('uid');
+        $intransitCoaUids = ChartOfAccount::withoutGlobalScopes()->where('kode', '1-1350')->pluck('uid');
 
         $query = GeneralLedger::select(
                 'st.store_uid_source', 'src.nama as source_nama',
@@ -668,7 +1022,10 @@ class BalanceSheetService
             ->join('stock_transfers as st', 'st.uid', '=', DB::raw('CAST(sm.referensi_uid AS TEXT)'))
             ->leftJoin('stores as src', 'src.uid', '=', 'st.store_uid_source')
             ->leftJoin('stores as dst', 'dst.uid', '=', 'st.store_uid_destination')
-            ->whereIn('general_ledger.transaction_coa_mapping_uid', $intransitUids)
+            ->where(function($q) use ($intransitMappingUids, $intransitCoaUids) {
+                $q->whereIn('general_ledger.transaction_coa_mapping_uid', $intransitMappingUids)
+                  ->orWhereIn('general_ledger.chart_of_account_uid', $intransitCoaUids);
+            })
             ->whereDate('general_ledger.transaction_date', '<=', $asOfDate);
 
         // ponytail: GL carries a BelongsToStore global scope, so a bound StoreContext
@@ -760,12 +1117,13 @@ class BalanceSheetService
     {
         $result = [];
         foreach ($rows as $row) {
-            if (abs($row->amount) < 0.01) continue;
+            $amt = (int) round($row->amount);
+            if ($amt === 0) continue;
             $result[] = [
                 'kategori' => $row->kategori,
-                'debit' => $normalBalance === 'debit' ? (float) $row->amount : 0,
-                'credit' => $normalBalance === 'credit' ? (float) $row->amount : 0,
-                'amount' => (float) $row->amount,
+                'debit' => $normalBalance === 'debit' ? $amt : 0,
+                'credit' => $normalBalance === 'credit' ? $amt : 0,
+                'amount' => $amt,
             ];
         }
         return $result;
@@ -816,34 +1174,28 @@ class BalanceSheetService
                 $equity[] = $r;
                 $totalEquity += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'revenue') {
-                $r['detail'] = $r['kode'] === '4-1000'
-                    ? $this->formatApiDetail($fyDetail['revenue'], 'credit')
-                    : [];
-                $revenue[] = $r;
                 $totalRevenue += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'expense') {
-                $r['detail'] = match($r['kode']) {
-                    '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($fyDetail['expense']), 'debit'),
-                    '5-1800' => $this->formatApiDetail($fyDetail['cogs'], 'debit'),
-                    default => [],
-                };
-                $expense[] = $r;
                 $totalExpense += ($coaSaldoNormal === 'debit' ? $r['amount'] : -$r['amount']);
             }
         }
 
+        $saleRevKode = $this->getSaleRevenueCoaKode();
+        $cogsKode = $this->getSaleCogsCoaKode();
+        $expAccountKode = $this->getExpenseAccountCoaKode();
+
         foreach ($fyRows as $r) {
             $coaSaldoNormal = $r['saldo_normal'] ?? 'debit';
             if ($r['tipe'] === 'revenue') {
-                $r['detail'] = $r['kode'] === '4-1000'
+                $r['detail'] = $r['kode'] === $saleRevKode
                     ? $this->formatApiDetail($fyDetail['revenue'], 'credit')
                     : [];
                 $revenue[] = $r;
                 $fyTotalRevenue += ($coaSaldoNormal === 'kredit' ? $r['amount'] : -$r['amount']);
             } elseif ($r['tipe'] === 'expense') {
                 $r['detail'] = match($r['kode']) {
-                    '5-1000' => $this->formatApiDetail($this->filterExpenseDetail($fyDetail['expense']), 'debit'),
-                    '5-1800' => $this->formatApiDetail($fyDetail['cogs'], 'debit'),
+                    $expAccountKode => $this->formatApiDetail($this->filterExpenseDetail($fyDetail['expense']), 'debit'),
+                    $cogsKode => $this->formatApiDetail($fyDetail['cogs'], 'debit'),
                     default => [],
                 };
                 $expense[] = $r;
@@ -855,6 +1207,12 @@ class BalanceSheetService
         // A + B_fy = L + E + R_fy where E already includes mapped SHU (prior revenue - prior expense)
         $totalLiabilitiesAndEquity = $totalLiabilities + $totalEquity + $fyTotalRevenue;
         $totalAssetsAndExpenses = $totalAssets + $fyTotalExpense;
+
+        $assets = $this->buildTree($assets);
+        $liabilities = $this->buildTree($liabilities);
+        $equity = $this->buildTree($equity);
+        $revenue = $this->buildTree($revenue);
+        $expense = $this->buildTree($expense);
 
         // Compute prior-years SHU (everything up to Dec 31 of last year)
         $priorBalances = $this->computeBalances($lastYearEnd);
@@ -890,20 +1248,20 @@ class BalanceSheetService
                 ],
                 'revenue' => [
                     'items' => $revenue,
-                    'total_revenue' => (float) $fyTotalRevenue,
+                    'total_revenue' => (int) round($fyTotalRevenue),
                 ],
                 'expense' => [
                     'items' => $expense,
-                    'total_expense' => (float) $fyTotalExpense,
+                    'total_expense' => (int) round($fyTotalExpense),
                 ],
                 'shu' => [
-                    'total' => (float) ($shuLaluActual + $shuBerjalan),
-                    'berjalan' => (float) $shuBerjalan,
-                    'lalu' => (float) $shuLaluActual,
+                    'total' => (int) round($shuLaluActual + $shuBerjalan),
+                    'berjalan' => (int) round($shuBerjalan),
+                    'lalu' => (int) round($shuLaluActual),
                     'lalu_label' => "Tahun " . ($fyYear - 1) . " & sebelumnya",
                     'lalu_detail' => $this->computeShuByYear($endDate),
                 ],
-                'is_balanced' => abs($totalAssetsAndExpenses - $totalLiabilitiesAndEquity) < 0.01,
+                'is_balanced' => abs($totalAssetsAndExpenses - $totalLiabilitiesAndEquity) < 1,
             ],
             'message' => 'Neraca berhasil diambil.',
             'status' => 'success',
@@ -1009,14 +1367,18 @@ class BalanceSheetService
                 $c += $shuLaluPrior;
             }
 
+            // ponytail: round monetary amounts to integer (Rupiah standard) so fractional backfill/tax numbers do not prevent exact zero-balance reconciliation
+            $rawAmount = $coa->saldo_normal === 'debit' ? $d - $c : $c - $d;
+            $roundedAmount = (int) round($rawAmount);
+
             $rows[$coa->uid] = [
                 'kode' => $coa->kode,
                 'nama' => $coa->nama,
                 'tipe' => $coa->tipe,
                 'saldo_normal' => $coa->saldo_normal,
-                'debit' => $d,
-                'credit' => $c,
-                'amount' => $coa->saldo_normal === 'debit' ? $d - $c : $c - $d,
+                'debit' => (int) round($d),
+                'credit' => (int) round($c),
+                'amount' => $roundedAmount,
             ];
         }
 

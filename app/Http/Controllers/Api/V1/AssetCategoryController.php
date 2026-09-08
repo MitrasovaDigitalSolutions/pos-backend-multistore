@@ -23,6 +23,10 @@ class AssetCategoryController extends Controller
             ->orderBy('kode')
             ->get();
 
+        foreach ($categories as $cat) {
+            $cat->quota = $cat->getExistingQuota();
+        }
+
         return response()->json([
             'message' => 'Daftar kategori aset berhasil diambil.',
             'data' => $categories,
@@ -42,6 +46,8 @@ class AssetCategoryController extends Controller
         if (!$category) {
             return response()->json(['message' => 'Kategori aset tidak ditemukan.'], 404);
         }
+
+        $category->quota = $category->getExistingQuota();
 
         return response()->json(['data' => $category]);
     }

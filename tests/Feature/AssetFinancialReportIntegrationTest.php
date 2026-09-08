@@ -26,6 +26,20 @@ class AssetFinancialReportIntegrationTest extends TestCase
     protected User $manager;
     protected CashAccount $bankAccount;
 
+    private function flattenTree(array $items): array
+    {
+        $result = [];
+        foreach ($items as $item) {
+            $children = $item['children'] ?? [];
+            unset($item['children']);
+            $result[] = $item;
+            if (!empty($children)) {
+                $result = array_merge($result, $this->flattenTree($children));
+            }
+        }
+        return $result;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -108,7 +122,7 @@ class AssetFinancialReportIntegrationTest extends TestCase
         // 4. Cek Neraca (Balance Sheet)
         $resBalanceSheet = $this->getJson('/api/v1/reports/balance-sheet?as_of_date=2026-08-31', $this->headers());
         $resBalanceSheet->assertStatus(200);
-        $assets = collect($resBalanceSheet->json('data.assets.items'));
+        $assets = collect($this->flattenTree($resBalanceSheet->json('data.assets.items')));
 
         // Gedung (1-1700) = 50.000.000 (dari AssetCategorySeeder)
         $gedungCoa = ChartOfAccount::find($category->coa_asset_uid);

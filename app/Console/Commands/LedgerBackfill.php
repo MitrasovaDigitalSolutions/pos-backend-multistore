@@ -576,11 +576,11 @@ class LedgerBackfill extends Command
         $hutang = (int) $hutang;
 
         return [
-            '1-1000' => $kas,
-            '1-1100' => $bank,
-            '1-1200' => $piutang,
-            '1-1300' => $inventory,
-            '2-1000' => $hutang,
+            '1-1100' => $kas,
+            '1-1200' => $bank,
+            '1-1300' => $piutang,
+            '1-1400' => $inventory,
+            '2-1100' => $hutang,
         ];
     }
 

@@ -12,7 +12,7 @@ class ChartOfAccountController extends Controller
 {
     public function index(): JsonResponse
     {
-        $accounts = ChartOfAccount::with('children')
+        $accounts = ChartOfAccount::with('childrenRecursive')
             ->whereNull('parent_uid')
             ->orderBy('kode')
             ->get();
@@ -20,9 +20,20 @@ class ChartOfAccountController extends Controller
         return response()->json(['data' => $accounts]);
     }
 
-    public function flat(): JsonResponse
+    public function flat(Request $request): JsonResponse
     {
-        $accounts = ChartOfAccount::orderBy('kode')->get();
+        $query = ChartOfAccount::query();
+
+        if ($request->has('is_postable')) {
+            $isPostable = filter_var($request->input('is_postable'), FILTER_VALIDATE_BOOLEAN);
+            if ($isPostable) {
+                $query->whereDoesntHave('children');
+            } else {
+                $query->whereHas('children');
+            }
+        }
+
+        $accounts = $query->orderBy('kode')->get();
         return response()->json(['data' => $accounts]);
     }
 

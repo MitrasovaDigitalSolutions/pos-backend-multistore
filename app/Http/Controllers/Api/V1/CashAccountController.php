@@ -17,8 +17,143 @@ class CashAccountController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $accounts = CashAccount::all();
+        $query = CashAccount::query();
+
+        if ($request->has('is_active')) {
+            $query->where('is_active', filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN));
+        }
+
+        if ($request->filled('tipe')) {
+            $types = explode(',', $request->string('tipe'));
+            $query->whereIn('tipe', array_map('trim', $types));
+        }
+
+        $accounts = $query->get();
         return $this->responseSuccess($accounts, 'Daftar akun kas berhasil dimuat.');
+    }
+
+    public function show(string $cash_account_uid): JsonResponse
+    {
+        $account = CashAccount::findOrFail($cash_account_uid);
+        StoreContext::assertOwns($account);
+        return $this->responseSuccess($account, 'Detail akun kas berhasil dimuat.');
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'nama' => ['required', 'string', 'max:255'],
+            'tipe' => ['required', 'string', 'in:cash,bank,register'],
+            'nomor_rekening' => ['nullable', 'string', 'max:50'],
+            'deskripsi' => ['nullable', 'string', 'max:500'],
+            'saldo_awal' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $saldoAwal = (int) ($validated['saldo_awal'] ?? 0);
+
+        $account = DB::transaction(function () use ($validated, $saldoAwal) {
+            $storeUid = StoreContext::uid();
+            
+            $accountData = [
+                'nama' => $validated['nama'],
+                'tipe' => $validated['tipe'],
+                'nomor_rekening' => $validated['nomor_rekening'] ?? null,
+                'deskripsi' => $validated['deskripsi'] ?? null,
+                'saldo' => 0,
+                'is_active' => true,
+            ];
+
+            if ($storeUid) {
+                $accountData['store_uid'] = $storeUid;
+            }
+
+            $cashAccount = CashAccount::create($accountData);
+
+            if ($saldoAwal > 0) {
+                CashLedger::create([
+                    'store_uid' => $cashAccount->store_uid,
+                    'cash_account_uid' => $cashAccount->uid,
+                    'amount' => $saldoAwal,
+                    'tipe' => 'inflow',
+                    'kategori' => 'saldo_awal',
+                ]);
+            }
+
+            ActivityLog::log(
+                'create_cash_account',
+                "Membuat akun kas '{$cashAccount->nama}' dengan saldo awal Rp " . number_format($saldoAwal, 0, ',', '.'),
+                $cashAccount
+            );
+
+            return $cashAccount;
+        });
+
+        return $this->responseSuccess($account->fresh(), 'Akun kas berhasil dibuat.', 201);
+    }
+
+    public function update(Request $request, string $cash_account_uid): JsonResponse
+    {
+        $account = CashAccount::findOrFail($cash_account_uid);
+        StoreContext::assertOwns($account);
+
+        $validated = $request->validate([
+            'nama' => ['sometimes', 'required', 'string', 'max:255'],
+            'tipe' => ['sometimes', 'required', 'string', 'in:cash,bank,register'],
+            'nomor_rekening' => ['nullable', 'string', 'max:50'],
+            'deskripsi' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['sometimes', 'required', 'boolean'],
+        ]);
+
+        $account->update($validated);
+
+        ActivityLog::log(
+            'update_cash_account',
+            "Memperbarui akun kas '{$account->nama}'.",
+            $account
+        );
+
+        return $this->responseSuccess($account->fresh(), 'Akun kas berhasil diperbarui.');
+    }
+
+    public function destroy(string $cash_account_uid): JsonResponse
+    {
+        $account = CashAccount::findOrFail($cash_account_uid);
+        StoreContext::assertOwns($account);
+
+        // Guard 1: reject if system keys match
+        $registerUid = \App\Models\AppSetting::getValue(\App\Models\AppSetting::CASH_ACCOUNT_REGISTER_UID);
+        $mainUid = \App\Models\AppSetting::getValue(\App\Models\AppSetting::CASH_ACCOUNT_MAIN_UID);
+        $bankUid = \App\Models\AppSetting::getValue(\App\Models\AppSetting::CASH_ACCOUNT_BANK_UID);
+
+        if (in_array($account->uid, array_filter([$registerUid, $mainUid, $bankUid]), true)) {
+            throw ValidationException::withMessages([
+                'cash_account' => ['Akun kas sistem tidak dapat dihapus.'],
+            ]);
+        }
+
+        // Guard 2: reject if saldo !== 0
+        if ($account->saldo !== 0) {
+            throw ValidationException::withMessages([
+                'cash_account' => ['Akun kas tidak dapat dihapus karena masih memiliki saldo.'],
+            ]);
+        }
+
+        // Guard 3: reject if CashLedger exists
+        if (CashLedger::where('cash_account_uid', $account->uid)->exists()) {
+            throw ValidationException::withMessages([
+                'cash_account' => ['Akun kas tidak dapat dihapus karena sudah memiliki riwayat transaksi.'],
+            ]);
+        }
+
+        $nama = $account->nama;
+        $account->delete();
+
+        ActivityLog::log(
+            'delete_cash_account',
+            "Menghapus akun kas '{$nama}'."
+        );
+
+        return $this->responseSuccess(null, 'Akun kas berhasil dihapus.');
     }
 
     public function debit(Request $request, string $cash_account_uid): JsonResponse

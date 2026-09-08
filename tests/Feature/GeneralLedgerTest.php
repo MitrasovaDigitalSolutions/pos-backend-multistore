@@ -315,7 +315,7 @@ class GeneralLedgerTest extends TestCase
         Artisan::call('ledger:backfill');
 
         // COA per-store (scope aktif saat backfill) — bukan varian global tanpa store.
-        $inventoryCoa = ChartOfAccount::where('kode', '1-1300')->where('store_uid', $store->uid)->first();
+        $inventoryCoa = ChartOfAccount::where('kode', '1-1400')->where('store_uid', $store->uid)->first();
         $this->assertNotNull($inventoryCoa);
 
         $opening = function () use ($inventoryCoa) {
