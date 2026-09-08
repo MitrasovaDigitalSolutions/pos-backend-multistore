@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\ChartOfAccount;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class ChartOfAccountSeeder extends Seeder
 {
@@ -119,6 +120,76 @@ class ChartOfAccountSeeder extends Seeder
             ChartOfAccount::where('kode', $item['kode'])->update([
                 'parent_uid' => $parentUid,
             ]);
+        }
+
+        // 3. Cleanup & Remap legacy/deprecated CoAs
+        $this->cleanupLegacyCoas($accounts);
+    }
+
+    private function cleanupLegacyCoas(array $officialAccounts): void
+    {
+        $tables = [
+            'general_ledger' => 'chart_of_account_uid',
+            'manual_journal_lines' => 'chart_of_account_uid',
+            'cash_ledger' => 'chart_of_account_uid',
+            'opening_balances' => 'chart_of_account_uid',
+            'expense_categories' => 'chart_of_account_uid',
+            'transaction_coa_mappings' => 'chart_of_account_uid',
+            'asset_categories' => ['coa_asset_uid', 'coa_akumulasi_penyusutan_uid', 'coa_beban_penyusutan_uid'],
+            'assets' => 'offset_coa_uid',
+            'coa_counterpart_mappings' => ['coa_uid', 'counterpart_coa_uid'],
+        ];
+
+        // Map old deprecated codes to their new canonical equivalents
+        $remap = [
+            '3-1200' => '3-3200', // SHU Tahun Lalu
+            '4-1300' => '4-1200', // Diskon Penjualan
+            '5-9200' => '5-6100', // Biaya Kekurangan Kas
+            '5-9900' => '5-6300', // Biaya Lain-lain
+        ];
+
+        foreach ($remap as $oldKode => $newKode) {
+            $oldCoa = ChartOfAccount::where('kode', $oldKode)->first();
+            $newCoa = ChartOfAccount::where('kode', $newKode)->first();
+
+            if ($oldCoa && $newCoa && $oldCoa->uid !== $newCoa->uid) {
+                // Clear any parent references
+                ChartOfAccount::where('parent_uid', $oldCoa->uid)->update(['parent_uid' => $newCoa->uid]);
+
+                foreach ($tables as $table => $columns) {
+                    $columnList = is_array($columns) ? $columns : [$columns];
+                    foreach ($columnList as $column) {
+                        DB::table($table)->where($column, $oldCoa->uid)->update([$column => $newCoa->uid]);
+                    }
+                }
+
+                $oldCoa->delete();
+            }
+        }
+
+        // Delete unreferenced deprecated CoAs (e.g. 5-9000, 5-9100, 5-9300, 3-4000)
+        $officialKodes = array_column($officialAccounts, 'kode');
+        $extraCoas = ChartOfAccount::whereNotIn('kode', $officialKodes)->get();
+
+        foreach ($extraCoas as $extra) {
+            $inUse = false;
+            foreach ($tables as $table => $columns) {
+                $columnList = is_array($columns) ? $columns : [$columns];
+                foreach ($columnList as $column) {
+                    if (DB::table($table)->where($column, $extra->uid)->exists()) {
+                        $inUse = true;
+                        break 2;
+                    }
+                }
+            }
+
+            if (!$inUse && ChartOfAccount::where('parent_uid', $extra->uid)->exists()) {
+                $inUse = true;
+            }
+
+            if (!$inUse) {
+                $extra->delete();
+            }
         }
     }
 }
