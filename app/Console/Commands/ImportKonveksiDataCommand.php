@@ -7,6 +7,8 @@ use App\Models\AssetCategory;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
 use App\Models\Category;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\ChartOfAccount;
 use App\Models\Product;
 use App\Models\ProductStore;
@@ -236,6 +238,10 @@ class ImportKonveksiDataCommand extends Command
 
         $lastDate = '2026-08-24';
         $catInventaris = AssetCategory::where('kode', 'KAT-AST-03')->first() ?? AssetCategory::first();
+        $catExpenseOperasional = ExpenseCategory::firstOrCreate(
+            ['nama' => 'Operasional & Perlengkapan Konveksi'],
+            ['keterangan' => 'Belanja alat, sparepart, dan operasional awal konveksi', 'is_recurring' => false]
+        );
 
         $assetSeq = 1;
 
@@ -268,7 +274,7 @@ class ImportKonveksiDataCommand extends Command
                 ]);
             }
 
-            // 2. Pengeluaran (Belanja Bahan Baku, Aset, atau Perlengkapan Operasional)
+            // 2. Pengeluaran (Belanja Bahan Baku, Aset, atau Pengeluaran Operasional)
             if ($pengeluaran > 0) {
                 $lowerUraian = strtolower($uraian);
                 $isAsset = str_contains($lowerUraian, 'obras jack') || str_contains($lowerUraian, 'meja galant') || str_contains($lowerUraian, 'kursi saporo');
@@ -296,9 +302,10 @@ class ImportKonveksiDataCommand extends Command
                         ]);
                     }
                 } else {
-                    // Belanja Bahan Baku (Kain, Rib, Benang, Packaging, Alat) -> Masuk ke Aset Persediaan (1-1400)
-                    // Tidak masuk ke Akun Beban (5-xxxx) agar tidak memotong SHU sebelum barang terjual.
-                    $coaUid = ChartOfAccount::where('kode', '1-1400')->value('uid');
+                    $isBahanBaku = str_contains($lowerUraian, 'kain') ||
+                                   str_contains($lowerUraian, 'rib') ||
+                                   str_contains($lowerUraian, 'benang') ||
+                                   str_contains($lowerUraian, 'pembulatan kain');
 
                     // Match specific kain & rib prices from cash sheet to update Product costs
                     foreach ($products as $name => $prod) {
@@ -309,17 +316,35 @@ class ImportKonveksiDataCommand extends Command
                         }
                     }
 
-                    CashLedger::create([
-                        'store_uid' => $store->uid,
-                        'cash_account_uid' => $cashAccount->uid,
-                        'amount' => -$pengeluaran,
-                        'tipe' => 'out',
-                        'kategori' => 'manual',
-                        'chart_of_account_uid' => $coaUid,
-                        'user_uid' => $user->uid,
-                        'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
-                        'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
-                    ]);
+                    if ($isBahanBaku) {
+                        // Belanja bahan baku -> langsung potong kas ke Persediaan (1-1400)
+                        CashLedger::create([
+                            'store_uid' => $store->uid,
+                            'cash_account_uid' => $cashAccount->uid,
+                            'amount' => -$pengeluaran,
+                            'tipe' => 'out',
+                            'kategori' => 'manual',
+                            'chart_of_account_uid' => ChartOfAccount::where('kode', '1-1400')->value('uid'),
+                            'user_uid' => $user->uid,
+                            'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                            'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                        ]);
+                    } else {
+                        // Belanja alat/operasional -> masuk tabel Expense agar tampil di menu Pengeluaran
+                        Expense::create([
+                            'store_uid' => $store->uid,
+                            'expense_category_uid' => $catExpenseOperasional->uid,
+                            'cash_account_uid' => $cashAccount->uid,
+                            'amount' => $pengeluaran,
+                            'nama' => $uraian,
+                            'catatan' => "Belanja perlengkapan/operasional konveksi: {$uraian}",
+                            'tanggal' => $lastDate,
+                            'user_uid' => $user->uid,
+                            'status' => 'completed',
+                            'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                            'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                        ]);
+                    }
                 }
             }
         }
