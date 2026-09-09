@@ -397,15 +397,39 @@ class ImportKonveksiDataCommand extends Command
         foreach ($productionsByDate as $date => $outputs) {
             $totalQty = array_sum(array_column($outputs, 'qty'));
 
+            // Calculate total output HPP value as total production cost
+            $totalSubtotalHpp = 0;
+            $outRows = [];
+            foreach ($outputs as $out) {
+                $outProd = $out['product'];
+                $hpp = $outProd->harga_beli;
+                $subtotalHpp = (int) round($out['qty'] * $hpp);
+                $totalSubtotalHpp += $subtotalHpp;
+
+                $outRows[] = [
+                    'uid' => (string) Str::uuid(),
+                    'production_uid' => null,
+                    'product_uid' => $outProd->uid,
+                    'kuantitas' => $out['qty'],
+                    'hpp_satuan' => $hpp,
+                    'subtotal_hpp' => $subtotalHpp,
+                    'update_harga_jual' => false,
+                    'harga_jual_lama' => $outProd->harga_jual,
+                    'harga_jual_baru' => $outProd->harga_jual,
+                    'margin_baru' => 0,
+                    'created_at' => Carbon::parse($date)->setTime(15, 0),
+                    'updated_at' => Carbon::parse($date)->setTime(15, 0),
+                ];
+            }
+
             // Check if this date used raw material (e.g. 9/7 Donker)
             $materials = [];
-            $totalBiayaBahan = 0;
+            $totalBiayaBahan = $totalSubtotalHpp;
             if ($date === '2026-09-07' && isset($products['Kain 1 Roll Donker 24s']) && isset($products['Rib 1kg 24s Dongker'])) {
                 $kain = $products['Kain 1 Roll Donker 24s'];
                 $rib = $products['Rib 1kg 24s Dongker'];
                 $materials[] = ['product' => $kain, 'qty' => 1, 'harga' => $kain->harga_beli];
                 $materials[] = ['product' => $rib, 'qty' => 1, 'harga' => $rib->harga_beli];
-                $totalBiayaBahan = (1 * $kain->harga_beli) + (1 * $rib->harga_beli);
             }
 
             $production = Production::create([
@@ -439,6 +463,8 @@ class ImportKonveksiDataCommand extends Command
                     'kuantitas' => $m['qty'],
                     'harga_satuan' => $m['harga'],
                     'subtotal' => $subtotal,
+                    'created_at' => Carbon::parse($date)->setTime(14, 0),
+                    'updated_at' => Carbon::parse($date)->setTime(14, 0),
                 ];
 
                 StockMovement::create([
@@ -460,7 +486,12 @@ class ImportKonveksiDataCommand extends Command
             }
 
             // Output Kaos
-            $outRows = [];
+            foreach ($outRows as &$r) {
+                $r['production_uid'] = $production->uid;
+            }
+            unset($r);
+            $production->outputs()->createMany($outRows);
+
             foreach ($outputs as $out) {
                 $outProd = $out['product'];
                 $hpp = $outProd->harga_beli;
@@ -470,19 +501,6 @@ class ImportKonveksiDataCommand extends Command
                 $stokSesudah = $stokSebelum + $out['qty'];
                 $pivot->update(['stok' => $stokSesudah, 'harga_beli' => $hpp, 'harga_beli_avg' => $hpp]);
                 $outProd->update(['stok' => $stokSesudah, 'harga_beli' => $hpp, 'harga_beli_avg' => $hpp]);
-
-                $outRows[] = [
-                    'uid' => (string) Str::uuid(),
-                    'production_uid' => $production->uid,
-                    'product_uid' => $outProd->uid,
-                    'kuantitas' => $out['qty'],
-                    'hpp_satuan' => $hpp,
-                    'subtotal_hpp' => (int) round($out['qty'] * $hpp),
-                    'update_harga_jual' => false,
-                    'harga_jual_lama' => $outProd->harga_jual,
-                    'harga_jual_baru' => $outProd->harga_jual,
-                    'margin_baru' => 0,
-                ];
 
                 StockMovement::create([
                     'store_uid' => $store->uid,
@@ -498,10 +516,6 @@ class ImportKonveksiDataCommand extends Command
                     'created_at' => Carbon::parse($date)->setTime(15, 0),
                     'updated_at' => Carbon::parse($date)->setTime(15, 0),
                 ]);
-            }
-
-            if (!empty($outRows)) {
-                $production->outputs()->createMany($outRows);
             }
         }
 
