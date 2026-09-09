@@ -24,6 +24,12 @@ class Production extends Model
         'tanggal_mulai',
         'tanggal_selesai',
         'total_biaya_bahan',
+        'total_biaya_tenaga_kerja',
+        'total_biaya_overhead',
+        'total_kredit_restan',
+        'total_kredit_byproduct',
+        'total_biaya_bersih',
+        'metode_alokasi',
         'total_qty_output',
         'catatan',
         'status',
@@ -39,10 +45,21 @@ class Production extends Model
             'tanggal_mulai' => 'date:Y-m-d',
             'tanggal_selesai' => 'date:Y-m-d',
             'total_biaya_bahan' => 'integer',
+            'total_biaya_tenaga_kerja' => 'integer',
+            'total_biaya_overhead' => 'integer',
+            'total_kredit_restan' => 'integer',
+            'total_kredit_byproduct' => 'integer',
+            'total_biaya_bersih' => 'integer',
+            'metode_alokasi' => 'string',
             'total_qty_output' => 'float',
             'voided_at' => 'datetime',
             'created_by_user' => 'string',
         ];
+    }
+
+    public function additionalCosts(): HasMany
+    {
+        return $this->hasMany(ProductionAdditionalCost::class, 'production_uid', 'uid');
     }
 
     public function materials(): HasMany

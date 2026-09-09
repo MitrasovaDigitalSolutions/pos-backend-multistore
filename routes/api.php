@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\LedgerController;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ParentCategoryController;
+use App\Http\Controllers\Api\V1\ProductBomController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductStoreController;
 use App\Http\Controllers\Api\V1\PublicCatalogController;
@@ -119,6 +120,7 @@ Route::prefix('v1')->group(function () {
             Route::get('products/barcode/{barcode}', [ProductController::class, 'showByBarcode']);
             Route::get('products/price-logs', [ProductController::class, 'allPriceLogs']);
             Route::get('products/{product_uid}/price-logs', [ProductController::class, 'itemPriceLogs']);
+            Route::get('products/{product_uid}/boms', [ProductBomController::class, 'index']);
             Route::get('products/{product_uid}', [ProductController::class, 'show']);
             Route::get('products/{product_uid}/print-barcode', [ProductController::class, 'printBarcode']);
             Route::match(['get', 'post'], 'products/print-barcodes', [ProductController::class, 'printBarcodesBulk']);
@@ -136,6 +138,9 @@ Route::prefix('v1')->group(function () {
         // Manage Products
         Route::middleware(['permission:manage_products'])->group(function () {
             Route::post('products', [ProductController::class, 'store']);
+            Route::post('products/{product_uid}/boms', [ProductBomController::class, 'store']);
+            Route::delete('products/{product_uid}/boms/{bom_uid}', [ProductBomController::class, 'destroy']);
+            Route::post('products/{product_uid}/boms/copy', [ProductBomController::class, 'copy']);
             // Download Template Master Product & Import Master
             Route::get('template-product/export', [ProductController::class, 'exportDataProduct']);
             Route::get('template-product/download', [ProductController::class, 'templateDataProduct']);
@@ -527,6 +532,8 @@ Route::prefix('v1')->group(function () {
             Route::get('{production_uid}', [ProductionController::class, 'show']);
         });
         Route::middleware(['permission:manage_production'])->group(function () {
+            Route::post('calculate-bom', [ProductionController::class, 'calculateBom']);
+            Route::post('calculate-preview', [ProductionController::class, 'calculatePreview']);
             Route::post('/', [ProductionController::class, 'store']);
             Route::put('{production_uid}', [ProductionController::class, 'update']);
             Route::post('{production_uid}/finalize', [ProductionController::class, 'finalize']);

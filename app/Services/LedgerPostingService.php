@@ -612,15 +612,19 @@ class LedgerPostingService
         return $lines;
     }
 
-    // ponytail: production converts raw-material value into finished-goods value
-    // without creating/destroying value. Both sides post to the same inventory
-    // COA (1-1300) so the net effect on the balance sheet is zero — the journal
-    // line itself documents the material→finished-goods transfer. Manual HPP
-    // overrides on outputs only affect future COGS at time of sale, not here.
+    // ponytail: production converts raw-material value into finished-goods value.
+    // In hybrid costing, finished goods (Debit 1-1400) absorb net material (Credit 1-1400),
+    // direct labor / subcon wages (Credit 2-1100), and factory overhead (Credit 5-3100).
     public function postProduction(Production $production): void
     {
-        $nilai = (int) round((float) $production->total_biaya_bahan);
-        if ($nilai <= 0) {
+        $production->loadMissing(['outputs', 'additionalCosts']);
+
+        $totalOutputHpp = (int) round((float) $production->outputs->sum('subtotal_hpp'));
+        if ($totalOutputHpp <= 0) {
+            $totalOutputHpp = (int) round((float) $production->total_biaya_bahan);
+        }
+
+        if ($totalOutputHpp <= 0) {
             return;
         }
 
@@ -628,13 +632,48 @@ class LedgerPostingService
         $prefix = $production->nomor_produksi . ' — ';
 
         $lines = [];
-        $coa = $this->coaUidForSlot('production', 'production_inventory', '1-1400', $production->store_uid);
-        $mappingUid = $this->mappingUidForSlot('production', 'production_inventory', $production->store_uid);
+        $coaInventory = $this->coaUidForSlot('production', 'production_inventory', '1-1400', $production->store_uid);
+        $mappingInvUid = $this->mappingUidForSlot('production', 'production_inventory', $production->store_uid);
 
-        // Finished goods received: Debit inventory.
-        $this->addLine($lines, $coa, $date, $nilai, 0, 'production', $production->uid, $prefix . 'Barang jadi', $mappingUid);
-        // Raw materials consumed: Credit inventory.
-        $this->addLine($lines, $coa, $date, 0, $nilai, 'production', $production->uid, $prefix . 'Bahan baku', $mappingUid);
+        // 1. Finished goods received: Debit Persediaan Barang Jadi
+        $this->addLine($lines, $coaInventory, $date, $totalOutputHpp, 0, 'production', $production->uid, $prefix . 'Persediaan barang jadi', $mappingInvUid);
+
+        // 2. Net Raw materials consumed: Credit Persediaan Bahan Baku (Gross - Restan)
+        $netMaterial = (int) round((float) ($production->total_biaya_bahan - $production->total_kredit_restan));
+        if ($netMaterial > 0) {
+            $this->addLine($lines, $coaInventory, $date, 0, $netMaterial, 'production', $production->uid, $prefix . 'Persediaan bahan baku terpakai', $mappingInvUid);
+        }
+
+        // 3. Direct Labor / Makloon: Credit Hutang Usaha / Upah
+        $totalBtkl = (int) round((float) $production->total_biaya_tenaga_kerja);
+        if ($totalBtkl > 0) {
+            $coaAp = $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1100', $production->store_uid);
+            $mappingAp = $this->mappingUidForSlot('supplier_payment', 'payment_ap', $production->store_uid);
+            $this->addLine($lines, $coaAp, $date, 0, $totalBtkl, 'production', $production->uid, $prefix . 'Hutang upah / makloon jahit', $mappingAp);
+        }
+
+        // 4. Overhead Pabrik (BOP): Credit Beban Overhead
+        $totalBop = (int) round((float) $production->total_biaya_overhead);
+        if ($totalBop > 0) {
+            $coaBop = $this->coaUidForSlot('expense', 'expense_account', '5-3100', $production->store_uid);
+            $mappingBop = $this->mappingUidForSlot('expense', 'expense_account', $production->store_uid);
+            $this->addLine($lines, $coaBop, $date, 0, $totalBop, 'production', $production->uid, $prefix . 'Alokasi overhead pabrik / logistik', $mappingBop);
+        }
+
+        // 5. Balance check: if there is any minor rounding difference, balance against inventory
+        $totalDebit = array_sum(array_column($lines, 'debit'));
+        $totalCredit = array_sum(array_column($lines, 'credit'));
+        $diff = $totalDebit - $totalCredit;
+
+        if (abs($diff) > 0) {
+            if ($diff > 0) {
+                // credit adjustment
+                $this->addLine($lines, $coaInventory, $date, 0, $diff, 'production', $production->uid, $prefix . 'Penyesuaian nilai pembulatan HPP', $mappingInvUid);
+            } else {
+                // debit adjustment
+                $this->addLine($lines, $coaInventory, $date, -$diff, 0, 'production', $production->uid, $prefix . 'Penyesuaian nilai pembulatan HPP', $mappingInvUid);
+            }
+        }
 
         if ($production->store_uid) {
             foreach ($lines as &$ln) {

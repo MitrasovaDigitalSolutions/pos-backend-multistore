@@ -70,6 +70,16 @@ class ProductionController extends Controller
         return $this->productionService->store($request);
     }
 
+    public function calculateBom(Request $request): JsonResponse
+    {
+        return $this->productionService->calculateBom($request);
+    }
+
+    public function calculatePreview(Request $request): JsonResponse
+    {
+        return $this->productionService->calculatePreview($request);
+    }
+
     public function update(string $production_uid, Request $request): JsonResponse
     {
         return $this->productionService->update($production_uid, $request);

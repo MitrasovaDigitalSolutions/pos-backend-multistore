@@ -178,6 +178,16 @@ class Product extends Model
         return $this->hasMany(ProductStore::class, 'product_uid', 'uid');
     }
 
+    public function boms(): HasMany
+    {
+        return $this->hasMany(ProductBom::class, 'product_uid', 'uid');
+    }
+
+    public function usedInBoms(): HasMany
+    {
+        return $this->hasMany(ProductBom::class, 'material_product_uid', 'uid');
+    }
+
     public function createdByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user', 'uid');
