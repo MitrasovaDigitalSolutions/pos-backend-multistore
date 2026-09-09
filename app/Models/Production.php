@@ -21,6 +21,8 @@ class Production extends Model
         'store_uid',
         'nomor_produksi',
         'tanggal',
+        'tanggal_mulai',
+        'tanggal_selesai',
         'total_biaya_bahan',
         'total_qty_output',
         'catatan',
@@ -33,7 +35,9 @@ class Production extends Model
     {
         return [
             'store_uid' => 'string',
-            'tanggal' => 'date',
+            'tanggal' => 'date:Y-m-d',
+            'tanggal_mulai' => 'date:Y-m-d',
+            'tanggal_selesai' => 'date:Y-m-d',
             'total_biaya_bahan' => 'integer',
             'total_qty_output' => 'float',
             'voided_at' => 'datetime',

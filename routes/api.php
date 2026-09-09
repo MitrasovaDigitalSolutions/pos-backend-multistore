@@ -528,6 +528,10 @@ Route::prefix('v1')->group(function () {
         });
         Route::middleware(['permission:manage_production'])->group(function () {
             Route::post('/', [ProductionController::class, 'store']);
+            Route::put('{production_uid}', [ProductionController::class, 'update']);
+            Route::post('{production_uid}/finalize', [ProductionController::class, 'finalize']);
+            Route::delete('{production_uid}', [ProductionController::class, 'destroy']);
+            Route::post('{production_uid}/void', [ProductionController::class, 'void']);
         });
     });
 

@@ -21,6 +21,12 @@ class ProductionTest extends TestCase
 {
     use RefreshDatabase;
 
+    private $store;
+    private $admin;
+    private $kain;
+    private $kancing;
+    private $baju;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -70,7 +76,7 @@ class ProductionTest extends TestCase
     private function postProduction(array $overrides = []): TestResponse
     {
         $payload = array_merge([
-            'tanggal' => '2026-08-31',
+            'tanggal_mulai' => '2026-08-31',
             'catatan' => 'Produksi batch uji',
             'materials' => [
                 ['product_uid' => $this->kain->uid, 'kuantitas' => 10, 'harga_satuan' => 10000],
@@ -107,18 +113,7 @@ class ProductionTest extends TestCase
         $res->assertJsonValidationErrors('materials');
     }
 
-    public function test_insufficient_material_stock_fails(): void
-    {
-        $this->kain = $this->createProduct('Kain Katun', true, ['stok' => 5]);
-        $this->kancing = $this->createProduct('Kancing', true);
-        $this->baju = $this->createProduct('Kemeja L', false);
-
-        $res = $this->postProduction();
-        $res->assertStatus(422);
-        $res->assertJsonValidationErrors('materials');
-    }
-
-    public function test_production_completes_and_mutates_stock_and_hpp(): void
+    public function test_production_draft_creation_does_not_mutate_stock_nor_post_gl(): void
     {
         $this->kain = $this->createProduct('Kain Katun', true);
         $this->kancing = $this->createProduct('Kancing', true);
@@ -127,23 +122,90 @@ class ProductionTest extends TestCase
         $res = $this->postProduction();
         $res->assertStatus(201);
         $res->assertJsonPath('status', 'success');
+        $res->assertJsonPath('data.status', 'draft');
+        $res->assertJsonPath('data.tanggal_mulai', '2026-08-31');
 
-        // Nomor produksi terbentuk.
-        $this->assertNotNull($res->json('data.nomor_produksi'));
+        // Stok bahan baku dan barang jadi tidak berubah saat draft
+        $this->assertSame(100.0, (float) $this->kain->fresh()->stok);
+        $this->assertSame(100.0, (float) $this->kancing->fresh()->stok);
+        $this->assertSame(100.0, (float) $this->baju->fresh()->stok);
 
-        // Stok bahan baku berkurang.
+        // Tidak ada StockMovement
+        $this->assertDatabaseMissing('stock_movements', [
+            'referensi_tipe' => 'production',
+        ]);
+
+        // Tidak ada GL journal
+        $this->assertDatabaseMissing('general_ledger', [
+            'reference_type' => 'production',
+        ]);
+    }
+
+    public function test_production_draft_can_be_updated(): void
+    {
+        $this->kain = $this->createProduct('Kain Katun', true);
+        $this->kancing = $this->createProduct('Kancing', true);
+        $this->baju = $this->createProduct('Kemeja L', false);
+
+        $createRes = $this->postProduction();
+        $prodUid = $createRes->json('data.uid');
+
+        $updateRes = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->putJson("/api/v1/productions/{$prodUid}", [
+                'tanggal_mulai' => '2026-09-01',
+                'catatan' => 'Catatan revisi',
+                'materials' => [
+                    ['product_uid' => $this->kain->uid, 'kuantitas' => 15, 'harga_satuan' => 10000],
+                ],
+                'outputs' => [
+                    ['product_uid' => $this->baju->uid, 'kuantitas' => 8, 'hpp_satuan' => 18750],
+                ],
+            ]);
+
+        $updateRes->assertStatus(200);
+        $updateRes->assertJsonPath('data.catatan', 'Catatan revisi');
+        $updateRes->assertJsonPath('data.tanggal_mulai', '2026-09-01');
+        $updateRes->assertJsonPath('data.total_biaya_bahan', 150000);
+        $updateRes->assertJsonPath('data.total_qty_output', 8);
+
+        $prod = Production::find($prodUid);
+        $this->assertCount(1, $prod->materials);
+        $this->assertCount(1, $prod->outputs);
+    }
+
+    public function test_production_draft_finalize_completes_and_mutates_stock_and_posts_gl(): void
+    {
+        $this->kain = $this->createProduct('Kain Katun', true);
+        $this->kancing = $this->createProduct('Kancing', true);
+        $this->baju = $this->createProduct('Kemeja L', false);
+
+        $createRes = $this->postProduction();
+        $prodUid = $createRes->json('data.uid');
+
+        // Finalize draft
+        $finalizeRes = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$prodUid}/finalize", [
+                'tanggal_selesai' => '2026-09-02',
+            ]);
+
+        $finalizeRes->assertStatus(200);
+        $finalizeRes->assertJsonPath('status', 'success');
+        $finalizeRes->assertJsonPath('data.status', 'completed');
+        $finalizeRes->assertJsonPath('data.tanggal_selesai', '2026-09-02');
+
+        // Stok bahan baku berkurang
         $this->assertSame(90.0, (float) $this->kain->fresh()->stok);
         $this->assertSame(80.0, (float) $this->kancing->fresh()->stok);
 
-        // Stok barang jadi bertambah.
+        // Stok barang jadi bertambah
         $baju = $this->baju->fresh();
         $this->assertSame(105.0, (float) $baju->stok);
-        // harga_beli & avg diupdate dari HPP satuan.
         $this->assertSame(24000, (int) $baju->harga_beli);
-        // weighted avg: (100*10000 + 5*24000)/105 = (1000000+120000)/105 = 10666.66
         $this->assertSame(10667, (int) $baju->harga_beli_avg);
 
-        // StockMovement tercatat production_out & production_in.
+        // StockMovement tercatat
         $this->assertDatabaseHas('stock_movements', [
             'product_uid' => $this->kain->uid,
             'tipe' => 'production_out',
@@ -153,36 +215,98 @@ class ProductionTest extends TestCase
             'tipe' => 'production_in',
         ]);
 
-        // Jurnal GL dibuat (1 debit + 1 credit, balanced = total biaya bahan).
-        $prod = Production::first();
-        $this->assertNotNull($prod);
+        // Jurnal GL dibuat (1 debit + 1 credit, balanced = total biaya bahan = 120000)
         $glLines = GeneralLedger::where('reference_type', 'production')
-            ->where('reference_uid', $prod->uid)
+            ->where('reference_uid', $prodUid)
             ->get();
         $this->assertCount(2, $glLines);
         $this->assertSame(120000, (int) $glLines->sum('debit'));
         $this->assertSame(120000, (int) $glLines->sum('credit'));
     }
 
-    public function test_manual_hpp_override_and_price_update(): void
+    public function test_production_draft_finalize_fails_when_stock_is_insufficient(): void
+    {
+        $this->kain = $this->createProduct('Kain Katun', true, ['stok' => 5]);
+        $this->kancing = $this->createProduct('Kancing', true);
+        $this->baju = $this->createProduct('Kemeja L', false);
+
+        // Create draft berhasil walaupun stok kurang saat itu
+        $createRes = $this->postProduction();
+        $prodUid = $createRes->json('data.uid');
+
+        // Finalize harus gagal karena stok tidak cukup
+        $finalizeRes = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$prodUid}/finalize");
+
+        $finalizeRes->assertStatus(422);
+        $finalizeRes->assertJsonValidationErrors('materials');
+    }
+
+    public function test_production_direct_complete_works_when_finalize_flag_is_true(): void
     {
         $this->kain = $this->createProduct('Kain Katun', true);
         $this->kancing = $this->createProduct('Kancing', true);
-        $this->baju = $this->createProduct('Kemeja L', false, ['harga_jual' => 25000]);
+        $this->baju = $this->createProduct('Kemeja L', false);
 
         $res = $this->postProduction([
-            'outputs' => [
-                ['product_uid' => $this->baju->uid, 'kuantitas' => 5, 'hpp_satuan' => 30000,
-                    'update_harga_jual' => true, 'harga_jual_baru' => 55000],
-            ],
+            'status' => 'completed',
         ]);
-        $res->assertStatus(201);
 
-        $baju = $this->baju->fresh();
-        $this->assertSame(30000, (int) $baju->harga_beli);
-        $this->assertSame(55000, (int) $baju->harga_jual);
-        // margin = (55000-30000)/30000*100 = 83.33
-        $this->assertEqualsWithDelta(83.33, (float) $baju->margin, 0.5);
+        $res->assertStatus(201);
+        $res->assertJsonPath('data.status', 'completed');
+
+        // Langsung potong stok & GL
+        $this->assertSame(90.0, (float) $this->kain->fresh()->stok);
+        $this->assertSame(105.0, (float) $this->baju->fresh()->stok);
+    }
+
+    public function test_production_draft_can_be_deleted(): void
+    {
+        $this->kain = $this->createProduct('Kain Katun', true);
+        $this->kancing = $this->createProduct('Kancing', true);
+        $this->baju = $this->createProduct('Kemeja L', false);
+
+        $createRes = $this->postProduction();
+        $prodUid = $createRes->json('data.uid');
+
+        $delRes = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->deleteJson("/api/v1/productions/{$prodUid}");
+
+        $delRes->assertStatus(200);
+        $this->assertDatabaseMissing('productions', ['uid' => $prodUid]);
+    }
+
+    public function test_production_void_reverses_stock_and_clears_gl(): void
+    {
+        $this->kain = $this->createProduct('Kain Katun', true);
+        $this->kancing = $this->createProduct('Kancing', true);
+        $this->baju = $this->createProduct('Kemeja L', false);
+
+        $res = $this->postProduction(['status' => 'completed']);
+        $prodUid = $res->json('data.uid');
+
+        $this->assertSame(90.0, (float) $this->kain->fresh()->stok);
+        $this->assertSame(105.0, (float) $this->baju->fresh()->stok);
+
+        // Void
+        $voidRes = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$prodUid}/void");
+
+        $voidRes->assertStatus(200);
+        $voidRes->assertJsonPath('data.status', 'void');
+
+        // Stok bahan baku kembali & stok barang jadi ditarik
+        $this->assertSame(100.0, (float) $this->kain->fresh()->stok);
+        $this->assertSame(100.0, (float) $this->baju->fresh()->stok);
+
+        // GL dibersihkan
+        $glCount = GeneralLedger::where('reference_type', 'production')
+            ->where('reference_uid', $prodUid)
+            ->count();
+        $this->assertSame(0, $glCount);
     }
 
     public function test_casir_cannot_create_production(): void

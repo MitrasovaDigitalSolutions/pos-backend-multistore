@@ -19,16 +19,402 @@ class ProductionService
 {
     private const MOVEMENT_TIPE_OUT = 'production_out';
     private const MOVEMENT_TIPE_IN = 'production_in';
+    private const MOVEMENT_TIPE_VOID_IN = 'production_void_in';
+    private const MOVEMENT_TIPE_VOID_OUT = 'production_void_out';
 
     /**
-     * Buat produksi harian (create + complete dalam satu transaksi):
-     * kurangi stok bahan baku, tambah stok barang jadi, hitung HPP, update harga jual,
-     * dan posting jurnal GL (postProduction).
+     * Buat produksi baru (draft atau langsung completed jika requested).
      */
     public function store(Request $request): JsonResponse
     {
+        $validated = $this->validateProductionPayload($request);
+        $storeUid = StoreContext::uid();
+        $isFinalize = ($validated['status'] ?? null) === 'completed' || $request->boolean('finalize');
+
+        $production = DB::transaction(function () use ($validated, $request, $storeUid, $isFinalize) {
+            $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, $isFinalize);
+
+            $tanggalMulai = $validated['tanggal_mulai'] ?? $validated['tanggal'] ?? now()->toDateString();
+            $tanggalSelesai = $validated['tanggal_selesai'] ?? ($isFinalize ? $tanggalMulai : null);
+
+            $production = Production::create([
+                'store_uid' => $storeUid,
+                'nomor_produksi' => $this->generateNomorProduksi(),
+                'tanggal' => $tanggalMulai,
+                'tanggal_mulai' => $tanggalMulai,
+                'tanggal_selesai' => $tanggalSelesai,
+                'total_biaya_bahan' => $prepared['total_biaya_bahan'],
+                'total_qty_output' => $prepared['total_qty_output'],
+                'catatan' => $validated['catatan'] ?? null,
+                'status' => $isFinalize ? 'completed' : 'draft',
+                'created_by_user' => $request->user()->uid,
+            ]);
+
+            foreach ($prepared['material_rows'] as &$r) {
+                $r['production_uid'] = $production->uid;
+            }
+            unset($r);
+            foreach ($prepared['output_rows'] as &$r) {
+                $r['production_uid'] = $production->uid;
+            }
+            unset($r);
+
+            $production->materials()->insert($prepared['material_rows']);
+            $production->outputs()->insert($prepared['output_rows']);
+
+            if ($isFinalize) {
+                $this->executeStockAndGlPosting($production, $prepared['stock_materials'], $prepared['stock_outputs'], $request->user()->uid);
+            }
+
+            return $production->load('materials.product', 'outputs.product', 'user');
+        });
+
+        $action = $isFinalize ? 'create_production' : 'create_production_draft';
+        $message = $isFinalize ? "Produksi '{$production->nomor_produksi}' selesai." : "Draft produksi '{$production->nomor_produksi}' berhasil dibuat.";
+
+        ActivityLog::log(
+            $action,
+            $message,
+            $production,
+            ['new' => $production->toArray()]
+        );
+
+        return response()->json([
+            'data' => $production,
+            'message' => $isFinalize ? 'Produksi berhasil dibuat dan diselesaikan.' : 'Draft produksi berhasil dibuat.',
+            'status' => 'success',
+        ], 201);
+    }
+
+    /**
+     * Update draft produksi.
+     */
+    public function update(string $productionUid, Request $request): JsonResponse
+    {
+        $production = Production::find($productionUid);
+        if (! $production) {
+            return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($production);
+
+        if ($production->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'status' => ['Hanya produksi berstatus draft yang dapat diperbarui.'],
+            ]);
+        }
+
+        $validated = $this->validateProductionPayload($request);
+        $storeUid = StoreContext::uid();
+        $isFinalize = ($validated['status'] ?? null) === 'completed' || $request->boolean('finalize');
+
+        $production = DB::transaction(function () use ($production, $validated, $request, $storeUid, $isFinalize) {
+            $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, $isFinalize);
+
+            $tanggalMulai = $validated['tanggal_mulai'] ?? $validated['tanggal'] ?? $production->tanggal_mulai ?? now()->toDateString();
+            $tanggalSelesai = $validated['tanggal_selesai'] ?? ($isFinalize ? ($production->tanggal_selesai ?? now()->toDateString()) : null);
+
+            $production->update([
+                'tanggal' => $tanggalMulai,
+                'tanggal_mulai' => $tanggalMulai,
+                'tanggal_selesai' => $tanggalSelesai,
+                'total_biaya_bahan' => $prepared['total_biaya_bahan'],
+                'total_qty_output' => $prepared['total_qty_output'],
+                'catatan' => $validated['catatan'] ?? null,
+                'status' => $isFinalize ? 'completed' : 'draft',
+            ]);
+
+            // Replace items
+            $production->materials()->delete();
+            $production->outputs()->delete();
+
+            foreach ($prepared['material_rows'] as &$r) {
+                $r['production_uid'] = $production->uid;
+            }
+            unset($r);
+            foreach ($prepared['output_rows'] as &$r) {
+                $r['production_uid'] = $production->uid;
+            }
+            unset($r);
+
+            $production->materials()->insert($prepared['material_rows']);
+            $production->outputs()->insert($prepared['output_rows']);
+
+            if ($isFinalize) {
+                $this->executeStockAndGlPosting($production, $prepared['stock_materials'], $prepared['stock_outputs'], $request->user()->uid);
+            }
+
+            return $production->fresh()->load('materials.product', 'outputs.product', 'user');
+        });
+
+        ActivityLog::log(
+            'update_production',
+            "Produksi '{$production->nomor_produksi}' diperbarui.",
+            $production,
+            ['new' => $production->toArray()]
+        );
+
+        return response()->json([
+            'data' => $production,
+            'message' => $isFinalize ? 'Produksi berhasil diperbarui dan diselesaikan.' : 'Draft produksi berhasil diperbarui.',
+            'status' => 'success',
+        ]);
+    }
+
+    /**
+     * Finalisasi draft produksi: mutasi stok bahan & barang jadi, hitung HPP, dan posting GL.
+     */
+    public function finalize(string $productionUid, Request $request): JsonResponse
+    {
+        $production = Production::with(['materials.product', 'outputs.product'])->find($productionUid);
+        if (! $production) {
+            return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($production);
+
+        if ($production->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'status' => ["Produksi tidak dapat difinalisasi karena berstatus '{$production->status}'."],
+            ]);
+        }
+
         $validated = $request->validate([
+            'tanggal_selesai' => ['nullable', 'date'],
+        ]);
+
+        $storeUid = StoreContext::uid();
+
+        $production = DB::transaction(function () use ($production, $validated, $request, $storeUid) {
+            $materials = $production->materials;
+            $outputs = $production->outputs;
+
+            if ($materials->isEmpty() || $outputs->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'materials' => ['Produksi harus memiliki minimal 1 bahan baku dan 1 barang jadi untuk difinalisasi.'],
+                ]);
+            }
+
+            $productUids = $materials->pluck('product_uid')->merge($outputs->pluck('product_uid'))->unique()->all();
+            $products = Product::with('productStores')->whereIn('uid', $productUids)->lockForUpdate()->get()->keyBy('uid');
+
+            $stockMaterials = [];
+            foreach ($materials as $m) {
+                $product = $products->get($m->product_uid);
+                if (! $product) {
+                    throw ValidationException::withMessages(['materials' => ["Bahan baku {$m->product_uid} tidak ditemukan."]]);
+                }
+                $rec = $product->stockPriceRecord($storeUid);
+                $kuantitas = (float) $m->kuantitas;
+                if ((float) $rec->stok < $kuantitas) {
+                    throw ValidationException::withMessages(['materials' => ["Stok bahan baku {$product->nama} tidak cukup (tersedia: {$rec->stok}, dibutuhkan: {$kuantitas})."]]);
+                }
+                $stockMaterials[] = ['product' => $product, 'rec' => $rec, 'kuantitas' => $kuantitas];
+            }
+
+            $stockOutputs = [];
+            foreach ($outputs as $o) {
+                $product = $products->get($o->product_uid);
+                if (! $product) {
+                    throw ValidationException::withMessages(['outputs' => ["Barang jadi {$o->product_uid} tidak ditemukan."]]);
+                }
+                $rec = $product->stockPriceRecord($storeUid);
+                $stockOutputs[] = [
+                    'product' => $product,
+                    'rec' => $rec,
+                    'kuantitas' => (float) $o->kuantitas,
+                    'data' => [
+                        'hpp_satuan' => (int) $o->hpp_satuan,
+                        'subtotal_hpp' => (int) $o->subtotal_hpp,
+                        'update_harga_jual' => (bool) $o->update_harga_jual,
+                        'harga_jual_baru' => $o->harga_jual_baru ? (int) $o->harga_jual_baru : null,
+                        'margin_baru' => $o->margin_baru !== null ? (float) $o->margin_baru : null,
+                    ],
+                ];
+            }
+
+            $tanggalSelesai = $validated['tanggal_selesai'] ?? $production->tanggal_selesai ?? now()->toDateString();
+            $production->update([
+                'status' => 'completed',
+                'tanggal_selesai' => $tanggalSelesai,
+            ]);
+
+            $this->executeStockAndGlPosting($production, $stockMaterials, $stockOutputs, $request->user()->uid);
+
+            return $production->fresh()->load('materials.product', 'outputs.product', 'user');
+        });
+
+        ActivityLog::log(
+            'finalize_production',
+            "Produksi '{$production->nomor_produksi}' berhasil difinalisasi.",
+            $production,
+            ['new' => $production->toArray()]
+        );
+
+        return response()->json([
+            'data' => $production,
+            'message' => 'Produksi berhasil difinalisasi.',
+            'status' => 'success',
+        ]);
+    }
+
+    /**
+     * Hapus draft produksi.
+     */
+    public function destroy(string $productionUid): JsonResponse
+    {
+        $production = Production::find($productionUid);
+        if (! $production) {
+            return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($production);
+
+        if ($production->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'status' => ['Hanya draft produksi yang dapat dihapus.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($production) {
+            $production->materials()->delete();
+            $production->outputs()->delete();
+            $production->delete();
+        });
+
+        ActivityLog::log(
+            'delete_production',
+            "Draft produksi '{$production->nomor_produksi}' dihapus.",
+            null,
+            ['old' => $production->toArray()]
+        );
+
+        return response()->json([
+            'message' => 'Draft produksi berhasil dihapus.',
+            'status' => 'success',
+        ]);
+    }
+
+    /**
+     * Batalkan (void) produksi yang sudah selesai: balik mutasi stok dan hapus jurnal GL.
+     */
+    public function void(string $productionUid, Request $request): JsonResponse
+    {
+        $production = Production::with(['materials.product', 'outputs.product'])->find($productionUid);
+        if (! $production) {
+            return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
+        }
+
+        StoreContext::assertOwns($production);
+
+        if ($production->status === 'void') {
+            throw ValidationException::withMessages([
+                'status' => ['Produksi sudah dibatalkan sebelumnya.'],
+            ]);
+        }
+
+        if ($production->status !== 'completed') {
+            throw ValidationException::withMessages([
+                'status' => ['Hanya produksi yang sudah selesai (completed) yang dapat dibatalkan (void).'],
+            ]);
+        }
+
+        $storeUid = StoreContext::uid();
+        $userUid = $request->user()->uid;
+
+        $production = DB::transaction(function () use ($production, $storeUid, $userUid) {
+            $productUids = $production->materials->pluck('product_uid')
+                ->merge($production->outputs->pluck('product_uid'))
+                ->unique()
+                ->all();
+
+            $products = Product::with('productStores')->whereIn('uid', $productUids)->lockForUpdate()->get()->keyBy('uid');
+
+            // 1. Balikkan stok bahan baku (tambah kembali)
+            foreach ($production->materials as $m) {
+                $product = $products->get($m->product_uid);
+                if (! $product) {
+                    continue;
+                }
+
+                $rec = $product->stockPriceRecord($storeUid);
+                $stokSebelum = (float) $rec->stok;
+                $rec->stok = $stokSebelum + (float) $m->kuantitas;
+                $rec->save();
+
+                StockMovement::create([
+                    'store_uid' => $storeUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => self::MOVEMENT_TIPE_VOID_IN,
+                    'kuantitas' => (float) $m->kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $rec->stok,
+                    'referensi_uid' => $production->uid,
+                    'referensi_tipe' => 'production',
+                    'alasan' => 'Pembatalan produksi ' . $production->nomor_produksi . ' (pengembalian bahan)',
+                    'user_uid' => $userUid,
+                ]);
+            }
+
+            // 2. Kurangi stok barang jadi yang pernah ditambahkan
+            foreach ($production->outputs as $o) {
+                $product = $products->get($o->product_uid);
+                if (! $product) {
+                    continue;
+                }
+
+                $rec = $product->stockPriceRecord($storeUid);
+                $stokSebelum = (float) $rec->stok;
+                $rec->stok = $stokSebelum - (float) $o->kuantitas;
+                $rec->save();
+
+                StockMovement::create([
+                    'store_uid' => $storeUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => self::MOVEMENT_TIPE_VOID_OUT,
+                    'kuantitas' => -(float) $o->kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $rec->stok,
+                    'referensi_uid' => $production->uid,
+                    'referensi_tipe' => 'production',
+                    'alasan' => 'Pembatalan produksi ' . $production->nomor_produksi . ' (penarikan hasil jadi)',
+                    'user_uid' => $userUid,
+                ]);
+            }
+
+            // 3. Clear jurnal GL
+            app(LedgerPostingService::class)->clear('production', $production->uid);
+
+            // 4. Update status void
+            $production->update([
+                'status' => 'void',
+                'voided_at' => now(),
+            ]);
+
+            return $production->fresh()->load('materials.product', 'outputs.product', 'user');
+        });
+
+        ActivityLog::log(
+            'void_production',
+            "Produksi '{$production->nomor_produksi}' dibatalkan (void).",
+            $production,
+            ['new' => $production->toArray()]
+        );
+
+        return response()->json([
+            'data' => $production,
+            'message' => 'Produksi berhasil dibatalkan.',
+            'status' => 'success',
+        ]);
+    }
+
+    private function validateProductionPayload(Request $request): array
+    {
+        return $request->validate([
             'tanggal' => ['nullable', 'date'],
+            'tanggal_mulai' => ['nullable', 'date'],
+            'tanggal_selesai' => ['nullable', 'date'],
+            'status' => ['nullable', 'string', 'in:draft,completed'],
             'catatan' => ['nullable', 'string'],
             'materials' => ['required', 'array', 'min:1'],
             'materials.*.product_uid' => ['required', 'string', 'exists:products,uid'],
@@ -42,227 +428,193 @@ class ProductionService
             'outputs.*.harga_jual_baru' => ['nullable', 'integer', 'min:0'],
             'outputs.*.margin_baru' => ['nullable', 'numeric', 'min:0'],
         ]);
-
-        $storeUid = StoreContext::uid();
-
-        $production = DB::transaction(function () use ($validated, $request, $storeUid) {
-            $productUids = collect($validated['materials'])->pluck('product_uid')
-                ->merge(collect($validated['outputs'])->pluck('product_uid'))
-                ->unique()
-                ->all();
-
-            $products = Product::with('productStores')->whereIn('uid', $productUids)->get()->keyBy('uid');
-
-            // 1) Bahan baku: validasi jenis & stok, hitung subtotal & total biaya bahan.
-            $totalBiayaBahan = 0;
-            $materialRows = [];
-            $stockMaterials = [];
-
-            foreach ($validated['materials'] as $idx => $item) {
-                $product = $products->get($item['product_uid']);
-                if (! $product) {
-                    throw ValidationException::withMessages(['materials' => ["Bahan baku pada baris " . ($idx + 1) . " tidak ditemukan."]]);
-                }
-                if (! $product->is_raw_material) {
-                    throw ValidationException::withMessages(['materials' => ["Produk {$product->nama} bukan bahan baku."]]);
-                }
-
-                $rec = $product->stockPriceRecord($storeUid);
-                $kuantitas = (float) $item['kuantitas'];
-                if ((float) $rec->stok < $kuantitas) {
-                    throw ValidationException::withMessages(['materials' => ["Stok bahan baku {$product->nama} tidak cukup."]]);
-                }
-
-                $hargaSatuan = $item['harga_satuan'] ?? (int) ($rec->harga_beli_avg ?: $rec->harga_beli ?: 0);
-                $subtotal = (int) round($kuantitas * $hargaSatuan);
-
-                $totalBiayaBahan += $subtotal;
-                $materialRows[] = [
-                    'uid' => (string) Str::uuid(),
-                    'production_uid' => null, // diisi setelah production di-create
-                    'product_uid' => $product->uid,
-                    'kuantitas' => $kuantitas,
-                    'harga_satuan' => $hargaSatuan,
-                    'subtotal' => $subtotal,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ];
-                // Simpan referensi utk mutasi stok.
-                $stockMaterials[] = ['product' => $product, 'rec' => $rec, 'kuantitas' => $kuantitas];
-            }
-
-            // 2) Barang jadi: hitung rekomendasi HPP (bobot HPP lama), izinkan override manual.
-            $totalQtyOutput = (float) array_sum(array_map(fn ($o) => (float) $o['kuantitas'], $validated['outputs']));
-            $outputRows = [];
-            $stockOutputs = [];
-
-            // Bobot dasar per output = qty × (harga_beli lama). Nilai 0 → semua dianggap bobot 1.
-            $weights = [];
-            $weightSum = 0.0;
-            foreach ($validated['outputs'] as $item) {
-                $product = $products->get($item['product_uid']);
-                $rec = $product ? $product->stockPriceRecord($storeUid) : null;
-                $oldCost = (int) ($rec->harga_beli_avg ?: $rec->harga_beli ?: 0);
-                $weight = max(1, $oldCost) * (float) $item['kuantitas'];
-                $weights[] = $weight;
-                $weightSum += $weight;
-            }
-
-            foreach ($validated['outputs'] as $idx => $item) {
-                $product = $products->get($item['product_uid']);
-                if (! $product) {
-                    throw ValidationException::withMessages(['outputs' => ["Barang jadi pada baris " . ($idx + 1) . " tidak ditemukan."]]);
-                }
-                if ($product->is_raw_material) {
-                    throw ValidationException::withMessages(['outputs' => ["Produk {$product->nama} adalah bahan baku dan tidak bisa jadi hasil produksi."]]);
-                }
-
-                $kuantitas = (float) $item['kuantitas'];
-                $rec = $product->stockPriceRecord($storeUid);
-
-                // Rekomendasi HPP berbasis bobot HPP lama; user boleh override.
-                $hpp = $item['hpp_satuan'] ?? $this->recommendHpp($totalBiayaBahan, $kuantitas, $weights[$idx], $weightSum, $totalQtyOutput);
-
-                $subtotalHpp = (int) round($kuantitas * $hpp);
-
-                $outputRows[] = [
-                    'uid' => (string) Str::uuid(),
-                    'production_uid' => null, // diisi setelah production di-create
-                    'product_uid' => $product->uid,
-                    'kuantitas' => $kuantitas,
-                    'hpp_satuan' => $hpp,
-                    'subtotal_hpp' => $subtotalHpp,
-                    'update_harga_jual' => $item['update_harga_jual'] ?? false,
-                    'harga_jual_lama' => (int) ($rec->harga_jual ?? 0),
-                    'harga_jual_baru' => $item['harga_jual_baru'] ?? null,
-                    'margin_baru' => $item['margin_baru'] ?? null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ];
-                $stockOutputs[] = ['product' => $product, 'rec' => $rec, 'kuantitas' => $kuantitas, 'data' => $outputRows[array_key_last($outputRows)]];
-            }
-
-            // 3) Buat record production.
-            $production = Production::create([
-                'store_uid' => $storeUid,
-                'nomor_produksi' => $this->generateNomorProduksi(),
-                'tanggal' => $validated['tanggal'] ?? now()->toDateString(),
-                'total_biaya_bahan' => $totalBiayaBahan,
-                'total_qty_output' => $totalQtyOutput,
-                'catatan' => $validated['catatan'] ?? null,
-                'status' => 'completed',
-                'created_by_user' => $request->user()->uid,
-            ]);
-
-            // Isi FK production_uid untuk material & output rows.
-            foreach ($materialRows as &$r) {
-                $r['production_uid'] = $production->uid;
-            }
-            unset($r);
-            foreach ($outputRows as &$r) {
-                $r['production_uid'] = $production->uid;
-            }
-            unset($r);
-
-            $production->materials()->insert($materialRows);
-            $production->outputs()->insert($outputRows);
-
-            // 4) Mutasi stok bahan baku (production_out).
-            $now = now();
-            foreach ($stockMaterials as $m) {
-                $rec = $m['rec'];
-                $stokSebelum = (float) $rec->stok;
-                $rec->stok = $stokSebelum - $m['kuantitas'];
-                $rec->save();
-
-                StockMovement::create([
-                    'store_uid' => $storeUid,
-                    'product_uid' => $m['product']->uid,
-                    'tipe' => self::MOVEMENT_TIPE_OUT,
-                    'kuantitas' => -$m['kuantitas'],
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $rec->stok,
-                    'referensi_uid' => $production->uid,
-                    'referensi_tipe' => 'production',
-                    'alasan' => 'Pemakaian bahan baku produksi ' . $production->nomor_produksi,
-                    'user_uid' => $request->user()->uid,
-                ]);
-            }
-
-            // 5) Mutasi stok barang jadi (production_in) + update HPP/harga jual.
-            foreach ($stockOutputs as $o) {
-                $rec = $o['rec'];
-                $data = $o['data'];
-                $stokSebelum = (float) $rec->stok;
-                $stokSesudah = $stokSebelum + $o['kuantitas'];
-
-                // Moving weighted average HPP.
-                $currentAvg = (int) ($rec->harga_beli_avg ?? 0);
-                $totalValue = ($stokSebelum * $currentAvg) + ($data['subtotal_hpp']);
-                $rec->harga_beli_avg = $stokSesudah > 0 ? (int) round($totalValue / $stokSesudah) : $data['hpp_satuan'];
-                $rec->harga_beli = (int) $data['hpp_satuan'];
-                $rec->stok = $stokSesudah;
-
-                if ($data['update_harga_jual']) {
-                    if (! empty($data['harga_jual_baru'])) {
-                        $rec->harga_jual = (int) $data['harga_jual_baru'];
-                        $rec->margin = $rec->harga_beli > 0
-                            ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
-                            : 0.00;
-                    } elseif (isset($data['margin_baru']) && $data['margin_baru'] !== null && $data['margin_baru'] !== '') {
-                        $rec->margin = (float) $data['margin_baru'];
-                        if ($rec instanceof \App\Models\ProductStore) {
-                            $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
-                        } else {
-                            $rec->harga_jual = 0; // force Product observer recalculation
-                        }
-                    }
-                }
-
-                // Tag price log source so ProductObserver logs the change.
-                $o['product']->price_log_sumber = 'production';
-                $o['product']->price_log_referensi_uid = $production->uid;
-                $rec->save();
-
-                StockMovement::create([
-                    'store_uid' => $storeUid,
-                    'product_uid' => $o['product']->uid,
-                    'tipe' => self::MOVEMENT_TIPE_IN,
-                    'kuantitas' => $o['kuantitas'],
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $rec->stok,
-                    'referensi_uid' => $production->uid,
-                    'referensi_tipe' => 'production',
-                    'alasan' => 'Hasil produksi ' . $production->nomor_produksi,
-                    'user_uid' => $request->user()->uid,
-                ]);
-            }
-
-            // 6) Posting GL (balanced, value = total_biaya_bahan).
-            app(LedgerPostingService::class)->postProduction($production);
-
-            return $production->load('materials.product', 'outputs.product', 'user');
-        });
-
-        ActivityLog::log(
-            'create_production',
-            "Produksi '{$production->nomor_produksi}' selesai.",
-            $production,
-            ['new' => $production->toArray()]
-        );
-
-        return response()->json([
-            'data' => $production,
-            'message' => 'Produksi berhasil dibuat.',
-            'status' => 'success',
-        ], 201);
     }
 
-    /**
-     * Rekomendasi HPP satuan untuk satu output.
-     * - Bobot HPP lama tersedia (> total bobot > 0): alokasikan proporsional.
-     * - Jika tidak punya bobot (produk baru, harga beli 0): bagi rata.
-     */
+    private function prepareMaterialsAndOutputs(array $validated, string $storeUid, bool $isFinalize): array
+    {
+        $productUids = collect($validated['materials'])->pluck('product_uid')
+            ->merge(collect($validated['outputs'])->pluck('product_uid'))
+            ->unique()
+            ->all();
+
+        $productsQuery = Product::with('productStores')->whereIn('uid', $productUids);
+        if ($isFinalize) {
+            $productsQuery->lockForUpdate();
+        }
+        $products = $productsQuery->get()->keyBy('uid');
+
+        // 1. Bahan baku
+        $totalBiayaBahan = 0;
+        $materialRows = [];
+        $stockMaterials = [];
+
+        foreach ($validated['materials'] as $idx => $item) {
+            $product = $products->get($item['product_uid']);
+            if (! $product) {
+                throw ValidationException::withMessages(['materials' => ["Bahan baku pada baris " . ($idx + 1) . " tidak ditemukan."]]);
+            }
+            if (! $product->is_raw_material) {
+                throw ValidationException::withMessages(['materials' => ["Produk {$product->nama} bukan bahan baku."]]);
+            }
+
+            $rec = $product->stockPriceRecord($storeUid);
+            $kuantitas = (float) $item['kuantitas'];
+
+            if ($isFinalize && (float) $rec->stok < $kuantitas) {
+                throw ValidationException::withMessages(['materials' => ["Stok bahan baku {$product->nama} tidak cukup."]]);
+            }
+
+            $hargaSatuan = $item['harga_satuan'] ?? (int) ($rec->harga_beli_avg ?: $rec->harga_beli ?: 0);
+            $subtotal = (int) round($kuantitas * $hargaSatuan);
+
+            $totalBiayaBahan += $subtotal;
+            $materialRows[] = [
+                'uid' => (string) Str::uuid(),
+                'production_uid' => null,
+                'product_uid' => $product->uid,
+                'kuantitas' => $kuantitas,
+                'harga_satuan' => $hargaSatuan,
+                'subtotal' => $subtotal,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            $stockMaterials[] = ['product' => $product, 'rec' => $rec, 'kuantitas' => $kuantitas];
+        }
+
+        // 2. Barang jadi
+        $totalQtyOutput = (float) array_sum(array_map(fn ($o) => (float) $o['kuantitas'], $validated['outputs']));
+        $outputRows = [];
+        $stockOutputs = [];
+
+        $weights = [];
+        $weightSum = 0.0;
+        foreach ($validated['outputs'] as $item) {
+            $product = $products->get($item['product_uid']);
+            $rec = $product ? $product->stockPriceRecord($storeUid) : null;
+            $oldCost = (int) ($rec->harga_beli_avg ?: $rec->harga_beli ?: 0);
+            $weight = max(1, $oldCost) * (float) $item['kuantitas'];
+            $weights[] = $weight;
+            $weightSum += $weight;
+        }
+
+        foreach ($validated['outputs'] as $idx => $item) {
+            $product = $products->get($item['product_uid']);
+            if (! $product) {
+                throw ValidationException::withMessages(['outputs' => ["Barang jadi pada baris " . ($idx + 1) . " tidak ditemukan."]]);
+            }
+            if ($product->is_raw_material) {
+                throw ValidationException::withMessages(['outputs' => ["Produk {$product->nama} adalah bahan baku dan tidak bisa jadi hasil produksi."]]);
+            }
+
+            $kuantitas = (float) $item['kuantitas'];
+            $rec = $product->stockPriceRecord($storeUid);
+
+            $hpp = $item['hpp_satuan'] ?? $this->recommendHpp($totalBiayaBahan, $kuantitas, $weights[$idx], $weightSum, $totalQtyOutput);
+            $subtotalHpp = (int) round($kuantitas * $hpp);
+
+            $outputRows[] = [
+                'uid' => (string) Str::uuid(),
+                'production_uid' => null,
+                'product_uid' => $product->uid,
+                'kuantitas' => $kuantitas,
+                'hpp_satuan' => $hpp,
+                'subtotal_hpp' => $subtotalHpp,
+                'update_harga_jual' => $item['update_harga_jual'] ?? false,
+                'harga_jual_lama' => (int) ($rec->harga_jual ?? 0),
+                'harga_jual_baru' => $item['harga_jual_baru'] ?? null,
+                'margin_baru' => $item['margin_baru'] ?? null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            $stockOutputs[] = ['product' => $product, 'rec' => $rec, 'kuantitas' => $kuantitas, 'data' => $outputRows[array_key_last($outputRows)]];
+        }
+
+        return [
+            'total_biaya_bahan' => $totalBiayaBahan,
+            'total_qty_output' => $totalQtyOutput,
+            'material_rows' => $materialRows,
+            'output_rows' => $outputRows,
+            'stock_materials' => $stockMaterials,
+            'stock_outputs' => $stockOutputs,
+        ];
+    }
+
+    private function executeStockAndGlPosting(Production $production, array $stockMaterials, array $stockOutputs, string $userUid): void
+    {
+        $storeUid = $production->store_uid;
+
+        // Mutasi stok bahan baku (production_out)
+        foreach ($stockMaterials as $m) {
+            $rec = $m['rec'];
+            $stokSebelum = (float) $rec->stok;
+            $rec->stok = $stokSebelum - $m['kuantitas'];
+            $rec->save();
+
+            StockMovement::create([
+                'store_uid' => $storeUid,
+                'product_uid' => $m['product']->uid,
+                'tipe' => self::MOVEMENT_TIPE_OUT,
+                'kuantitas' => -$m['kuantitas'],
+                'stok_sebelum' => $stokSebelum,
+                'stok_sesudah' => $rec->stok,
+                'referensi_uid' => $production->uid,
+                'referensi_tipe' => 'production',
+                'alasan' => 'Pemakaian bahan baku produksi ' . $production->nomor_produksi,
+                'user_uid' => $userUid,
+            ]);
+        }
+
+        // Mutasi stok barang jadi (production_in) + update HPP/harga jual
+        foreach ($stockOutputs as $o) {
+            $rec = $o['rec'];
+            $data = $o['data'];
+            $stokSebelum = (float) $rec->stok;
+            $stokSesudah = $stokSebelum + $o['kuantitas'];
+
+            $currentAvg = (int) ($rec->harga_beli_avg ?? 0);
+            $totalValue = ($stokSebelum * $currentAvg) + ($data['subtotal_hpp']);
+            $rec->harga_beli_avg = $stokSesudah > 0 ? (int) round($totalValue / $stokSesudah) : $data['hpp_satuan'];
+            $rec->harga_beli = (int) $data['hpp_satuan'];
+            $rec->stok = $stokSesudah;
+
+            if ($data['update_harga_jual']) {
+                if (! empty($data['harga_jual_baru'])) {
+                    $rec->harga_jual = (int) $data['harga_jual_baru'];
+                    $rec->margin = $rec->harga_beli > 0
+                        ? round((($rec->harga_jual - $rec->harga_beli) / $rec->harga_beli) * 100, 2)
+                        : 0.00;
+                } elseif (isset($data['margin_baru']) && $data['margin_baru'] !== null && $data['margin_baru'] !== '') {
+                    $rec->margin = (float) $data['margin_baru'];
+                    if ($rec instanceof \App\Models\ProductStore) {
+                        $rec->harga_jual = (int) round($rec->harga_beli * (1 + $rec->margin / 100));
+                    } else {
+                        $rec->harga_jual = 0;
+                    }
+                }
+            }
+
+            $o['product']->price_log_sumber = 'production';
+            $o['product']->price_log_referensi_uid = $production->uid;
+            $rec->save();
+
+            StockMovement::create([
+                'store_uid' => $storeUid,
+                'product_uid' => $o['product']->uid,
+                'tipe' => self::MOVEMENT_TIPE_IN,
+                'kuantitas' => $o['kuantitas'],
+                'stok_sebelum' => $stokSebelum,
+                'stok_sesudah' => $rec->stok,
+                'referensi_uid' => $production->uid,
+                'referensi_tipe' => 'production',
+                'alasan' => 'Hasil produksi ' . $production->nomor_produksi,
+                'user_uid' => $userUid,
+            ]);
+        }
+
+        // Posting GL
+        app(LedgerPostingService::class)->postProduction($production);
+    }
+
     private function recommendHpp(int $totalBiayaBahan, float $qty, float $weight, float $weightSum, float $totalQty): int
     {
         if ($qty <= 0) {

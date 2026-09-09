@@ -17,19 +17,33 @@ class ProductionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Production::with(['materials.product', 'outputs.product', 'user'])
-            ->orderByDesc('tanggal')
+            ->orderByDesc('tanggal_mulai')
             ->orderByDesc('created_at');
 
+        // Filter tanggal legacy / tanggal mulai
         if ($request->filled('dari')) {
-            $query->whereDate('tanggal', '>=', $request->string('dari'));
+            $query->whereDate('tanggal_mulai', '>=', $request->string('dari'));
         }
         if ($request->filled('sampai')) {
-            $query->whereDate('tanggal', '<=', $request->string('sampai'));
+            $query->whereDate('tanggal_mulai', '<=', $request->string('sampai'));
         }
+        if ($request->filled('dari_mulai')) {
+            $query->whereDate('tanggal_mulai', '>=', $request->string('dari_mulai'));
+        }
+        if ($request->filled('sampai_mulai')) {
+            $query->whereDate('tanggal_mulai', '<=', $request->string('sampai_mulai'));
+        }
+        if ($request->filled('dari_selesai')) {
+            $query->whereDate('tanggal_selesai', '>=', $request->string('dari_selesai'));
+        }
+        if ($request->filled('sampai_selesai')) {
+            $query->whereDate('tanggal_selesai', '<=', $request->string('sampai_selesai'));
+        }
+
         if ($request->filled('q')) {
             $query->where('nomor_produksi', 'ilike', '%' . $request->string('q') . '%');
         }
-        if ($request->filled('status')) {
+        if ($request->filled('status') && $request->string('status') !== 'all') {
             $query->where('status', $request->string('status'));
         }
 
@@ -54,5 +68,25 @@ class ProductionController extends Controller
     public function store(Request $request): JsonResponse
     {
         return $this->productionService->store($request);
+    }
+
+    public function update(string $production_uid, Request $request): JsonResponse
+    {
+        return $this->productionService->update($production_uid, $request);
+    }
+
+    public function finalize(string $production_uid, Request $request): JsonResponse
+    {
+        return $this->productionService->finalize($production_uid, $request);
+    }
+
+    public function destroy(string $production_uid): JsonResponse
+    {
+        return $this->productionService->destroy($production_uid);
+    }
+
+    public function void(string $production_uid, Request $request): JsonResponse
+    {
+        return $this->productionService->void($production_uid, $request);
     }
 }

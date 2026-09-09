@@ -23,10 +23,48 @@
                     "schema": {
                         "type": "string",
                         "format": "date"
-                    }
+                    },
+                    "description": "Alias filter dari tanggal mulai"
                 },
                 {
                     "name": "sampai",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "description": "Alias filter sampai tanggal mulai"
+                },
+                {
+                    "name": "dari_mulai",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "sampai_mulai",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "dari_selesai",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                {
+                    "name": "sampai_selesai",
                     "in": "query",
                     "required": false,
                     "schema": {
@@ -52,7 +90,8 @@
                         "enum": [
                             "draft",
                             "completed",
-                            "void"
+                            "void",
+                            "all"
                         ]
                     }
                 },
@@ -94,8 +133,8 @@
             "tags": [
                 "Production"
             ],
-            "summary": "Buat produksi harian (kurangi bahan baku, tambah barang jadi)",
-            "description": "Satu transaksi: validasi stok bahan baku, kurangi stok bahan (production_out), tambah stok barang jadi (production_in), hitung HPP + update harga jual/margin, dan posting jurnal GL. HPP satuan boleh di-override manual; jika kosong sistem menghitung rekomendasi berbobot harga beli lama.",
+            "summary": "Buat produksi baru (draft atau completed)",
+            "description": "Menyimpan catatan produksi. Jika status 'draft', stok belum berkurang/bertambah dan GL belum diposting. Jika status 'completed' atau finalize=true, stok bahan baku berkurang (production_out), stok barang jadi bertambah (production_in), HPP diupdate, dan jurnal GL diposting.",
             "security": [
                 {
                     "BearerAuth": []
@@ -172,6 +211,144 @@
                 },
                 "404": {
                     "$ref": "#/components/responses/NotFound"
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Production"
+            ],
+            "summary": "Update draft produksi",
+            "description": "Hanya diizinkan untuk produksi berstatus draft. Dapat langsung diselesaikan jika status diubah menjadi completed atau finalize=true.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ProductionCreate"
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Draft produksi berhasil diperbarui."
+                },
+                "422": {
+                    "description": "Validation error"
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Production"
+            ],
+            "summary": "Hapus draft produksi",
+            "description": "Hanya diizinkan untuk produksi yang berstatus draft.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Draft produksi berhasil dihapus."
+                },
+                "422": {
+                    "description": "Validation error"
+                }
+            }
+        }
+    },
+    "/api/v1/productions/{production_uid}/finalize": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "production_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "post": {
+            "tags": [
+                "Production"
+            ],
+            "summary": "Finalisasi draft produksi",
+            "description": "Memvalidasi ketersediaan stok bahan baku saat ini, memotong stok bahan, menambah stok barang jadi, menghitung HPP, dan memposting jurnal GL.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "tanggal_selesai": {
+                                    "type": "string",
+                                    "format": "date"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Produksi berhasil difinalisasi."
+                },
+                "422": {
+                    "description": "Validation error / Stok tidak cukup"
+                }
+            }
+        }
+    },
+    "/api/v1/productions/{production_uid}/void": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "production_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "post": {
+            "tags": [
+                "Production"
+            ],
+            "summary": "Batalkan (void) produksi yang sudah selesai",
+            "description": "Mengembalikan mutasi stok (tambah bahan baku, kurangi barang jadi) dan menghapus jurnal GL terkait.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Produksi berhasil dibatalkan."
+                },
+                "422": {
+                    "description": "Validation error"
                 }
             }
         }

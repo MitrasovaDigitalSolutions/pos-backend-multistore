@@ -3780,6 +3780,23 @@
                 "type": "string",
                 "format": "date"
             },
+            "tanggal_mulai": {
+                "type": "string",
+                "format": "date"
+            },
+            "tanggal_selesai": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+            },
+            "status": {
+                "type": "string",
+                "enum": [
+                    "draft",
+                    "completed"
+                ],
+                "default": "draft"
+            },
             "catatan": {
                 "type": "string",
                 "nullable": true
@@ -3948,6 +3965,16 @@
                 "example": "PRD-20260831-AB12"
             },
             "tanggal": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+            },
+            "tanggal_mulai": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+            },
+            "tanggal_selesai": {
                 "type": "string",
                 "format": "date",
                 "nullable": true
