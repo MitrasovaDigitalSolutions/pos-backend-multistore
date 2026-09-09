@@ -87,10 +87,11 @@ class ImportKonveksiDataCommand extends Command
             $catKain = Category::firstOrCreate(['nama' => 'Kain']);
             $catJahit = Category::firstOrCreate(['nama' => 'Perlengkapan Jahit']);
 
-            $cashAccount = CashAccount::firstOrCreate(
-                ['store_uid' => $store->uid, 'nama' => 'Kas Konveksi'],
-                ['tipe' => 'cash', 'deskripsi' => 'Kas Operasional Unit Konveksi', 'saldo' => 0, 'is_active' => true]
-            );
+            $cashAccount = CashAccount::where('store_uid', $store->uid)->where('tipe', 'cash')->first()
+                ?? CashAccount::firstOrCreate(
+                    ['store_uid' => $store->uid, 'tipe' => 'cash'],
+                    ['nama' => 'Kas Utama', 'deskripsi' => 'Kas Operasional Unit Konveksi', 'saldo' => 0, 'is_active' => true]
+                );
 
             // 4. Parse Master Products from Stock File
             $this->info('2. Parsing Master Data Produk dari Excel...');
