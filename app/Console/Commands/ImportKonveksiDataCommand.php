@@ -253,7 +253,7 @@ class ImportKonveksiDataCommand extends Command
                 continue;
             }
 
-            // 1. Pemasukan (Modal)
+            // 1. Pemasukan (Modal) -> 3-1100
             if ($pemasukan > 0) {
                 CashLedger::create([
                     'store_uid' => $store->uid,
@@ -268,17 +268,16 @@ class ImportKonveksiDataCommand extends Command
                 ]);
             }
 
-            // 2. Pengeluaran (Operasional / Belanja Bahan / Aset)
+            // 2. Pengeluaran (Belanja Bahan Baku, Aset, atau Beban Operasional)
             if ($pengeluaran > 0) {
-                // Check if this expense is an Asset (Mesin, Meja, Kursi)
                 $lowerUraian = strtolower($uraian);
                 $isAsset = str_contains($lowerUraian, 'obras jack') || str_contains($lowerUraian, 'meja galant') || str_contains($lowerUraian, 'kursi saporo');
 
-                $assetUid = null;
                 if ($isAsset) {
+                    // Asset -> Asset creation posts GL (Debet 1-2300 Inventaris, Kredit 1-1100 Kas)
                     $asset = Asset::where('nama', $uraian)->first();
                     if (!$asset) {
-                        $asset = Asset::create([
+                        Asset::create([
                             'store_uid' => $store->uid,
                             'nomor_aset' => 'AST-' . Carbon::parse($lastDate)->format('Ymd') . '-' . str_pad($assetSeq++, 4, '0', STR_PAD_LEFT),
                             'asset_category_uid' => $catInventaris->uid,
@@ -296,27 +295,33 @@ class ImportKonveksiDataCommand extends Command
                             'created_by' => $user->uid,
                         ]);
                     }
-                    $assetUid = $asset->uid;
-                }
+                } else {
+                    // Tentukan apakah belanja Bahan Baku (Persediaan 1-1400) atau Beban Operasional (5-3100)
+                    $isBahanBaku = str_contains($lowerUraian, 'kain') ||
+                                   str_contains($lowerUraian, 'rib') ||
+                                   str_contains($lowerUraian, 'benang') ||
+                                   str_contains($lowerUraian, 'pembulatan kain');
 
-                // Match specific kain & rib prices from cash sheet to update Product costs
-                foreach ($products as $name => $prod) {
-                    if ($prod->is_raw_material && !empty($name) && str_contains(strtolower($uraian), strtolower($name))) {
-                        $prod->update(['harga_beli' => $pengeluaran, 'harga_beli_avg' => $pengeluaran]);
-                        ProductStore::where('product_uid', $prod->uid)->where('store_uid', $store->uid)
-                            ->update(['harga_beli' => $pengeluaran, 'harga_beli_avg' => $pengeluaran]);
+                    $coaUid = $isBahanBaku
+                        ? ChartOfAccount::where('kode', '1-1400')->value('uid') // Persediaan Barang Dagangan/Bahan
+                        : ChartOfAccount::where('kode', '5-3100')->value('uid'); // Biaya Operasional
+
+                    // Match specific kain & rib prices from cash sheet to update Product costs
+                    foreach ($products as $name => $prod) {
+                        if ($prod->is_raw_material && !empty($name) && str_contains(strtolower($uraian), strtolower($name))) {
+                            $prod->update(['harga_beli' => $pengeluaran, 'harga_beli_avg' => $pengeluaran]);
+                            ProductStore::where('product_uid', $prod->uid)->where('store_uid', $store->uid)
+                                ->update(['harga_beli' => $pengeluaran, 'harga_beli_avg' => $pengeluaran]);
+                        }
                     }
-                }
 
-                // If asset, AssetObserver will post GL. If non-asset, create CashLedger with coa balancing.
-                if (!$isAsset) {
                     CashLedger::create([
                         'store_uid' => $store->uid,
                         'cash_account_uid' => $cashAccount->uid,
                         'amount' => -$pengeluaran,
                         'tipe' => 'out',
                         'kategori' => 'manual',
-                        'chart_of_account_uid' => ChartOfAccount::where('kode', '5-6300')->value('uid'),
+                        'chart_of_account_uid' => $coaUid,
                         'user_uid' => $user->uid,
                         'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
                         'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
@@ -333,8 +338,6 @@ class ImportKonveksiDataCommand extends Command
         $highestRow = $sheet->getHighestRow();
 
         // 1. Parse Barang Masuk (Col I - L)
-        $productionsByDate = [];
-
         for ($r = 7; $r <= $highestRow; $r++) {
             $tglVal = $sheet->getCell('I' . $r)->getValue();
             $nama = trim((string) $sheet->getCell('J' . $r)->getValue());
@@ -349,7 +352,6 @@ class ImportKonveksiDataCommand extends Command
             $product = $products[$nama] ?? null;
 
             if (!$product) {
-                // Try fuzzy lookup
                 foreach ($products as $pName => $pObj) {
                     if (strcasecmp($pName, $nama) === 0 || str_contains(strtolower($pName), strtolower($nama))) {
                         $product = $pObj;
@@ -382,26 +384,87 @@ class ImportKonveksiDataCommand extends Command
                     'created_at' => Carbon::parse($date)->setTime(11, 0),
                     'updated_at' => Carbon::parse($date)->setTime(11, 0),
                 ]);
-            } elseif (str_contains(strtolower($catatan), 'jadi')) {
-                // Group outputs for Production transactions
-                $productionsByDate[$date][] = [
-                    'product' => $product,
-                    'qty' => $qty,
-                    'catatan' => $catatan,
-                ];
             }
         }
 
-        // 2. Process Grouped Productions
-        $prodSeq = 1;
-        foreach ($productionsByDate as $date => $outputs) {
-            $totalQty = array_sum(array_column($outputs, 'qty'));
+        // 2. Transaksi Produksi Terstruktur per Kloter/Batch (Bukan per hari pecahan)
+        $batches = [
+            // Kloter 1: Kaos Hitam (30s & 24s) - Total 71 Pcs
+            [
+                'tanggal' => '2026-08-28',
+                'catatan' => 'Kloter Kaos Hitam (30s & 24s)',
+                'outputs' => [
+                    ['code' => 'A001', 'name' => 'Kaos 30s Hitam S', 'qty' => 36],
+                    ['code' => 'A002', 'name' => 'Kaos 30s Hitam M', 'qty' => 12],
+                    ['code' => 'A003', 'name' => 'Kaos 30s Hitam L', 'qty' => 12],
+                    ['code' => 'A004', 'name' => 'Kaos 30s Hitam XL', 'qty' => 12],
+                    ['code' => 'A013', 'name' => 'Kaos 24s Hitam M', 'qty' => 3],
+                    ['code' => 'A014', 'name' => 'Kaos 24s Hitam L', 'qty' => 20],
+                    ['code' => 'A015', 'name' => 'Kaos 24s Hitam XL', 'qty' => 10],
+                ],
+            ],
+            // Kloter 2: Kaos 20s Biru Navy - Total 30 Pcs
+            [
+                'tanggal' => '2026-08-29',
+                'catatan' => 'Kloter Kaos 20s Biru Navy',
+                'outputs' => [
+                    ['code' => 'A036', 'name' => 'Kaos 20s Biru Navy M', 'qty' => 7],
+                    ['code' => 'A037', 'name' => 'Kaos 20s Biru Navy L', 'qty' => 9],
+                    ['code' => 'A038', 'name' => 'Kaos 20s Biru Navy XL', 'qty' => 14],
+                ],
+            ],
+            // Kloter 3: Kaos 30s Biru Muda - Total 52 Pcs
+            [
+                'tanggal' => '2026-09-02',
+                'catatan' => 'Kloter Kaos 30s Biru Muda',
+                'outputs' => [
+                    ['code' => 'A008', 'name' => 'Kaos 30s Biru Muda S', 'qty' => 6],
+                    ['code' => 'A009', 'name' => 'Kaos 30s Biru Muda M', 'qty' => 12],
+                    ['code' => 'A010', 'name' => 'Kaos 30s Biru Muda L', 'qty' => 12],
+                    ['code' => 'A011', 'name' => 'Kaos 30s Biru Muda XL', 'qty' => 12],
+                    ['code' => 'A012', 'name' => 'Kaos 30S Biru Muda 2XL', 'qty' => 10],
+                ],
+            ],
+            // Kloter 4: Kaos 24s Donker (105 Pcs Kaos dengan Bahan 1 Roll Kain + 1 Kg Rib)
+            [
+                'tanggal' => '2026-09-07',
+                'catatan' => 'Kloter Kaos 24s Donker (1 Roll Kain 25.7kg + 1kg Rib)',
+                'materials' => [
+                    ['name' => 'Kain 1 Roll Donker 24s', 'qty' => 1, 'harga' => 2994050],
+                    ['name' => 'Rib 1kg 24s Dongker', 'qty' => 1, 'harga' => 124645],
+                ],
+                'outputs' => [
+                    ['code' => 'A016', 'name' => 'Kaos 24s Donker S', 'qty' => 12],
+                    ['code' => 'A017', 'name' => 'Kaos 24s Donker M', 'qty' => 30],
+                    ['code' => 'A018', 'name' => 'Kaos 24s Donker L', 'qty' => 27],
+                    ['code' => 'A019', 'name' => 'Kaos 24s Donker XL', 'qty' => 24],
+                    ['code' => 'A020', 'name' => 'Kaos 24s Donker 2XL', 'qty' => 12],
+                ],
+            ],
+            // Kloter 5: Kaos 24s Kopi 2XL - Total 12 Pcs
+            [
+                'tanggal' => '2026-09-07',
+                'catatan' => 'Kloter Kaos 24s Kopi 2XL',
+                'outputs' => [
+                    ['code' => 'A025', 'name' => 'Kaos 24s Kopi 2XL', 'qty' => 12],
+                ],
+            ],
+        ];
 
-            // Calculate total output HPP value as total production cost
-            $totalSubtotalHpp = 0;
+        $prodSeq = 1;
+        foreach ($batches as $b) {
+            $totalQty = (float) array_sum(array_column($b['outputs'], 'qty'));
+
+            // Prepare outputs
             $outRows = [];
-            foreach ($outputs as $out) {
-                $outProd = $out['product'];
+            $totalSubtotalHpp = 0;
+
+            foreach ($b['outputs'] as $out) {
+                $outProd = $products[$out['name']] ?? $products[$out['code']] ?? null;
+                if (!$outProd) {
+                    continue;
+                }
+
                 $hpp = $outProd->harga_beli;
                 $subtotalHpp = (int) round($out['qty'] * $hpp);
                 $totalSubtotalHpp += $subtotalHpp;
@@ -417,83 +480,93 @@ class ImportKonveksiDataCommand extends Command
                     'harga_jual_lama' => $outProd->harga_jual,
                     'harga_jual_baru' => $outProd->harga_jual,
                     'margin_baru' => 0,
-                    'created_at' => Carbon::parse($date)->setTime(15, 0),
-                    'updated_at' => Carbon::parse($date)->setTime(15, 0),
+                    'created_at' => Carbon::parse($b['tanggal'])->setTime(15, 0),
+                    'updated_at' => Carbon::parse($b['tanggal'])->setTime(15, 0),
                 ];
             }
 
-            // Check if this date used raw material (e.g. 9/7 Donker)
-            $materials = [];
-            $totalBiayaBahan = $totalSubtotalHpp;
-            if ($date === '2026-09-07' && isset($products['Kain 1 Roll Donker 24s']) && isset($products['Rib 1kg 24s Dongker'])) {
-                $kain = $products['Kain 1 Roll Donker 24s'];
-                $rib = $products['Rib 1kg 24s Dongker'];
-                $materials[] = ['product' => $kain, 'qty' => 1, 'harga' => $kain->harga_beli];
-                $materials[] = ['product' => $rib, 'qty' => 1, 'harga' => $rib->harga_beli];
+            // Prepare materials
+            $matRows = [];
+            $totalBiayaBahan = 0;
+
+            if (!empty($b['materials'])) {
+                foreach ($b['materials'] as $m) {
+                    $matProd = $products[$m['name']] ?? null;
+                    if (!$matProd) {
+                        continue;
+                    }
+                    $subtotal = (int) round($m['qty'] * $m['harga']);
+                    $totalBiayaBahan += $subtotal;
+
+                    $matRows[] = [
+                        'uid' => (string) Str::uuid(),
+                        'production_uid' => null,
+                        'product_uid' => $matProd->uid,
+                        'kuantitas' => $m['qty'],
+                        'harga_satuan' => $m['harga'],
+                        'subtotal' => $subtotal,
+                        'created_at' => Carbon::parse($b['tanggal'])->setTime(14, 0),
+                        'updated_at' => Carbon::parse($b['tanggal'])->setTime(14, 0),
+                    ];
+
+                    // Kurangi stok bahan
+                    $pivot = ProductStore::where('product_uid', $matProd->uid)->where('store_uid', $store->uid)->first();
+                    $stokSebelum = (float) $pivot->stok;
+                    $stokSesudah = $stokSebelum - $m['qty'];
+                    $pivot->update(['stok' => $stokSesudah]);
+                    $matProd->update(['stok' => $stokSesudah]);
+
+                    StockMovement::create([
+                        'store_uid' => $store->uid,
+                        'product_uid' => $matProd->uid,
+                        'tipe' => 'production_out',
+                        'kuantitas' => -$m['qty'],
+                        'stok_sebelum' => $stokSebelum,
+                        'stok_sesudah' => $stokSesudah,
+                        'alasan' => 'Pemakaian bahan baku ' . $b['catatan'],
+                        'user_uid' => $user->uid,
+                        'created_at' => Carbon::parse($b['tanggal'])->setTime(14, 0),
+                        'updated_at' => Carbon::parse($b['tanggal'])->setTime(14, 0),
+                    ]);
+                }
+            } else {
+                $totalBiayaBahan = $totalSubtotalHpp;
             }
 
+            // Create Production Header
             $production = Production::create([
                 'store_uid' => $store->uid,
-                'nomor_produksi' => 'PRD-' . Carbon::parse($date)->format('Ymd') . '-' . str_pad($prodSeq++, 4, '0', STR_PAD_LEFT),
-                'tanggal' => $date,
+                'nomor_produksi' => 'PRD-' . Carbon::parse($b['tanggal'])->format('Ymd') . '-' . str_pad($prodSeq++, 4, '0', STR_PAD_LEFT),
+                'tanggal' => $b['tanggal'],
                 'total_biaya_bahan' => $totalBiayaBahan,
                 'total_qty_output' => $totalQty,
-                'catatan' => "Produksi Kaos Jadi {$date}",
+                'catatan' => $b['catatan'],
                 'status' => 'completed',
                 'created_by_user' => $user->uid,
-                'created_at' => Carbon::parse($date)->setTime(14, 0),
-                'updated_at' => Carbon::parse($date)->setTime(14, 0),
+                'created_at' => Carbon::parse($b['tanggal'])->setTime(14, 0),
+                'updated_at' => Carbon::parse($b['tanggal'])->setTime(14, 0),
             ]);
 
-            // Deduct Raw Materials if any
-            $matRows = [];
-            foreach ($materials as $m) {
-                $matProd = $m['product'];
-                $subtotal = $m['qty'] * $m['harga'];
-                $pivot = ProductStore::where('product_uid', $matProd->uid)->where('store_uid', $store->uid)->first();
-                $stokSebelum = (float) $pivot->stok;
-                $stokSesudah = $stokSebelum - $m['qty'];
-                $pivot->update(['stok' => $stokSesudah]);
-                $matProd->update(['stok' => $stokSesudah]);
-
-                $matRows[] = [
-                    'uid' => (string) Str::uuid(),
-                    'production_uid' => $production->uid,
-                    'product_uid' => $matProd->uid,
-                    'kuantitas' => $m['qty'],
-                    'harga_satuan' => $m['harga'],
-                    'subtotal' => $subtotal,
-                    'created_at' => Carbon::parse($date)->setTime(14, 0),
-                    'updated_at' => Carbon::parse($date)->setTime(14, 0),
-                ];
-
-                StockMovement::create([
-                    'store_uid' => $store->uid,
-                    'product_uid' => $matProd->uid,
-                    'tipe' => 'production_out',
-                    'kuantitas' => -$m['qty'],
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $stokSesudah,
-                    'alasan' => 'Pemakaian bahan baku ' . $production->nomor_produksi,
-                    'user_uid' => $user->uid,
-                    'created_at' => Carbon::parse($date)->setTime(14, 0),
-                    'updated_at' => Carbon::parse($date)->setTime(14, 0),
-                ]);
-            }
-
             if (!empty($matRows)) {
+                foreach ($matRows as &$mr) {
+                    $mr['production_uid'] = $production->uid;
+                }
+                unset($mr);
                 $production->materials()->createMany($matRows);
             }
 
-            // Output Kaos
-            foreach ($outRows as &$r) {
-                $r['production_uid'] = $production->uid;
+            foreach ($outRows as &$or) {
+                $or['production_uid'] = $production->uid;
             }
-            unset($r);
+            unset($or);
             $production->outputs()->createMany($outRows);
 
-            foreach ($outputs as $out) {
-                $outProd = $out['product'];
+            // Tambah stok output Kaos
+            foreach ($b['outputs'] as $out) {
+                $outProd = $products[$out['name']] ?? $products[$out['code']] ?? null;
+                if (!$outProd) {
+                    continue;
+                }
                 $hpp = $outProd->harga_beli;
 
                 $pivot = ProductStore::where('product_uid', $outProd->uid)->where('store_uid', $store->uid)->first();
@@ -513,8 +586,8 @@ class ImportKonveksiDataCommand extends Command
                     'referensi_tipe' => 'production',
                     'alasan' => 'Hasil produksi ' . $production->nomor_produksi,
                     'user_uid' => $user->uid,
-                    'created_at' => Carbon::parse($date)->setTime(15, 0),
-                    'updated_at' => Carbon::parse($date)->setTime(15, 0),
+                    'created_at' => Carbon::parse($b['tanggal'])->setTime(15, 0),
+                    'updated_at' => Carbon::parse($b['tanggal'])->setTime(15, 0),
                 ]);
             }
         }
