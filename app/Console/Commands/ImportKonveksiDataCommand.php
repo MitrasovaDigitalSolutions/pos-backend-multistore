@@ -268,7 +268,7 @@ class ImportKonveksiDataCommand extends Command
                 ]);
             }
 
-            // 2. Pengeluaran (Belanja Bahan Baku, Aset, atau Beban Operasional)
+            // 2. Pengeluaran (Belanja Bahan Baku, Aset, atau Perlengkapan Operasional)
             if ($pengeluaran > 0) {
                 $lowerUraian = strtolower($uraian);
                 $isAsset = str_contains($lowerUraian, 'obras jack') || str_contains($lowerUraian, 'meja galant') || str_contains($lowerUraian, 'kursi saporo');
@@ -296,15 +296,9 @@ class ImportKonveksiDataCommand extends Command
                         ]);
                     }
                 } else {
-                    // Tentukan apakah belanja Bahan Baku (Persediaan 1-1400) atau Beban Operasional (5-3100)
-                    $isBahanBaku = str_contains($lowerUraian, 'kain') ||
-                                   str_contains($lowerUraian, 'rib') ||
-                                   str_contains($lowerUraian, 'benang') ||
-                                   str_contains($lowerUraian, 'pembulatan kain');
-
-                    $coaUid = $isBahanBaku
-                        ? ChartOfAccount::where('kode', '1-1400')->value('uid') // Persediaan Barang Dagangan/Bahan
-                        : ChartOfAccount::where('kode', '5-3100')->value('uid'); // Biaya Operasional
+                    // Belanja Bahan Baku (Kain, Rib, Benang, Packaging, Alat) -> Masuk ke Aset Persediaan (1-1400)
+                    // Tidak masuk ke Akun Beban (5-xxxx) agar tidak memotong SHU sebelum barang terjual.
+                    $coaUid = ChartOfAccount::where('kode', '1-1400')->value('uid');
 
                     // Match specific kain & rib prices from cash sheet to update Product costs
                     foreach ($products as $name => $prod) {
