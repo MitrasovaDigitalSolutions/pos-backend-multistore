@@ -255,44 +255,30 @@ class ImportKonveksiDataCommand extends Command
 
             // 1. Pemasukan (Modal)
             if ($pemasukan > 0) {
-                CashLedger::withoutEvents(function () use ($store, $cashAccount, $user, $pemasukan, $uraian, $lastDate) {
-                    CashLedger::create([
-                        'store_uid' => $store->uid,
-                        'cash_account_uid' => $cashAccount->uid,
-                        'amount' => $pemasukan,
-                        'tipe' => 'in',
-                        'kategori' => 'modal',
-                        'chart_of_account_uid' => ChartOfAccount::where('kode', '3-1100')->value('uid'),
-                        'user_uid' => $user->uid,
-                        'created_at' => Carbon::parse($lastDate)->setTime(9, 0),
-                        'updated_at' => Carbon::parse($lastDate)->setTime(9, 0),
-                    ]);
-                });
-                $cashAccount->increment('saldo', $pemasukan);
+                CashLedger::create([
+                    'store_uid' => $store->uid,
+                    'cash_account_uid' => $cashAccount->uid,
+                    'amount' => $pemasukan,
+                    'tipe' => 'in',
+                    'kategori' => 'manual',
+                    'chart_of_account_uid' => ChartOfAccount::where('kode', '3-1100')->value('uid'),
+                    'user_uid' => $user->uid,
+                    'created_at' => Carbon::parse($lastDate)->setTime(9, 0),
+                    'updated_at' => Carbon::parse($lastDate)->setTime(9, 0),
+                ]);
             }
 
             // 2. Pengeluaran (Operasional / Belanja Bahan / Aset)
             if ($pengeluaran > 0) {
-                CashLedger::withoutEvents(function () use ($store, $cashAccount, $user, $pengeluaran, $uraian, $lastDate) {
-                    CashLedger::create([
-                        'store_uid' => $store->uid,
-                        'cash_account_uid' => $cashAccount->uid,
-                        'amount' => -$pengeluaran,
-                        'tipe' => 'out',
-                        'kategori' => 'operasional',
-                        'chart_of_account_uid' => ChartOfAccount::where('kode', '5-6300')->value('uid'),
-                        'user_uid' => $user->uid,
-                        'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
-                        'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
-                    ]);
-                });
-                $cashAccount->decrement('saldo', $pengeluaran);
-
                 // Check if this expense is an Asset (Mesin, Meja, Kursi)
                 $lowerUraian = strtolower($uraian);
-                if (str_contains($lowerUraian, 'obras jack') || str_contains($lowerUraian, 'meja galant') || str_contains($lowerUraian, 'kursi saporo')) {
-                    if (!Asset::where('nama', $uraian)->exists()) {
-                        Asset::create([
+                $isAsset = str_contains($lowerUraian, 'obras jack') || str_contains($lowerUraian, 'meja galant') || str_contains($lowerUraian, 'kursi saporo');
+
+                $assetUid = null;
+                if ($isAsset) {
+                    $asset = Asset::where('nama', $uraian)->first();
+                    if (!$asset) {
+                        $asset = Asset::create([
                             'store_uid' => $store->uid,
                             'nomor_aset' => 'AST-' . Carbon::parse($lastDate)->format('Ymd') . '-' . str_pad($assetSeq++, 4, '0', STR_PAD_LEFT),
                             'asset_category_uid' => $catInventaris->uid,
@@ -310,6 +296,7 @@ class ImportKonveksiDataCommand extends Command
                             'created_by' => $user->uid,
                         ]);
                     }
+                    $assetUid = $asset->uid;
                 }
 
                 // Match specific kain & rib prices from cash sheet to update Product costs
@@ -319,6 +306,21 @@ class ImportKonveksiDataCommand extends Command
                         ProductStore::where('product_uid', $prod->uid)->where('store_uid', $store->uid)
                             ->update(['harga_beli' => $pengeluaran, 'harga_beli_avg' => $pengeluaran]);
                     }
+                }
+
+                // If asset, AssetObserver will post GL. If non-asset, create CashLedger with coa balancing.
+                if (!$isAsset) {
+                    CashLedger::create([
+                        'store_uid' => $store->uid,
+                        'cash_account_uid' => $cashAccount->uid,
+                        'amount' => -$pengeluaran,
+                        'tipe' => 'out',
+                        'kategori' => 'manual',
+                        'chart_of_account_uid' => ChartOfAccount::where('kode', '5-6300')->value('uid'),
+                        'user_uid' => $user->uid,
+                        'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                        'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                    ]);
                 }
             }
         }
@@ -420,13 +422,24 @@ class ImportKonveksiDataCommand extends Command
             ]);
 
             // Deduct Raw Materials if any
+            $matRows = [];
             foreach ($materials as $m) {
                 $matProd = $m['product'];
+                $subtotal = $m['qty'] * $m['harga'];
                 $pivot = ProductStore::where('product_uid', $matProd->uid)->where('store_uid', $store->uid)->first();
                 $stokSebelum = (float) $pivot->stok;
                 $stokSesudah = $stokSebelum - $m['qty'];
                 $pivot->update(['stok' => $stokSesudah]);
                 $matProd->update(['stok' => $stokSesudah]);
+
+                $matRows[] = [
+                    'uid' => (string) Str::uuid(),
+                    'production_uid' => $production->uid,
+                    'product_uid' => $matProd->uid,
+                    'kuantitas' => $m['qty'],
+                    'harga_satuan' => $m['harga'],
+                    'subtotal' => $subtotal,
+                ];
 
                 StockMovement::create([
                     'store_uid' => $store->uid,
@@ -442,7 +455,12 @@ class ImportKonveksiDataCommand extends Command
                 ]);
             }
 
+            if (!empty($matRows)) {
+                $production->materials()->createMany($matRows);
+            }
+
             // Output Kaos
+            $outRows = [];
             foreach ($outputs as $out) {
                 $outProd = $out['product'];
                 $hpp = $outProd->harga_beli;
@@ -452,6 +470,19 @@ class ImportKonveksiDataCommand extends Command
                 $stokSesudah = $stokSebelum + $out['qty'];
                 $pivot->update(['stok' => $stokSesudah, 'harga_beli' => $hpp, 'harga_beli_avg' => $hpp]);
                 $outProd->update(['stok' => $stokSesudah, 'harga_beli' => $hpp, 'harga_beli_avg' => $hpp]);
+
+                $outRows[] = [
+                    'uid' => (string) Str::uuid(),
+                    'production_uid' => $production->uid,
+                    'product_uid' => $outProd->uid,
+                    'kuantitas' => $out['qty'],
+                    'hpp_satuan' => $hpp,
+                    'subtotal_hpp' => (int) round($out['qty'] * $hpp),
+                    'update_harga_jual' => false,
+                    'harga_jual_lama' => $outProd->harga_jual,
+                    'harga_jual_baru' => $outProd->harga_jual,
+                    'margin_baru' => 0,
+                ];
 
                 StockMovement::create([
                     'store_uid' => $store->uid,
@@ -467,6 +498,10 @@ class ImportKonveksiDataCommand extends Command
                     'created_at' => Carbon::parse($date)->setTime(15, 0),
                     'updated_at' => Carbon::parse($date)->setTime(15, 0),
                 ]);
+            }
+
+            if (!empty($outRows)) {
+                $production->outputs()->createMany($outRows);
             }
         }
 
