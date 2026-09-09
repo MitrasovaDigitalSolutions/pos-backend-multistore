@@ -366,7 +366,7 @@ class ProductController extends Controller
             $query->whereDoesntHave('productStores', fn ($q) => $q->where('store_uid', $storeUid));
         }
 
-        if (! $request->boolean('include_archived')) {
+        if (! $request->boolean('include_archived') && $request->input('status') !== 'archived') {
             $query->where('status', '!=', 'archived');
         }
 
@@ -375,6 +375,9 @@ class ProductController extends Controller
         }
         if ($request->has('is_jasa')) {
             $query->where('is_jasa', $request->boolean('is_jasa'));
+        }
+        if ($request->has('is_raw_material')) {
+            $query->where('is_raw_material', $request->boolean('is_raw_material'));
         }
         if ($request->filled('brand_uid')) {
             $query->where('brand_uid', $request->input('brand_uid'));
