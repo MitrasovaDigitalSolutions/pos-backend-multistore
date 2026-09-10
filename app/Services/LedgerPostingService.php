@@ -651,18 +651,22 @@ class LedgerPostingService
             $this->addLine($lines, $coaAp, $date, 0, $totalBiayaTambahan, 'production', $production->uid, $prefix . 'Hutang biaya produksi / upah', $mappingAp);
         }
 
-        // 4. Balance check: if there is any minor rounding difference, balance against inventory
+        // 4. Balance check: if there is any minor rounding difference, balance against dedicated rounding CoAs
         $totalDebit = array_sum(array_column($lines, 'debit'));
         $totalCredit = array_sum(array_column($lines, 'credit'));
         $diff = $totalDebit - $totalCredit;
 
         if (abs($diff) > 0) {
             if ($diff > 0) {
-                // credit adjustment
-                $this->addLine($lines, $coaInventory, $date, 0, $diff, 'production', $production->uid, $prefix . 'Penyesuaian nilai pembulatan HPP', $mappingInvUid);
+                // Debit (Barang Jadi) > Credit (Bahan + Biaya) -> Credit Pendapatan Selisih Pembulatan Produksi
+                $coaRoundingGain = $this->coaUidForSlot('production', 'production_rounding_gain', '4-2400', $production->store_uid);
+                $mappingGainUid = $this->mappingUidForSlot('production', 'production_rounding_gain', $production->store_uid);
+                $this->addLine($lines, $coaRoundingGain, $date, 0, $diff, 'production', $production->uid, $prefix . 'Pendapatan selisih pembulatan produksi', $mappingGainUid);
             } else {
-                // debit adjustment
-                $this->addLine($lines, $coaInventory, $date, -$diff, 0, 'production', $production->uid, $prefix . 'Penyesuaian nilai pembulatan HPP', $mappingInvUid);
+                // Debit (Barang Jadi) < Credit (Bahan + Biaya) -> Debit Beban Selisih Pembulatan Produksi
+                $coaRoundingLoss = $this->coaUidForSlot('production', 'production_rounding_loss', '5-6400', $production->store_uid);
+                $mappingLossUid = $this->mappingUidForSlot('production', 'production_rounding_loss', $production->store_uid);
+                $this->addLine($lines, $coaRoundingLoss, $date, -$diff, 0, 'production', $production->uid, $prefix . 'Beban selisih pembulatan produksi', $mappingLossUid);
             }
         }
 

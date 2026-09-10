@@ -67,6 +67,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '4-2100', 'nama' => 'Pendapatan Lain-lain', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-2000'],
             ['kode' => '4-2200', 'nama' => 'Pendapatan Selisih Persediaan', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-2000'],
             ['kode' => '4-2300', 'nama' => 'Pendapatan Selisih Kas', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-2000'],
+            ['kode' => '4-2400', 'nama' => 'Pendapatan Selisih Pembulatan Produksi', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-2000'],
 
             // BEBAN (5-xxxx)
             ['kode' => '5-0000', 'nama' => 'Beban', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => null],
@@ -99,6 +100,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '5-6100', 'nama' => 'Biaya Kekurangan Kas', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
             ['kode' => '5-6200', 'nama' => 'Biaya Diskon / Retur', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
             ['kode' => '5-6300', 'nama' => 'Biaya Lain-lain', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
+            ['kode' => '5-6400', 'nama' => 'Beban Selisih Pembulatan Produksi', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
         ];
 
         // 1. Create/update all accounts
