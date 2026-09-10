@@ -171,8 +171,13 @@ class ProductionService
             }
             unset($r);
 
+            $dbOutputRows = array_map(function ($row) {
+                unset($row['product_nama'], $row['satuan'], $row['recommended_hpp_satuan']);
+                return $row;
+            }, $prepared['output_rows']);
+
             $production->materials()->insert($prepared['material_rows']);
-            $production->outputs()->insert($prepared['output_rows']);
+            $production->outputs()->insert($dbOutputRows);
             if (! empty($prepared['additional_cost_rows'])) {
                 $production->additionalCosts()->insert($prepared['additional_cost_rows']);
             }
@@ -262,8 +267,13 @@ class ProductionService
             }
             unset($r);
 
+            $dbOutputRows = array_map(function ($row) {
+                unset($row['product_nama'], $row['satuan'], $row['recommended_hpp_satuan']);
+                return $row;
+            }, $prepared['output_rows']);
+
             $production->materials()->insert($prepared['material_rows']);
-            $production->outputs()->insert($prepared['output_rows']);
+            $production->outputs()->insert($dbOutputRows);
             if (! empty($prepared['additional_cost_rows'])) {
                 $production->additionalCosts()->insert($prepared['additional_cost_rows']);
             }
@@ -691,9 +701,11 @@ class ProductionService
                 $recommendedHpp = 0;
             }
 
-            // User override if provided in payload
-            $hpp = isset($item['hpp_satuan']) && $item['hpp_satuan'] !== null && $item['hpp_satuan'] !== ''
-                ? (int) $item['hpp_satuan']
+            // User override if provided in payload (and > 0 unless finalized with custom override)
+            // If calculatePreview (isPreview = true) or hpp_satuan is null/0, always use $recommendedHpp
+            $rawHppInput = $item['hpp_satuan'] ?? null;
+            $hpp = ($rawHppInput !== null && $rawHppInput !== '' && (int) $rawHppInput > 0)
+                ? (int) $rawHppInput
                 : $recommendedHpp;
 
             $subtotalHpp = (int) round($kuantitas * $hpp);
@@ -702,7 +714,10 @@ class ProductionService
                 'uid' => (string) Str::uuid(),
                 'production_uid' => null,
                 'product_uid' => $product->uid,
+                'product_nama' => $product->nama,
+                'satuan' => $product->satuan ?? $product->unit?->simbol ?? 'Pcs',
                 'kuantitas' => $kuantitas,
+                'recommended_hpp_satuan' => $recommendedHpp,
                 'hpp_satuan' => $hpp,
                 'subtotal_hpp' => $subtotalHpp,
                 'update_harga_jual' => $item['update_harga_jual'] ?? false,

@@ -163,7 +163,7 @@ class ProductionHybridCostingTest extends TestCase
         $bomRes->assertJsonPath('data.materials.0.satuan', 'Kg');
         $bomRes->assertJsonPath('data.materials.0.stok_cukup', true);
 
-        // Test calculate-preview
+        // Test calculate-preview (with hpp_satuan = 0 default from frontend form state)
         $prevRes = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions/calculate-preview', [
@@ -175,7 +175,7 @@ class ProductionHybridCostingTest extends TestCase
                     ['nama_biaya' => 'Ongkos Jahit 50 pcs', 'nominal' => 500000],
                 ],
                 'outputs' => [
-                    ['product_uid' => $kaosM->uid, 'kuantitas' => 50],
+                    ['product_uid' => $kaosM->uid, 'kuantitas' => 50, 'hpp_satuan' => 0],
                 ],
             ]);
 
@@ -183,6 +183,7 @@ class ProductionHybridCostingTest extends TestCase
         // Total cost = 1.150.000 (bahan) + 500.000 (jahit) = 1.650.000 / 50 pcs = 33.000 / pcs
         $prevRes->assertJsonPath('data.total_biaya_bersih', 1650000);
         $prevRes->assertJsonPath('data.outputs.0.hpp_satuan', 33000);
+        $prevRes->assertJsonPath('data.outputs.0.recommended_hpp_satuan', 33000);
     }
 
     public function test_actual_hybrid_multi_size_kaos_allocation(): void
