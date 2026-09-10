@@ -4007,6 +4007,23 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "tanggal_mulai": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "tanggal_selesai": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "draft",
+                            "completed"
+                        ],
+                        "default": "draft"
+                    },
                     "catatan": {
                         "type": "string",
                         "nullable": true
@@ -4175,6 +4192,16 @@
                         "example": "PRD-20260831-AB12"
                     },
                     "tanggal": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "tanggal_mulai": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "tanggal_selesai": {
                         "type": "string",
                         "format": "date",
                         "nullable": true
@@ -6358,6 +6385,207 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFound"
+                    }
+                }
+            }
+        },
+        "/api/v1/bom-component-types": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Master BOM Component Types"
+                ],
+                "summary": "List tipe komponen BOM",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kategori_bisnis",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "is_main_driver",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "all",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar tipe komponen BOM."
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Master BOM Component Types"
+                ],
+                "summary": "Tambah tipe komponen BOM baru",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "kode",
+                                    "nama"
+                                ],
+                                "properties": {
+                                    "kode": {
+                                        "type": "string",
+                                        "example": "kain_utama"
+                                    },
+                                    "nama": {
+                                        "type": "string",
+                                        "example": "Bahan Baku Utama / Kain Pola"
+                                    },
+                                    "kategori_bisnis": {
+                                        "type": "string",
+                                        "default": "general"
+                                    },
+                                    "is_main_driver": {
+                                        "type": "boolean",
+                                        "default": false
+                                    },
+                                    "deskripsi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Tipe komponen berhasil dibuat."
+                    }
+                }
+            }
+        },
+        "/api/v1/bom-component-types/{component_type_uid}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "component_type_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Master BOM Component Types"
+                ],
+                "summary": "Detail tipe komponen BOM",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail tipe komponen BOM."
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Master BOM Component Types"
+                ],
+                "summary": "Update tipe komponen BOM",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "kode": {
+                                        "type": "string"
+                                    },
+                                    "nama": {
+                                        "type": "string"
+                                    },
+                                    "kategori_bisnis": {
+                                        "type": "string"
+                                    },
+                                    "is_main_driver": {
+                                        "type": "boolean"
+                                    },
+                                    "deskripsi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Tipe komponen berhasil diperbarui."
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Master BOM Component Types"
+                ],
+                "summary": "Hapus tipe komponen BOM",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tipe komponen berhasil dihapus."
                     }
                 }
             }
@@ -12708,6 +12936,203 @@
                 }
             }
         },
+        "/api/v1/products/{product_uid}/boms": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Master BOM Product"
+                ],
+                "summary": "Lihat resep BOM suatu produk",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar BOM produk berhasil dimuat."
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Master BOM Product"
+                ],
+                "summary": "Simpan / Replace daftar BOM suatu produk",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "boms"
+                                ],
+                                "properties": {
+                                    "boms": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "material_product_uid",
+                                                "kuantitas_standar"
+                                            ],
+                                            "properties": {
+                                                "material_product_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "component_type_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "nullable": true
+                                                },
+                                                "kuantitas_standar": {
+                                                    "type": "number",
+                                                    "example": 0.22
+                                                },
+                                                "tipe_komponen": {
+                                                    "type": "string",
+                                                    "example": "kain_utama"
+                                                },
+                                                "toleransi_waste_pct": {
+                                                    "type": "number",
+                                                    "default": 0
+                                                },
+                                                "catatan": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "BOM berhasil disimpan."
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/boms/copy": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Master BOM Product"
+                ],
+                "summary": "Salin BOM dari produk lain dengan rasio skala",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "source_product_uid"
+                                ],
+                                "properties": {
+                                    "source_product_uid": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "ratio": {
+                                        "type": "number",
+                                        "default": 1,
+                                        "example": 1.1
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "BOM berhasil disalin."
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/boms/{bom_uid}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "product_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                {
+                    "name": "bom_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "delete": {
+                "tags": [
+                    "Master BOM Product"
+                ],
+                "summary": "Hapus baris BOM produk",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Item BOM berhasil dihapus."
+                    }
+                }
+            }
+        },
         "/api/v1/productions": {
             "parameters": [
                 {
@@ -12732,10 +13157,48 @@
                         "schema": {
                             "type": "string",
                             "format": "date"
-                        }
+                        },
+                        "description": "Alias filter dari tanggal mulai"
                     },
                     {
                         "name": "sampai",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Alias filter sampai tanggal mulai"
+                    },
+                    {
+                        "name": "dari_mulai",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "sampai_mulai",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "dari_selesai",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "sampai_selesai",
                         "in": "query",
                         "required": false,
                         "schema": {
@@ -12761,7 +13224,8 @@
                             "enum": [
                                 "draft",
                                 "completed",
-                                "void"
+                                "void",
+                                "all"
                             ]
                         }
                     },
@@ -12777,25 +13241,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Daftar riwayat produksi",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Production"
-                                            }
-                                        },
-                                        "meta": {
-                                            "$ref": "#/components/schemas/PaginationMeta"
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        "description": "Daftar produksi."
                     }
                 }
             },
@@ -12803,8 +13249,7 @@
                 "tags": [
                     "Production"
                 ],
-                "summary": "Buat produksi harian (kurangi bahan baku, tambah barang jadi)",
-                "description": "Satu transaksi: validasi stok bahan baku, kurangi stok bahan (production_out), tambah stok barang jadi (production_in), hitung HPP + update harga jual/margin, dan posting jurnal GL. HPP satuan boleh di-override manual; jika kosong sistem menghitung rekomendasi berbobot harga beli lama.",
+                "summary": "Buat transaksi produksi baru (draft atau selesai)",
                 "security": [
                     {
                         "BearerAuth": []
@@ -12815,17 +13260,226 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProductionCreate"
+                                "type": "object",
+                                "required": [
+                                    "materials",
+                                    "outputs"
+                                ],
+                                "properties": {
+                                    "tanggal_mulai": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "tanggal_selesai": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "draft",
+                                            "completed"
+                                        ],
+                                        "default": "draft"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "materials": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "product_uid",
+                                                "kuantitas"
+                                            ],
+                                            "properties": {
+                                                "product_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "kuantitas": {
+                                                    "type": "number",
+                                                    "example": 20
+                                                },
+                                                "harga_satuan": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "additional_costs": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "nama_biaya",
+                                                "nominal"
+                                            ],
+                                            "properties": {
+                                                "nama_biaya": {
+                                                    "type": "string",
+                                                    "example": "Ongkos Jahit Makloon"
+                                                },
+                                                "nominal": {
+                                                    "type": "integer",
+                                                    "example": 1000000
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "outputs": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "product_uid",
+                                                "kuantitas"
+                                            ],
+                                            "properties": {
+                                                "product_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "kuantitas": {
+                                                    "type": "number",
+                                                    "example": 50
+                                                },
+                                                "hpp_satuan": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                },
+                                                "update_harga_jual": {
+                                                    "type": "boolean",
+                                                    "default": false
+                                                },
+                                                "harga_jual_baru": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                },
+                                                "margin_baru": {
+                                                    "type": "number",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 },
                 "responses": {
                     "201": {
-                        "description": "Created"
-                    },
-                    "422": {
-                        "description": "Validation error"
+                        "description": "Produksi berhasil dibuat."
+                    }
+                }
+            }
+        },
+        "/api/v1/productions/calculate-bom": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Production"
+                ],
+                "summary": "Kalkulasi otomatis kebutuhan bahan baku berdasarkan target barang jadi & BOM",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "outputs"
+                                ],
+                                "properties": {
+                                    "outputs": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "product_uid",
+                                                "kuantitas"
+                                            ],
+                                            "properties": {
+                                                "product_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "kuantitas": {
+                                                    "type": "number"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Kalkulasi kebutuhan bahan baku berhasil."
+                    }
+                }
+            }
+        },
+        "/api/v1/productions/calculate-preview": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Production"
+                ],
+                "summary": "Simulasi / Live preview alokasi HPP Actual Hybrid sebelum disimpan",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "materials",
+                                    "outputs"
+                                ],
+                                "properties": {
+                                    "materials": {
+                                        "type": "array"
+                                    },
+                                    "additional_costs": {
+                                        "type": "array"
+                                    },
+                                    "outputs": {
+                                        "type": "array"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Simulasi alokasi HPP berhasil."
                     }
                 }
             }
@@ -12857,30 +13511,103 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Detail produksi",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "status": {
-                                            "type": "string",
-                                            "example": "success"
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Detail produksi berhasil dimuat."
-                                        },
-                                        "data": {
-                                            "$ref": "#/components/schemas/Production"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/NotFound"
+                        "description": "Detail produksi."
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Production"
+                ],
+                "summary": "Update draft produksi",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Draft produksi berhasil diperbarui."
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Production"
+                ],
+                "summary": "Hapus draft produksi",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Draft produksi berhasil dihapus."
+                    }
+                }
+            }
+        },
+        "/api/v1/productions/{production_uid}/finalize": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "production_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Production"
+                ],
+                "summary": "Finalisasi draft produksi (mutasi stok & post GL)",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Produksi berhasil difinalisasi."
+                    }
+                }
+            }
+        },
+        "/api/v1/productions/{production_uid}/void": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "production_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Production"
+                ],
+                "summary": "Batalkan (void) produksi yang sudah selesai",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Produksi berhasil dibatalkan."
                     }
                 }
             }
@@ -21875,6 +22602,218 @@
                         "BearerAuth": []
                     }
                 ]
+            }
+        },
+        "/api/v1/units": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Master Units"
+                ],
+                "summary": "List satuan produk",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Cari nama atau simbol satuan"
+                    },
+                    {
+                        "name": "tipe",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "kuantitas",
+                                "berat",
+                                "panjang",
+                                "volume",
+                                "luas",
+                                "lainnya"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "all",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Ambil semua tanpa pagination untuk dropdown"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar satuan berhasil dimuat."
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Master Units"
+                ],
+                "summary": "Tambah satuan baru",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "nama",
+                                    "simbol"
+                                ],
+                                "properties": {
+                                    "nama": {
+                                        "type": "string",
+                                        "example": "Kilogram"
+                                    },
+                                    "simbol": {
+                                        "type": "string",
+                                        "example": "Kg"
+                                    },
+                                    "tipe": {
+                                        "type": "string",
+                                        "enum": [
+                                            "kuantitas",
+                                            "berat",
+                                            "panjang",
+                                            "volume",
+                                            "luas",
+                                            "lainnya"
+                                        ],
+                                        "default": "kuantitas"
+                                    },
+                                    "deskripsi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Satuan berhasil dibuat."
+                    }
+                }
+            }
+        },
+        "/api/v1/units/{unit_uid}": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "name": "unit_uid",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Master Units"
+                ],
+                "summary": "Detail satuan",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail satuan."
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Master Units"
+                ],
+                "summary": "Update satuan",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nama": {
+                                        "type": "string"
+                                    },
+                                    "simbol": {
+                                        "type": "string"
+                                    },
+                                    "tipe": {
+                                        "type": "string",
+                                        "enum": [
+                                            "kuantitas",
+                                            "berat",
+                                            "panjang",
+                                            "volume",
+                                            "luas",
+                                            "lainnya"
+                                        ]
+                                    },
+                                    "deskripsi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Satuan berhasil diperbarui."
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Master Units"
+                ],
+                "summary": "Hapus satuan",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Satuan berhasil dihapus."
+                    }
+                }
             }
         }
     }

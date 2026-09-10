@@ -1,0 +1,199 @@
+{
+    "/api/v1/products/{product_uid}/boms": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "get": {
+            "tags": [
+                "Master BOM Product"
+            ],
+            "summary": "Lihat resep BOM suatu produk",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar BOM produk berhasil dimuat."
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Master BOM Product"
+            ],
+            "summary": "Simpan / Replace daftar BOM suatu produk",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "boms"
+                            ],
+                            "properties": {
+                                "boms": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "material_product_uid",
+                                            "kuantitas_standar"
+                                        ],
+                                        "properties": {
+                                            "material_product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "component_type_uid": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "nullable": true
+                                            },
+                                            "kuantitas_standar": {
+                                                "type": "number",
+                                                "example": 0.22
+                                            },
+                                            "tipe_komponen": {
+                                                "type": "string",
+                                                "example": "kain_utama"
+                                            },
+                                            "toleransi_waste_pct": {
+                                                "type": "number",
+                                                "default": 0
+                                            },
+                                            "catatan": {
+                                                "type": "string",
+                                                "nullable": true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "BOM berhasil disimpan."
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/boms/copy": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "post": {
+            "tags": [
+                "Master BOM Product"
+            ],
+            "summary": "Salin BOM dari produk lain dengan rasio skala",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "source_product_uid"
+                            ],
+                            "properties": {
+                                "source_product_uid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "ratio": {
+                                    "type": "number",
+                                    "default": 1.0,
+                                    "example": 1.1
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "BOM berhasil disalin."
+                }
+            }
+        }
+    },
+    "/api/v1/products/{product_uid}/boms/{bom_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "product_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            },
+            {
+                "name": "bom_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "delete": {
+            "tags": [
+                "Master BOM Product"
+            ],
+            "summary": "Hapus baris BOM produk",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Item BOM berhasil dihapus."
+                }
+            }
+        }
+    }
+}

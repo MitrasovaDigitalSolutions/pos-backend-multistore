@@ -246,47 +246,4 @@ class ProductionHybridCostingTest extends TestCase
         $this->assertEquals($glLines->sum('debit'), $glLines->sum('credit'));
         $this->assertEquals(700000, (int) $glLines->sum('debit'));
     }
-
-    public function test_restan_return_and_additional_costs(): void
-    {
-        $kainPoplin = $this->createProduct('Kain Poplin Putih', true, ['harga_beli' => 90000, 'stok' => 30, 'satuan' => 'Kg']);
-        $kemeja = $this->createProduct('Kemeja Anak', false, ['satuan' => 'Pcs']);
-
-        // Input 25 kg Kain Poplin, tapi ada 5 kg Restan Kembali ke gudang
-        // Gross Material = 25 * 90.000 = Rp 2.250.000
-        // Restan Credit = 5 * 90.000 = Rp 450.000
-        // Biaya Tambahan (Jahit + Sablon) = Rp 600.000
-        // Net Batch Cost = (2.250.000 - 450.000) + 600.000 = Rp 2.400.000 / 50 pcs = Rp 48.000 / pcs
-        $res = $this->actingAs($this->admin, 'sanctum')
-            ->withHeader('X-Store-UID', $this->store->uid)
-            ->postJson('/api/v1/productions', [
-                'tanggal_mulai' => '2026-09-09',
-                'status' => 'completed',
-                'materials' => [
-                    ['product_uid' => $kainPoplin->uid, 'kuantitas' => 25, 'harga_satuan' => 90000, 'tipe' => 'bahan_terpakai'],
-                    ['product_uid' => $kainPoplin->uid, 'kuantitas' => 5, 'harga_satuan' => 90000, 'tipe' => 'restan_kembali'],
-                ],
-                'additional_costs' => [
-                    ['nama_biaya' => 'Jahit Kemeja 50 pcs', 'nominal' => 500000],
-                    ['nama_biaya' => 'Kancing & Label', 'nominal' => 100000],
-                ],
-                'outputs' => [
-                    ['product_uid' => $kemeja->uid, 'kuantitas' => 50],
-                ],
-            ]);
-
-        $res->assertStatus(201);
-        $prod = Production::with(['outputs', 'materials'])->latest()->first();
-
-        // Stok kain: 30 - 25 + 5 = 10 kg
-        $this->assertEquals(10.0, (float) $kainPoplin->fresh()->stok);
-
-        $outKemeja = $prod->outputs->firstWhere('product_uid', $kemeja->uid);
-        $this->assertSame(48000, (int) $outKemeja->hpp_satuan);
-
-        // GL balance check
-        $glLines = GeneralLedger::where('reference_type', 'production')->where('reference_uid', $prod->uid)->get();
-        $this->assertEquals($glLines->sum('debit'), $glLines->sum('credit'));
-        $this->assertEquals(2400000, (int) $glLines->sum('debit'));
-    }
 }

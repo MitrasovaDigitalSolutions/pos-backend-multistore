@@ -107,25 +107,7 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Daftar riwayat produksi",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "data": {
-                                        "type": "array",
-                                        "items": {
-                                            "$ref": "#/components/schemas/Production"
-                                        }
-                                    },
-                                    "meta": {
-                                        "$ref": "#/components/schemas/PaginationMeta"
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    "description": "Daftar produksi."
                 }
             }
         },
@@ -133,8 +115,7 @@
             "tags": [
                 "Production"
             ],
-            "summary": "Buat produksi baru (draft atau completed)",
-            "description": "Menyimpan catatan produksi. Jika status 'draft', stok belum berkurang/bertambah dan GL belum diposting. Jika status 'completed' atau finalize=true, stok bahan baku berkurang (production_out), stok barang jadi bertambah (production_in), HPP diupdate, dan jurnal GL diposting.",
+            "summary": "Buat transaksi produksi baru (draft atau selesai)",
             "security": [
                 {
                     "BearerAuth": []
@@ -145,17 +126,226 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "$ref": "#/components/schemas/ProductionCreate"
+                            "type": "object",
+                            "required": [
+                                "materials",
+                                "outputs"
+                            ],
+                            "properties": {
+                                "tanggal_mulai": {
+                                    "type": "string",
+                                    "format": "date"
+                                },
+                                "tanggal_selesai": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "nullable": true
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "draft",
+                                        "completed"
+                                    ],
+                                    "default": "draft"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "materials": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "product_uid",
+                                            "kuantitas"
+                                        ],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "kuantitas": {
+                                                "type": "number",
+                                                "example": 20.0
+                                            },
+                                            "harga_satuan": {
+                                                "type": "integer",
+                                                "nullable": true
+                                            }
+                                        }
+                                    }
+                                },
+                                "additional_costs": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "nama_biaya",
+                                            "nominal"
+                                        ],
+                                        "properties": {
+                                            "nama_biaya": {
+                                                "type": "string",
+                                                "example": "Ongkos Jahit Makloon"
+                                            },
+                                            "nominal": {
+                                                "type": "integer",
+                                                "example": 1000000
+                                            }
+                                        }
+                                    }
+                                },
+                                "outputs": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "product_uid",
+                                            "kuantitas"
+                                        ],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "kuantitas": {
+                                                "type": "number",
+                                                "example": 50
+                                            },
+                                            "hpp_satuan": {
+                                                "type": "integer",
+                                                "nullable": true
+                                            },
+                                            "update_harga_jual": {
+                                                "type": "boolean",
+                                                "default": false
+                                            },
+                                            "harga_jual_baru": {
+                                                "type": "integer",
+                                                "nullable": true
+                                            },
+                                            "margin_baru": {
+                                                "type": "number",
+                                                "nullable": true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             },
             "responses": {
                 "201": {
-                    "description": "Created"
-                },
-                "422": {
-                    "description": "Validation error"
+                    "description": "Produksi berhasil dibuat."
+                }
+            }
+        }
+    },
+    "/api/v1/productions/calculate-bom": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Production"
+            ],
+            "summary": "Kalkulasi otomatis kebutuhan bahan baku berdasarkan target barang jadi & BOM",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "outputs"
+                            ],
+                            "properties": {
+                                "outputs": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "product_uid",
+                                            "kuantitas"
+                                        ],
+                                        "properties": {
+                                            "product_uid": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "kuantitas": {
+                                                "type": "number"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Kalkulasi kebutuhan bahan baku berhasil."
+                }
+            }
+        }
+    },
+    "/api/v1/productions/calculate-preview": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "post": {
+            "tags": [
+                "Production"
+            ],
+            "summary": "Simulasi / Live preview alokasi HPP Actual Hybrid sebelum disimpan",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "materials",
+                                "outputs"
+                            ],
+                            "properties": {
+                                "materials": {
+                                    "type": "array"
+                                },
+                                "additional_costs": {
+                                    "type": "array"
+                                },
+                                "outputs": {
+                                    "type": "array"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Simulasi alokasi HPP berhasil."
                 }
             }
         }
@@ -187,30 +377,7 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Detail produksi",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "status": {
-                                        "type": "string",
-                                        "example": "success"
-                                    },
-                                    "message": {
-                                        "type": "string",
-                                        "example": "Detail produksi berhasil dimuat."
-                                    },
-                                    "data": {
-                                        "$ref": "#/components/schemas/Production"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                "404": {
-                    "$ref": "#/components/responses/NotFound"
+                    "description": "Detail produksi."
                 }
             }
         },
@@ -219,28 +386,14 @@
                 "Production"
             ],
             "summary": "Update draft produksi",
-            "description": "Hanya diizinkan untuk produksi berstatus draft. Dapat langsung diselesaikan jika status diubah menjadi completed atau finalize=true.",
             "security": [
                 {
                     "BearerAuth": []
                 }
             ],
-            "requestBody": {
-                "required": true,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "$ref": "#/components/schemas/ProductionCreate"
-                        }
-                    }
-                }
-            },
             "responses": {
                 "200": {
                     "description": "Draft produksi berhasil diperbarui."
-                },
-                "422": {
-                    "description": "Validation error"
                 }
             }
         },
@@ -249,7 +402,6 @@
                 "Production"
             ],
             "summary": "Hapus draft produksi",
-            "description": "Hanya diizinkan untuk produksi yang berstatus draft.",
             "security": [
                 {
                     "BearerAuth": []
@@ -258,9 +410,6 @@
             "responses": {
                 "200": {
                     "description": "Draft produksi berhasil dihapus."
-                },
-                "422": {
-                    "description": "Validation error"
                 }
             }
         }
@@ -284,35 +433,15 @@
             "tags": [
                 "Production"
             ],
-            "summary": "Finalisasi draft produksi",
-            "description": "Memvalidasi ketersediaan stok bahan baku saat ini, memotong stok bahan, menambah stok barang jadi, menghitung HPP, dan memposting jurnal GL.",
+            "summary": "Finalisasi draft produksi (mutasi stok & post GL)",
             "security": [
                 {
                     "BearerAuth": []
                 }
             ],
-            "requestBody": {
-                "required": false,
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "tanggal_selesai": {
-                                    "type": "string",
-                                    "format": "date"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
             "responses": {
                 "200": {
                     "description": "Produksi berhasil difinalisasi."
-                },
-                "422": {
-                    "description": "Validation error / Stok tidak cukup"
                 }
             }
         }
@@ -337,7 +466,6 @@
                 "Production"
             ],
             "summary": "Batalkan (void) produksi yang sudah selesai",
-            "description": "Mengembalikan mutasi stok (tambah bahan baku, kurangi barang jadi) dan menghapus jurnal GL terkait.",
             "security": [
                 {
                     "BearerAuth": []
@@ -346,9 +474,6 @@
             "responses": {
                 "200": {
                     "description": "Produksi berhasil dibatalkan."
-                },
-                "422": {
-                    "description": "Validation error"
                 }
             }
         }

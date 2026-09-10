@@ -1,0 +1,203 @@
+{
+    "/api/v1/bom-component-types": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Master BOM Component Types"
+            ],
+            "summary": "List tipe komponen BOM",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "q",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "kategori_bisnis",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "name": "is_main_driver",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean"
+                    }
+                },
+                {
+                    "name": "all",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean"
+                    }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar tipe komponen BOM."
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Master BOM Component Types"
+            ],
+            "summary": "Tambah tipe komponen BOM baru",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "kode",
+                                "nama"
+                            ],
+                            "properties": {
+                                "kode": {
+                                    "type": "string",
+                                    "example": "kain_utama"
+                                },
+                                "nama": {
+                                    "type": "string",
+                                    "example": "Bahan Baku Utama / Kain Pola"
+                                },
+                                "kategori_bisnis": {
+                                    "type": "string",
+                                    "default": "general"
+                                },
+                                "is_main_driver": {
+                                    "type": "boolean",
+                                    "default": false
+                                },
+                                "deskripsi": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Tipe komponen berhasil dibuat."
+                }
+            }
+        }
+    },
+    "/api/v1/bom-component-types/{component_type_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "component_type_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "get": {
+            "tags": [
+                "Master BOM Component Types"
+            ],
+            "summary": "Detail tipe komponen BOM",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Detail tipe komponen BOM."
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Master BOM Component Types"
+            ],
+            "summary": "Update tipe komponen BOM",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "kode": {
+                                    "type": "string"
+                                },
+                                "nama": {
+                                    "type": "string"
+                                },
+                                "kategori_bisnis": {
+                                    "type": "string"
+                                },
+                                "is_main_driver": {
+                                    "type": "boolean"
+                                },
+                                "deskripsi": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Tipe komponen berhasil diperbarui."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Master BOM Component Types"
+            ],
+            "summary": "Hapus tipe komponen BOM",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Tipe komponen berhasil dihapus."
+                }
+            }
+        }
+    }
+}

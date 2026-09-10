@@ -1,0 +1,214 @@
+{
+    "/api/v1/units": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Master Units"
+            ],
+            "summary": "List satuan produk",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "q",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string"
+                    },
+                    "description": "Cari nama atau simbol satuan"
+                },
+                {
+                    "name": "tipe",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "string",
+                        "enum": [
+                            "kuantitas",
+                            "berat",
+                            "panjang",
+                            "volume",
+                            "luas",
+                            "lainnya"
+                        ]
+                    }
+                },
+                {
+                    "name": "all",
+                    "in": "query",
+                    "required": false,
+                    "schema": {
+                        "type": "boolean"
+                    },
+                    "description": "Ambil semua tanpa pagination untuk dropdown"
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar satuan berhasil dimuat."
+                }
+            }
+        },
+        "post": {
+            "tags": [
+                "Master Units"
+            ],
+            "summary": "Tambah satuan baru",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "nama",
+                                "simbol"
+                            ],
+                            "properties": {
+                                "nama": {
+                                    "type": "string",
+                                    "example": "Kilogram"
+                                },
+                                "simbol": {
+                                    "type": "string",
+                                    "example": "Kg"
+                                },
+                                "tipe": {
+                                    "type": "string",
+                                    "enum": [
+                                        "kuantitas",
+                                        "berat",
+                                        "panjang",
+                                        "volume",
+                                        "luas",
+                                        "lainnya"
+                                    ],
+                                    "default": "kuantitas"
+                                },
+                                "deskripsi": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Satuan berhasil dibuat."
+                }
+            }
+        }
+    },
+    "/api/v1/units/{unit_uid}": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            },
+            {
+                "name": "unit_uid",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        ],
+        "get": {
+            "tags": [
+                "Master Units"
+            ],
+            "summary": "Detail satuan",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Detail satuan."
+                }
+            }
+        },
+        "put": {
+            "tags": [
+                "Master Units"
+            ],
+            "summary": "Update satuan",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "nama": {
+                                    "type": "string"
+                                },
+                                "simbol": {
+                                    "type": "string"
+                                },
+                                "tipe": {
+                                    "type": "string",
+                                    "enum": [
+                                        "kuantitas",
+                                        "berat",
+                                        "panjang",
+                                        "volume",
+                                        "luas",
+                                        "lainnya"
+                                    ]
+                                },
+                                "deskripsi": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Satuan berhasil diperbarui."
+                }
+            }
+        },
+        "delete": {
+            "tags": [
+                "Master Units"
+            ],
+            "summary": "Hapus satuan",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Satuan berhasil dihapus."
+                }
+            }
+        }
+    }
+}

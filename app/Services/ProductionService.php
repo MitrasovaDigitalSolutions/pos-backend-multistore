@@ -113,9 +113,7 @@ class ProductionService
             'status' => 'success',
             'message' => 'Simulasi alokasi HPP berhasil dihitung.',
             'data' => [
-                'total_biaya_bahan_kotor' => $prepared['total_biaya_bahan'],
-                'total_kredit_restan' => $prepared['total_kredit_restan'],
-                'total_biaya_bahan_bersih' => $prepared['total_biaya_bahan'] - $prepared['total_kredit_restan'],
+                'total_biaya_bahan' => $prepared['total_biaya_bahan'],
                 'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
                 'total_qty_output' => $prepared['total_qty_output'],
@@ -150,7 +148,6 @@ class ProductionService
                 'tanggal_selesai' => $tanggalSelesai,
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
                 'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
-                'total_kredit_restan' => $prepared['total_kredit_restan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
                 'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
                 'total_qty_output' => $prepared['total_qty_output'],
@@ -238,7 +235,6 @@ class ProductionService
                 'tanggal_selesai' => $tanggalSelesai,
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
                 'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
-                'total_kredit_restan' => $prepared['total_kredit_restan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
                 'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
                 'total_qty_output' => $prepared['total_qty_output'],
@@ -338,16 +334,14 @@ class ProductionService
                 }
                 $rec = $product->stockPriceRecord($storeUid);
                 $kuantitas = (float) $m->kuantitas;
-                $isUsed = ($m->tipe ?? 'bahan_terpakai') === 'bahan_terpakai';
 
-                if ($isUsed && (float) $rec->stok < $kuantitas) {
+                if ((float) $rec->stok < $kuantitas) {
                     throw ValidationException::withMessages(['materials' => ["Stok bahan baku {$product->nama} tidak cukup (tersedia: {$rec->stok}, dibutuhkan: {$kuantitas})."]]);
                 }
                 $stockMaterials[] = [
                     'product' => $product,
                     'rec' => $rec,
                     'kuantitas' => $kuantitas,
-                    'tipe' => $m->tipe ?? 'bahan_terpakai',
                 ];
             }
 
@@ -470,7 +464,7 @@ class ProductionService
 
             $products = Product::with('productStores')->whereIn('uid', $productUids)->lockForUpdate()->get()->keyBy('uid');
 
-            // 1. Balikkan stok bahan baku
+            // 1. Balikkan stok bahan baku (tambah kembali)
             foreach ($production->materials as $m) {
                 $product = $products->get($m->product_uid);
                 if (! $product) {
@@ -479,43 +473,21 @@ class ProductionService
 
                 $rec = $product->stockPriceRecord($storeUid);
                 $stokSebelum = (float) $rec->stok;
-                $isUsed = ($m->tipe ?? 'bahan_terpakai') === 'bahan_terpakai';
+                $rec->stok = $stokSebelum + (float) $m->kuantitas;
+                $rec->save();
 
-                if ($isUsed) {
-                    // Bahan terpakai dikembalikan ke gudang (+)
-                    $rec->stok = $stokSebelum + (float) $m->kuantitas;
-                    $rec->save();
-
-                    StockMovement::create([
-                        'store_uid' => $storeUid,
-                        'product_uid' => $product->uid,
-                        'tipe' => self::MOVEMENT_TIPE_VOID_IN,
-                        'kuantitas' => (float) $m->kuantitas,
-                        'stok_sebelum' => $stokSebelum,
-                        'stok_sesudah' => $rec->stok,
-                        'referensi_uid' => $production->uid,
-                        'referensi_tipe' => 'production',
-                        'alasan' => 'Pembatalan produksi ' . $production->nomor_produksi . ' (pengembalian bahan baku)',
-                        'user_uid' => $userUid,
-                    ]);
-                } else {
-                    // Restan yang tadinya masuk, kini ditarik kembali (-)
-                    $rec->stok = $stokSebelum - (float) $m->kuantitas;
-                    $rec->save();
-
-                    StockMovement::create([
-                        'store_uid' => $storeUid,
-                        'product_uid' => $product->uid,
-                        'tipe' => self::MOVEMENT_TIPE_VOID_OUT,
-                        'kuantitas' => -(float) $m->kuantitas,
-                        'stok_sebelum' => $stokSebelum,
-                        'stok_sesudah' => $rec->stok,
-                        'referensi_uid' => $production->uid,
-                        'referensi_tipe' => 'production',
-                        'alasan' => 'Pembatalan produksi ' . $production->nomor_produksi . ' (penarikan kembali restan)',
-                        'user_uid' => $userUid,
-                    ]);
-                }
+                StockMovement::create([
+                    'store_uid' => $storeUid,
+                    'product_uid' => $product->uid,
+                    'tipe' => self::MOVEMENT_TIPE_VOID_IN,
+                    'kuantitas' => (float) $m->kuantitas,
+                    'stok_sebelum' => $stokSebelum,
+                    'stok_sesudah' => $rec->stok,
+                    'referensi_uid' => $production->uid,
+                    'referensi_tipe' => 'production',
+                    'alasan' => 'Pembatalan produksi ' . $production->nomor_produksi . ' (pengembalian bahan baku)',
+                    'user_uid' => $userUid,
+                ]);
             }
 
             // 2. Kurangi stok barang jadi yang pernah ditambahkan
@@ -583,7 +555,6 @@ class ProductionService
             'materials.*.product_uid' => ['required', 'string', 'exists:products,uid'],
             'materials.*.kuantitas' => ['required', 'numeric', 'gt:0'],
             'materials.*.harga_satuan' => ['nullable', 'integer', 'min:0'],
-            'materials.*.tipe' => ['nullable', 'string', 'in:bahan_terpakai,restan_kembali'],
             'additional_costs' => ['nullable', 'array'],
             'additional_costs.*.nama_biaya' => ['required', 'string', 'max:150'],
             'additional_costs.*.nominal' => ['required', 'integer', 'min:0'],
@@ -610,9 +581,8 @@ class ProductionService
         }
         $products = $productsQuery->get()->keyBy('uid');
 
-        // 1. Bahan Baku & Restan
-        $totalBiayaBahanGross = 0;
-        $totalKreditRestan = 0;
+        // 1. Bahan Baku Terpakai
+        $totalBiayaBahan = 0;
         $materialRows = [];
         $stockMaterials = [];
 
@@ -627,20 +597,15 @@ class ProductionService
 
             $rec = $product->stockPriceRecord($storeUid);
             $kuantitas = (float) $item['kuantitas'];
-            $tipe = $item['tipe'] ?? 'bahan_terpakai';
 
-            if ($isFinalize && $tipe === 'bahan_terpakai' && (float) $rec->stok < $kuantitas) {
+            if ($isFinalize && (float) $rec->stok < $kuantitas) {
                 throw ValidationException::withMessages(['materials' => ["Stok bahan baku {$product->nama} tidak cukup."]]);
             }
 
             $hargaSatuan = $item['harga_satuan'] ?? (int) ($rec->harga_beli_avg ?: $rec->harga_beli ?: 0);
             $subtotal = (int) round($kuantitas * $hargaSatuan);
 
-            if ($tipe === 'restan_kembali') {
-                $totalKreditRestan += $subtotal;
-            } else {
-                $totalBiayaBahanGross += $subtotal;
-            }
+            $totalBiayaBahan += $subtotal;
 
             $materialRows[] = [
                 'uid' => (string) Str::uuid(),
@@ -649,7 +614,6 @@ class ProductionService
                 'kuantitas' => $kuantitas,
                 'harga_satuan' => $hargaSatuan,
                 'subtotal' => $subtotal,
-                'tipe' => $tipe,
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
@@ -657,7 +621,6 @@ class ProductionService
                 'product' => $product,
                 'rec' => $rec,
                 'kuantitas' => $kuantitas,
-                'tipe' => $tipe,
             ];
         }
 
@@ -682,8 +645,7 @@ class ProductionService
         }
 
         // 3. Total Net Batch Cost to Allocate
-        // Net Batch Cost = (Gross Material - Restan Credit) + Total Additional Costs
-        $totalBiayaBersih = max(0, ($totalBiayaBahanGross - $totalKreditRestan) + $totalBiayaTambahan);
+        $totalBiayaBersih = $totalBiayaBahan + $totalBiayaTambahan;
 
         // 4. Alokasi ke Seluruh Barang Jadi Berdasarkan Bobot BOM Main Driver
         $totalQtyOutput = (float) array_sum(array_map(fn ($o) => (float) $o['kuantitas'], $validated['outputs']));
@@ -701,11 +663,6 @@ class ProductionService
 
             $qty = (float) $item['kuantitas'];
 
-            // Prioritas driver:
-            // 1. BOM yang tipe komponennya ditandai `is_main_driver = true`
-            // 2. BOM yang tipe_komponen string 'kain_utama' / 'bahan_utama'
-            // 3. BOM pertama pada resep
-            // 4. Default 1.0 jika tanpa BOM
             $mainBom = $product->boms->first(fn ($b) => $b->componentType?->is_main_driver)
                 ?: $product->boms->first(fn ($b) => in_array($b->tipe_komponen, ['kain_utama', 'bahan_utama', 'bahan_dasar_fnb', 'kertas_media', 'komponen_utama'], true))
                 ?: $product->boms->first();
@@ -764,8 +721,7 @@ class ProductionService
         }
 
         return [
-            'total_biaya_bahan' => $totalBiayaBahanGross,
-            'total_kredit_restan' => $totalKreditRestan,
+            'total_biaya_bahan' => $totalBiayaBahan,
             'total_biaya_tambahan' => $totalBiayaTambahan,
             'total_biaya_bersih' => $totalBiayaBersih,
             'total_qty_output' => $totalQtyOutput,
@@ -781,45 +737,25 @@ class ProductionService
     {
         $storeUid = $production->store_uid;
 
-        // Mutasi stok bahan baku (bahan_terpakai -> OUT, restan_kembali -> IN)
+        // Mutasi stok bahan baku (production_out)
         foreach ($stockMaterials as $m) {
             $rec = $m['rec'];
             $stokSebelum = (float) $rec->stok;
-            $isUsed = ($m['tipe'] ?? 'bahan_terpakai') === 'bahan_terpakai';
+            $rec->stok = $stokSebelum - $m['kuantitas'];
+            $rec->save();
 
-            if ($isUsed) {
-                $rec->stok = $stokSebelum - $m['kuantitas'];
-                $rec->save();
-
-                StockMovement::create([
-                    'store_uid' => $storeUid,
-                    'product_uid' => $m['product']->uid,
-                    'tipe' => self::MOVEMENT_TIPE_OUT,
-                    'kuantitas' => -$m['kuantitas'],
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $rec->stok,
-                    'referensi_uid' => $production->uid,
-                    'referensi_tipe' => 'production',
-                    'alasan' => 'Pemakaian bahan baku produksi ' . $production->nomor_produksi,
-                    'user_uid' => $userUid,
-                ]);
-            } else {
-                $rec->stok = $stokSebelum + $m['kuantitas'];
-                $rec->save();
-
-                StockMovement::create([
-                    'store_uid' => $storeUid,
-                    'product_uid' => $m['product']->uid,
-                    'tipe' => self::MOVEMENT_TIPE_IN,
-                    'kuantitas' => $m['kuantitas'],
-                    'stok_sebelum' => $stokSebelum,
-                    'stok_sesudah' => $rec->stok,
-                    'referensi_uid' => $production->uid,
-                    'referensi_tipe' => 'production',
-                    'alasan' => 'Pengembalian sisa kain (restan) produksi ' . $production->nomor_produksi,
-                    'user_uid' => $userUid,
-                ]);
-            }
+            StockMovement::create([
+                'store_uid' => $storeUid,
+                'product_uid' => $m['product']->uid,
+                'tipe' => self::MOVEMENT_TIPE_OUT,
+                'kuantitas' => -$m['kuantitas'],
+                'stok_sebelum' => $stokSebelum,
+                'stok_sesudah' => $rec->stok,
+                'referensi_uid' => $production->uid,
+                'referensi_tipe' => 'production',
+                'alasan' => 'Pemakaian bahan baku produksi ' . $production->nomor_produksi,
+                'user_uid' => $userUid,
+            ]);
         }
 
         // Mutasi stok barang jadi (production_in) + update HPP/harga jual

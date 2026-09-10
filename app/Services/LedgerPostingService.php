@@ -612,16 +612,15 @@ class LedgerPostingService
         return $lines;
     }
 
-    // ponytail: production converts raw-material value into finished-goods value.
-    // In hybrid costing, finished goods (Debit 1-1400) absorb net material (Credit 1-1400),
-    // direct labor / subcon wages (Credit 2-1100), and factory overhead (Credit 5-3100).
+    // ponytail: production converts raw-material value + additional costs into finished-goods value.
+    // Finished goods (Debit 1-1400) = Raw materials (Credit 1-1400) + Additional costs/wages (Credit 2-1100).
     public function postProduction(Production $production): void
     {
         $production->loadMissing(['outputs', 'additionalCosts']);
 
         $totalOutputHpp = (int) round((float) $production->outputs->sum('subtotal_hpp'));
         if ($totalOutputHpp <= 0) {
-            $totalOutputHpp = (int) round((float) $production->total_biaya_bahan);
+            $totalOutputHpp = (int) round((float) $production->total_biaya_bahan + (float) $production->total_biaya_tambahan);
         }
 
         if ($totalOutputHpp <= 0) {
@@ -638,13 +637,13 @@ class LedgerPostingService
         // 1. Finished goods received: Debit Persediaan Barang Jadi
         $this->addLine($lines, $coaInventory, $date, $totalOutputHpp, 0, 'production', $production->uid, $prefix . 'Persediaan barang jadi', $mappingInvUid);
 
-        // 2. Net Raw materials consumed: Credit Persediaan Bahan Baku (Gross - Restan)
-        $netMaterial = (int) round((float) ($production->total_biaya_bahan - $production->total_kredit_restan));
-        if ($netMaterial > 0) {
-            $this->addLine($lines, $coaInventory, $date, 0, $netMaterial, 'production', $production->uid, $prefix . 'Persediaan bahan baku terpakai', $mappingInvUid);
+        // 2. Raw materials consumed: Credit Persediaan Bahan Baku
+        $totalMaterial = (int) round((float) $production->total_biaya_bahan);
+        if ($totalMaterial > 0) {
+            $this->addLine($lines, $coaInventory, $date, 0, $totalMaterial, 'production', $production->uid, $prefix . 'Persediaan bahan baku terpakai', $mappingInvUid);
         }
 
-        // 3. Biaya Tambahan Langsung (Upah/BOP): Credit Hutang Usaha / Biaya Produksi
+        // 3. Biaya Tambahan Langsung: Credit Hutang Usaha / Biaya Produksi
         $totalBiayaTambahan = (int) round((float) $production->total_biaya_tambahan);
         if ($totalBiayaTambahan > 0) {
             $coaAp = $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1100', $production->store_uid);
@@ -652,7 +651,7 @@ class LedgerPostingService
             $this->addLine($lines, $coaAp, $date, 0, $totalBiayaTambahan, 'production', $production->uid, $prefix . 'Hutang biaya produksi / upah', $mappingAp);
         }
 
-        // 5. Balance check: if there is any minor rounding difference, balance against inventory
+        // 4. Balance check: if there is any minor rounding difference, balance against inventory
         $totalDebit = array_sum(array_column($lines, 'debit'));
         $totalCredit = array_sum(array_column($lines, 'credit'));
         $diff = $totalDebit - $totalCredit;
