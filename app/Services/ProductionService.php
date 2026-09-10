@@ -107,7 +107,7 @@ class ProductionService
         $validated = $this->validateProductionPayload($request);
         $storeUid = StoreContext::uid();
 
-        $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, false);
+        $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, false, true);
 
         return response()->json([
             'status' => 'success',
@@ -578,7 +578,7 @@ class ProductionService
         ]);
     }
 
-    private function prepareMaterialsAndOutputs(array $validated, string $storeUid, bool $isFinalize): array
+    private function prepareMaterialsAndOutputs(array $validated, string $storeUid, bool $isFinalize, bool $isPreview = false): array
     {
         $productUids = collect($validated['materials'])->pluck('product_uid')
             ->merge(collect($validated['outputs'])->pluck('product_uid'))
@@ -702,9 +702,9 @@ class ProductionService
             }
 
             // User override if provided in payload (and > 0 unless finalized with custom override)
-            // If calculatePreview (isPreview = true) or hpp_satuan is null/0, always use $recommendedHpp
+            // On calculatePreview ($isPreview = true), always use recommended HPP so user sees accurate simulation regardless of stale form inputs
             $rawHppInput = $item['hpp_satuan'] ?? null;
-            $hpp = ($rawHppInput !== null && $rawHppInput !== '' && (int) $rawHppInput > 0)
+            $hpp = (! $isPreview && $rawHppInput !== null && $rawHppInput !== '' && (int) $rawHppInput > 0)
                 ? (int) $rawHppInput
                 : $recommendedHpp;
 
