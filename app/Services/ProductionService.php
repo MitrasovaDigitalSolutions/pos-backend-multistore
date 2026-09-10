@@ -68,6 +68,7 @@ class ProductionService
                     $aggregatedMaterials[$matUid] = [
                         'material_product_uid' => $matUid,
                         'nama' => $mat->nama,
+                        'satuan' => $mat->satuan ?? 'Pcs',
                         'barcode' => $mat->barcode,
                         'tipe_komponen' => $bom->tipe_komponen,
                         'stok_tersedia' => (float) ($rec->stok ?? 0),
@@ -115,9 +116,7 @@ class ProductionService
                 'total_biaya_bahan_kotor' => $prepared['total_biaya_bahan'],
                 'total_kredit_restan' => $prepared['total_kredit_restan'],
                 'total_biaya_bahan_bersih' => $prepared['total_biaya_bahan'] - $prepared['total_kredit_restan'],
-                'total_biaya_tenaga_kerja' => $prepared['total_biaya_tenaga_kerja'],
-                'total_biaya_overhead' => $prepared['total_biaya_overhead'],
-                'total_kredit_byproduct' => $prepared['total_kredit_byproduct'],
+                'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
                 'total_qty_output' => $prepared['total_qty_output'],
                 'total_alokasi_hpp' => array_sum(array_column($prepared['output_rows'], 'subtotal_hpp')),
@@ -150,10 +149,8 @@ class ProductionService
                 'tanggal_mulai' => $tanggalMulai,
                 'tanggal_selesai' => $tanggalSelesai,
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
-                'total_biaya_tenaga_kerja' => $prepared['total_biaya_tenaga_kerja'],
-                'total_biaya_overhead' => $prepared['total_biaya_overhead'],
+                'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_kredit_restan' => $prepared['total_kredit_restan'],
-                'total_kredit_byproduct' => $prepared['total_kredit_byproduct'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
                 'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
                 'total_qty_output' => $prepared['total_qty_output'],
@@ -187,7 +184,7 @@ class ProductionService
                 $this->executeStockAndGlPosting($production, $prepared['stock_materials'], $prepared['stock_outputs'], $request->user()->uid);
             }
 
-            return $production->load(['materials.product', 'outputs.product', 'additionalCosts.targetProduct', 'user']);
+            return $production->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
         });
 
         $action = $isFinalize ? 'create_production' : 'create_production_draft';
@@ -240,10 +237,8 @@ class ProductionService
                 'tanggal_mulai' => $tanggalMulai,
                 'tanggal_selesai' => $tanggalSelesai,
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
-                'total_biaya_tenaga_kerja' => $prepared['total_biaya_tenaga_kerja'],
-                'total_biaya_overhead' => $prepared['total_biaya_overhead'],
+                'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_kredit_restan' => $prepared['total_kredit_restan'],
-                'total_kredit_byproduct' => $prepared['total_kredit_byproduct'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
                 'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
                 'total_qty_output' => $prepared['total_qty_output'],
@@ -281,7 +276,7 @@ class ProductionService
                 $this->executeStockAndGlPosting($production, $prepared['stock_materials'], $prepared['stock_outputs'], $request->user()->uid);
             }
 
-            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts.targetProduct', 'user']);
+            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
         });
 
         ActivityLog::log(
@@ -385,7 +380,7 @@ class ProductionService
 
             $this->executeStockAndGlPosting($production, $stockMaterials, $stockOutputs, $request->user()->uid);
 
-            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts.targetProduct', 'user']);
+            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
         });
 
         ActivityLog::log(
@@ -558,7 +553,7 @@ class ProductionService
                 'voided_at' => now(),
             ]);
 
-            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts.targetProduct', 'user']);
+            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
         });
 
         ActivityLog::log(
@@ -590,18 +585,12 @@ class ProductionService
             'materials.*.harga_satuan' => ['nullable', 'integer', 'min:0'],
             'materials.*.tipe' => ['nullable', 'string', 'in:bahan_terpakai,restan_kembali'],
             'additional_costs' => ['nullable', 'array'],
-            'additional_costs.*.kategori' => ['required', 'string', 'in:btkl_jahit,makloon_luar,bop_listrik,logistik_shuttle,lainnya'],
             'additional_costs.*.nama_biaya' => ['required', 'string', 'max:150'],
             'additional_costs.*.nominal' => ['required', 'integer', 'min:0'],
-            'additional_costs.*.tipe_pembebanan' => ['nullable', 'string', 'in:flat_per_pcs,proporsional_output,khusus_sku'],
-            'additional_costs.*.target_product_uid' => ['nullable', 'string', 'exists:products,uid'],
             'outputs' => ['required', 'array', 'min:1'],
             'outputs.*.product_uid' => ['required', 'string', 'exists:products,uid'],
             'outputs.*.kuantitas' => ['required', 'numeric', 'gt:0'],
             'outputs.*.hpp_satuan' => ['nullable', 'integer', 'min:0'],
-            'outputs.*.tipe_output' => ['nullable', 'string', 'in:grade_a,grade_b,scrap,by_product'],
-            'outputs.*.harga_estimasi_jual' => ['nullable', 'integer', 'min:0'],
-            'outputs.*.biaya_tambahan_pisah' => ['nullable', 'integer', 'min:0'],
             'outputs.*.update_harga_jual' => ['nullable', 'boolean'],
             'outputs.*.harga_jual_baru' => ['nullable', 'integer', 'min:0'],
             'outputs.*.margin_baru' => ['nullable', 'numeric', 'min:0'],
@@ -615,7 +604,7 @@ class ProductionService
             ->unique()
             ->all();
 
-        $productsQuery = Product::with(['productStores', 'boms.materialProduct'])->whereIn('uid', $productUids);
+        $productsQuery = Product::with(['productStores', 'boms.materialProduct', 'boms.componentType'])->whereIn('uid', $productUids);
         if ($isFinalize) {
             $productsQuery->lockForUpdate();
         }
@@ -672,47 +661,34 @@ class ProductionService
             ];
         }
 
-        // 2. Biaya Tambahan Langsung (BTKL & BOP)
-        $totalBiayaTenagaKerja = 0;
-        $totalBiayaOverhead = 0;
+        // 2. Biaya Tambahan Langsung (Bebas tanpa kategori)
+        $totalBiayaTambahan = 0;
         $additionalCostRows = [];
 
         if (! empty($validated['additional_costs'])) {
             foreach ($validated['additional_costs'] as $cost) {
                 $nominal = (int) ($cost['nominal'] ?? 0);
-                $kategori = $cost['kategori'] ?? 'lainnya';
-
-                if (in_array($kategori, ['btkl_jahit', 'makloon_luar'], true)) {
-                    $totalBiayaTenagaKerja += $nominal;
-                } else {
-                    $totalBiayaOverhead += $nominal;
-                }
+                $totalBiayaTambahan += $nominal;
 
                 $additionalCostRows[] = [
                     'uid' => (string) Str::uuid(),
                     'production_uid' => null,
-                    'kategori' => $kategori,
                     'nama_biaya' => $cost['nama_biaya'],
                     'nominal' => $nominal,
-                    'tipe_pembebanan' => $cost['tipe_pembebanan'] ?? 'proporsional_output',
-                    'target_product_uid' => $cost['target_product_uid'] ?? null,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ];
             }
         }
 
-        // 3. Klasifikasi Outputs: By-Products, Grade B, Scrap, Grade A
-        $totalQtyOutput = (float) array_sum(array_map(fn ($o) => (float) $o['kuantitas'], $validated['outputs']));
-        $totalKreditByproduct = 0;
-        $totalValuasiGradeB = 0;
+        // 3. Total Net Batch Cost to Allocate
+        // Net Batch Cost = (Gross Material - Restan Credit) + Total Additional Costs
+        $totalBiayaBersih = max(0, ($totalBiayaBahanGross - $totalKreditRestan) + $totalBiayaTambahan);
 
-        $outputsGrouped = [
-            'by_product' => [],
-            'grade_b' => [],
-            'scrap' => [],
-            'grade_a' => [],
-        ];
+        // 4. Alokasi ke Seluruh Barang Jadi Berdasarkan Bobot BOM Main Driver
+        $totalQtyOutput = (float) array_sum(array_map(fn ($o) => (float) $o['kuantitas'], $validated['outputs']));
+        $bomWeights = [];
+        $totalBomWeight = 0.0;
 
         foreach ($validated['outputs'] as $idx => $item) {
             $product = $products->get($item['product_uid']);
@@ -723,105 +699,45 @@ class ProductionService
                 throw ValidationException::withMessages(['outputs' => ["Produk {$product->nama} adalah bahan baku dan tidak bisa jadi hasil produksi."]]);
             }
 
-            $tipeOutput = $item['tipe_output'] ?? 'grade_a';
-            $outputsGrouped[$tipeOutput][] = [
-                'index' => $idx,
-                'product' => $product,
-                'input' => $item,
-                'kuantitas' => (float) $item['kuantitas'],
-            ];
-        }
+            $qty = (float) $item['kuantitas'];
 
-        // Kalkulasi By-Products (NRV Credit Method)
-        $byProductCredits = 0;
-        foreach ($outputsGrouped['by_product'] as &$bp) {
-            $qty = $bp['kuantitas'];
-            $estJual = (int) ($bp['input']['harga_estimasi_jual'] ?? $bp['product']->harga_jual ?? 0);
-            $sepCost = (int) ($bp['input']['biaya_tambahan_pisah'] ?? 0);
-            $nrvPerPcs = max(0, $estJual - $sepCost);
+            // Prioritas driver:
+            // 1. BOM yang tipe komponennya ditandai `is_main_driver = true`
+            // 2. BOM yang tipe_komponen string 'kain_utama' / 'bahan_utama'
+            // 3. BOM pertama pada resep
+            // 4. Default 1.0 jika tanpa BOM
+            $mainBom = $product->boms->first(fn ($b) => $b->componentType?->is_main_driver)
+                ?: $product->boms->first(fn ($b) => in_array($b->tipe_komponen, ['kain_utama', 'bahan_utama', 'bahan_dasar_fnb', 'kertas_media', 'komponen_utama'], true))
+                ?: $product->boms->first();
 
-            $nrvCredit = (int) round($nrvPerPcs * $qty);
-            $byProductCredits += $nrvCredit;
-            $bp['hpp_calculated'] = $estJual > 0 ? $estJual : ($sepCost + $nrvPerPcs);
-        }
-        unset($bp);
-        $totalKreditByproduct = $byProductCredits;
-
-        // Kalkulasi Grade B (NRV Valuation)
-        foreach ($outputsGrouped['grade_b'] as &$gb) {
-            $qty = $gb['kuantitas'];
-            $estJual = (int) ($gb['input']['harga_estimasi_jual'] ?? $gb['product']->harga_jual ?? 0);
-            $gb['hpp_calculated'] = $estJual;
-            $totalValuasiGradeB += (int) round($estJual * $qty);
-        }
-        unset($gb);
-
-        // Kalkulasi Scrap (Nilai Buku = 0)
-        foreach ($outputsGrouped['scrap'] as &$sc) {
-            $sc['hpp_calculated'] = 0;
-        }
-        unset($sc);
-
-        // 4. Net Batch Cost to Allocate to Grade A Products
-        // Net Cost = (Gross Mat - Restan - ByProduct Credit) + BTKL + BOP - Valuasi Grade B
-        $netMaterialCost = max(0, $totalBiayaBahanGross - $totalKreditRestan - $totalKreditByproduct);
-        $netBatchCostForGradeA = max(0, ($netMaterialCost + $totalBiayaTenagaKerja + $totalBiayaOverhead) - $totalValuasiGradeB);
-
-        // Alokasi ke Grade A Products menggunakan BOM Weights
-        $gradeATotalQty = (float) array_sum(array_map(fn ($g) => $g['kuantitas'], $outputsGrouped['grade_a']));
-        $bomWeights = [];
-        $totalBomWeight = 0.0;
-
-        foreach ($outputsGrouped['grade_a'] as $ga) {
-            $product = $ga['product'];
-            $qty = $ga['kuantitas'];
-
-            // Ambil berat BOM kain utama pertama
-            $mainBom = $product->boms->first(fn ($b) => $b->tipe_komponen === 'kain_utama') ?: $product->boms->first();
             $bomQty = $mainBom ? (float) $mainBom->kuantitas_standar : 1.0;
-
             $weight = $bomQty * $qty;
-            $bomWeights[$ga['index']] = $weight;
+            $bomWeights[$idx] = $weight;
             $totalBomWeight += $weight;
         }
 
-        foreach ($outputsGrouped['grade_a'] as &$ga) {
-            $idx = $ga['index'];
-            $qty = $ga['kuantitas'];
-
-            if ($totalBomWeight > 0 && $qty > 0) {
-                $ratio = $bomWeights[$idx] / $totalBomWeight;
-                $allocatedHppTotal = $ratio * $netBatchCostForGradeA;
-                $ga['hpp_calculated'] = (int) round($allocatedHppTotal / $qty);
-            } elseif ($gradeATotalQty > 0 && $qty > 0) {
-                $ga['hpp_calculated'] = (int) round($netBatchCostForGradeA / $gradeATotalQty);
-            } else {
-                $ga['hpp_calculated'] = 0;
-            }
-        }
-        unset($ga);
-
-        // 5. Build final output rows
         $outputRows = [];
         $stockOutputs = [];
-        $allOutputs = array_merge(
-            $outputsGrouped['grade_a'],
-            $outputsGrouped['grade_b'],
-            $outputsGrouped['scrap'],
-            $outputsGrouped['by_product']
-        );
-        usort($allOutputs, fn ($a, $b) => $a['index'] <=> $b['index']);
 
-        foreach ($allOutputs as $itemData) {
-            $item = $itemData['input'];
-            $product = $itemData['product'];
-            $kuantitas = $itemData['kuantitas'];
+        foreach ($validated['outputs'] as $idx => $item) {
+            $product = $products->get($item['product_uid']);
+            $kuantitas = (float) $item['kuantitas'];
             $rec = $product->stockPriceRecord($storeUid);
+
+            if ($totalBomWeight > 0 && $kuantitas > 0) {
+                $ratio = $bomWeights[$idx] / $totalBomWeight;
+                $allocatedHppTotal = $ratio * $totalBiayaBersih;
+                $recommendedHpp = (int) round($allocatedHppTotal / $kuantitas);
+            } elseif ($totalQtyOutput > 0 && $kuantitas > 0) {
+                $recommendedHpp = (int) round($totalBiayaBersih / $totalQtyOutput);
+            } else {
+                $recommendedHpp = 0;
+            }
 
             // User override if provided in payload
             $hpp = isset($item['hpp_satuan']) && $item['hpp_satuan'] !== null && $item['hpp_satuan'] !== ''
                 ? (int) $item['hpp_satuan']
-                : $itemData['hpp_calculated'];
+                : $recommendedHpp;
 
             $subtotalHpp = (int) round($kuantitas * $hpp);
 
@@ -832,10 +748,6 @@ class ProductionService
                 'kuantitas' => $kuantitas,
                 'hpp_satuan' => $hpp,
                 'subtotal_hpp' => $subtotalHpp,
-                'tipe_output' => $item['tipe_output'] ?? 'grade_a',
-                'harga_estimasi_jual' => isset($item['harga_estimasi_jual']) ? (int) $item['harga_estimasi_jual'] : null,
-                'biaya_tambahan_pisah' => (int) ($item['biaya_tambahan_pisah'] ?? 0),
-                'alokasi_kain_kg' => round(($bomWeights[$itemData['index']] ?? 0), 4),
                 'update_harga_jual' => $item['update_harga_jual'] ?? false,
                 'harga_jual_lama' => (int) ($rec->harga_jual ?? 0),
                 'harga_jual_baru' => isset($item['harga_jual_baru']) ? (int) $item['harga_jual_baru'] : null,
@@ -851,14 +763,10 @@ class ProductionService
             ];
         }
 
-        $totalBiayaBersih = max(0, ($totalBiayaBahanGross - $totalKreditRestan) + $totalBiayaTenagaKerja + $totalBiayaOverhead);
-
         return [
             'total_biaya_bahan' => $totalBiayaBahanGross,
             'total_kredit_restan' => $totalKreditRestan,
-            'total_biaya_tenaga_kerja' => $totalBiayaTenagaKerja,
-            'total_biaya_overhead' => $totalBiayaOverhead,
-            'total_kredit_byproduct' => $totalKreditByproduct,
+            'total_biaya_tambahan' => $totalBiayaTambahan,
             'total_biaya_bersih' => $totalBiayaBersih,
             'total_qty_output' => $totalQtyOutput,
             'material_rows' => $materialRows,

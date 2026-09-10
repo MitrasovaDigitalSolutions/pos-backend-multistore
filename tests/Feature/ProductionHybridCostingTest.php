@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BomComponentType;
 use App\Models\GeneralLedger;
 use App\Models\Product;
 use App\Models\ProductBom;
@@ -9,9 +10,11 @@ use App\Models\Production;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\LedgerPostingService;
+use Database\Seeders\BomComponentTypeSeeder;
 use Database\Seeders\ChartOfAccountSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\TransactionCoaMappingSeeder;
+use Database\Seeders\UnitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -31,6 +34,8 @@ class ProductionHybridCostingTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->seed(ChartOfAccountSeeder::class);
         $this->seed(TransactionCoaMappingSeeder::class);
+        $this->seed(UnitSeeder::class);
+        $this->seed(BomComponentTypeSeeder::class);
         app(LedgerPostingService::class)->clearCaches();
 
         $this->store = \App\Models\Store::create([
@@ -72,10 +77,12 @@ class ProductionHybridCostingTest extends TestCase
 
     public function test_product_bom_crud_and_copy(): void
     {
-        $kain = $this->createProduct('Kain 24s Dongker', true, ['harga_beli' => 115000, 'stok' => 50]);
-        $rib = $this->createProduct('Rib 24s Dongker', true, ['harga_beli' => 125000, 'stok' => 10]);
-        $kaosM = $this->createProduct('Kaos 24s Dongker - Size M', false);
-        $kaosL = $this->createProduct('Kaos 24s Dongker - Size L', false);
+        $kain = $this->createProduct('Kain 24s Dongker', true, ['harga_beli' => 115000, 'stok' => 50, 'satuan' => 'Kg']);
+        $rib = $this->createProduct('Rib 24s Dongker', true, ['harga_beli' => 125000, 'stok' => 10, 'satuan' => 'Kg']);
+        $kaosM = $this->createProduct('Kaos 24s Dongker - Size M', false, ['satuan' => 'Pcs']);
+        $kaosL = $this->createProduct('Kaos 24s Dongker - Size L', false, ['satuan' => 'Pcs']);
+
+        $mainDriverType = BomComponentType::where('kode', 'kain_utama')->first();
 
         // 1. Store BOM for Kaos M
         $res = $this->actingAs($this->admin, 'sanctum')
@@ -84,6 +91,7 @@ class ProductionHybridCostingTest extends TestCase
                 'boms' => [
                     [
                         'material_product_uid' => $kain->uid,
+                        'component_type_uid' => $mainDriverType?->uid,
                         'kuantitas_standar' => 0.2200,
                         'tipe_komponen' => 'kain_utama',
                         'toleransi_waste_pct' => 3.0,
@@ -128,8 +136,8 @@ class ProductionHybridCostingTest extends TestCase
 
     public function test_calculate_bom_and_preview_endpoints(): void
     {
-        $kain = $this->createProduct('Kain 24s Dongker', true, ['harga_beli' => 115000, 'stok' => 50]);
-        $kaosM = $this->createProduct('Kaos 24s Dongker - Size M', false);
+        $kain = $this->createProduct('Kain 24s Dongker', true, ['harga_beli' => 115000, 'stok' => 50, 'satuan' => 'Kg']);
+        $kaosM = $this->createProduct('Kaos 24s Dongker - Size M', false, ['satuan' => 'Pcs']);
 
         // Setup BOM: 0.20 kg kain per pcs
         ProductBom::create([
@@ -152,6 +160,7 @@ class ProductionHybridCostingTest extends TestCase
         $bomRes->assertStatus(200);
         $bomRes->assertJsonPath('data.materials.0.material_product_uid', $kain->uid);
         $bomRes->assertJsonPath('data.materials.0.total_kebutuhan', 10);
+        $bomRes->assertJsonPath('data.materials.0.satuan', 'Kg');
         $bomRes->assertJsonPath('data.materials.0.stok_cukup', true);
 
         // Test calculate-preview
@@ -163,7 +172,7 @@ class ProductionHybridCostingTest extends TestCase
                     ['product_uid' => $kain->uid, 'kuantitas' => 10, 'harga_satuan' => 115000],
                 ],
                 'additional_costs' => [
-                    ['kategori' => 'btkl_jahit', 'nama_biaya' => 'Ongkos Jahit 50 pcs', 'nominal' => 500000],
+                    ['nama_biaya' => 'Ongkos Jahit 50 pcs', 'nominal' => 500000],
                 ],
                 'outputs' => [
                     ['product_uid' => $kaosM->uid, 'kuantitas' => 50],
@@ -178,20 +187,24 @@ class ProductionHybridCostingTest extends TestCase
 
     public function test_actual_hybrid_multi_size_kaos_allocation(): void
     {
-        $kain = $this->createProduct('Kain 24s Dongker', true, ['harga_beli' => 100000, 'stok' => 50]);
-        $kaosS = $this->createProduct('Kaos 24s - Size S', false);
-        $kaosXL = $this->createProduct('Kaos 24s - Size XL', false);
+        $kain = $this->createProduct('Kain 24s Dongker', true, ['harga_beli' => 100000, 'stok' => 50, 'satuan' => 'Kg']);
+        $kaosS = $this->createProduct('Kaos 24s - Size S', false, ['satuan' => 'Pcs']);
+        $kaosXL = $this->createProduct('Kaos 24s - Size XL', false, ['satuan' => 'Pcs']);
+
+        $mainDriver = BomComponentType::where('kode', 'kain_utama')->first();
 
         // BOM S = 0.20 kg, BOM XL = 0.30 kg
         ProductBom::create([
             'product_uid' => $kaosS->uid,
             'material_product_uid' => $kain->uid,
+            'component_type_uid' => $mainDriver?->uid,
             'kuantitas_standar' => 0.2000,
             'tipe_komponen' => 'kain_utama',
         ]);
         ProductBom::create([
             'product_uid' => $kaosXL->uid,
             'material_product_uid' => $kain->uid,
+            'component_type_uid' => $mainDriver?->uid,
             'kuantitas_standar' => 0.3000,
             'tipe_komponen' => 'kain_utama',
         ]);
@@ -207,6 +220,9 @@ class ProductionHybridCostingTest extends TestCase
                 'materials' => [
                     ['product_uid' => $kain->uid, 'kuantitas' => 5, 'harga_satuan' => 100000],
                 ],
+                'additional_costs' => [
+                    ['nama_biaya' => 'Ongkos Jahit Makloon', 'nominal' => 200000],
+                ],
                 'outputs' => [
                     ['product_uid' => $kaosS->uid, 'kuantitas' => 10],
                     ['product_uid' => $kaosXL->uid, 'kuantitas' => 10],
@@ -216,32 +232,31 @@ class ProductionHybridCostingTest extends TestCase
         $res->assertStatus(201);
         $prod = Production::with('outputs')->latest()->first();
 
+        // Total Net Batch = 500.000 + 200.000 = Rp 700.000
+        // S absorbs 40% (Rp 280.000 / 10 = Rp 28.000/pcs)
+        // XL absorbs 60% (Rp 420.000 / 10 = Rp 42.000/pcs)
         $outputS = $prod->outputs->firstWhere('product_uid', $kaosS->uid);
         $outputXL = $prod->outputs->firstWhere('product_uid', $kaosXL->uid);
 
-        // S absorbs 40% (Rp 200.000 / 10 = Rp 20.000/pcs)
-        // XL absorbs 60% (Rp 300.000 / 10 = Rp 30.000/pcs)
-        $this->assertSame(20000, (int) $outputS->hpp_satuan);
-        $this->assertSame(30000, (int) $outputXL->hpp_satuan);
+        $this->assertSame(28000, (int) $outputS->hpp_satuan);
+        $this->assertSame(42000, (int) $outputXL->hpp_satuan);
 
         // GL is balanced
         $glLines = GeneralLedger::where('reference_type', 'production')->where('reference_uid', $prod->uid)->get();
         $this->assertEquals($glLines->sum('debit'), $glLines->sum('credit'));
-        $this->assertEquals(500000, (int) $glLines->sum('debit'));
+        $this->assertEquals(700000, (int) $glLines->sum('debit'));
     }
 
-    public function test_restan_return_and_byproduct_nrv_credit(): void
+    public function test_restan_return_and_additional_costs(): void
     {
-        $kainPoplin = $this->createProduct('Kain Poplin Putih', true, ['harga_beli' => 90000, 'stok' => 30]);
-        $kemeja = $this->createProduct('Kemeja Anak', false);
-        $scrunchie = $this->createProduct('Scrunchie Perca', false, ['harga_jual' => 5000]);
+        $kainPoplin = $this->createProduct('Kain Poplin Putih', true, ['harga_beli' => 90000, 'stok' => 30, 'satuan' => 'Kg']);
+        $kemeja = $this->createProduct('Kemeja Anak', false, ['satuan' => 'Pcs']);
 
         // Input 25 kg Kain Poplin, tapi ada 5 kg Restan Kembali ke gudang
         // Gross Material = 25 * 90.000 = Rp 2.250.000
         // Restan Credit = 5 * 90.000 = Rp 450.000
-        // By-Product Scrunchie (10 pcs): Jual 5.000, Biaya Jahit 1.500 -> NRV Credit = 10 * 3.500 = Rp 35.000
-        // Upah Jahit Kemeja = Rp 600.000
-        // Net Kemeja Cost = (2.250.000 - 450.000 - 35.000) + 600.000 = Rp 2.365.000 / 50 pcs = Rp 47.300 / pcs
+        // Biaya Tambahan (Jahit + Sablon) = Rp 600.000
+        // Net Batch Cost = (2.250.000 - 450.000) + 600.000 = Rp 2.400.000 / 50 pcs = Rp 48.000 / pcs
         $res = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions', [
@@ -252,11 +267,11 @@ class ProductionHybridCostingTest extends TestCase
                     ['product_uid' => $kainPoplin->uid, 'kuantitas' => 5, 'harga_satuan' => 90000, 'tipe' => 'restan_kembali'],
                 ],
                 'additional_costs' => [
-                    ['kategori' => 'btkl_jahit', 'nama_biaya' => 'Jahit Kemeja 50 pcs', 'nominal' => 600000],
+                    ['nama_biaya' => 'Jahit Kemeja 50 pcs', 'nominal' => 500000],
+                    ['nama_biaya' => 'Kancing & Label', 'nominal' => 100000],
                 ],
                 'outputs' => [
-                    ['product_uid' => $kemeja->uid, 'kuantitas' => 50, 'tipe_output' => 'grade_a'],
-                    ['product_uid' => $scrunchie->uid, 'kuantitas' => 10, 'tipe_output' => 'by_product', 'harga_estimasi_jual' => 5000, 'biaya_tambahan_pisah' => 1500],
+                    ['product_uid' => $kemeja->uid, 'kuantitas' => 50],
                 ],
             ]);
 
@@ -267,61 +282,11 @@ class ProductionHybridCostingTest extends TestCase
         $this->assertEquals(10.0, (float) $kainPoplin->fresh()->stok);
 
         $outKemeja = $prod->outputs->firstWhere('product_uid', $kemeja->uid);
-        $outScrunchie = $prod->outputs->firstWhere('product_uid', $scrunchie->uid);
-
-        $this->assertSame(47300, (int) $outKemeja->hpp_satuan);
-        $this->assertSame(5000, (int) $outScrunchie->hpp_satuan);
+        $this->assertSame(48000, (int) $outKemeja->hpp_satuan);
 
         // GL balance check
         $glLines = GeneralLedger::where('reference_type', 'production')->where('reference_uid', $prod->uid)->get();
         $this->assertEquals($glLines->sum('debit'), $glLines->sum('credit'));
-    }
-
-    public function test_spoilage_grading_grade_b_and_scrap(): void
-    {
-        $taslan = $this->createProduct('Kain Taslan Parka', true, ['harga_beli' => 50000, 'stok' => 100]);
-        $parkaA = $this->createProduct('Jaket Parka Grade A', false);
-        $parkaB = $this->createProduct('Jaket Parka Grade B', false, ['harga_jual' => 45000]);
-        $scrap = $this->createProduct('Scrap Rusak Total', false);
-
-        // Batch 100 pcs: 90 Grade A, 8 Grade B (NRV Rp 45.000), 2 Scrap (Rp 0)
-        // Total Material: 100 yard * 50.000 = Rp 5.000.000
-        // Direct Labor: Rp 3.500.000
-        // Total Gross Batch = Rp 8.500.000
-        // Grade B absorbs: 8 * 45.000 = Rp 360.000
-        // Scrap absorbs: 0
-        // Grade A absorbs: (8.500.000 - 360.000) / 90 = Rp 90.444,44 -> Rp 90.444 / pcs
-        $res = $this->actingAs($this->admin, 'sanctum')
-            ->withHeader('X-Store-UID', $this->store->uid)
-            ->postJson('/api/v1/productions', [
-                'tanggal_mulai' => '2026-09-09',
-                'status' => 'completed',
-                'materials' => [
-                    ['product_uid' => $taslan->uid, 'kuantitas' => 100, 'harga_satuan' => 50000],
-                ],
-                'additional_costs' => [
-                    ['kategori' => 'btkl_jahit', 'nama_biaya' => 'Jahit Parka', 'nominal' => 3500000],
-                ],
-                'outputs' => [
-                    ['product_uid' => $parkaA->uid, 'kuantitas' => 90, 'tipe_output' => 'grade_a'],
-                    ['product_uid' => $parkaB->uid, 'kuantitas' => 8, 'tipe_output' => 'grade_b', 'harga_estimasi_jual' => 45000],
-                    ['product_uid' => $scrap->uid, 'kuantitas' => 2, 'tipe_output' => 'scrap'],
-                ],
-            ]);
-
-        $res->assertStatus(201);
-        $prod = Production::with('outputs')->latest()->first();
-
-        $outA = $prod->outputs->firstWhere('product_uid', $parkaA->uid);
-        $outB = $prod->outputs->firstWhere('product_uid', $parkaB->uid);
-        $outScrap = $prod->outputs->firstWhere('product_uid', $scrap->uid);
-
-        $this->assertSame(90444, (int) $outA->hpp_satuan);
-        $this->assertSame(45000, (int) $outB->hpp_satuan);
-        $this->assertSame(0, (int) $outScrap->hpp_satuan);
-
-        // GL balance check
-        $glLines = GeneralLedger::where('reference_type', 'production')->where('reference_uid', $prod->uid)->get();
-        $this->assertEquals($glLines->sum('debit'), $glLines->sum('credit'));
+        $this->assertEquals(2400000, (int) $glLines->sum('debit'));
     }
 }

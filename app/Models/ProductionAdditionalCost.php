@@ -16,11 +16,8 @@ class ProductionAdditionalCost extends Model
 
     protected $fillable = [
         'production_uid',
-        'kategori',
         'nama_biaya',
         'nominal',
-        'tipe_pembebanan',
-        'target_product_uid',
     ];
 
     protected function casts(): array
@@ -33,10 +30,5 @@ class ProductionAdditionalCost extends Model
     public function production(): BelongsTo
     {
         return $this->belongsTo(Production::class, 'production_uid', 'uid');
-    }
-
-    public function targetProduct(): BelongsTo
-    {
-        return $this->belongsTo(Product::class, 'target_product_uid', 'uid');
     }
 }

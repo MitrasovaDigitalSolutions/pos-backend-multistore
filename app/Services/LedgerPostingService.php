@@ -644,20 +644,12 @@ class LedgerPostingService
             $this->addLine($lines, $coaInventory, $date, 0, $netMaterial, 'production', $production->uid, $prefix . 'Persediaan bahan baku terpakai', $mappingInvUid);
         }
 
-        // 3. Direct Labor / Makloon: Credit Hutang Usaha / Upah
-        $totalBtkl = (int) round((float) $production->total_biaya_tenaga_kerja);
-        if ($totalBtkl > 0) {
+        // 3. Biaya Tambahan Langsung (Upah/BOP): Credit Hutang Usaha / Biaya Produksi
+        $totalBiayaTambahan = (int) round((float) $production->total_biaya_tambahan);
+        if ($totalBiayaTambahan > 0) {
             $coaAp = $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1100', $production->store_uid);
             $mappingAp = $this->mappingUidForSlot('supplier_payment', 'payment_ap', $production->store_uid);
-            $this->addLine($lines, $coaAp, $date, 0, $totalBtkl, 'production', $production->uid, $prefix . 'Hutang upah / makloon jahit', $mappingAp);
-        }
-
-        // 4. Overhead Pabrik (BOP): Credit Beban Overhead
-        $totalBop = (int) round((float) $production->total_biaya_overhead);
-        if ($totalBop > 0) {
-            $coaBop = $this->coaUidForSlot('expense', 'expense_account', '5-3100', $production->store_uid);
-            $mappingBop = $this->mappingUidForSlot('expense', 'expense_account', $production->store_uid);
-            $this->addLine($lines, $coaBop, $date, 0, $totalBop, 'production', $production->uid, $prefix . 'Alokasi overhead pabrik / logistik', $mappingBop);
+            $this->addLine($lines, $coaAp, $date, 0, $totalBiayaTambahan, 'production', $production->uid, $prefix . 'Hutang biaya produksi / upah', $mappingAp);
         }
 
         // 5. Balance check: if there is any minor rounding difference, balance against inventory
