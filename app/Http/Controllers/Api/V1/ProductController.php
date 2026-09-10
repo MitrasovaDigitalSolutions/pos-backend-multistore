@@ -235,6 +235,12 @@ class ProductController extends Controller
             $query->where('is_raw_material', $request->boolean('is_raw_material'));
         }
 
+        if ($request->has('has_bom')) {
+            $request->boolean('has_bom')
+                ? $query->whereHas('boms')
+                : $query->whereDoesntHave('boms');
+        }
+
         if ($request->filled('brand_uid')) {
             $query->where('brand_uid', $request->input('brand_uid'));
         }
@@ -378,6 +384,11 @@ class ProductController extends Controller
         }
         if ($request->has('is_raw_material')) {
             $query->where('is_raw_material', $request->boolean('is_raw_material'));
+        }
+        if ($request->has('has_bom')) {
+            $request->boolean('has_bom')
+                ? $query->whereHas('boms')
+                : $query->whereDoesntHave('boms');
         }
         if ($request->filled('brand_uid')) {
             $query->where('brand_uid', $request->input('brand_uid'));
@@ -734,6 +745,7 @@ class ProductController extends Controller
         // ?global=1 dipakai konteks global (mis. katalog Sales Supplier):
         // cari di SEMUA produk master, tanpa filter store.
         $global = $request->boolean('global');
+        $hasBom = $request->has('has_bom') ? $request->boolean('has_bom') : null;
 
         // Try exact barcode match first. Archived products have barcode nulled,
         // but keep the explicit archived filter for safety/backfilled data.
@@ -743,6 +755,10 @@ class ProductController extends Controller
 
         if ($multistore && $storeUid && ! $global) {
             $exactQuery->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
+        }
+
+        if ($hasBom !== null) {
+            $hasBom ? $exactQuery->whereHas('boms') : $exactQuery->whereDoesntHave('boms');
         }
 
         $exactProduct = $exactQuery->first();
@@ -767,6 +783,10 @@ class ProductController extends Controller
 
             if ($multistore && $storeUid && ! $global) {
                 $query->whereHas('productStores', fn ($q) => $q->where('store_uid', $storeUid));
+            }
+
+            if ($hasBom !== null) {
+                $hasBom ? $query->whereHas('boms') : $query->whereDoesntHave('boms');
             }
 
             // Kasir can only see active, sellable products in search

@@ -13643,6 +13643,16 @@
                             "type": "boolean",
                             "example": true
                         }
+                    },
+                    {
+                        "name": "has_bom",
+                        "in": "query",
+                        "description": "When true, filter products that have at least one BOM recipe configured. When false, products without BOM.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": true
+                        }
                     }
                 ],
                 "responses": {
@@ -13919,6 +13929,16 @@
                         }
                     },
                     {
+                        "name": "has_bom",
+                        "in": "query",
+                        "description": "When true, filter products that have at least one BOM recipe configured. When false, products without BOM.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": true
+                        }
+                    },
+                    {
                         "name": "is_jasa",
                         "in": "query",
                         "required": false,
@@ -14154,6 +14174,15 @@
                         "name": "is_jasa",
                         "in": "query",
                         "description": "Filter by service product flag (true = service only, false = physical product only).",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "has_bom",
+                        "in": "query",
+                        "description": "When true, filter products that have at least one BOM recipe configured. When false, products without BOM.",
                         "required": false,
                         "schema": {
                             "type": "boolean"

@@ -246,4 +246,53 @@ class ProductionHybridCostingTest extends TestCase
         $this->assertEquals($glLines->sum('debit'), $glLines->sum('credit'));
         $this->assertEquals(700000, (int) $glLines->sum('debit'));
     }
+
+    public function test_filter_products_by_has_bom(): void
+    {
+        $kain = $this->createProduct('Kain Spandex', true);
+        $bajuWithBom = $this->createProduct('Baju Renang Dewasa', false);
+        $bajuWithoutBom = $this->createProduct('Celana Jeans Standar', false);
+
+        ProductBom::create([
+            'product_uid' => $bajuWithBom->uid,
+            'material_product_uid' => $kain->uid,
+            'kuantitas_standar' => 0.5000,
+            'tipe_komponen' => 'kain_utama',
+        ]);
+
+        // 1. GET /products?has_bom=true
+        $resTrue = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson('/api/v1/products?has_bom=1');
+
+        $resTrue->assertStatus(200);
+        $itemsTrue = collect($resTrue->json('data.data') ?? $resTrue->json('data') ?? []);
+        $this->assertTrue($itemsTrue->contains('uid', $bajuWithBom->uid));
+        $this->assertFalse($itemsTrue->contains('uid', $bajuWithoutBom->uid));
+
+        // 2. GET /products?has_bom=false
+        $resFalse = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson('/api/v1/products?has_bom=0');
+
+        $resFalse->assertStatus(200);
+        $itemsFalse = collect($resFalse->json('data.data') ?? $resFalse->json('data') ?? []);
+        $this->assertFalse($itemsFalse->contains('uid', $bajuWithBom->uid));
+        $this->assertTrue($itemsFalse->contains('uid', $bajuWithoutBom->uid));
+
+        // 3. GET /products/barcode/{barcode}?has_bom=true
+        $resBarcode = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson("/api/v1/products/barcode/{$bajuWithBom->barcode}?has_bom=1");
+
+        $resBarcode->assertStatus(200);
+        $this->assertSame($bajuWithBom->uid, $resBarcode->json('data.0.uid'));
+
+        // 4. GET /products/barcode/{barcode}?has_bom=true on product without BOM
+        $resBarcodeMiss = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson("/api/v1/products/barcode/{$bajuWithoutBom->barcode}?has_bom=1");
+
+        $resBarcodeMiss->assertStatus(404);
+    }
 }
