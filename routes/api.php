@@ -21,8 +21,10 @@ use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\LedgerController;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ParentCategoryController;
+use App\Http\Controllers\Api\V1\BomComponentTypeController;
 use App\Http\Controllers\Api\V1\ProductBomController;
 use App\Http\Controllers\Api\V1\ProductController;
+use App\Http\Controllers\Api\V1\UnitController;
 use App\Http\Controllers\Api\V1\ProductStoreController;
 use App\Http\Controllers\Api\V1\PublicCatalogController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
@@ -133,6 +135,12 @@ Route::prefix('v1')->group(function () {
 
             Route::get('brands', [BrandController::class, 'index']);
             Route::get('brands/{brand_uid}', [BrandController::class, 'show']);
+
+            Route::get('units', [UnitController::class, 'index']);
+            Route::get('units/{unit_uid}', [UnitController::class, 'show']);
+
+            Route::get('bom-component-types', [BomComponentTypeController::class, 'index']);
+            Route::get('bom-component-types/{component_type_uid}', [BomComponentTypeController::class, 'show']);
         });
 
         // Manage Products
@@ -165,6 +173,14 @@ Route::prefix('v1')->group(function () {
             Route::post('brands', [BrandController::class, 'store']);
             Route::put('brands/{brand_uid}', [BrandController::class, 'update']);
             Route::delete('brands/{brand_uid}', [BrandController::class, 'destroy']);
+
+            Route::post('units', [UnitController::class, 'store']);
+            Route::put('units/{unit_uid}', [UnitController::class, 'update']);
+            Route::delete('units/{unit_uid}', [UnitController::class, 'destroy']);
+
+            Route::post('bom-component-types', [BomComponentTypeController::class, 'store']);
+            Route::put('bom-component-types/{component_type_uid}', [BomComponentTypeController::class, 'update']);
+            Route::delete('bom-component-types/{component_type_uid}', [BomComponentTypeController::class, 'destroy']);
         });
 
         // Product <-> Store assignment (read)

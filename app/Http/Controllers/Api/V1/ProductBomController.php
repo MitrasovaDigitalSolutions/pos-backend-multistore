@@ -14,7 +14,7 @@ class ProductBomController extends Controller
 {
     public function index(string $product_uid): JsonResponse
     {
-        $product = Product::with(['boms.materialProduct'])->find($product_uid);
+        $product = Product::with(['boms.materialProduct', 'boms.componentType'])->find($product_uid);
 
         if (! $product) {
             return $this->responseError('Produk tidak ditemukan.', 404);
@@ -44,8 +44,9 @@ class ProductBomController extends Controller
         $validated = $request->validate([
             'boms' => ['required', 'array'],
             'boms.*.material_product_uid' => ['required', 'string', 'exists:products,uid'],
+            'boms.*.component_type_uid' => ['nullable', 'string', 'exists:bom_component_types,uid'],
             'boms.*.kuantitas_standar' => ['required', 'numeric', 'gt:0'],
-            'boms.*.tipe_komponen' => ['nullable', 'string', 'in:kain_utama,rib,aksesoris,hardware,lainnya'],
+            'boms.*.tipe_komponen' => ['nullable', 'string', 'max:50'],
             'boms.*.toleransi_waste_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'boms.*.catatan' => ['nullable', 'string', 'max:255'],
         ]);
@@ -76,6 +77,7 @@ class ProductBomController extends Controller
                     'uid' => (string) \Illuminate\Support\Str::uuid(),
                     'product_uid' => $product->uid,
                     'material_product_uid' => $item['material_product_uid'],
+                    'component_type_uid' => $item['component_type_uid'] ?? null,
                     'kuantitas_standar' => (float) $item['kuantitas_standar'],
                     'tipe_komponen' => $item['tipe_komponen'] ?? 'kain_utama',
                     'toleransi_waste_pct' => (float) ($item['toleransi_waste_pct'] ?? 0),
@@ -88,7 +90,7 @@ class ProductBomController extends Controller
             ProductBom::insert($insertData);
         });
 
-        $product->load(['boms.materialProduct']);
+        $product->load(['boms.materialProduct', 'boms.componentType']);
 
         return $this->responseSuccess([
             'product_uid' => $product->uid,
@@ -148,6 +150,7 @@ class ProductBomController extends Controller
                     'uid' => (string) \Illuminate\Support\Str::uuid(),
                     'product_uid' => $targetProduct->uid,
                     'material_product_uid' => $bom->material_product_uid,
+                    'component_type_uid' => $bom->component_type_uid,
                     'kuantitas_standar' => round((float) $bom->kuantitas_standar * $ratio, 4),
                     'tipe_komponen' => $bom->tipe_komponen,
                     'toleransi_waste_pct' => (float) $bom->toleransi_waste_pct,
@@ -160,7 +163,7 @@ class ProductBomController extends Controller
             ProductBom::insert($insertData);
         });
 
-        $targetProduct->load(['boms.materialProduct']);
+        $targetProduct->load(['boms.materialProduct', 'boms.componentType']);
 
         return $this->responseSuccess([
             'product_uid' => $targetProduct->uid,

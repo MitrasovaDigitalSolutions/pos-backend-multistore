@@ -22,7 +22,9 @@ class Product extends Model
     protected $fillable = [
         'category_uid',
         'brand_uid',
+        'unit_uid',
         'nama',
+        'satuan',
         'merek',
         'barcode',
         'archived_barcode',
@@ -156,6 +158,11 @@ class Product extends Model
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class, 'brand_uid', 'uid');
+    }
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'unit_uid', 'uid');
     }
 
     public function saleItems(): HasMany

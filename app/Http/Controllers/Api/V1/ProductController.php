@@ -496,6 +496,7 @@ class ProductController extends Controller
             '*.is_jasa' => ['nullable', 'boolean'],
         ] : [
             'nama' => ['required', 'string', 'max:255', Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))],
+            'satuan' => ['nullable', 'string', 'max:20'],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['nullable', 'string', 'max:50', 'unique:products,barcode'],
             'harga' => ['required_without:harga_jual', 'nullable', 'integer', 'min:0'],
@@ -508,6 +509,7 @@ class ProductController extends Controller
             'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['nullable', 'string', 'exists:categories,uid'],
             'brand_uid' => ['nullable', 'string', 'exists:brands,uid'],
+            'unit_uid' => ['nullable', 'string', 'exists:units,uid'],
             'image' => ['nullable', 'image', 'max:2048'],
             'is_jasa' => ['nullable', 'boolean'],
             'is_raw_material' => ['nullable', 'boolean'],
@@ -540,7 +542,7 @@ class ProductController extends Controller
 
         foreach ($products as $p) {
             $p->refresh();
-            $p->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
+            $p->load(['category', 'brand', 'unit', 'createdByUser:uid,name', 'createdByToko:uid,nama']);
             ActivityLog::log('create_product', "Product '{$p->nama}' was created.", $p, ['new' => $p->toArray()]);
         }
 
@@ -553,7 +555,7 @@ class ProductController extends Controller
 
     public function show(Product $product_uid): JsonResponse
     {
-        return $this->responseSuccess($product_uid->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Detail produk berhasil dimuat.');
+        return $this->responseSuccess($product_uid->load(['category', 'brand', 'unit', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Detail produk berhasil dimuat.');
     }
 
     public function update(Request $request, Product $product_uid): JsonResponse
@@ -561,6 +563,7 @@ class ProductController extends Controller
         Log::info('Product update payload keys: '.implode(', ', array_keys($request->all())));
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))->ignore($product_uid->uid, 'uid')],
+            'satuan' => ['sometimes', 'nullable', 'string', 'max:20'],
             'merek' => ['nullable', 'string', 'max:255'],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:50', Rule::unique('products', 'barcode')->ignore($product_uid->uid, 'uid')],
             'harga' => ['sometimes', 'nullable', 'integer', 'min:0'],
@@ -573,6 +576,7 @@ class ProductController extends Controller
             'status' => ['sometimes', 'required', 'string', Rule::in(['active', 'inactive'])],
             'category_uid' => ['sometimes', 'nullable', 'string', 'exists:categories,uid'],
             'brand_uid' => ['sometimes', 'nullable', 'string', 'exists:brands,uid'],
+            'unit_uid' => ['sometimes', 'nullable', 'string', 'exists:units,uid'],
             'image' => ['sometimes', 'nullable', 'image', 'max:2048'],
             'is_jasa' => ['sometimes', 'boolean'],
             'is_raw_material' => ['sometimes', 'boolean'],
@@ -611,7 +615,7 @@ class ProductController extends Controller
         ]);
 
         // Harga per-toko via PUT /products/{uid}/stores/{store_uid}. PATCH ini cuma update master.
-        return $this->responseSuccess($product_uid->refresh()->load(['category', 'brand', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diperbarui.');
+        return $this->responseSuccess($product_uid->refresh()->load(['category', 'brand', 'unit', 'createdByUser:uid,name', 'createdByToko:uid,nama']), 'Produk berhasil diperbarui.');
     }
 
     public function destroy(Product $product_uid): JsonResponse

@@ -17,6 +17,7 @@ class ProductBom extends Model
     protected $fillable = [
         'product_uid',
         'material_product_uid',
+        'component_type_uid',
         'kuantitas_standar',
         'tipe_komponen',
         'toleransi_waste_pct',
@@ -39,5 +40,10 @@ class ProductBom extends Model
     public function materialProduct(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'material_product_uid', 'uid');
+    }
+
+    public function componentType(): BelongsTo
+    {
+        return $this->belongsTo(BomComponentType::class, 'component_type_uid', 'uid');
     }
 }
