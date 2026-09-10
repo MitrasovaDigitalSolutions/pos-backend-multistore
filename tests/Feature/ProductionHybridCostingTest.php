@@ -233,14 +233,17 @@ class ProductionHybridCostingTest extends TestCase
         $res->assertStatus(201);
         $prod = Production::with('outputs')->latest()->first();
 
-        // Total Net Batch = 500.000 + 200.000 = Rp 700.000
-        // S absorbs 40% (Rp 280.000 / 10 = Rp 28.000/pcs)
-        // XL absorbs 60% (Rp 420.000 / 10 = Rp 42.000/pcs)
+        // Total Net Batch = 500.000 (bahan kain) + 200.000 (ongkos jahit makloon) = Rp 700.000
+        // True 3-Tier Allocation:
+        // Kain (Rp 500.000): S absorbs 40% (Rp 200.000 / 10 = Rp 20.000), XL absorbs 60% (Rp 300.000 / 10 = Rp 30.000)
+        // Ongkos Jahit (Rp 200.000): Flat per pcs = Rp 10.000 / pcs
+        // Total HPP S = 20.000 + 10.000 = Rp 30.000 / pcs
+        // Total HPP XL = 30.000 + 10.000 = Rp 40.000 / pcs
         $outputS = $prod->outputs->firstWhere('product_uid', $kaosS->uid);
         $outputXL = $prod->outputs->firstWhere('product_uid', $kaosXL->uid);
 
-        $this->assertSame(28000, (int) $outputS->hpp_satuan);
-        $this->assertSame(42000, (int) $outputXL->hpp_satuan);
+        $this->assertSame(30000, (int) $outputS->hpp_satuan);
+        $this->assertSame(40000, (int) $outputXL->hpp_satuan);
 
         // GL is balanced
         $glLines = GeneralLedger::where('reference_type', 'production')->where('reference_uid', $prod->uid)->get();

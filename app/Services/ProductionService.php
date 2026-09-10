@@ -654,13 +654,41 @@ class ProductionService
             }
         }
 
-        // 3. Total Net Batch Cost to Allocate
-        $totalBiayaBersih = $totalBiayaBahan + $totalBiayaTambahan;
+        // 3. Klasifikasi Biaya Bahan Baku: Driver (Kain/Bahan Utama) vs Non-Driver (Aksesoris/Pelengkap)
+        // Bahan Driver dialokasikan secara proporsional rasio bobot BOM driver per ukuran.
+        // Bahan Non-Driver dialokasikan langsung & hanya ke produk yang resep BOM-nya memakai bahan tersebut.
+        $totalBiayaBahanDriver = 0;
+        $nonDriverMaterialCosts = []; // material_product_uid => subtotal
 
-        // 4. Alokasi ke Seluruh Barang Jadi Berdasarkan Bobot BOM Main Driver
+        foreach ($materialRows as $mRow) {
+            $matUid = $mRow['product_uid'];
+            $subtotal = $mRow['subtotal'];
+
+            // Cek apakah material ini difungsikan sebagai main driver di salah satu output
+            $isDriverForAnyOutput = false;
+            foreach ($validated['outputs'] as $item) {
+                $p = $products->get($item['product_uid']);
+                if ($p) {
+                    $mainBom = $p->boms->first(fn ($b) => $b->componentType?->is_main_driver)
+                        ?: $p->boms->first(fn ($b) => in_array($b->tipe_komponen, ['kain_utama', 'bahan_utama', 'bahan_dasar_fnb', 'kertas_media', 'komponen_utama'], true));
+                    if ($mainBom && $mainBom->material_product_uid === $matUid) {
+                        $isDriverForAnyOutput = true;
+                        break;
+                    }
+                }
+            }
+
+            if ($isDriverForAnyOutput) {
+                $totalBiayaBahanDriver += $subtotal;
+            } else {
+                $nonDriverMaterialCosts[$matUid] = ($nonDriverMaterialCosts[$matUid] ?? 0) + $subtotal;
+            }
+        }
+
+        // 4. Hitung Total Bobot Driver (Kain Utama)
         $totalQtyOutput = (float) array_sum(array_map(fn ($o) => (float) $o['kuantitas'], $validated['outputs']));
-        $bomWeights = [];
-        $totalBomWeight = 0.0;
+        $driverWeights = [];
+        $totalDriverWeight = 0.0;
 
         foreach ($validated['outputs'] as $idx => $item) {
             $product = $products->get($item['product_uid']);
@@ -672,17 +700,20 @@ class ProductionService
             }
 
             $qty = (float) $item['kuantitas'];
-
             $mainBom = $product->boms->first(fn ($b) => $b->componentType?->is_main_driver)
                 ?: $product->boms->first(fn ($b) => in_array($b->tipe_komponen, ['kain_utama', 'bahan_utama', 'bahan_dasar_fnb', 'kertas_media', 'komponen_utama'], true))
                 ?: $product->boms->first();
 
             $bomQty = $mainBom ? (float) $mainBom->kuantitas_standar : 1.0;
             $weight = $bomQty * $qty;
-            $bomWeights[$idx] = $weight;
-            $totalBomWeight += $weight;
+            $driverWeights[$idx] = $weight;
+            $totalDriverWeight += $weight;
         }
 
+        // 5. Alokasi 3-Tier True Hybrid Costing ke Setiap Barang Jadi
+        // Tier 1: Biaya Bahan Driver (Proporsional Bobot Kain Utama)
+        // Tier 2: Biaya Aksesoris/Non-Driver (Hanya ke produk yang mencantumkan material tersebut di BOM)
+        // Tier 3: Biaya Tambahan Langsung (Dibagi Rata Flat per Pcs)
         $outputRows = [];
         $stockOutputs = [];
 
@@ -691,15 +722,46 @@ class ProductionService
             $kuantitas = (float) $item['kuantitas'];
             $rec = $product->stockPriceRecord($storeUid);
 
-            if ($totalBomWeight > 0 && $kuantitas > 0) {
-                $ratio = $bomWeights[$idx] / $totalBomWeight;
-                $allocatedHppTotal = $ratio * $totalBiayaBersih;
-                $recommendedHpp = (int) round($allocatedHppTotal / $kuantitas);
+            // Tier 1: Driver Allocation
+            $allocatedDriver = 0;
+            if ($totalDriverWeight > 0 && $kuantitas > 0) {
+                $driverRatio = $driverWeights[$idx] / $totalDriverWeight;
+                $allocatedDriver = $driverRatio * $totalBiayaBahanDriver;
             } elseif ($totalQtyOutput > 0 && $kuantitas > 0) {
-                $recommendedHpp = (int) round($totalBiayaBersih / $totalQtyOutput);
-            } else {
-                $recommendedHpp = 0;
+                $allocatedDriver = ($kuantitas / $totalQtyOutput) * $totalBiayaBahanDriver;
             }
+
+            // Tier 2: Non-Driver / Aksesoris Allocation
+            $allocatedNonDriver = 0;
+            foreach ($nonDriverMaterialCosts as $matUid => $costAmount) {
+                // Cari apakah produk ini memakai material ini di BOM
+                $bomMatch = $product->boms->firstWhere('material_product_uid', $matUid);
+                if ($bomMatch) {
+                    // Hitung total pemakaian material ini oleh seluruh output yang sama-sama memakai di batch ini
+                    $totalMatUsageInBatch = 0.0;
+                    foreach ($validated['outputs'] as $otherItem) {
+                        $otherP = $products->get($otherItem['product_uid']);
+                        $otherBom = $otherP?->boms->firstWhere('material_product_uid', $matUid);
+                        if ($otherBom) {
+                            $totalMatUsageInBatch += ((float) $otherBom->kuantitas_standar * (float) $otherItem['kuantitas']);
+                        }
+                    }
+
+                    if ($totalMatUsageInBatch > 0) {
+                        $myUsage = (float) $bomMatch->kuantitas_standar * $kuantitas;
+                        $matRatio = $myUsage / $totalMatUsageInBatch;
+                        $allocatedNonDriver += ($matRatio * $costAmount);
+                    }
+                }
+            }
+
+            // Tier 3: Additional Cost Allocation (Flat per total output pcs)
+            $allocatedAdditional = ($totalQtyOutput > 0 && $kuantitas > 0)
+                ? ($kuantitas / $totalQtyOutput) * $totalBiayaTambahan
+                : 0;
+
+            $totalAllocatedForItem = $allocatedDriver + $allocatedNonDriver + $allocatedAdditional;
+            $recommendedHpp = ($kuantitas > 0) ? (int) round($totalAllocatedForItem / $kuantitas) : 0;
 
             // User override if provided in payload (and > 0 unless finalized with custom override)
             // On calculatePreview ($isPreview = true), always use recommended HPP so user sees accurate simulation regardless of stale form inputs
@@ -734,6 +796,8 @@ class ProductionService
                 'data' => $outputRows[array_key_last($outputRows)],
             ];
         }
+
+        $totalBiayaBersih = $totalBiayaBahan + $totalBiayaTambahan;
 
         return [
             'total_biaya_bahan' => $totalBiayaBahan,
