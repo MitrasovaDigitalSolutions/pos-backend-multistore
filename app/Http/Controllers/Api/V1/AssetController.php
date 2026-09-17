@@ -48,11 +48,12 @@ class AssetController extends Controller
 
     public function summary(): JsonResponse
     {
-        $totalHargaPerolehan = (int) Asset::where('status', '!=', 'dihapus')->sum('harga_perolehan');
-        $totalPenyusutan = (int) Asset::where('status', '!=', 'dihapus')->sum('total_penyusutan');
-        $totalNilaiBuku = (int) Asset::where('status', '!=', 'dihapus')->sum('nilai_buku');
+        $totalHargaPerolehan = (int) Asset::whereNotIn('status', ['dihapus', 'dijual'])->sum('harga_perolehan');
+        $totalPenyusutan = (int) Asset::whereNotIn('status', ['dihapus', 'dijual'])->sum('total_penyusutan');
+        $totalNilaiBuku = (int) Asset::whereNotIn('status', ['dihapus', 'dijual'])->sum('nilai_buku');
         $totalAktif = Asset::where('status', 'aktif')->count();
         $totalHabisSusut = Asset::where('status', 'habis_susut')->count();
+        $totalDijual = Asset::where('status', 'dijual')->count();
 
         return response()->json([
             'data' => [
@@ -61,6 +62,7 @@ class AssetController extends Controller
                 'total_nilai_buku' => $totalNilaiBuku,
                 'total_aset_aktif' => $totalAktif,
                 'total_aset_habis_susut' => $totalHabisSusut,
+                'total_aset_dijual' => $totalDijual,
             ],
         ]);
     }
@@ -73,6 +75,8 @@ class AssetController extends Controller
             'category.coaBebanPenyusutan',
             'cashAccount',
             'offsetCoa',
+            'jualCashAccount',
+            'jualOffsetCoa',
             'creator',
             'penyusutan.creator',
         ])->withCount('penyusutan')->find($uid);
@@ -191,6 +195,114 @@ class AssetController extends Controller
         ], 201);
     }
 
+    public function sell(Request $request, string $uid): JsonResponse
+    {
+        $asset = Asset::find($uid);
+        if (!$asset) {
+            return response()->json(['message' => 'Data aset tidak ditemukan.'], 404);
+        }
+
+        if (in_array($asset->status, ['dihapus', 'dijual'], true)) {
+            return response()->json([
+                'message' => "Aset dengan status '{$asset->status}' tidak dapat dijual.",
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'tanggal_jual' => ['required', 'date'],
+            'nominal_jual' => ['required', 'integer', 'min:0'],
+            'cash_account_uid' => ['required', 'exists:cash_accounts,uid'],
+            'offset_coa_uid' => ['nullable', 'exists:chart_of_accounts,uid'],
+            'catatan' => ['nullable', 'string'],
+        ]);
+
+        $account = CashAccount::find($validated['cash_account_uid']);
+        if ($account && $account->tipe === 'register') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk penerimaan penjualan aset. Gunakan Kas Utama atau Bank.']
+            ]);
+        }
+
+        if ($account && $asset->store_uid && $account->store_uid && $account->store_uid !== $asset->store_uid) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'cash_account_uid' => ['Akun kas harus berada pada toko yang sama dengan aset.']
+            ]);
+        }
+
+        $nilaiBukuSaatJual = (int) $asset->nilai_buku;
+        $nominalJual = (int) $validated['nominal_jual'];
+        $selisih = $nominalJual - $nilaiBukuSaatJual;
+
+        if ($selisih > 0) {
+            if (empty($validated['offset_coa_uid'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'offset_coa_uid' => ['Akun penyeimbang untuk keuntungan penjualan aset wajib dipilih.']
+                ]);
+            }
+            $coa = ChartOfAccount::find($validated['offset_coa_uid']);
+            if (!in_array($coa->tipe, ['revenue', 'equity'], true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'offset_coa_uid' => ['Akun penyeimbang untuk keuntungan penjualan aset harus bertipe Pendapatan atau Ekuitas/Modal.']
+                ]);
+            }
+        } elseif ($selisih < 0) {
+            if (empty($validated['offset_coa_uid'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'offset_coa_uid' => ['Akun penyeimbang untuk kerugian penjualan aset wajib dipilih.']
+                ]);
+            }
+            $coa = ChartOfAccount::find($validated['offset_coa_uid']);
+            if ($coa->tipe !== 'expense') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'offset_coa_uid' => ['Akun penyeimbang untuk kerugian penjualan aset harus bertipe Beban/Biaya.']
+                ]);
+            }
+        }
+
+        $soldAsset = DB::transaction(function () use ($asset, $validated, $nilaiBukuSaatJual, $nominalJual, $selisih) {
+            $lockedAsset = Asset::where('uid', $asset->uid)->lockForUpdate()->first();
+
+            $lockedAsset->update([
+                'status' => 'dijual',
+                'tanggal_jual' => $validated['tanggal_jual'],
+                'nominal_jual' => $nominalJual,
+                'nilai_buku_saat_jual' => $nilaiBukuSaatJual,
+                'selisih_jual' => $selisih,
+                'jual_cash_account_uid' => $validated['cash_account_uid'],
+                'jual_offset_coa_uid' => $validated['offset_coa_uid'] ?? null,
+                'catatan_jual' => $validated['catatan'] ?? null,
+            ]);
+
+            // Record cash inflow in cash ledger
+            if ($nominalJual > 0) {
+                $lockedAsset->cashLedgers()->create([
+                    'store_uid' => $lockedAsset->store_uid,
+                    'cash_account_uid' => $validated['cash_account_uid'],
+                    'amount' => $nominalJual,
+                    'tipe' => 'credit',
+                    'kategori' => 'asset_sale',
+                ]);
+            }
+
+            // Post 3-stage GL entry
+            $ledgerService = app(\App\Services\LedgerPostingService::class);
+            $ledgerService->postAssetSale($lockedAsset);
+
+            ActivityLog::log(
+                'sell_asset',
+                "Menjual aset '{$lockedAsset->nama}' ({$lockedAsset->nomor_aset}) senilai Rp " . number_format($nominalJual) . " (Nilai Buku: Rp " . number_format($nilaiBukuSaatJual) . ", Selisih: Rp " . number_format($selisih) . ").",
+                $lockedAsset
+            );
+
+            return $lockedAsset;
+        });
+
+        return response()->json([
+            'message' => 'Penjualan aset berhasil dicatat.',
+            'data' => $soldAsset->load(['category', 'cashAccount', 'offsetCoa', 'jualCashAccount', 'jualOffsetCoa']),
+        ]);
+    }
+
     public function update(Request $request, string $uid): JsonResponse
     {
         $asset = Asset::find($uid);
@@ -200,6 +312,10 @@ class AssetController extends Controller
 
         if ($asset->status === 'dihapus') {
             return response()->json(['message' => 'Aset yang sudah dihapus tidak dapat diubah.'], 422);
+        }
+
+        if ($asset->status === 'dijual') {
+            return response()->json(['message' => 'Aset yang sudah dijual tidak dapat diubah.'], 422);
         }
 
         $validated = $request->validate([
@@ -215,7 +331,7 @@ class AssetController extends Controller
 
         return response()->json([
             'message' => 'Data aset berhasil diperbarui.',
-            'data' => $asset->load(['category', 'cashAccount', 'offsetCoa']),
+            'data' => $asset->load(['category', 'cashAccount', 'offsetCoa', 'jualCashAccount', 'jualOffsetCoa']),
         ]);
     }
 
@@ -226,10 +342,14 @@ class AssetController extends Controller
             return response()->json(['message' => 'Data aset tidak ditemukan.'], 404);
         }
 
+        if ($asset->status === 'dijual') {
+            return response()->json(['message' => 'Aset yang sudah dijual tidak dapat dihapus.'], 422);
+        }
+
         if ($asset->penyusutan()->exists()) {
             return response()->json([
                 'message' => 'Aset tidak dapat dihapus karena sudah memiliki riwayat penyusutan. Batalkan riwayat penyusutan terlebih dahulu.',
-            ], 422);
+                ], 422);
         }
 
         DB::transaction(function () use ($asset) {

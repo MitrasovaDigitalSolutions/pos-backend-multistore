@@ -13,7 +13,6 @@ class GeneralLedger extends Model
     use BelongsToStore;
     use HasUuids;
     use HasFactory;
-    use BelongsToStore;
 
     protected $primaryKey = 'uid';
 
@@ -36,7 +35,7 @@ class GeneralLedger extends Model
         return [
             'debit' => 'decimal:2',
             'credit' => 'decimal:2',
-            'transaction_date' => 'date',
+            'transaction_date' => 'datetime',
         ];
     }
 

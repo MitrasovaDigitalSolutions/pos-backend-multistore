@@ -90,6 +90,28 @@ class LedgerPostingService
         return $this->mappingCache[$type][$slot]['uid'] ?? null;
     }
 
+    private function resolveModelDateTime(Model $model, ?string $businessDateCol = null): string
+    {
+        if ($businessDateCol && !empty($model->{$businessDateCol})) {
+            $val = $model->{$businessDateCol};
+            $dateStr = ($val instanceof \Carbon\CarbonInterface)
+                ? $val->toDateString()
+                : \Carbon\Carbon::parse($val)->toDateString();
+
+            $timeStr = !empty($model->created_at)
+                ? $model->created_at->format('H:i:s')
+                : now()->format('H:i:s');
+
+            return $dateStr . ' ' . $timeStr;
+        }
+
+        if (!empty($model->created_at)) {
+            return $model->created_at->toDateTimeString();
+        }
+
+        return now()->toDateTimeString();
+    }
+
     private function cashSlot(string $prefix, ?string $cashAccountUid): string
     {
         return $prefix . ($this->cashCoaUid($cashAccountUid) === '1-1200' ? '_bank' : '_cash');
@@ -173,7 +195,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $sale->created_at->toDateString();
+        $date = $this->resolveModelDateTime($sale);
         $cash = (float) $sale->cash_amount;
         $card = (float) $sale->card_amount;
         $debt = (float) $sale->debt_amount;
@@ -244,7 +266,7 @@ class LedgerPostingService
         }
 
         // ponytail: tanggal_terima is nullable; use now() as fallback for tests/edge cases
-        $date = $receiving->tanggal_terima ? $receiving->tanggal_terima->toDateString() : now()->toDateString();
+        $date = $this->resolveModelDateTime($receiving, 'tanggal_terima');
         $nilai = (float) $receiving->nilai_faktur;
         $sourceId = $receiving->nomor_faktur ?: $receiving->nomor_penerimaan;
         $prefix = $sourceId ? $sourceId . ' — ' : '';
@@ -266,7 +288,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $payment->tanggal_bayar->toDateString();
+        $date = $this->resolveModelDateTime($payment, 'tanggal_bayar');
         $amount = (float) $payment->jumlah_bayar;
 
         if ($amount > 0) {
@@ -289,7 +311,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $payment->tanggal_bayar->toDateString();
+        $date = $this->resolveModelDateTime($payment, 'tanggal_bayar');
         $amount = (float) $payment->jumlah_bayar;
 
         if ($amount > 0) {
@@ -312,7 +334,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $expense->tanggal->toDateString();
+        $date = $this->resolveModelDateTime($expense, 'tanggal');
         $amount = (float) $expense->amount;
 
         if ($amount > 0) {
@@ -337,7 +359,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $payment->tanggal_bayar->toDateString();
+        $date = $this->resolveModelDateTime($payment, 'tanggal_bayar');
         $reduction = (float) $payment->hutang_sebelum - (float) $payment->hutang_sesudah;
         if ($reduction > 0) {
             $this->addLine($lines, $this->coaUidForSlot('member_payment', 'memberpayment_receivable', '1-1300'), $date, 0, $reduction, 'member_payment', $payment->uid, $payment->nomor_pembayaran . ' — Piutang usaha', $this->mappingUidForSlot('member_payment', 'memberpayment_receivable'));
@@ -361,7 +383,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $return->tanggal_retur->toDateString();
+        $date = $this->resolveModelDateTime($return, 'tanggal_retur');
         foreach ($return->settlements as $settlement) {
             if ($settlement->status === 'void') {
                 continue;
@@ -395,7 +417,7 @@ class LedgerPostingService
         // variant whose GL is already posted by expenseLines — including it here would
         // double-count the cash credit. consignment_payment is posted by
         // consignmentPaymentLines (void payment is blocked, so no void variant exists).
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out', 'asset_purchase'], true)) {
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out', 'asset_purchase', 'asset_sale'], true)) {
             return $lines;
         }
 
@@ -404,7 +426,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $l->created_at ? $l->created_at->toDateString() : now()->toDateString();
+        $date = $this->resolveModelDateTime($l);
         $cashSlot = $this->cashSlot('cashledger', $l->cash_account_uid);
         $coa = $this->coaUidForSlot('cash_ledger', $cashSlot, $this->cashCoaUid($l->cash_account_uid));
         $debit = $amount > 0 ? $amount : 0;
@@ -475,7 +497,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $asset->tanggal_perolehan->toDateString();
+        $date = $this->resolveModelDateTime($asset, 'tanggal_perolehan');
         $px = $asset->nomor_aset . ' — ';
         $assetCoa = $asset->category?->coa_asset_uid;
         if (!$assetCoa) {
@@ -512,7 +534,7 @@ class LedgerPostingService
             return $lines;
         }
 
-        $date = $pys->tanggal->toDateString();
+        $date = $this->resolveModelDateTime($pys, 'tanggal');
         $px = $pys->nomor_transaksi . ' (' . $asset->nomor_aset . ') — ';
         $bebanCoa = $asset->category->coa_beban_penyusutan_uid;
         $akumulasiCoa = $asset->category->coa_akumulasi_penyusutan_uid;
@@ -526,6 +548,79 @@ class LedgerPostingService
 
         foreach ($lines as &$ln) $ln['store_uid'] = $pys->store_uid ?: $asset->store_uid;
         return $lines;
+    }
+
+    public function assetSaleLines(Asset $asset, bool $withCash = true): array
+    {
+        $lines = [];
+
+        if ($asset->status !== 'dijual' || !$asset->tanggal_jual) {
+            return $lines;
+        }
+
+        $category = $asset->category;
+        if (!$category) {
+            return $lines;
+        }
+
+        $assetCoa = $category->coa_asset_uid;
+        $akumulasiCoa = $category->coa_akumulasi_penyusutan_uid;
+        if (!$assetCoa || !$akumulasiCoa) {
+            return $lines;
+        }
+
+        $date = $this->resolveModelDateTime($asset, 'tanggal_jual');
+        $px = $asset->nomor_aset . ' — ';
+        $hargaPerolehan = (float) $asset->harga_perolehan;
+        $nilaiBukuSaatJual = (float) ($asset->nilai_buku_saat_jual ?? 0);
+        $nominalJual = (float) ($asset->nominal_jual ?? 0);
+        $selisihJual = (float) ($asset->selisih_jual ?? ($nominalJual - $nilaiBukuSaatJual));
+
+        // Tahap 1: Naikkan akumulasi penyusutan sebesar sisa nilai buku (jika > 0)
+        // Kredit Akumulasi Penyusutan sebesar sisa nilai buku (agar akumulasi = harga perolehan)
+        if ($nilaiBukuSaatJual > 0) {
+            $this->addLine($lines, $akumulasiCoa, $date, 0, $nilaiBukuSaatJual, 'asset_sale', $asset->uid, $px . 'Penyesuaian Nilai Buku Aset (Penjualan)');
+        }
+
+        // Tahap 2: Set akun aset & akumulasi jadi 0 - 0
+        // Debit Akumulasi Penyusutan (harga perolehan), Kredit Akun Aset (harga perolehan)
+        if ($hargaPerolehan > 0) {
+            $this->addLine($lines, $akumulasiCoa, $date, $hargaPerolehan, 0, 'asset_sale', $asset->uid, $px . 'Penutupan Akumulasi Penyusutan (Penjualan)');
+            $this->addLine($lines, $assetCoa, $date, 0, $hargaPerolehan, 'asset_sale', $asset->uid, $px . 'Penutupan Harga Perolehan Aset (Penjualan)');
+        }
+
+        // Tahap 3: Penerimaan kas & penyeimbang selisih
+        // Debit Kas/Bank (nominal jual)
+        if ($nominalJual > 0 && $withCash && $asset->jual_cash_account_uid) {
+            $cashSlot = $this->cashSlot('asset_sale', $asset->jual_cash_account_uid);
+            $this->addLine($lines, $this->coaUidForSlot('asset_sale', $cashSlot, $this->cashCoaUid($asset->jual_cash_account_uid), $asset->store_uid), $date, $nominalJual, 0, 'asset_sale', $asset->uid, $px . 'Kas (Penjualan Aset)', $this->mappingUidForSlot('asset_sale', $cashSlot, $asset->store_uid));
+        }
+
+        // Penyeimbang selisih:
+        // Jika Untung ($selisihJual > 0): Kredit akun penyeimbang (Pendapatan / Modal)
+        // Jika Rugi ($selisihJual < 0): Debit akun penyeimbang (Beban)
+        if ($selisihJual > 0 && $asset->jual_offset_coa_uid) {
+            $this->addLine($lines, $asset->jual_offset_coa_uid, $date, 0, $selisihJual, 'asset_sale', $asset->uid, $px . 'Keuntungan Penjualan Aset');
+        } elseif ($selisihJual < 0 && $asset->jual_offset_coa_uid) {
+            $this->addLine($lines, $asset->jual_offset_coa_uid, $date, abs($selisihJual), 0, 'asset_sale', $asset->uid, $px . 'Kerugian Penjualan Aset');
+        }
+
+        foreach ($lines as &$ln) $ln['store_uid'] = $asset->store_uid;
+        return $lines;
+    }
+
+    public function postAssetSale(Asset $asset): void
+    {
+        $refType = 'asset_sale';
+        $this->clear($refType, $asset->uid);
+
+        if ($this->isVoided($asset) || $asset->status !== 'dijual') {
+            return;
+        }
+
+        $lines = $this->assetSaleLines($asset);
+        $this->insertLines($lines);
+        $this->linkReferenceGroup($refType, $asset->uid);
     }
 
     // ponytail: both adjustment (manual) and opname (stocktaking) follow the same
@@ -558,7 +653,7 @@ class LedgerPostingService
         }
 
         $nilai = $kuantitas * $hargaPokok;
-        $date = $movement->created_at->toDateString();
+        $date = $this->resolveModelDateTime($movement);
 
         // ponytail: in-transit transfer posting — moving inventory between stores doesn't
         // create/destroy value, so each side offsets against 1-1600 Mutasi Stok Antartoko
@@ -752,7 +847,7 @@ class LedgerPostingService
     private function transferLines(CashAccount $from, CashAccount $to, int $amount, string $groupUid): array
     {
         $lines = [];
-        $date = now()->toDateString();
+        $date = now()->toDateTimeString();
         $desc = "Transfer: {$from->nama} → {$to->nama}";
 
         $fromSlot = $this->cashSlot('cashledger', $from->uid);

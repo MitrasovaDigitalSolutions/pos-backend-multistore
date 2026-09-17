@@ -183,7 +183,7 @@ class GeneralLedgerTest extends TestCase
 
         $response->assertStatus(200);
         $mappings = $response->json('data');
-        $this->assertCount(37, $mappings);
+        $this->assertCount(39, $mappings);
 
         $first = $mappings[0];
         $this->assertArrayHasKey('transaction_type', $first);

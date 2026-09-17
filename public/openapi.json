@@ -5376,6 +5376,100 @@
                 }
             }
         },
+        "/api/v1/assets/{uid}/sell": {
+            "post": {
+                "tags": [
+                    "Asset Management"
+                ],
+                "summary": "Sell / Dispose an asset",
+                "description": "Records asset sale with 3-stage GL posting: 1) Expire remaining book value to Accumulated Depreciation, 2) Zero out Asset & Accumulated Depreciation accounts (0-0), 3) Post Cash receipt & balancing Gain/Loss offset CoA. Also records incoming cash in CashLedger.",
+                "operationId": "sellAsset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "uid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "tanggal_jual",
+                                    "nominal_jual",
+                                    "cash_account_uid"
+                                ],
+                                "properties": {
+                                    "tanggal_jual": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-09-10"
+                                    },
+                                    "nominal_jual": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "example": 5000000
+                                    },
+                                    "cash_account_uid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "Cash account recipient (Kas Utama or Bank)"
+                                    },
+                                    "offset_coa_uid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "Balancing CoA: required for gain (Revenue/Equity) or loss (Expense), optional if break-even"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "example": "Dijual ke pihak ketiga"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Asset sold successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Penjualan aset berhasil dicatat."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "description": "Validation error (invalid CoA type, cashier cash account, or asset already sold/deleted)"
+                    }
+                }
+            }
+        },
         "/api/v1/assets/{asset_uid}/penyusutan": {
             "get": {
                 "tags": [

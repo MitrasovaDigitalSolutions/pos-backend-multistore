@@ -86,8 +86,13 @@ class GeneralLedgerService
 
         $wrapped = DB::query()
             ->fromSub($union, 'ledger')
-            ->orderBy($sortBy, $sortOrder)
-            ->orderBy('created_at', $sortOrder);
+            ->orderBy($sortBy, $sortOrder);
+
+        if ($sortBy !== 'created_at') {
+            $wrapped->orderBy('created_at', $sortOrder);
+        }
+
+        $wrapped->orderBy('uid', $sortOrder);
 
         $paginated = $wrapped->paginate($perPage);
 

@@ -612,6 +612,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('asset-categories/{uid}', [AssetCategoryController::class, 'destroy']);
 
             Route::post('assets', [AssetController::class, 'store']);
+            Route::post('assets/{uid}/sell', [AssetController::class, 'sell']);
             Route::put('assets/{uid}', [AssetController::class, 'update']);
             Route::delete('assets/{uid}', [AssetController::class, 'destroy']);
 

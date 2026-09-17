@@ -47,6 +47,9 @@ class GeneralLedgerObserver
     {
         try {
             $this->ledger->clear($this->type($model), $model->uid);
+            if ($model instanceof Asset) {
+                $this->ledger->clear('asset_sale', $model->uid);
+            }
         } catch (\Throwable $e) {
             report($e);
         }

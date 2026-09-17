@@ -105,11 +105,87 @@ class ChartOfAccountController extends Controller
             return response()->json(['message' => 'Akun tidak dapat dihapus karena masih memiliki sub-akun.'], 422);
         }
 
-        if ($account->ledgerEntries()->exists()) {
-            return response()->json(['message' => 'Akun tidak dapat dihapus karena sudah memiliki transaksi.'], 422);
+        // Cek apakah akun masih aktif dipakai di konfigurasi mapping / setting sistem
+        $isMapped = \App\Models\TransactionCoaMapping::where('chart_of_account_uid', $chart_of_account_uid)->exists()
+            || \App\Models\ExpenseCategory::where('chart_of_account_uid', $chart_of_account_uid)->exists()
+            || \App\Models\AssetCategory::where('coa_asset_uid', $chart_of_account_uid)
+                ->orWhere('coa_akumulasi_penyusutan_uid', $chart_of_account_uid)
+                ->orWhere('coa_beban_penyusutan_uid', $chart_of_account_uid)
+                ->exists();
+
+        if ($isMapped) {
+            return response()->json([
+                'message' => 'Akun tidak dapat dihapus karena masih digunakan sebagai pemetaan transaksi / kategori aktif. Ubah pemetaan ke akun lain terlebih dahulu.'
+            ], 422);
         }
 
-        $account->delete();
+        // Cek apakah akun masih memiliki transaksi non-reconciled dengan saldo riil tidak nol
+        $mjCount = \App\Models\ManualJournalLine::where('chart_of_account_uid', $chart_of_account_uid)->count();
+        $clCount = \App\Models\CashLedger::where('chart_of_account_uid', $chart_of_account_uid)->count();
+
+        // Cek GL yang tidak memiliki mapping atau saldo akun tidak nol
+        $glDirect = \Illuminate\Support\Facades\DB::table('general_ledger')
+            ->where('chart_of_account_uid', $chart_of_account_uid)
+            ->whereNull('transaction_coa_mapping_uid')
+            ->count();
+
+        if ($mjCount > 0 || $clCount > 0 || $glDirect > 0) {
+            // Hitung saldo riil
+            $glNet = (float) \Illuminate\Support\Facades\DB::table('general_ledger')
+                ->where('chart_of_account_uid', $chart_of_account_uid)
+                ->selectRaw('SUM(debit - credit) as net')
+                ->value('net');
+
+            if (abs($glNet) >= 1) {
+                return response()->json([
+                    'message' => 'Akun tidak dapat dihapus karena masih memiliki saldo transaksi sebesar Rp ' . number_format($glNet, 0, ',', '.') . '.'
+                ], 422);
+            }
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($account, $chart_of_account_uid) {
+            // Bersihkan atau re-route referensi GL historis yang sudah dimapping ke akun lain
+            $glMappedRows = \Illuminate\Support\Facades\DB::table('general_ledger')
+                ->where('chart_of_account_uid', $chart_of_account_uid)
+                ->whereNotNull('transaction_coa_mapping_uid')
+                ->get();
+
+            if ($glMappedRows->isNotEmpty()) {
+                $mappingMap = \App\Models\TransactionCoaMapping::pluck('chart_of_account_uid', 'uid')->toArray();
+                foreach ($glMappedRows as $row) {
+                    $activeCoaUid = $mappingMap[$row->transaction_coa_mapping_uid] ?? null;
+                    if ($activeCoaUid && $activeCoaUid !== $chart_of_account_uid) {
+                        \Illuminate\Support\Facades\DB::table('general_ledger')
+                            ->where('uid', $row->uid)
+                            ->update(['chart_of_account_uid' => $activeCoaUid]);
+                    }
+                }
+            }
+
+            // Hapus sisa opening balance atau record 0 yang menunjuk langsung jika ada
+            \Illuminate\Support\Facades\DB::table('general_ledger')
+                ->where('chart_of_account_uid', $chart_of_account_uid)
+                ->where('debit', 0)
+                ->where('credit', 0)
+                ->delete();
+
+            // Null-kan foreign key opsional
+            \Illuminate\Support\Facades\DB::table('cash_ledger')
+                ->where('chart_of_account_uid', $chart_of_account_uid)
+                ->update(['chart_of_account_uid' => null]);
+
+            \Illuminate\Support\Facades\DB::table('assets')
+                ->where('offset_coa_uid', $chart_of_account_uid)
+                ->update(['offset_coa_uid' => null]);
+
+            \Illuminate\Support\Facades\DB::table('coa_counterpart_mappings')
+                ->where('coa_uid', $chart_of_account_uid)
+                ->orWhere('counterpart_coa_uid', $chart_of_account_uid)
+                ->delete();
+
+            $account->delete();
+        });
+
         return response()->json(['message' => 'Akun berhasil dihapus.']);
     }
 }

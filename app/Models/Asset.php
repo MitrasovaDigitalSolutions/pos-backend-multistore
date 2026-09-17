@@ -35,6 +35,13 @@ class Asset extends Model
         'cash_account_uid',
         'offset_coa_uid',
         'status',
+        'tanggal_jual',
+        'nominal_jual',
+        'nilai_buku_saat_jual',
+        'selisih_jual',
+        'jual_cash_account_uid',
+        'jual_offset_coa_uid',
+        'catatan_jual',
         'catatan',
         'created_by',
     ];
@@ -45,17 +52,21 @@ class Asset extends Model
     {
         return [
             'tanggal_perolehan' => 'date',
+            'tanggal_jual' => 'date',
             'harga_perolehan' => 'integer',
             'nilai_residu' => 'integer',
             'akumulasi_penyusutan_awal' => 'integer',
             'total_penyusutan' => 'integer',
             'nilai_buku' => 'integer',
+            'nominal_jual' => 'integer',
+            'nilai_buku_saat_jual' => 'integer',
+            'selisih_jual' => 'integer',
         ];
     }
 
     public function getCanDeleteAttribute(): bool
     {
-        if ($this->status === 'dihapus' || $this->status === 'void') {
+        if ($this->status === 'dihapus' || $this->status === 'void' || $this->status === 'dijual') {
             return false;
         }
 
@@ -72,9 +83,19 @@ class Asset extends Model
         return $this->belongsTo(CashAccount::class, 'cash_account_uid', 'uid');
     }
 
+    public function jualCashAccount(): BelongsTo
+    {
+        return $this->belongsTo(CashAccount::class, 'jual_cash_account_uid', 'uid');
+    }
+
     public function offsetCoa(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'offset_coa_uid', 'uid');
+    }
+
+    public function jualOffsetCoa(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'jual_offset_coa_uid', 'uid');
     }
 
     public function creator(): BelongsTo
@@ -89,7 +110,17 @@ class Asset extends Model
 
     public function cashLedger(): HasOne
     {
-        return $this->hasOne(CashLedger::class, 'asset_uid', 'uid');
+        return $this->hasOne(CashLedger::class, 'asset_uid', 'uid')->where('kategori', 'asset_purchase');
+    }
+
+    public function cashLedgerSale(): HasOne
+    {
+        return $this->hasOne(CashLedger::class, 'asset_uid', 'uid')->where('kategori', 'asset_sale');
+    }
+
+    public function cashLedgers(): HasMany
+    {
+        return $this->hasMany(CashLedger::class, 'asset_uid', 'uid');
     }
 
     protected static function booted(): void
@@ -135,7 +166,7 @@ class Asset extends Model
         });
 
         static::deleting(function (Asset $asset) {
-            $asset->cashLedger?->delete();
+            $asset->cashLedgers->each->delete();
         });
     }
 }
