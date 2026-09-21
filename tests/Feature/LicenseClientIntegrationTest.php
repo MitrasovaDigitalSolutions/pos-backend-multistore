@@ -100,6 +100,77 @@ class LicenseClientIntegrationTest extends TestCase
         ]);
     }
 
+    public function test_switching_or_replacing_license_key_cleans_up_old_license(): void
+    {
+        // 1. Existing old license
+        AppLicense::create([
+            'license_key' => 'LIC-POS-OLD123',
+            'license_secret' => 'old_secret',
+            'instance_name' => 'Toko Lama',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        $this->assertDatabaseCount('app_licenses', 1);
+
+        // 2. Mock portal activation for new key
+        $newSecret = 'new_secret_key_4567890abcdef';
+        $payloadData = [
+            'valid' => true,
+            'app_code' => 'pos',
+            'license_key' => 'LIC-POS-NEW456',
+            'license_secret' => $newSecret,
+            'instance_name' => 'Toko Baru Berkah',
+            'domain_instance' => 'localhost',
+            'client_name' => 'Budi Santoso',
+            'subscription_type' => 'enterprise',
+            'server_type' => 'cloud',
+            'status' => 'active',
+            'expires_at' => now()->addYear()->toIso8601String(),
+            'is_grace_period' => false,
+            'grace_period_days' => 7,
+            'active_addons' => ['production', 'accounting', 'assets', 'consignment'],
+            'timestamp' => now()->timestamp,
+        ];
+        $payloadData['signature'] = HmacService::sign($payloadData, $newSecret);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/activate' => Http::response([
+                'status' => 'success',
+                'message' => 'Aktivasi lisensi berhasil',
+                'data' => $payloadData,
+            ], 200),
+        ]);
+
+        // 3. Activate new license key
+        $response = $this->actingAs($this->adminUser)
+            ->postJson('/api/v1/license/activate', [
+                'license_key' => 'LIC-POS-NEW456',
+                'instance_name' => 'Toko Baru Berkah',
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'license_key' => 'LIC-POS-NEW456',
+                    'subscription_type' => 'enterprise',
+                    'instance_name' => 'Toko Baru Berkah',
+                ],
+            ]);
+
+        // 4. Assert old key is gone and only 1 active record remains in app_licenses
+        $this->assertDatabaseCount('app_licenses', 1);
+        $this->assertDatabaseMissing('app_licenses', ['license_key' => 'LIC-POS-OLD123']);
+        $this->assertDatabaseHas('app_licenses', [
+            'license_key' => 'LIC-POS-NEW456',
+            'instance_name' => 'Toko Baru Berkah',
+            'subscription_type' => 'enterprise',
+        ]);
+    }
+
     public function test_activate_license_fails_with_invalid_key(): void
     {
         Http::fake([

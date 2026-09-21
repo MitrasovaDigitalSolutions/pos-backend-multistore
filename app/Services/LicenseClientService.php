@@ -82,7 +82,9 @@ class LicenseClientService
             }
         }
 
-        // Save or update to local database
+        // Save or update singleton local license record (clean up old key if switching license)
+        AppLicense::where('license_key', '!=', $data['license_key'])->delete();
+
         $license = AppLicense::updateOrCreate(
             ['license_key' => $data['license_key']],
             [
