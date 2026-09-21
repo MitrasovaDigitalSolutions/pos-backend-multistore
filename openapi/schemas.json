@@ -4292,5 +4292,107 @@
                 "nullable": true
             }
         }
+    },
+    "LicenseStatusData": {
+        "type": "object",
+        "properties": {
+            "has_license": {
+                "type": "boolean",
+                "example": true
+            },
+            "license_key": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "example": "LIC-POS-ZJXUIJPHII3O"
+            },
+            "status": {
+                "type": "string",
+                "example": "active"
+            },
+            "subscription_type": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "example": "multi_store"
+            },
+            "instance_name": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "example": "Mitra Konveksi (Pusat)"
+            },
+            "domain_instance": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "example": "pos.mitrasovapos.my.id"
+            },
+            "expires_at": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "format": "date-time",
+                "example": "2028-09-21T04:00:54+07:00"
+            },
+            "days_remaining": {
+                "type": [
+                    "integer",
+                    "null"
+                ],
+                "example": 730
+            },
+            "is_grace_period": {
+                "type": "boolean",
+                "example": false
+            },
+            "grace_days_remaining": {
+                "type": "integer",
+                "example": 0
+            },
+            "can_operate": {
+                "type": "boolean",
+                "example": true
+            },
+            "active_addons": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                },
+                "example": [
+                    "purchasing",
+                    "debts",
+                    "expenses",
+                    "members",
+                    "stock_opname",
+                    "reports",
+                    "accounting",
+                    "consignment",
+                    "production",
+                    "assets"
+                ]
+            },
+            "last_synced_at": {
+                "type": [
+                    "string",
+                    "null"
+                ],
+                "format": "date-time",
+                "example": "2026-09-21T11:02:35+07:00"
+            }
+        },
+        "required": [
+            "has_license",
+            "status",
+            "is_grace_period",
+            "grace_days_remaining",
+            "can_operate",
+            "active_addons"
+        ]
     }
 }

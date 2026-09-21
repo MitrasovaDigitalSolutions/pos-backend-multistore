@@ -1,0 +1,124 @@
+{
+  "/api/v1/license/status": {
+    "get": {
+      "tags": ["License"],
+      "summary": "Mendapatkan status lisensi client aplikasi saat ini",
+      "description": "Endpoint publik yang digunakan oleh frontend untuk mengecek validitas lisensi, sisa hari aktif, status grace period, dan daftar add-on yang aktif.",
+      "operationId": "getLicenseStatus",
+      "responses": {
+        "200": {
+          "description": "Status lisensi berhasil diambil",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "message": { "type": "string", "example": "Status lisensi berhasil diambil." },
+                  "data": { "$ref": "#/components/schemas/LicenseStatusData" }
+                },
+                "required": ["status", "message", "data"]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/license/activate": {
+    "post": {
+      "tags": ["License"],
+      "summary": "Aktivasi lisensi client aplikasi menggunakan license key",
+      "description": "Melakukan handshake kriptografis ke Central Licensing Portal, mengikat domain instance, dan menyimpan secret key lokal.",
+      "operationId": "activateLicense",
+      "security": [{ "bearerAuth": [] }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "license_key": {
+                  "type": "string",
+                  "description": "Kunci lisensi dari portal (format: LIC-POS-XXXX)",
+                  "example": "LIC-POS-ZJXUIJPHII3O"
+                }
+              },
+              "required": ["license_key"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Aktivasi lisensi berhasil",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "message": { "type": "string", "example": "Aktivasi lisensi berhasil." },
+                  "data": { "$ref": "#/components/schemas/LicenseStatusData" }
+                },
+                "required": ["status", "message", "data"]
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Validasi gagal atau license key tidak valid di portal",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/license/sync": {
+    "post": {
+      "tags": ["License"],
+      "summary": "Sinkronisasi manual status lisensi dan add-on dari portal",
+      "description": "Mengirimkan request bertanda tangan HMAC-SHA256 ke portal untuk memperbarui masa aktif dan status add-on.",
+      "operationId": "syncLicense",
+      "security": [{ "bearerAuth": [] }],
+      "responses": {
+        "200": {
+          "description": "Sinkronisasi lisensi berhasil",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "message": { "type": "string", "example": "Sinkronisasi lisensi berhasil." },
+                  "data": { "$ref": "#/components/schemas/LicenseStatusData" }
+                },
+                "required": ["status", "message", "data"]
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Aplikasi belum memiliki lisensi terdaftar",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            }
+          }
+        },
+        "502": {
+          "description": "Gagal terhubung ke portal licensing pusat",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
