@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Support\StoreContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -30,6 +31,7 @@ class ImportKonveksiDataCommand extends Command
         {--dir= : Direktori tempat file Excel konveksi berada}
         {--stock-file= : Path spesifik ke file Laporan stock barang.xlsx}
         {--cash-file= : Path spesifik ke file Laporan Konveksi.xlsx}
+        {--fresh : Hapus data transaksional & operasional lama sebelum import}
         {--dry-run : Jalankan simulasi tanpa commit ke database}';
 
     protected $description = 'Import dinamis data master produk, modal awal, kas, aset, dan riwayat produksi konveksi dari file Excel';
@@ -77,12 +79,42 @@ class ImportKonveksiDataCommand extends Command
         }
 
         app()->instance(StoreContext::class, new StoreContext($store));
+        Auth::login($user);
         $this->info("Target Store: {$store->nama} ({$store->uid})");
         $this->info("Operator User: {$user->name} ({$user->uid})");
 
         DB::beginTransaction();
 
         try {
+            if ($this->option('fresh')) {
+                $this->warn('Membersihkan data transaksional dan operasional konveksi (--fresh)...');
+
+                DB::table('production_materials')->delete();
+                DB::table('production_outputs')->delete();
+                DB::table('production_additional_costs')->delete();
+                DB::table('productions')->delete();
+
+                DB::table('product_boms')->delete();
+                DB::table('stock_movements')->delete();
+                DB::table('product_price_logs')->delete();
+                DB::table('product_stores')->delete();
+                DB::table('products')->delete();
+
+                DB::table('expenses')->delete();
+                DB::table('asset_penyusutans')->delete();
+                DB::table('assets')->delete();
+
+                DB::table('cash_drawer_movements')->delete();
+                DB::table('cash_drawer_sessions')->delete();
+
+                DB::table('cash_ledger')->delete();
+                DB::table('general_ledger')->delete();
+
+                CashAccount::query()->update(['saldo' => 0]);
+
+                $this->info('Data operasional lama berhasil dibersihkan.');
+            }
+
             // 3. Setup Categories & Cash Account
             $this->info('1. Menyiapkan Kategori & Akun Kas...');
             $catKaos = Category::firstOrCreate(['nama' => 'Kaos']);
@@ -164,7 +196,8 @@ class ImportKonveksiDataCommand extends Command
         // Scan rows 7 to highest row
         for ($r = 7; $r <= $highestRow; $r++) {
             $code = trim((string) $sheet->getCell('B' . $r)->getValue());
-            $name = trim((string) $sheet->getCell('C' . $r)->getValue());
+            $rawName = trim((string) $sheet->getCell('C' . $r)->getValue());
+            $name = preg_replace('/\s+/', ' ', $rawName);
 
             if (empty($code) || empty($name)) {
                 continue;
@@ -224,7 +257,10 @@ class ImportKonveksiDataCommand extends Command
             );
 
             $products[$name] = $product;
+            $products[$rawName] = $product;
             $products[$code] = $product;
+            $normKey = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($name));
+            $products[$normKey] = $product;
         }
 
         return $products;
@@ -240,7 +276,15 @@ class ImportKonveksiDataCommand extends Command
         $catInventaris = AssetCategory::where('kode', 'KAT-AST-03')->first() ?? AssetCategory::first();
         $catExpenseOperasional = ExpenseCategory::firstOrCreate(
             ['nama' => 'Operasional & Perlengkapan Konveksi'],
-            ['keterangan' => 'Belanja alat, sparepart, dan operasional awal konveksi', 'is_recurring' => false]
+            ['keterangan' => 'Belanja alat, perlengkapan, dan operasional konveksi', 'is_recurring' => false]
+        );
+        $catExpenseListrik = ExpenseCategory::firstOrCreate(
+            ['nama' => 'Pemeliharaan & Instalasi Listrik'],
+            ['keterangan' => 'Instalasi dan pemeliharaan kabel, steker, dan instalasi listrik konveksi', 'is_recurring' => false]
+        );
+        $catExpenseTenagaKerja = ExpenseCategory::firstOrCreate(
+            ['nama' => 'Biaya Tenaga Kerja Konveksi'],
+            ['keterangan' => 'Upah jahit dan biaya tenaga kerja operasional konveksi', 'is_recurring' => false]
         );
 
         $assetSeq = 1;
@@ -277,13 +321,17 @@ class ImportKonveksiDataCommand extends Command
             // 2. Pengeluaran (Belanja Bahan Baku, Aset, atau Pengeluaran Operasional)
             if ($pengeluaran > 0) {
                 $lowerUraian = strtolower($uraian);
-                $isAsset = str_contains($lowerUraian, 'obras jack') || str_contains($lowerUraian, 'meja galant') || str_contains($lowerUraian, 'kursi saporo');
+                $isAsset = str_contains($lowerUraian, 'obras jack') || 
+                           str_contains($lowerUraian, 'meja galant') || 
+                           str_contains($lowerUraian, 'kursi saporo') ||
+                           str_contains($lowerUraian, 'silverstar') ||
+                           str_contains($lowerUraian, 'setrika uap');
 
                 if ($isAsset) {
                     // Asset -> Asset creation posts GL (Debet 1-2300 Inventaris, Kredit 1-1100 Kas)
                     $asset = Asset::where('nama', $uraian)->first();
                     if (!$asset) {
-                        Asset::create([
+                        $asset = Asset::create([
                             'store_uid' => $store->uid,
                             'nomor_aset' => 'AST-' . Carbon::parse($lastDate)->format('Ymd') . '-' . str_pad($assetSeq++, 4, '0', STR_PAD_LEFT),
                             'asset_category_uid' => $catInventaris->uid,
@@ -299,6 +347,19 @@ class ImportKonveksiDataCommand extends Command
                             'cash_account_uid' => $cashAccount->uid,
                             'status' => 'aktif',
                             'created_by' => $user->uid,
+                        ]);
+
+                        // Record cash ledger outflow for asset purchase
+                        $asset->cashLedger()->create([
+                            'store_uid' => $store->uid,
+                            'cash_account_uid' => $cashAccount->uid,
+                            'amount' => -$pengeluaran,
+                            'tipe' => 'credit',
+                            'kategori' => 'asset_purchase',
+                            'chart_of_account_uid' => ChartOfAccount::where('kode', '1-2300')->value('uid'),
+                            'user_uid' => $user->uid,
+                            'created_at' => Carbon::parse($lastDate)->setTime(10, 0),
+                            'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
                         ]);
                     }
                 } else {
@@ -330,10 +391,18 @@ class ImportKonveksiDataCommand extends Command
                             'updated_at' => Carbon::parse($lastDate)->setTime(10, 0),
                         ]);
                     } else {
+                        // Expense category routing
+                        $expCat = $catExpenseOperasional;
+                        if (str_contains($lowerUraian, 'kabel') || str_contains($lowerUraian, 'broco') || str_contains($lowerUraian, 'steker') || str_contains($lowerUraian, 'klemuk') || str_contains($lowerUraian, 'obeng') || str_contains($lowerUraian, 'slc') || str_contains($lowerUraian, 'nym')) {
+                            $expCat = $catExpenseListrik;
+                        } elseif (str_contains($lowerUraian, 'biaya pegawa') || str_contains($lowerUraian, 'baju bl')) {
+                            $expCat = $catExpenseTenagaKerja;
+                        }
+
                         // Belanja alat/operasional -> masuk tabel Expense agar tampil di menu Pengeluaran
                         Expense::create([
                             'store_uid' => $store->uid,
-                            'expense_category_uid' => $catExpenseOperasional->uid,
+                            'expense_category_uid' => $expCat->uid,
                             'cash_account_uid' => $cashAccount->uid,
                             'amount' => $pengeluaran,
                             'nama' => $uraian,
@@ -368,16 +437,7 @@ class ImportKonveksiDataCommand extends Command
             }
 
             $date = $this->parseDate($tglVal)->toDateString();
-            $product = $products[$nama] ?? null;
-
-            if (!$product) {
-                foreach ($products as $pName => $pObj) {
-                    if (strcasecmp($pName, $nama) === 0 || str_contains(strtolower($pName), strtolower($nama))) {
-                        $product = $pObj;
-                        break;
-                    }
-                }
-            }
+            $product = $this->matchProduct($products, $nama);
 
             if (!$product) {
                 continue;
@@ -408,18 +468,18 @@ class ImportKonveksiDataCommand extends Command
 
         // 2. Transaksi Produksi Terstruktur per Kloter/Batch (Bukan per hari pecahan)
         $batches = [
-            // Kloter 1: Kaos Hitam (30s & 24s) - Total 71 Pcs
+            // Kloter 1: Kaos Hitam (30s & 24s) - Total 75 Pcs
             [
                 'tanggal' => '2026-08-28',
                 'catatan' => 'Kloter Kaos Hitam (30s & 24s)',
                 'outputs' => [
-                    ['code' => 'A001', 'name' => 'Kaos 30s Hitam S', 'qty' => 36],
+                    ['code' => 'A001', 'name' => 'Kaos 30s Hitam S', 'qty' => 6],
                     ['code' => 'A002', 'name' => 'Kaos 30s Hitam M', 'qty' => 12],
                     ['code' => 'A003', 'name' => 'Kaos 30s Hitam L', 'qty' => 12],
                     ['code' => 'A004', 'name' => 'Kaos 30s Hitam XL', 'qty' => 12],
-                    ['code' => 'A013', 'name' => 'Kaos 24s Hitam M', 'qty' => 3],
-                    ['code' => 'A014', 'name' => 'Kaos 24s Hitam L', 'qty' => 20],
-                    ['code' => 'A015', 'name' => 'Kaos 24s Hitam XL', 'qty' => 10],
+                    ['code' => 'A015', 'name' => 'Kaos 24s Hitam M', 'qty' => 3],
+                    ['code' => 'A016', 'name' => 'Kaos 24s Hitam L', 'qty' => 20],
+                    ['code' => 'A017', 'name' => 'Kaos 24s Hitam XL', 'qty' => 10],
                 ],
             ],
             // Kloter 2: Kaos 20s Biru Navy - Total 30 Pcs
@@ -427,9 +487,9 @@ class ImportKonveksiDataCommand extends Command
                 'tanggal' => '2026-08-29',
                 'catatan' => 'Kloter Kaos 20s Biru Navy',
                 'outputs' => [
-                    ['code' => 'A036', 'name' => 'Kaos 20s Biru Navy M', 'qty' => 7],
-                    ['code' => 'A037', 'name' => 'Kaos 20s Biru Navy L', 'qty' => 9],
-                    ['code' => 'A038', 'name' => 'Kaos 20s Biru Navy XL', 'qty' => 14],
+                    ['code' => 'A038', 'name' => 'Kaos 20s Biru Navy M', 'qty' => 7],
+                    ['code' => 'A039', 'name' => 'Kaos 20s Biru Navy L', 'qty' => 9],
+                    ['code' => 'A040', 'name' => 'Kaos 20s Biru Navy XL', 'qty' => 14],
                 ],
             ],
             // Kloter 3: Kaos 30s Biru Muda - Total 52 Pcs
@@ -437,11 +497,11 @@ class ImportKonveksiDataCommand extends Command
                 'tanggal' => '2026-09-02',
                 'catatan' => 'Kloter Kaos 30s Biru Muda',
                 'outputs' => [
-                    ['code' => 'A008', 'name' => 'Kaos 30s Biru Muda S', 'qty' => 6],
-                    ['code' => 'A009', 'name' => 'Kaos 30s Biru Muda M', 'qty' => 12],
-                    ['code' => 'A010', 'name' => 'Kaos 30s Biru Muda L', 'qty' => 12],
-                    ['code' => 'A011', 'name' => 'Kaos 30s Biru Muda XL', 'qty' => 12],
-                    ['code' => 'A012', 'name' => 'Kaos 30S Biru Muda 2XL', 'qty' => 10],
+                    ['code' => 'A005', 'name' => 'Kaos 30s Biru Muda S', 'qty' => 6],
+                    ['code' => 'A006', 'name' => 'Kaos 30s Biru Muda M', 'qty' => 12],
+                    ['code' => 'A007', 'name' => 'Kaos 30s Biru Muda L', 'qty' => 12],
+                    ['code' => 'A008', 'name' => 'Kaos 30s Biru Muda XL', 'qty' => 12],
+                    ['code' => 'A009', 'name' => 'Kaos 30S Biru Muda 2XL', 'qty' => 10],
                 ],
             ],
             // Kloter 4: Kaos 24s Donker (105 Pcs Kaos dengan Bahan 1 Roll Kain + 1 Kg Rib)
@@ -453,19 +513,43 @@ class ImportKonveksiDataCommand extends Command
                     ['name' => 'Rib 1kg 24s Dongker', 'qty' => 1, 'harga' => 124645],
                 ],
                 'outputs' => [
-                    ['code' => 'A016', 'name' => 'Kaos 24s Donker S', 'qty' => 12],
-                    ['code' => 'A017', 'name' => 'Kaos 24s Donker M', 'qty' => 30],
-                    ['code' => 'A018', 'name' => 'Kaos 24s Donker L', 'qty' => 27],
-                    ['code' => 'A019', 'name' => 'Kaos 24s Donker XL', 'qty' => 24],
-                    ['code' => 'A020', 'name' => 'Kaos 24s Donker 2XL', 'qty' => 12],
+                    ['code' => 'A018', 'name' => 'Kaos 24s Donker S', 'qty' => 12],
+                    ['code' => 'A019', 'name' => 'Kaos 24s Donker M', 'qty' => 30],
+                    ['code' => 'A020', 'name' => 'Kaos 24s Donker L', 'qty' => 27],
+                    ['code' => 'A021', 'name' => 'Kaos 24s Donker XL', 'qty' => 24],
+                    ['code' => 'A022', 'name' => 'Kaos 24s Donker 2XL', 'qty' => 12],
                 ],
             ],
-            // Kloter 5: Kaos 24s Kopi 2XL - Total 12 Pcs
+            // Kloter 5: Kaos 24s Kopi (95 Pcs Kaos dengan Bahan 1 Roll Kain + 1.22 Kg Rib)
             [
-                'tanggal' => '2026-09-07',
-                'catatan' => 'Kloter Kaos 24s Kopi 2XL',
+                'tanggal' => '2026-09-10',
+                'catatan' => 'Kloter Kaos 24s Kopi (1 Roll Kain 23.6kg + 1.22kg Rib)',
+                'materials' => [
+                    ['name' => 'Kain 1 Roll Kopi 24s', 'qty' => 1, 'harga' => 2749400],
+                    ['name' => 'Rib 1kg 24s Kopi', 'qty' => 1, 'harga' => 156770],
+                ],
                 'outputs' => [
-                    ['code' => 'A025', 'name' => 'Kaos 24s Kopi 2XL', 'qty' => 12],
+                    ['code' => 'A023', 'name' => 'Kaos 24s Kopi S', 'qty' => 12],
+                    ['code' => 'A024', 'name' => 'Kaos 24s Kopi M', 'qty' => 25],
+                    ['code' => 'A025', 'name' => 'Kaos 24s Kopi L', 'qty' => 23],
+                    ['code' => 'A026', 'name' => 'Kaos 24s Kopi XL', 'qty' => 23],
+                    ['code' => 'A027', 'name' => 'Kaos 24s Kopi 2XL', 'qty' => 12],
+                ],
+            ],
+            // Kloter 6: Kaos 24s Almond (104 Pcs Kaos dengan Bahan 1 Roll Kain + 1 Kg Rib)
+            [
+                'tanggal' => '2026-09-15',
+                'catatan' => 'Kloter Kaos 24s Almond (1 Roll Kain 25.6kg + 1kg Rib)',
+                'materials' => [
+                    ['name' => 'Kain 1 Roll Almond 24s', 'qty' => 1, 'harga' => 2931200],
+                    ['name' => 'Rib 1kg 24s Almond', 'qty' => 1, 'harga' => 128500],
+                ],
+                'outputs' => [
+                    ['code' => 'A028', 'name' => 'Kaos 24s Almond S', 'qty' => 12],
+                    ['code' => 'A029', 'name' => 'Kaos 24s Almond M', 'qty' => 29],
+                    ['code' => 'A030', 'name' => 'Kaos 24s Almond L', 'qty' => 27],
+                    ['code' => 'A031', 'name' => 'Kaos 24s Almond XL', 'qty' => 24],
+                    ['code' => 'A032', 'name' => 'Kaos 24s Almond 2XL', 'qty' => 12],
                 ],
             ],
         ];
@@ -479,7 +563,7 @@ class ImportKonveksiDataCommand extends Command
             $totalSubtotalHpp = 0;
 
             foreach ($b['outputs'] as $out) {
-                $outProd = $products[$out['name']] ?? $products[$out['code']] ?? null;
+                $outProd = $this->matchProduct($products, $out['name']) ?? $this->matchProduct($products, $out['code']);
                 if (!$outProd) {
                     continue;
                 }
@@ -510,7 +594,7 @@ class ImportKonveksiDataCommand extends Command
 
             if (!empty($b['materials'])) {
                 foreach ($b['materials'] as $m) {
-                    $matProd = $products[$m['name']] ?? null;
+                    $matProd = $this->matchProduct($products, $m['name']);
                     if (!$matProd) {
                         continue;
                     }
@@ -582,7 +666,7 @@ class ImportKonveksiDataCommand extends Command
 
             // Tambah stok output Kaos
             foreach ($b['outputs'] as $out) {
-                $outProd = $products[$out['name']] ?? $products[$out['code']] ?? null;
+                $outProd = $this->matchProduct($products, $out['name']) ?? $this->matchProduct($products, $out['code']);
                 if (!$outProd) {
                     continue;
                 }
@@ -623,16 +707,7 @@ class ImportKonveksiDataCommand extends Command
             }
 
             $date = $this->parseDate($tglVal)->toDateString();
-            $product = $products[$nama] ?? null;
-
-            if (!$product) {
-                foreach ($products as $pName => $pObj) {
-                    if (strcasecmp($pName, $nama) === 0 || str_contains(strtolower($pName), strtolower($nama))) {
-                        $product = $pObj;
-                        break;
-                    }
-                }
-            }
+            $product = $this->matchProduct($products, $nama);
 
             if (!$product) {
                 continue;
@@ -657,5 +732,34 @@ class ImportKonveksiDataCommand extends Command
                 'updated_at' => Carbon::parse($date)->setTime(17, 0),
             ]);
         }
+    }
+
+    private function matchProduct(array $products, ?string $identifier): ?Product
+    {
+        if (empty($identifier)) {
+            return null;
+        }
+
+        if (isset($products[$identifier])) {
+            return $products[$identifier];
+        }
+
+        $clean = preg_replace('/\s+/', ' ', trim($identifier));
+        if (isset($products[$clean])) {
+            return $products[$clean];
+        }
+
+        $norm = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($identifier));
+        if (isset($products[$norm])) {
+            return $products[$norm];
+        }
+
+        foreach ($products as $key => $p) {
+            if ($p instanceof Product && (strcasecmp($p->nama, $identifier) === 0 || strcasecmp($key, $identifier) === 0)) {
+                return $p;
+            }
+        }
+
+        return null;
     }
 }

@@ -14,11 +14,17 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
 
+        $middleware->appendToGroup('api', [
+            \App\Http\Middleware\CheckLicenseStatus::class,
+        ]);
+
         $middleware->alias([
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'store.context' => \App\Http\Middleware\ResolveStoreContext::class,
+            'license.check' => \App\Http\Middleware\CheckLicenseStatus::class,
+            'license.addon' => \App\Http\Middleware\CheckLicenseAddon::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

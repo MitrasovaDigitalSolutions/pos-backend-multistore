@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\ConsignmentController;
 use App\Http\Controllers\Api\V1\ExpenseCategoryController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\LedgerController;
+use App\Http\Controllers\Api\V1\LicenseController;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ParentCategoryController;
 use App\Http\Controllers\Api\V1\BomComponentTypeController;
@@ -59,6 +60,16 @@ Route::prefix('v1')->group(function () {
 
     // Public health check for client connectivity heartbeat (no auth, no DB query).
     Route::get('health', fn () => response()->json(['status' => 'ok']));
+
+    // License Management
+    Route::prefix('license')->group(function () {
+        Route::get('status', [LicenseController::class, 'status']);
+
+        Route::middleware(['auth:sanctum'])->group(function () {
+            Route::post('activate', [LicenseController::class, 'activate']);
+            Route::post('sync', [LicenseController::class, 'sync']);
+        });
+    });
 
     // Auth Routes
     Route::prefix('auth')->group(function () {
@@ -504,7 +515,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 4b. Consignment (Konsinyasi)
-    Route::middleware(['auth:sanctum', 'store.context'])->prefix('consignment')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:consignment'])->prefix('consignment')->group(function () {
         Route::middleware(['permission:view_consignment|manage_consignment'])->group(function () {
             Route::get('receiving', [ConsignmentController::class, 'index']);
             Route::get('receiving/{consignment_receiving_uid}', [ConsignmentController::class, 'show']);
@@ -542,7 +553,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 4d. Production (produksi harian konveksi/manufaktur)
-    Route::middleware(['auth:sanctum', 'store.context'])->prefix('productions')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production'])->prefix('productions')->group(function () {
         Route::middleware(['permission:view_production|manage_production'])->group(function () {
             Route::get('/', [ProductionController::class, 'index']);
             Route::get('{production_uid}', [ProductionController::class, 'show']);
@@ -594,7 +605,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 5b. Asset Management & Depreciation
-    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:assets'])->group(function () {
         Route::middleware(['permission:view_assets|manage_assets'])->group(function () {
             Route::get('asset-categories', [AssetCategoryController::class, 'index']);
             Route::get('asset-categories/{uid}', [AssetCategoryController::class, 'show']);
@@ -623,7 +634,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 6. Chart of Accounts
-    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:accounting'])->group(function () {
         Route::middleware(['permission:view_chart_of_accounts'])->group(function () {
             Route::get('chart-of-accounts', [ChartOfAccountController::class, 'index']);
             Route::get('chart-of-accounts/flat', [ChartOfAccountController::class, 'flat']);
@@ -648,7 +659,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Manual Journals
-    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:accounting'])->group(function () {
         Route::middleware(['permission:view_manual_journals|manage_manual_journals'])->group(function () {
             Route::get('manual-journals', [ManualJournalController::class, 'index']);
             Route::get('manual-journals/{id}', [ManualJournalController::class, 'show']);

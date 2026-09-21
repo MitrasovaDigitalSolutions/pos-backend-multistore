@@ -1,0 +1,311 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AppLicense;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+class LicenseClientService
+{
+    /**
+     * Get currently active or stored license record.
+     */
+    public function getLicense(): ?AppLicense
+    {
+        return AppLicense::latest()->first();
+    }
+
+    /**
+     * Check if licensing bypass is active (e.g. testing or local env flag).
+     */
+    public function isBypassed(): bool
+    {
+        return (bool) config('licensing.bypass', false);
+    }
+
+    /**
+     * Activate a license key by handshaking with the central licensing portal.
+     */
+    public function activate(string $licenseKey, ?string $domain = null, ?string $instanceName = null): array
+    {
+        $portalUrl = rtrim(config('licensing.portal_url', 'https://portal.mitrasovapos.my.id'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+        $appCode = config('licensing.app_code', 'pos');
+
+        $payload = [
+            'license_key' => trim($licenseKey),
+            'app_code' => $appCode,
+            'domain' => $domain,
+            'instance_name' => $instanceName,
+            'version' => config('app.version', '1.0.0'),
+        ];
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->post("{$portalUrl}/api/v1/license/activate", $payload);
+        } catch (\Throwable $e) {
+            Log::error('License activation network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke server portal lisensi. Pastikan koneksi internet tersedia.',
+            ];
+        }
+
+        $responseData = $response->json();
+
+        if (!$response->successful()) {
+            $errorMessage = $responseData['message'] ?? 'Aktivasi lisensi gagal diproses portal.';
+            return [
+                'success' => false,
+                'status' => $response->status(),
+                'message' => $errorMessage,
+            ];
+        }
+
+        // Standardized envelope: { status: "success", message: "...", data: { ... } }
+        $data = $responseData['data'] ?? $responseData;
+
+        // Verify HMAC signature if returned
+        if (!empty($data['signature']) && !empty($data['license_secret'])) {
+            $payloadToVerify = $data;
+            unset($payloadToVerify['signature']);
+            if (!HmacService::verify($payloadToVerify, $data['license_secret'], $data['signature'])) {
+                return [
+                    'success' => false,
+                    'status' => 401,
+                    'message' => 'Respon portal gagal diverifikasi (HMAC Invalid). Aktivasi dibatalkan.',
+                ];
+            }
+        }
+
+        // Save or update to local database
+        $license = AppLicense::updateOrCreate(
+            ['license_key' => $data['license_key']],
+            [
+                'license_secret' => $data['license_secret'] ?? '',
+                'instance_name' => $data['instance_name'] ?? $instanceName,
+                'domain_instance' => $data['domain_instance'] ?? $domain,
+                'subscription_type' => $data['subscription_type'] ?? 'starter',
+                'status' => $data['status'] ?? 'active',
+                'expires_at' => !empty($data['expires_at']) ? Carbon::parse($data['expires_at']) : null,
+                'grace_period_days' => $data['grace_period_days'] ?? 7,
+                'active_addons' => $data['active_addons'] ?? [],
+                'last_synced_at' => now(),
+            ]
+        );
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'message' => 'Aktivasi lisensi berhasil.',
+            'data' => $this->formatStatusPayload($license),
+        ];
+    }
+
+    /**
+     * Synchronize license state and addons from portal.
+     */
+    public function sync(): array
+    {
+        $license = $this->getLicense();
+        if (!$license) {
+            // Check fallback from config
+            $backupKey = config('licensing.backup_key');
+            if ($backupKey) {
+                return $this->activate($backupKey);
+            }
+
+            return [
+                'success' => false,
+                'status' => 404,
+                'message' => 'Belum ada lisensi terdaftar untuk disinkronkan.',
+            ];
+        }
+
+        $portalUrl = rtrim(config('licensing.portal_url', 'https://portal.mitrasovapos.my.id'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+        $appCode = config('licensing.app_code', 'pos');
+
+        $payload = [
+            'license_key' => $license->license_key,
+            'app_code' => $appCode,
+            'domain' => $license->domain_instance,
+            'version' => config('app.version', '1.0.0'),
+            'timestamp' => now()->timestamp,
+        ];
+
+        // Sign payload with stored secret
+        $signature = HmacService::sign($payload, $license->license_secret);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->withHeaders([
+                    'X-App-Code' => $appCode,
+                    'X-License-Key' => $license->license_key,
+                    'X-Signature' => $signature,
+                ])
+                ->acceptJson()
+                ->post("{$portalUrl}/api/v1/license/verify", $payload);
+        } catch (\Throwable $e) {
+            Log::warning('License sync network failed: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Server portal lisensi tidak dapat dijangkau. Tetap menggunakan status lokal.',
+                'data' => $this->formatStatusPayload($license),
+            ];
+        }
+
+        $responseData = $response->json();
+
+        if (!$response->successful()) {
+            $errorMessage = $responseData['message'] ?? 'Sinkronisasi lisensi gagal.';
+            return [
+                'success' => false,
+                'status' => $response->status(),
+                'message' => $errorMessage,
+            ];
+        }
+
+        $data = $responseData['data'] ?? $responseData;
+
+        // Verify response signature
+        if (!empty($data['signature']) && !empty($license->license_secret)) {
+            $payloadToVerify = $data;
+            unset($payloadToVerify['signature']);
+            if (!HmacService::verify($payloadToVerify, $license->license_secret, $data['signature'])) {
+                return [
+                    'success' => false,
+                    'status' => 401,
+                    'message' => 'Integritas respon portal tidak valid (HMAC Mismatch).',
+                ];
+            }
+        }
+
+        // Update local license state
+        $license->update([
+            'status' => $data['status'] ?? $license->status,
+            'subscription_type' => $data['subscription_type'] ?? $license->subscription_type,
+            'expires_at' => !empty($data['expires_at']) ? Carbon::parse($data['expires_at']) : null,
+            'grace_period_days' => $data['grace_period_days'] ?? $license->grace_period_days,
+            'active_addons' => $data['active_addons'] ?? $license->active_addons,
+            'last_synced_at' => now(),
+        ]);
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'message' => 'Lisensi berhasil disinkronkan.',
+            'data' => $this->formatStatusPayload($license),
+        ];
+    }
+
+    /**
+     * Get current status payload for frontend consumption.
+     */
+    public function getStatus(): array
+    {
+        if ($this->isBypassed()) {
+            return [
+                'has_license' => true,
+                'status' => 'active',
+                'subscription_type' => 'enterprise',
+                'instance_name' => 'Development / Test Instance',
+                'domain_instance' => 'localhost',
+                'expires_at' => null,
+                'days_remaining' => null,
+                'is_grace_period' => false,
+                'grace_days_remaining' => 0,
+                'can_operate' => true,
+                'active_addons' => [
+                    'purchasing', 'debts', 'expenses', 'members',
+                    'stock_opname', 'reports', 'accounting', 'consignment',
+                    'production', 'assets'
+                ],
+                'last_synced_at' => now()->toIso8601String(),
+            ];
+        }
+
+        $license = $this->getLicense();
+        if (!$license) {
+            return [
+                'has_license' => false,
+                'status' => 'not_activated',
+                'subscription_type' => null,
+                'instance_name' => null,
+                'domain_instance' => null,
+                'expires_at' => null,
+                'days_remaining' => null,
+                'is_grace_period' => false,
+                'grace_days_remaining' => 0,
+                'can_operate' => false,
+                'active_addons' => [],
+                'last_synced_at' => null,
+            ];
+        }
+
+        return $this->formatStatusPayload($license);
+    }
+
+    /**
+     * Check if a specific addon is enabled on current license.
+     */
+    public function hasAddon(string $addonCode): bool
+    {
+        if ($this->isBypassed()) {
+            return true;
+        }
+
+        $license = $this->getLicense();
+        if (!$license || !$license->canOperate()) {
+            return false;
+        }
+
+        return $license->hasAddon($addonCode);
+    }
+
+    /**
+     * Check if core store operations are currently allowed.
+     */
+    public function canOperate(): bool
+    {
+        if ($this->isBypassed()) {
+            return true;
+        }
+
+        $license = $this->getLicense();
+        if (!$license) {
+            return false;
+        }
+
+        return $license->canOperate();
+    }
+
+    /**
+     * Format license model into standardized response array.
+     */
+    protected function formatStatusPayload(AppLicense $license): array
+    {
+        $effectiveStatus = $license->getEffectiveStatus();
+
+        return [
+            'has_license' => true,
+            'license_key' => $license->license_key,
+            'status' => $effectiveStatus,
+            'subscription_type' => $license->subscription_type,
+            'instance_name' => $license->instance_name,
+            'domain_instance' => $license->domain_instance,
+            'expires_at' => $license->expires_at?->toIso8601String(),
+            'days_remaining' => $license->getDaysUntilExpiration(),
+            'is_grace_period' => $effectiveStatus === 'grace_period',
+            'grace_days_remaining' => $license->getGraceDaysRemaining(),
+            'can_operate' => $license->canOperate(),
+            'active_addons' => $license->active_addons ?? [],
+            'last_synced_at' => $license->last_synced_at?->toIso8601String(),
+        ];
+    }
+}

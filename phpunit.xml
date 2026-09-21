@@ -34,5 +34,6 @@
         <!-- Keep the existing suite in single-store mode (unchanged behaviour).
              The dedicated MultistoreStoreContextTest enables multistore locally. -->
         <env name="MULTISTORE_ENABLED" value="false"/>
+        <env name="LICENSING_BYPASS" value="true"/>
     </php>
 </phpunit>
