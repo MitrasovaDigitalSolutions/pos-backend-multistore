@@ -41,6 +41,12 @@ class AppLicense extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(fn () => \Illuminate\Support\Facades\Cache::forget('app_license_singleton'));
+        static::deleted(fn () => \Illuminate\Support\Facades\Cache::forget('app_license_singleton'));
+    }
+
     /**
      * Check if expiration date has passed.
      */

@@ -4,17 +4,41 @@ namespace App\Services;
 
 use App\Models\AppLicense;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class LicenseClientService
 {
+    protected ?AppLicense $inMemoryLicense = null;
+    protected bool $hasLoadedInMemory = false;
+
     /**
      * Get currently active or stored license record.
+     * Uses in-memory request memoization and persistent cache to eliminate DB query overhead on everyday API requests.
      */
     public function getLicense(): ?AppLicense
     {
-        return AppLicense::latest()->first();
+        if ($this->hasLoadedInMemory) {
+            return $this->inMemoryLicense;
+        }
+
+        $this->inMemoryLicense = Cache::remember('app_license_singleton', 3600, function () {
+            return AppLicense::latest()->first();
+        });
+        $this->hasLoadedInMemory = true;
+
+        return $this->inMemoryLicense;
+    }
+
+    /**
+     * Invalidate license caches.
+     */
+    public function clearLicenseCache(): void
+    {
+        $this->inMemoryLicense = null;
+        $this->hasLoadedInMemory = false;
+        Cache::forget('app_license_singleton');
     }
 
     /**
@@ -99,6 +123,8 @@ class LicenseClientService
                 'last_synced_at' => now(),
             ]
         );
+
+        $this->clearLicenseCache();
 
         return [
             'success' => true,
@@ -197,6 +223,8 @@ class LicenseClientService
             'active_addons' => $data['active_addons'] ?? $license->active_addons,
             'last_synced_at' => now(),
         ]);
+
+        $this->clearLicenseCache();
 
         return [
             'success' => true,
