@@ -33,10 +33,11 @@ RUN php artisan route:clear || true
 RUN php artisan view:clear || true
 RUN php artisan storage:link || true
 
-# CHANGED: Copy directly to the primary, default configuration path
 COPY ./supervisord.conf /etc/supervisor/supervisord.conf
+COPY ./docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 9000 8080
 
-# CHANGED: Launch using the global default configuration path
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord.conf"]
