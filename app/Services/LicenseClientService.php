@@ -205,6 +205,166 @@ class LicenseClientService
     }
 
     /**
+     * Get pricing catalog of base products and addons from portal.
+     */
+    public function getCatalog(): array
+    {
+        $portalUrl = rtrim(config('licensing.portal_url'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->get("{$portalUrl}/api/v1/license/pricing-catalog");
+
+            return [
+                'success' => $response->successful(),
+                'status' => $response->status(),
+                'message' => $response->json('message') ?? 'Katalog harga berhasil diambil.',
+                'data' => $response->json('data') ?? $response->json(),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('License getCatalog network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke portal lisensi untuk memuat katalog harga.',
+            ];
+        }
+    }
+
+    /**
+     * Submit an order for base subscription or addons to portal.
+     */
+    public function createOrder(array $orderData): array
+    {
+        $license = $this->getLicense();
+        if (!$license) {
+            return [
+                'success' => false,
+                'status' => 400,
+                'message' => 'Aplikasi belum memiliki lisensi terdaftar. Silakan aktivasi lisensi terlebih dahulu.',
+            ];
+        }
+
+        $portalUrl = rtrim(config('licensing.portal_url'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+
+        $payload = array_merge($orderData, [
+            'license_key' => $license->license_key,
+        ]);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->post("{$portalUrl}/api/v1/license/orders", $payload);
+
+            return [
+                'success' => $response->successful(),
+                'status' => $response->status(),
+                'message' => $response->json('message') ?? 'Pesanan lisensi/add-on berhasil diproses.',
+                'data' => $response->json('data') ?? $response->json(),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('License createOrder network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke portal lisensi untuk membuat pesanan.',
+            ];
+        }
+    }
+
+    /**
+     * Get list of invoices for current license from portal.
+     */
+    public function getInvoices(): array
+    {
+        $license = $this->getLicense();
+        if (!$license) {
+            return [
+                'success' => false,
+                'status' => 400,
+                'message' => 'Aplikasi belum memiliki lisensi terdaftar.',
+            ];
+        }
+
+        $portalUrl = rtrim(config('licensing.portal_url'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->get("{$portalUrl}/api/v1/license/invoices", [
+                    'license_key' => $license->license_key,
+                ]);
+
+            return [
+                'success' => $response->successful(),
+                'status' => $response->status(),
+                'message' => $response->json('message') ?? 'Daftar invoice berhasil dimuat.',
+                'data' => $response->json('data') ?? $response->json(),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('License getInvoices network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke portal lisensi untuk mengambil daftar invoice.',
+            ];
+        }
+    }
+
+    /**
+     * Download or stream PDF invoice from portal.
+     */
+    public function getInvoicePdf(string $invoiceNumber): array
+    {
+        $license = $this->getLicense();
+        if (!$license) {
+            return [
+                'success' => false,
+                'status' => 400,
+                'message' => 'Aplikasi belum memiliki lisensi terdaftar.',
+            ];
+        }
+
+        $portalUrl = rtrim(config('licensing.portal_url'), '/');
+        $timeout = (int) config('licensing.timeout', 15);
+        $safeNumber = str_replace('/', '-', $invoiceNumber);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->get("{$portalUrl}/api/v1/license/invoices/{$safeNumber}/pdf", [
+                    'license_key' => $license->license_key,
+                ]);
+
+            if (!$response->successful()) {
+                return [
+                    'success' => false,
+                    'status' => $response->status(),
+                    'message' => 'Gagal mengunduh invoice PDF dari portal.',
+                ];
+            }
+
+            return [
+                'success' => true,
+                'status' => 200,
+                'content' => $response->body(),
+                'content_type' => $response->header('Content-Type') ?: 'application/pdf',
+                'filename' => "Invoice-{$safeNumber}.pdf",
+            ];
+        } catch (\Throwable $e) {
+            Log::error('License getInvoicePdf network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke portal lisensi untuk mengunduh invoice PDF.',
+            ];
+        }
+    }
+
+    /**
      * Get current status payload for frontend consumption.
      */
     public function getStatus(): array

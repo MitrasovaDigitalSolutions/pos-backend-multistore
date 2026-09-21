@@ -80,6 +80,14 @@ class AppLicense extends Model
     }
 
     /**
+     * Alias for canOperate to check active status.
+     */
+    public function isActive(): bool
+    {
+        return $this->canOperate();
+    }
+
+    /**
      * Compute effective status dynamically.
      */
     public function getEffectiveStatus(): string

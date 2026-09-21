@@ -274,4 +274,124 @@ class LicenseClientIntegrationTest extends TestCase
                 'status' => 'addon_not_purchased',
             ]);
     }
+
+    public function test_get_catalog_proxy(): void
+    {
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/pricing-catalog' => Http::response([
+                'status' => 'success',
+                'message' => 'Katalog harga berhasil dimuat',
+                'data' => [
+                    ['code' => 'pos', 'nama' => 'POS Retail'],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->getJson('/api/v1/license/catalog');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'message' => 'Katalog harga berhasil dimuat',
+            ]);
+    }
+
+    public function test_create_order_proxy(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-ACTIVE-01',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/orders' => Http::response([
+                'status' => 'success',
+                'message' => 'Pesanan berhasil dibuat',
+                'data' => [
+                    'invoice_number' => 'INV/2026/09/0001',
+                    'total_amount' => 500000,
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->postJson('/api/v1/license/orders', [
+                'billing_period' => 'annual',
+                'include_base_product' => true,
+                'addon_ids' => ['production', 'accounting'],
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'invoice_number' => 'INV/2026/09/0001',
+                    'total_amount' => 500000,
+                ],
+            ]);
+    }
+
+    public function test_get_invoices_proxy(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-ACTIVE-01',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/invoices*' => Http::response([
+                'status' => 'success',
+                'message' => 'Daftar invoice berhasil dimuat',
+                'data' => [
+                    ['invoice_number' => 'INV/2026/09/0001', 'total_amount' => 500000],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->getJson('/api/v1/license/invoices');
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    ['invoice_number' => 'INV/2026/09/0001'],
+                ],
+            ]);
+    }
+
+    public function test_get_invoice_pdf_proxy(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-ACTIVE-01',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/invoices/*' => Http::response(
+                '%PDF-1.4 mock pdf binary',
+                200,
+                ['Content-Type' => 'application/pdf']
+            ),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->get('/api/v1/license/invoices/INV-2026-09-0001/pdf');
+
+        $response->assertStatus(200);
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('inline; filename="Invoice-INV-2026-09-0001.pdf"', $response->headers->get('Content-Disposition'));
+    }
 }

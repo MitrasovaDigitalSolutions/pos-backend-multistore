@@ -64,10 +64,14 @@ Route::prefix('v1')->group(function () {
     // License Management
     Route::prefix('license')->group(function () {
         Route::get('status', [LicenseController::class, 'status']);
+        Route::get('catalog', [LicenseController::class, 'catalog']);
 
         Route::middleware(['auth:sanctum'])->group(function () {
             Route::post('activate', [LicenseController::class, 'activate']);
             Route::post('sync', [LicenseController::class, 'sync']);
+            Route::post('orders', [LicenseController::class, 'orders']);
+            Route::get('invoices', [LicenseController::class, 'invoices']);
+            Route::get('invoices/{invoiceNumber}/pdf', [LicenseController::class, 'invoicePdf'])->where('invoiceNumber', '.*');
         });
     });
 

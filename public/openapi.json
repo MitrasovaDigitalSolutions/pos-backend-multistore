@@ -11107,6 +11107,213 @@
                 }
             }
         },
+        "/api/v1/license/catalog": {
+            "get": {
+                "tags": [
+                    "License"
+                ],
+                "summary": "Mendapatkan katalog harga langganan produk dan add-on resmi",
+                "description": "Proxy ke portal pusat untuk memuat opsi perpanjangan langganan dan fitur add-on baru beserta tarif bulanan/tahunan.",
+                "operationId": "getLicenseCatalog",
+                "responses": {
+                    "200": {
+                        "description": "Katalog harga lisensi berhasil dimuat",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Katalog harga berhasil diambil."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/license/orders": {
+            "post": {
+                "tags": [
+                    "License"
+                ],
+                "summary": "Pemesanan perpanjangan langganan atau add-on baru (self-service)",
+                "description": "Mengirimkan order pembelian modul add-on atau perpanjangan ke portal pusat dengan menyisipkan kunci lisensi lokal.",
+                "operationId": "createLicenseOrder",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "billing_period": {
+                                        "type": "string",
+                                        "enum": [
+                                            "monthly",
+                                            "annual"
+                                        ],
+                                        "example": "annual"
+                                    },
+                                    "include_base_product": {
+                                        "type": "boolean",
+                                        "example": true
+                                    },
+                                    "addon_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "example": [
+                                            "production",
+                                            "accounting"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "billing_period"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Pesanan berhasil dibuat atau diperbarui di portal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Pesanan lisensi/add-on berhasil diproses."
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Aplikasi belum diaktivasi lisensi",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/license/invoices": {
+            "get": {
+                "tags": [
+                    "License"
+                ],
+                "summary": "Daftar tagihan / invoice lisensi toko",
+                "description": "Mengambil riwayat invoice tagihan toko dari portal pusat.",
+                "operationId": "getLicenseInvoices",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar invoice berhasil dimuat",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar invoice berhasil dimuat."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/license/invoices/{invoiceNumber}/pdf": {
+            "get": {
+                "tags": [
+                    "License"
+                ],
+                "summary": "Download atau streaming file PDF invoice resmi",
+                "description": "Melakukan proxy stream binary file PDF invoice langsung dari portal ke browser merchant.",
+                "operationId": "downloadLicenseInvoicePdf",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "invoiceNumber",
+                        "in": "path",
+                        "required": true,
+                        "description": "Nomor invoice (misal: INV-2026-09-0001 atau INV/2026/09/0001)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "File binary dokumen PDF invoice",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/members": {
             "parameters": [
                 {

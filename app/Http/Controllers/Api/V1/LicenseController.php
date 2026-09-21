@@ -63,4 +63,74 @@ class LicenseController extends Controller
 
         return $this->responseSuccess($result['data'], $result['message'], $result['status']);
     }
+
+    /**
+     * Get pricing catalog of base products and addons.
+     */
+    public function catalog(): JsonResponse
+    {
+        $result = $this->licenseService->getCatalog();
+
+        if (!$result['success']) {
+            return $this->responseError($result['message'], $result['status']);
+        }
+
+        return $this->responseSuccess($result['data'], $result['message'], $result['status']);
+    }
+
+    /**
+     * Submit an order for subscription renewal or addons.
+     */
+    public function orders(Request $request): JsonResponse
+    {
+        $request->validate([
+            'billing_period' => 'required|in:monthly,annual',
+            'include_base_product' => 'nullable|boolean',
+            'addon_ids' => 'nullable|array',
+            'addon_ids.*' => 'string',
+        ]);
+
+        $result = $this->licenseService->createOrder($request->only([
+            'billing_period',
+            'include_base_product',
+            'addon_ids',
+        ]));
+
+        if (!$result['success']) {
+            return $this->responseError($result['message'], $result['status']);
+        }
+
+        return $this->responseSuccess($result['data'], $result['message'], $result['status']);
+    }
+
+    /**
+     * Get invoice history for the current store license.
+     */
+    public function invoices(): JsonResponse
+    {
+        $result = $this->licenseService->getInvoices();
+
+        if (!$result['success']) {
+            return $this->responseError($result['message'], $result['status']);
+        }
+
+        return $this->responseSuccess($result['data'], $result['message'], $result['status']);
+    }
+
+    /**
+     * Download or stream invoice PDF.
+     */
+    public function invoicePdf(string $invoiceNumber)
+    {
+        $result = $this->licenseService->getInvoicePdf($invoiceNumber);
+
+        if (!$result['success']) {
+            return $this->responseError($result['message'], $result['status']);
+        }
+
+        return response($result['content'], 200, [
+            'Content-Type' => $result['content_type'],
+            'Content-Disposition' => 'inline; filename="' . $result['filename'] . '"',
+        ]);
+    }
 }
