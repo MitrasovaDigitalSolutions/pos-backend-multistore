@@ -36,7 +36,7 @@ RUN php artisan storage:link || true
 # CHANGED: Copy directly to the primary, default configuration path
 COPY ./supervisord.conf /etc/supervisor/supervisord.conf
 
-EXPOSE 8080
+EXPOSE 9000 8080
 
 # CHANGED: Launch using the global default configuration path
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord.conf"]
