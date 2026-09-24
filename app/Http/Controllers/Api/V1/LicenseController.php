@@ -79,6 +79,37 @@ class LicenseController extends Controller
     }
 
     /**
+     * Check coupon code and preview discount calculation.
+     */
+    public function checkCoupon(Request $request): JsonResponse
+    {
+        $request->validate([
+            'coupon_code' => 'required|string',
+            'billing_period' => 'required|in:monthly,annual',
+            'include_base_product' => 'nullable|boolean',
+            'include_server' => 'nullable|boolean',
+            'server_package_id' => 'nullable|string',
+            'addon_ids' => 'nullable|array',
+            'addon_ids.*' => 'string',
+        ]);
+
+        $result = $this->licenseService->checkCoupon($request->only([
+            'coupon_code',
+            'billing_period',
+            'include_base_product',
+            'include_server',
+            'server_package_id',
+            'addon_ids',
+        ]));
+
+        if (!$result['success']) {
+            return $this->responseError($result['message'], $result['status']);
+        }
+
+        return $this->responseSuccess($result['data'], $result['message'], $result['status']);
+    }
+
+    /**
      * Submit an order for subscription renewal or addons.
      */
     public function orders(Request $request): JsonResponse
@@ -86,14 +117,20 @@ class LicenseController extends Controller
         $request->validate([
             'billing_period' => 'required|in:monthly,annual',
             'include_base_product' => 'nullable|boolean',
+            'include_server' => 'nullable|boolean',
+            'server_package_id' => 'nullable|string',
             'addon_ids' => 'nullable|array',
             'addon_ids.*' => 'string',
+            'coupon_code' => 'nullable|string',
         ]);
 
         $result = $this->licenseService->createOrder($request->only([
             'billing_period',
             'include_base_product',
+            'include_server',
+            'server_package_id',
             'addon_ids',
+            'coupon_code',
         ]));
 
         if (!$result['success']) {
@@ -106,9 +143,14 @@ class LicenseController extends Controller
     /**
      * Get invoice history for the current store license.
      */
-    public function invoices(): JsonResponse
+    public function invoices(Request $request): JsonResponse
     {
-        $result = $this->licenseService->getInvoices();
+        $request->validate([
+            'status' => 'nullable|in:unpaid,paid,cancelled,expired',
+            'year' => 'nullable|integer|min:2020|max:2099',
+        ]);
+
+        $result = $this->licenseService->getInvoices($request->only(['status', 'year']));
 
         if (!$result['success']) {
             return $this->responseError($result['message'], $result['status']);

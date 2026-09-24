@@ -264,6 +264,48 @@ class LicenseClientService
     }
 
     /**
+     * Validate and preview discount for a coupon code via portal.
+     */
+    public function checkCoupon(array $couponData): array
+    {
+        $license = $this->getLicense();
+        if (!$license) {
+            return [
+                'success' => false,
+                'status' => 400,
+                'message' => 'Aplikasi belum memiliki lisensi terdaftar.',
+            ];
+        }
+
+        $portalUrl = rtrim(config('licensing.portal_url'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+
+        $payload = array_merge($couponData, [
+            'license_key' => $license->license_key,
+        ]);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->post("{$portalUrl}/api/v1/license/coupons/check", $payload);
+
+            return [
+                'success' => $response->successful(),
+                'status' => $response->status(),
+                'message' => $response->json('message') ?? 'Pengecekan kupon berhasil diproses.',
+                'data' => $response->json('data') ?? $response->json(),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('License checkCoupon network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke portal lisensi untuk memeriksa kupon.',
+            ];
+        }
+    }
+
+    /**
      * Submit an order for base subscription or addons to portal.
      */
     public function createOrder(array $orderData): array
@@ -308,7 +350,7 @@ class LicenseClientService
     /**
      * Get list of invoices for current license from portal.
      */
-    public function getInvoices(): array
+    public function getInvoices(array $filters = []): array
     {
         $license = $this->getLicense();
         if (!$license) {
@@ -322,12 +364,14 @@ class LicenseClientService
         $portalUrl = rtrim(config('licensing.portal_url'), '/');
         $timeout = (int) config('licensing.timeout', 10);
 
+        $queryParams = array_filter(array_merge([
+            'license_key' => $license->license_key,
+        ], $filters), fn ($value) => !is_null($value) && $value !== '');
+
         try {
             $response = Http::timeout($timeout)
                 ->acceptJson()
-                ->get("{$portalUrl}/api/v1/license/invoices", [
-                    'license_key' => $license->license_key,
-                ]);
+                ->get("{$portalUrl}/api/v1/license/invoices", $queryParams);
 
             return [
                 'success' => $response->successful(),
@@ -414,7 +458,7 @@ class LicenseClientService
                 'active_addons' => [
                     'purchasing', 'debts', 'expenses', 'members',
                     'stock_opname', 'reports', 'accounting', 'consignment',
-                    'production', 'assets'
+                    'production', 'assets', 'multi_store'
                 ],
                 'last_synced_at' => now()->toIso8601String(),
             ];

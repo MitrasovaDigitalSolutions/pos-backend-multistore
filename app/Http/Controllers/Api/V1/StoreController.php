@@ -76,6 +76,14 @@ class StoreController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        // Gating: Toko ke-2 dan seterusnya memerlukan add-on multi_store
+        if (Store::count() >= 1 && !app(\App\Services\LicenseClientService::class)->hasAddon('multi_store')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Fitur Multi-Store membutuhkan add-on 'multi_store' yang aktif.",
+            ], 403);
+        }
+
         $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'uid' => 'nullable|string|max:36',

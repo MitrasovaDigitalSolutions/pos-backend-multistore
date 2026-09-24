@@ -69,6 +69,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['auth:sanctum'])->group(function () {
             Route::post('activate', [LicenseController::class, 'activate']);
             Route::post('sync', [LicenseController::class, 'sync']);
+            Route::post('coupons/check', [LicenseController::class, 'checkCoupon']);
             Route::post('orders', [LicenseController::class, 'orders']);
             Route::get('invoices', [LicenseController::class, 'invoices']);
             Route::get('invoices/{invoiceNumber}/pdf', [LicenseController::class, 'invoicePdf'])->where('invoiceNumber', '.*');
@@ -226,12 +227,11 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // Member Management Routes
-    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
+    // Member Management Routes (Requires members addon)
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:members'])->group(function () {
         // Members Read-Only
         Route::middleware(['permission:view_members|manage_members'])->group(function () {
             Route::get('members/all', [MemberController::class, 'all']);
-            Route::get('members/debts', [MemberController::class, 'debtList']);
             Route::get('members/payments', [MemberController::class, 'paymentsList']);
             Route::get('members', [MemberController::class, 'index']);
             Route::get('members/{member_uid}', [MemberController::class, 'show']);
@@ -246,17 +246,23 @@ Route::prefix('v1')->group(function () {
             Route::delete('members/{member_uid}', [MemberController::class, 'destroy']);
         });
 
-        // Member Debt Management
-        Route::middleware(['permission:create_sales|manage_members'])->group(function () {
-            Route::patch('members/pay-debt/{member_uid}', [MemberController::class, 'payDebt']);
-            Route::post('members/{member_uid}/debt/{payment_uid}/void', [MemberController::class, 'voidDebtPayment']);
-            Route::get('members/debt-history/{member_uid}', [MemberController::class, 'debtHistory']);
+        // Member Debts (Requires debts addon)
+        Route::middleware(['license.addon:debts'])->group(function () {
+            Route::middleware(['permission:view_members|manage_members'])->group(function () {
+                Route::get('members/debts', [MemberController::class, 'debtList']);
+            });
+
+            Route::middleware(['permission:create_sales|manage_members'])->group(function () {
+                Route::patch('members/pay-debt/{member_uid}', [MemberController::class, 'payDebt']);
+                Route::post('members/{member_uid}/debt/{payment_uid}/void', [MemberController::class, 'voidDebtPayment']);
+                Route::get('members/debt-history/{member_uid}', [MemberController::class, 'debtHistory']);
+            });
         });
     });
 
     // Centralized multi-store reporting (HQ). Aggregates data across ALL branches,
     // so it deliberately skips store.context — no X-Store-UID header required.
-    Route::middleware(['auth:sanctum', 'permission:view_reports'])->prefix('reports/central')->group(function () {
+    Route::middleware(['auth:sanctum', 'permission:view_reports', 'license.addon:multi_store'])->prefix('reports/central')->group(function () {
         Route::get('overview', [CentralReportController::class, 'overview']);
         Route::get('stores', [CentralReportController::class, 'stores']);
         Route::get('sales-trend', [CentralReportController::class, 'salesTrend']);
@@ -318,8 +324,8 @@ Route::prefix('v1')->group(function () {
             Route::post('transactions/{id}/void', [TransactionController::class, 'void']);
         });
 
-        // Reports (view_reports)
-        Route::middleware(['permission:view_reports'])->prefix('reports')->group(function () {
+        // Reports (view_reports, requires reports addon)
+        Route::middleware(['permission:view_reports', 'license.addon:reports'])->prefix('reports')->group(function () {
             Route::get('summary', [ReportController::class, 'summary']);
             Route::get('balance-sheet', [ReportController::class, 'balanceSheet']);
             Route::get('general-ledger', [ReportController::class, 'generalLedger']);
@@ -351,50 +357,57 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_inventory|manage_inventory'])->group(function () {
             Route::get('movements', [StockMovementController::class, 'index']);
             Route::get('movements/{product_uid}', [StockMovementController::class, 'showByProduct']);
-            Route::get('opname', [StockOpnameController::class, 'index']);
-            Route::get('opname/sheet/pdf', [StockOpnameController::class, 'downloadSheetPdf']);
-            Route::get('opname/sheet/xlsx', [StockOpnameController::class, 'downloadSheetXlsx']);
-            Route::get('opname/{opname_uid}', [StockOpnameController::class, 'show']);
-            Route::get('opname/{opname_uid}/items/all', [StockOpnameController::class, 'showAllItems']);
-            Route::get('opname/{opname_uid}/items', [StockOpnameController::class, 'showItems']);
-            Route::get('opname/{opname_uid}/progress', [StockOpnameController::class, 'progress']);
+        // Stock Opname (Requires stock_opname addon)
+        Route::middleware(['license.addon:stock_opname'])->group(function () {
+            // Read-Only
+            Route::middleware(['permission:view_inventory|manage_inventory'])->group(function () {
+                Route::get('opname', [StockOpnameController::class, 'index']);
+                Route::get('opname/sheet/pdf', [StockOpnameController::class, 'downloadSheetPdf']);
+                Route::get('opname/sheet/xlsx', [StockOpnameController::class, 'downloadSheetXlsx']);
+                Route::get('opname/{opname_uid}', [StockOpnameController::class, 'show']);
+                Route::get('opname/{opname_uid}/items/all', [StockOpnameController::class, 'showAllItems']);
+                Route::get('opname/{opname_uid}/items', [StockOpnameController::class, 'showItems']);
+                Route::get('opname/{opname_uid}/progress', [StockOpnameController::class, 'progress']);
+            });
+
+            // Operations
+            Route::middleware(['permission:manage_inventory'])->group(function () {
+                Route::post('opname', [StockOpnameController::class, 'store']);
+                Route::post('opname/import', [StockOpnameController::class, 'import']);
+                Route::post('opname/import/{opname_uid}', [StockOpnameController::class, 'importItems']);
+                Route::post('opname/{opname_uid}/scan', [StockOpnameController::class, 'scanItem']);
+                Route::put('opname/{opname_uid}', [StockOpnameController::class, 'update']);
+                Route::put('opname/{opname_uid}/items', [StockOpnameController::class, 'updateItems']);
+                Route::patch('opname/{opname_uid}/items/{item_uid}', [StockOpnameController::class, 'updateSingleItem']);
+                Route::delete('opname/{opname_uid}/items/{item_uid}', [StockOpnameController::class, 'destroySingleItem']);
+                Route::delete('opname/{opname_uid}/items', [StockOpnameController::class, 'clearItems']);
+                Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);
+                Route::delete('opname/{opname_uid}', [StockOpnameController::class, 'destroy']);
+            });
+        });
         });
 
-        // Operations (Manager+)
-        Route::middleware(['permission:manage_inventory'])->group(function () {
-            Route::post('adjustment', [StockAdjustmentController::class, 'store']);
+        // Stock Transfers (Requires multi_store addon)
+        Route::middleware(['license.addon:multi_store'])->group(function () {
+            // Stock Transfers Read-Only
+            Route::middleware(['permission:view_stock_transfers|manage_stock_transfers'])->group(function () {
+                Route::get('stock-transfers', [StockTransferController::class, 'index']);
+                Route::get('stock-transfers/outgoing', [StockTransferController::class, 'outgoing']);
+                Route::get('stock-transfers/incoming', [StockTransferController::class, 'incoming']);
+                Route::get('stock-transfers/validations', [StockTransferController::class, 'validations']);
+                Route::get('stock-transfers/{stock_transfer}', [StockTransferController::class, 'show']);
+                Route::get('stock-transfers/{stock_transfer}/print-surat-jalan', [StockTransferController::class, 'printSuratJalan']);
+            });
 
-            Route::post('opname', [StockOpnameController::class, 'store']);
-            Route::post('opname/import', [StockOpnameController::class, 'import']);
-            Route::post('opname/import/{opname_uid}', [StockOpnameController::class, 'importItems']);
-            Route::post('opname/{opname_uid}/scan', [StockOpnameController::class, 'scanItem']);
-            Route::put('opname/{opname_uid}', [StockOpnameController::class, 'update']);
-            Route::put('opname/{opname_uid}/items', [StockOpnameController::class, 'updateItems']);
-            Route::patch('opname/{opname_uid}/items/{item_uid}', [StockOpnameController::class, 'updateSingleItem']);
-            Route::delete('opname/{opname_uid}/items/{item_uid}', [StockOpnameController::class, 'destroySingleItem']);
-            Route::delete('opname/{opname_uid}/items', [StockOpnameController::class, 'clearItems']);
-            Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);
-            Route::delete('opname/{opname_uid}', [StockOpnameController::class, 'destroy']);
-        });
-
-        // Stock Transfers Read-Only
-        Route::middleware(['permission:view_stock_transfers|manage_stock_transfers'])->group(function () {
-            Route::get('stock-transfers', [StockTransferController::class, 'index']);
-            Route::get('stock-transfers/outgoing', [StockTransferController::class, 'outgoing']);
-            Route::get('stock-transfers/incoming', [StockTransferController::class, 'incoming']);
-            Route::get('stock-transfers/validations', [StockTransferController::class, 'validations']);
-            Route::get('stock-transfers/{stock_transfer}', [StockTransferController::class, 'show']);
-            Route::get('stock-transfers/{stock_transfer}/print-surat-jalan', [StockTransferController::class, 'printSuratJalan']);
-        });
-
-        // Stock Transfers Write/Modify
-        Route::middleware(['permission:manage_stock_transfers'])->group(function () {
-            Route::post('stock-transfers', [StockTransferController::class, 'store']);
-            Route::patch('stock-transfers/{stock_transfer}', [StockTransferController::class, 'update']);
-            Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
-            Route::post('stock-transfers/{stock_transfer}/items/{item}/receive', [StockTransferController::class, 'receiveItem']);
-            Route::post('stock-transfers/{stock_transfer}/items/{item}/validate', [StockTransferController::class, 'validateItem']);
-            Route::post('stock-transfers/{stock_transfer}/cancel', [StockTransferController::class, 'cancel']);
+            // Stock Transfers Write/Modify
+            Route::middleware(['permission:manage_stock_transfers'])->group(function () {
+                Route::post('stock-transfers', [StockTransferController::class, 'store']);
+                Route::patch('stock-transfers/{stock_transfer}', [StockTransferController::class, 'update']);
+                Route::post('stock-transfers/{stock_transfer}/finalize', [StockTransferController::class, 'finalize']);
+                Route::post('stock-transfers/{stock_transfer}/items/{item}/receive', [StockTransferController::class, 'receiveItem']);
+                Route::post('stock-transfers/{stock_transfer}/items/{item}/validate', [StockTransferController::class, 'validateItem']);
+                Route::post('stock-transfers/{stock_transfer}/cancel', [StockTransferController::class, 'cancel']);
+            });
         });
 
         // Suppliers Read-Only
@@ -412,8 +425,8 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // Purchase Menu (Pemesanan, Penerimaan, Pembayaran, Retur)
-    Route::middleware(['auth:sanctum', 'store.context'])->prefix('purchase')->group(function () {
+    // Purchase Menu (Pemesanan, Penerimaan, Pembayaran, Retur - Requires purchasing addon)
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:purchasing'])->prefix('purchase')->group(function () {
         // 1. Purchase Orders (Pemesanan)
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
             Route::get('order/outstanding', [PurchaseOrderController::class, 'outstanding']);
@@ -445,11 +458,16 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
             Route::get('receiving', [StockReceivingController::class, 'index']);
             // Route::get('receivings', [StockReceivingController::class, 'index']);
-            Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
-            Route::get('receiving/debts/summary', [StockReceivingController::class, 'debtSummary']);
             Route::get('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'show']);
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
         });
+
+        // Supplier Debts under Receivings (Requires debts addon)
+        Route::middleware(['license.addon:debts', 'permission:view_purchase|manage_purchase'])->group(function () {
+            Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
+            Route::get('receiving/debts/summary', [StockReceivingController::class, 'debtSummary']);
+        });
+
         Route::middleware(['permission:manage_purchase'])->group(function () {
             Route::post('receiving/bulk', [StockReceivingController::class, 'bulkStore']);
             Route::post('receiving', [StockReceivingController::class, 'store']);
@@ -573,7 +591,7 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    Route::middleware(['auth:sanctum', 'store.context'])->prefix('request-transfer')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:multi_store'])->prefix('request-transfer')->group(function () {
         Route::middleware(['permission:view_request_transfers|manage_request_transfers'])->group(function () {
             Route::get('incoming', [RequestTransferController::class, 'incoming']);
             Route::get('outgoing', [RequestTransferController::class, 'outgoing']);
@@ -587,8 +605,8 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // 5. Expenses
-    Route::middleware(['auth:sanctum', 'store.context'])->group(function () {
+    // 5. Expenses (Requires expenses addon)
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:expenses'])->group(function () {
         Route::middleware(['permission:view_expenses'])->group(function () {
             Route::get('expense-categories', [ExpenseCategoryController::class, 'index']);
             Route::get('expense-categories/{expense_category_uid}', [ExpenseCategoryController::class, 'show']);

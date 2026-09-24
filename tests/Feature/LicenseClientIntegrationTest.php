@@ -346,6 +346,55 @@ class LicenseClientIntegrationTest extends TestCase
             ]);
     }
 
+    public function test_multi_store_addon_blocks_unlicensed_stock_transfers_and_store_creation(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-SINGLE-STORE',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'], // NO 'multi_store'
+        ]);
+
+        // Seed 1st store so next creation requires multi_store
+        \Spatie\Permission\Models\Permission::findOrCreate('manage_stores');
+        \Spatie\Permission\Models\Permission::findOrCreate('view_stock_transfers');
+        $this->adminUser->givePermissionTo(['manage_stores', 'view_stock_transfers']);
+
+        $store1 = \App\Models\Store::create([
+            'uid' => (string) \Illuminate\Support\Str::uuid(),
+            'nama' => 'Toko Pusat',
+            'is_active' => true,
+            'is_central' => true,
+        ]);
+        $this->adminUser->stores()->syncWithoutDetaching([$store1->uid]);
+
+        // 1. Stock transfers route should be blocked
+        $responseTransfer = $this->actingAs($this->adminUser)
+            ->withHeader('X-Store-UID', $store1->uid)
+            ->getJson('/api/v1/inventory/stock-transfers');
+
+        $responseTransfer->assertStatus(403)
+            ->assertJson([
+                'required_addon' => 'multi_store',
+                'status' => 'addon_not_purchased',
+            ]);
+
+        // 2. Creating a 2nd store should be blocked
+        $responseCreateStore = $this->actingAs($this->adminUser)
+            ->withHeader('X-Store-UID', $store1->uid)
+            ->postJson('/api/v1/stores', [
+                'nama' => 'Cabang Kedua',
+            ]);
+
+        $responseCreateStore->assertStatus(403)
+            ->assertJson([
+                'status' => 'error',
+                'message' => "Fitur Multi-Store membutuhkan add-on 'multi_store' yang aktif.",
+            ]);
+    }
+
     public function test_get_catalog_proxy(): void
     {
         Http::fake([
@@ -464,5 +513,52 @@ class LicenseClientIntegrationTest extends TestCase
         $response->assertStatus(200);
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('inline; filename="Invoice-INV-2026-09-0001.pdf"', $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_check_coupon_proxy(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-ACTIVE-01',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/coupons/check' => Http::response([
+                'status' => 'success',
+                'message' => 'Kupon valid dan berhasil diterapkan',
+                'data' => [
+                    'valid' => true,
+                    'coupon' => [
+                        'code' => 'HEMAT50',
+                        'discount_amount' => 50000,
+                        'subtotal' => 200000,
+                        'final_amount' => 150000,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->postJson('/api/v1/license/coupons/check', [
+                'coupon_code' => 'HEMAT50',
+                'billing_period' => 'monthly',
+                'include_base_product' => true,
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'valid' => true,
+                    'coupon' => [
+                        'code' => 'HEMAT50',
+                        'discount_amount' => 50000,
+                    ],
+                ],
+            ]);
     }
 }
