@@ -241,6 +241,55 @@ class LicenseClientIntegrationTest extends TestCase
         $this->assertCount(4, $license->fresh()->active_addons);
     }
 
+    public function test_sync_returns_data_when_expired_past_grace_period(): void
+    {
+        $secret = 'secret_key_123456';
+        $license = AppLicense::create([
+            'license_key' => 'LIC-POS-EXPIRED123',
+            'license_secret' => $secret,
+            'status' => 'active',
+            'expires_at' => now()->subDays(10),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        $expiredPayload = [
+            'valid' => false,
+            'app_code' => 'pos',
+            'license_key' => 'LIC-POS-EXPIRED123',
+            'instance_name' => 'Toko Barokah',
+            'client_name' => 'Budi',
+            'subscription_type' => 'annual',
+            'server_type' => 'cloud',
+            'status' => 'expired',
+            'expires_at' => now()->subDays(10)->toIso8601String(),
+            'is_grace_period' => false,
+            'grace_period_days' => 7,
+            'active_addons' => [],
+            'timestamp' => now()->timestamp,
+        ];
+        $expiredPayload['signature'] = HmacService::sign($expiredPayload, $secret);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/verify' => Http::response([
+                'status' => 'error',
+                'message' => 'Masa aktif lisensi telah berakhir.',
+                'data' => $expiredPayload,
+            ], 402),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->postJson('/api/v1/license/sync');
+
+        $response->assertStatus(402)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('message', 'Masa aktif lisensi telah berakhir.')
+            ->assertJsonPath('data.status', 'expired')
+            ->assertJsonPath('data.can_operate', false);
+
+        $this->assertEquals('expired', $license->fresh()->status);
+    }
+
     public function test_operations_blocked_when_not_activated(): void
     {
         // Settings index requires auth but not whitelisted from license

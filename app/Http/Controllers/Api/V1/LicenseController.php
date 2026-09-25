@@ -58,7 +58,7 @@ class LicenseController extends Controller
         $result = $this->licenseService->sync();
 
         if (!$result['success']) {
-            return $this->responseError($result['message'], $result['status']);
+            return $this->responseError($result['message'], $result['status'], null, $result['data'] ?? null);
         }
 
         return $this->responseSuccess($result['data'], $result['message'], $result['status']);

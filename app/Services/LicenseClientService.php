@@ -190,12 +190,39 @@ class LicenseClientService
 
         $responseData = $response->json();
 
+        // Khusus status 402 (Masa aktif lisensi telah berakhir), portal tetap mengirimkan data lisensi expired
+        if ($response->status() === 402 && !empty($responseData['data'])) {
+            $data = $responseData['data'];
+
+            if (!empty($data['signature']) && !empty($license->license_secret)) {
+                $payloadToVerify = $data;
+                unset($payloadToVerify['signature']);
+                HmacService::verify($payloadToVerify, $license->license_secret, $data['signature']);
+            }
+
+            $license->update([
+                'status' => 'expired',
+                'expires_at' => !empty($data['expires_at']) ? Carbon::parse($data['expires_at']) : $license->expires_at,
+                'last_synced_at' => now(),
+            ]);
+
+            $this->clearLicenseCache();
+
+            return [
+                'success' => false,
+                'status' => 402,
+                'message' => $responseData['message'] ?? 'Masa aktif lisensi telah berakhir.',
+                'data' => $this->formatStatusPayload($license),
+            ];
+        }
+
         if (!$response->successful()) {
             $errorMessage = $responseData['message'] ?? 'Sinkronisasi lisensi gagal.';
             return [
                 'success' => false,
                 'status' => $response->status(),
                 'message' => $errorMessage,
+                'data' => !empty($responseData['data']) ? $responseData['data'] : $this->formatStatusPayload($license),
             ];
         }
 
