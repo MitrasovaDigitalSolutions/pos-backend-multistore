@@ -146,6 +146,111 @@
       }
     }
   },
+  "/api/v1/license/coupons/check": {
+    "post": {
+      "tags": ["License"],
+      "summary": "Validasi kode kupon dan kalkulasi diskon",
+      "description": "Memvalidasi kupon diskon ke portal lisensi dan melihat pratinjau potongan harga sebelum order dibuat.",
+      "operationId": "checkLicenseCoupon",
+      "security": [{ "bearerAuth": [] }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "coupon_code": { "type": "string", "example": "HEMAT50" },
+                "billing_period": { "type": "string", "enum": ["monthly", "annual"], "example": "annual" },
+                "include_base_product": { "type": "boolean", "example": true },
+                "include_server": { "type": "boolean", "example": false },
+                "server_package_id": { "type": "string", "nullable": true, "example": "01a0cced-bc08-7379-af11-dc87e973a78a" },
+                "addon_ids": { "type": "array", "items": { "type": "string" }, "example": ["multi_store", "production"] }
+              },
+              "required": ["coupon_code", "billing_period"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Kupon valid dan diskon berhasil dihitung",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "message": { "type": "string", "example": "Pengecekan kupon berhasil diproses." },
+                  "data": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Kupon tidak valid atau lisensi belum aktif",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/license/prorate/calculate": {
+    "post": {
+      "tags": ["License"],
+      "summary": "Kalkulasi prorate add-on",
+      "description": "Menghitung nilai prorata harga add-on berdasarkan sisa masa aktif lisensi sebelum melakukan order.",
+      "operationId": "calculateLicenseProrate",
+      "security": [{ "bearerAuth": [] }],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "addon_ids": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "example": ["multi_store"]
+                }
+              },
+              "required": ["addon_ids"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Kalkulasi prorate berhasil didapatkan",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "message": { "type": "string", "example": "Kalkulasi prorate berhasil didapatkan." },
+                  "data": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Validasi gagal atau lisensi belum aktif",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            }
+          }
+        }
+      }
+    }
+  },
   "/api/v1/license/orders": {
     "post": {
       "tags": ["License"],
@@ -162,7 +267,11 @@
               "properties": {
                 "billing_period": { "type": "string", "enum": ["monthly", "annual"], "example": "annual" },
                 "include_base_product": { "type": "boolean", "example": true },
-                "addon_ids": { "type": "array", "items": { "type": "string" }, "example": ["production", "accounting"] }
+                "include_server": { "type": "boolean", "example": false },
+                "server_package_id": { "type": "string", "nullable": true, "example": "01a0cced-bc08-7379-af11-dc87e973a78a" },
+                "addon_ids": { "type": "array", "items": { "type": "string" }, "example": ["production", "accounting"] },
+                "coupon_code": { "type": "string", "nullable": true, "example": "HEMAT50" },
+                "prorate": { "type": "boolean", "example": true }
               },
               "required": ["billing_period"]
             }
@@ -203,6 +312,30 @@
       "description": "Mengambil riwayat invoice tagihan toko dari portal pusat.",
       "operationId": "getLicenseInvoices",
       "security": [{ "bearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "description": "Filter status pembayaran invoice",
+          "schema": {
+            "type": "string",
+            "enum": ["unpaid", "paid", "cancelled", "expired"]
+          }
+        },
+        {
+          "name": "year",
+          "in": "query",
+          "required": false,
+          "description": "Filter invoice berdasarkan tahun",
+          "schema": {
+            "type": "integer",
+            "minimum": 2020,
+            "maximum": 2099,
+            "example": 2026
+          }
+        }
+      ],
       "responses": {
         "200": {
           "description": "Daftar invoice berhasil dimuat",
