@@ -110,6 +110,25 @@ class LicenseController extends Controller
     }
 
     /**
+     * Calculate prorate addon preview.
+     */
+    public function calculateProrate(Request $request): JsonResponse
+    {
+        $request->validate([
+            'addon_ids' => 'required|array|min:1',
+            'addon_ids.*' => 'string',
+        ]);
+
+        $result = $this->licenseService->calculateProrate($request->input('addon_ids'));
+
+        if (!$result['success']) {
+            return $this->responseError($result['message'], $result['status']);
+        }
+
+        return $this->responseSuccess($result['data'], $result['message'], $result['status']);
+    }
+
+    /**
      * Submit an order for subscription renewal or addons.
      */
     public function orders(Request $request): JsonResponse
@@ -122,6 +141,7 @@ class LicenseController extends Controller
             'addon_ids' => 'nullable|array',
             'addon_ids.*' => 'string',
             'coupon_code' => 'nullable|string',
+            'prorate' => 'nullable|boolean',
         ]);
 
         $result = $this->licenseService->createOrder($request->only([
@@ -131,6 +151,7 @@ class LicenseController extends Controller
             'server_package_id',
             'addon_ids',
             'coupon_code',
+            'prorate',
         ]));
 
         if (!$result['success']) {

@@ -610,4 +610,55 @@ class LicenseClientIntegrationTest extends TestCase
                 ],
             ]);
     }
+
+    public function test_calculate_prorate_proxy(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-ACTIVE-01',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/prorate/calculate' => Http::response([
+                'status' => 'success',
+                'message' => 'Kalkulasi prorate berhasil didapatkan.',
+                'data' => [
+                    'remaining_days' => 20,
+                    'total_days' => 30,
+                    'prorated_amount' => 100000,
+                    'items' => [
+                        [
+                            'addon_id' => 'addon_multi_store',
+                            'addon_name' => 'Multi Store',
+                            'prorated_price' => 100000,
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->postJson('/api/v1/license/prorate/calculate', [
+                'addon_ids' => ['addon_multi_store'],
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'remaining_days' => 20,
+                    'total_days' => 30,
+                    'prorated_amount' => 100000,
+                    'items' => [
+                        [
+                            'addon_id' => 'addon_multi_store',
+                        ],
+                    ],
+                ],
+            ]);
+    }
 }

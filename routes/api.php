@@ -70,6 +70,7 @@ Route::prefix('v1')->group(function () {
             Route::post('activate', [LicenseController::class, 'activate']);
             Route::post('sync', [LicenseController::class, 'sync']);
             Route::post('coupons/check', [LicenseController::class, 'checkCoupon']);
+            Route::post('prorate/calculate', [LicenseController::class, 'calculateProrate']);
             Route::post('orders', [LicenseController::class, 'orders']);
             Route::get('invoices', [LicenseController::class, 'invoices']);
             Route::get('invoices/{invoiceNumber}/pdf', [LicenseController::class, 'invoicePdf'])->where('invoiceNumber', '.*');

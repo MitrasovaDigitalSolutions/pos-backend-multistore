@@ -333,6 +333,47 @@ class LicenseClientService
     }
 
     /**
+     * Calculate prorated add-on pricing from licensing portal.
+     */
+    public function calculateProrate(array $addonIds): array
+    {
+        $license = $this->getLicense();
+        if (!$license) {
+            return [
+                'success' => false,
+                'status' => 400,
+                'message' => 'Aplikasi belum memiliki lisensi terdaftar.',
+            ];
+        }
+
+        $portalUrl = rtrim(config('licensing.portal_url'), '/');
+        $timeout = (int) config('licensing.timeout', 10);
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->post("{$portalUrl}/api/v1/license/prorate/calculate", [
+                    'license_key' => $license->license_key,
+                    'addon_ids' => $addonIds,
+                ]);
+
+            return [
+                'success' => $response->successful(),
+                'status' => $response->status(),
+                'message' => $response->json('message') ?? 'Kalkulasi prorate berhasil didapatkan.',
+                'data' => $response->json('data') ?? $response->json(),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('License calculateProrate network error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'status' => 503,
+                'message' => 'Gagal terhubung ke portal lisensi untuk menghitung prorate.',
+            ];
+        }
+    }
+
+    /**
      * Submit an order for base subscription or addons to portal.
      */
     public function createOrder(array $orderData): array
