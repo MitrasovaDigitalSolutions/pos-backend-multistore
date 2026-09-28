@@ -11275,6 +11275,38 @@
                                             "multi_store"
                                         ]
                                     },
+                                    "addons": {
+                                        "type": "array",
+                                        "description": "Daftar add-on berupa array string ID atau array object konfigurasi per-addon",
+                                        "items": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "id": {
+                                                            "type": "string"
+                                                        },
+                                                        "custom_days": {
+                                                            "type": "integer",
+                                                            "minimum": 1
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "id"
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                        "example": [
+                                            {
+                                                "id": "multi_store",
+                                                "custom_days": 15
+                                            }
+                                        ]
+                                    },
                                     "custom_days": {
                                         "type": "integer",
                                         "minimum": 1,
@@ -11293,10 +11325,7 @@
                                         ],
                                         "example": "monthly"
                                     }
-                                },
-                                "required": [
-                                    "addon_ids"
-                                ]
+                                }
                             }
                         }
                     }
@@ -11388,6 +11417,32 @@
                                             "production",
                                             "accounting"
                                         ]
+                                    },
+                                    "addons": {
+                                        "type": "array",
+                                        "description": "Daftar add-on berupa array string ID atau array object konfigurasi per-addon",
+                                        "items": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "id": {
+                                                            "type": "string"
+                                                        },
+                                                        "custom_days": {
+                                                            "type": "integer",
+                                                            "minimum": 1
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "id"
+                                                    ]
+                                                }
+                                            ]
+                                        }
                                     },
                                     "coupon_code": {
                                         "type": "string",

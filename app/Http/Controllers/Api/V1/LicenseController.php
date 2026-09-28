@@ -115,15 +115,20 @@ class LicenseController extends Controller
     public function calculateProrate(Request $request): JsonResponse
     {
         $request->validate([
-            'addon_ids' => 'required|array|min:1',
-            'addon_ids.*' => 'string',
+            'addon_ids' => 'nullable|array',
+            'addons' => 'nullable|array',
             'custom_days' => 'nullable|integer|min:1',
             'with_renewal' => 'nullable|boolean',
             'renewal_period' => 'nullable|in:monthly,annual',
         ]);
 
+        $addons = $request->input('addons') ?? $request->input('addon_ids', []);
+        if (empty($addons)) {
+            return $this->responseError('Pilih setidaknya 1 add-on untuk kalkulasi prorate', 422);
+        }
+
         $result = $this->licenseService->calculateProrate(
-            $request->input('addon_ids'),
+            $addons,
             $request->input('custom_days'),
             $request->boolean('with_renewal'),
             $request->input('renewal_period', 'monthly')
@@ -148,6 +153,7 @@ class LicenseController extends Controller
             'server_package_id' => 'nullable|string',
             'addon_ids' => 'nullable|array',
             'addon_ids.*' => 'string',
+            'addons' => 'nullable|array',
             'coupon_code' => 'nullable|string',
             'prorate' => 'nullable|boolean',
             'custom_days' => 'nullable|integer|min:1',
@@ -159,6 +165,7 @@ class LicenseController extends Controller
             'include_server',
             'server_package_id',
             'addon_ids',
+            'addons',
             'coupon_code',
             'prorate',
             'custom_days',

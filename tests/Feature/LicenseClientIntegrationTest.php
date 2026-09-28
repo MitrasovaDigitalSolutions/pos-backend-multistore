@@ -681,4 +681,58 @@ class LicenseClientIntegrationTest extends TestCase
                 $request['renewal_period'] === 'annual';
         });
     }
+
+    public function test_calculate_prorate_proxy_with_per_addon_format(): void
+    {
+        AppLicense::create([
+            'license_key' => 'LIC-POS-ACTIVE-01',
+            'license_secret' => 'secret',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'],
+        ]);
+
+        Http::fake([
+            'https://mock-portal.mitrasovapos.my.id/api/v1/license/prorate/calculate' => Http::response([
+                'status' => 'success',
+                'message' => 'Kalkulasi prorate berhasil didapatkan.',
+                'data' => [
+                    'remaining_days' => 20,
+                    'total_days' => 30,
+                    'prorated_amount' => 150000,
+                    'slider_ticks' => [7, 14, 30],
+                    'items' => [
+                        [
+                            'addon_id' => 'addon_multi_store',
+                            'addon_name' => 'Multi Store',
+                            'prorated_price' => 150000,
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($this->adminUser)
+            ->postJson('/api/v1/license/prorate/calculate', [
+                'addons' => [
+                    ['id' => 'addon_multi_store', 'custom_days' => 15],
+                ],
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'prorated_amount' => 150000,
+                ],
+            ]);
+
+        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+            return $request->url() === 'https://mock-portal.mitrasovapos.my.id/api/v1/license/prorate/calculate' &&
+                isset($request['addons']) &&
+                $request['addons'][0]['id'] === 'addon_multi_store' &&
+                $request['addons'][0]['custom_days'] === 15;
+        });
+    }
 }

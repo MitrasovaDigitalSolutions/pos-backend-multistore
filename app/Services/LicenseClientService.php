@@ -334,9 +334,10 @@ class LicenseClientService
 
     /**
      * Calculate prorated add-on pricing from licensing portal.
+     * Supports $addons array (strings or per-addon objects: [['id' => ..., 'custom_days' => ...]])
      */
     public function calculateProrate(
-        array $addonIds,
+        array $addons,
         ?int $customDays = null,
         bool $withRenewal = false,
         string $renewalPeriod = 'monthly'
@@ -355,10 +356,16 @@ class LicenseClientService
 
         $payload = [
             'license_key' => $license->license_key,
-            'addon_ids' => $addonIds,
             'with_renewal' => $withRenewal,
             'renewal_period' => $renewalPeriod,
         ];
+
+        // Format per-addon object vs array of IDs
+        if (!empty($addons) && is_array($addons[0] ?? null)) {
+            $payload['addons'] = $addons;
+        } else {
+            $payload['addon_ids'] = $addons;
+        }
 
         if ($customDays !== null) {
             $payload['custom_days'] = $customDays;

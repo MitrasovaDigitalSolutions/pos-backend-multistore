@@ -218,6 +218,26 @@
                   "items": { "type": "string" },
                   "example": ["multi_store"]
                 },
+                "addons": {
+                  "type": "array",
+                  "description": "Daftar add-on berupa array string ID atau array object konfigurasi per-addon",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string" },
+                          "custom_days": { "type": "integer", "minimum": 1 }
+                        },
+                        "required": ["id"]
+                      }
+                    ]
+                  },
+                  "example": [
+                    { "id": "multi_store", "custom_days": 15 }
+                  ]
+                },
                 "custom_days": {
                   "type": "integer",
                   "minimum": 1,
@@ -233,8 +253,7 @@
                   "enum": ["monthly", "annual"],
                   "example": "monthly"
                 }
-              },
-              "required": ["addon_ids"]
+              }
             }
           }
         }
@@ -285,6 +304,23 @@
                 "include_server": { "type": "boolean", "example": false },
                 "server_package_id": { "type": "string", "nullable": true, "example": "01a0cced-bc08-7379-af11-dc87e973a78a" },
                 "addon_ids": { "type": "array", "items": { "type": "string" }, "example": ["production", "accounting"] },
+                "addons": {
+                  "type": "array",
+                  "description": "Daftar add-on berupa array string ID atau array object konfigurasi per-addon",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string" },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string" },
+                          "custom_days": { "type": "integer", "minimum": 1 }
+                        },
+                        "required": ["id"]
+                      }
+                    ]
+                  }
+                },
                 "coupon_code": { "type": "string", "nullable": true, "example": "HEMAT50" },
                 "prorate": { "type": "boolean", "example": true },
                 "custom_days": { "type": "integer", "minimum": 1, "nullable": true, "example": 15 }
