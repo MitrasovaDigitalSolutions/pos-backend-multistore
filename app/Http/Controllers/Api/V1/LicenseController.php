@@ -117,9 +117,17 @@ class LicenseController extends Controller
         $request->validate([
             'addon_ids' => 'required|array|min:1',
             'addon_ids.*' => 'string',
+            'custom_days' => 'nullable|integer|min:1',
+            'with_renewal' => 'nullable|boolean',
+            'renewal_period' => 'nullable|in:monthly,annual',
         ]);
 
-        $result = $this->licenseService->calculateProrate($request->input('addon_ids'));
+        $result = $this->licenseService->calculateProrate(
+            $request->input('addon_ids'),
+            $request->input('custom_days'),
+            $request->boolean('with_renewal'),
+            $request->input('renewal_period', 'monthly')
+        );
 
         if (!$result['success']) {
             return $this->responseError($result['message'], $result['status']);
@@ -142,6 +150,7 @@ class LicenseController extends Controller
             'addon_ids.*' => 'string',
             'coupon_code' => 'nullable|string',
             'prorate' => 'nullable|boolean',
+            'custom_days' => 'nullable|integer|min:1',
         ]);
 
         $result = $this->licenseService->createOrder($request->only([
@@ -152,6 +161,7 @@ class LicenseController extends Controller
             'addon_ids',
             'coupon_code',
             'prorate',
+            'custom_days',
         ]));
 
         if (!$result['success']) {

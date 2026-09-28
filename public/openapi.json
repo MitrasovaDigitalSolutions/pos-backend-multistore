@@ -11274,6 +11274,24 @@
                                         "example": [
                                             "multi_store"
                                         ]
+                                    },
+                                    "custom_days": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "nullable": true,
+                                        "example": 15
+                                    },
+                                    "with_renewal": {
+                                        "type": "boolean",
+                                        "example": false
+                                    },
+                                    "renewal_period": {
+                                        "type": "string",
+                                        "enum": [
+                                            "monthly",
+                                            "annual"
+                                        ],
+                                        "example": "monthly"
                                     }
                                 },
                                 "required": [
@@ -11379,6 +11397,12 @@
                                     "prorate": {
                                         "type": "boolean",
                                         "example": true
+                                    },
+                                    "custom_days": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "nullable": true,
+                                        "example": 15
                                     }
                                 },
                                 "required": [

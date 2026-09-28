@@ -492,6 +492,8 @@ class LicenseClientIntegrationTest extends TestCase
                 'billing_period' => 'annual',
                 'include_base_product' => true,
                 'addon_ids' => ['production', 'accounting'],
+                'custom_days' => 45,
+                'prorate' => true,
             ]);
 
         $response->assertStatus(200)
@@ -502,6 +504,12 @@ class LicenseClientIntegrationTest extends TestCase
                     'total_amount' => 500000,
                 ],
             ]);
+
+        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+            return $request->url() === 'https://mock-portal.mitrasovapos.my.id/api/v1/license/orders' &&
+                $request['custom_days'] === 45 &&
+                $request['prorate'] === true;
+        });
     }
 
     public function test_get_invoices_proxy(): void
@@ -630,6 +638,7 @@ class LicenseClientIntegrationTest extends TestCase
                     'remaining_days' => 20,
                     'total_days' => 30,
                     'prorated_amount' => 100000,
+                    'slider_ticks' => [7, 14, 30],
                     'items' => [
                         [
                             'addon_id' => 'addon_multi_store',
@@ -644,6 +653,9 @@ class LicenseClientIntegrationTest extends TestCase
         $response = $this->actingAs($this->adminUser)
             ->postJson('/api/v1/license/prorate/calculate', [
                 'addon_ids' => ['addon_multi_store'],
+                'custom_days' => 14,
+                'with_renewal' => true,
+                'renewal_period' => 'annual',
             ]);
 
         $response->assertStatus(200)
@@ -653,6 +665,7 @@ class LicenseClientIntegrationTest extends TestCase
                     'remaining_days' => 20,
                     'total_days' => 30,
                     'prorated_amount' => 100000,
+                    'slider_ticks' => [7, 14, 30],
                     'items' => [
                         [
                             'addon_id' => 'addon_multi_store',
@@ -660,5 +673,12 @@ class LicenseClientIntegrationTest extends TestCase
                     ],
                 ],
             ]);
+
+        Http::assertSent(function (\Illuminate\Http\Client\Request $request) {
+            return $request->url() === 'https://mock-portal.mitrasovapos.my.id/api/v1/license/prorate/calculate' &&
+                $request['custom_days'] === 14 &&
+                $request['with_renewal'] === true &&
+                $request['renewal_period'] === 'annual';
+        });
     }
 }

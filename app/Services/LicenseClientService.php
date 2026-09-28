@@ -335,8 +335,12 @@ class LicenseClientService
     /**
      * Calculate prorated add-on pricing from licensing portal.
      */
-    public function calculateProrate(array $addonIds): array
-    {
+    public function calculateProrate(
+        array $addonIds,
+        ?int $customDays = null,
+        bool $withRenewal = false,
+        string $renewalPeriod = 'monthly'
+    ): array {
         $license = $this->getLicense();
         if (!$license) {
             return [
@@ -349,13 +353,21 @@ class LicenseClientService
         $portalUrl = rtrim(config('licensing.portal_url'), '/');
         $timeout = (int) config('licensing.timeout', 10);
 
+        $payload = [
+            'license_key' => $license->license_key,
+            'addon_ids' => $addonIds,
+            'with_renewal' => $withRenewal,
+            'renewal_period' => $renewalPeriod,
+        ];
+
+        if ($customDays !== null) {
+            $payload['custom_days'] = $customDays;
+        }
+
         try {
             $response = Http::timeout($timeout)
                 ->acceptJson()
-                ->post("{$portalUrl}/api/v1/license/prorate/calculate", [
-                    'license_key' => $license->license_key,
-                    'addon_ids' => $addonIds,
-                ]);
+                ->post("{$portalUrl}/api/v1/license/prorate/calculate", $payload);
 
             return [
                 'success' => $response->successful(),

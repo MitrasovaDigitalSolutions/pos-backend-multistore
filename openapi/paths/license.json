@@ -217,6 +217,21 @@
                   "type": "array",
                   "items": { "type": "string" },
                   "example": ["multi_store"]
+                },
+                "custom_days": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "nullable": true,
+                  "example": 15
+                },
+                "with_renewal": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "renewal_period": {
+                  "type": "string",
+                  "enum": ["monthly", "annual"],
+                  "example": "monthly"
                 }
               },
               "required": ["addon_ids"]
@@ -271,7 +286,8 @@
                 "server_package_id": { "type": "string", "nullable": true, "example": "01a0cced-bc08-7379-af11-dc87e973a78a" },
                 "addon_ids": { "type": "array", "items": { "type": "string" }, "example": ["production", "accounting"] },
                 "coupon_code": { "type": "string", "nullable": true, "example": "HEMAT50" },
-                "prorate": { "type": "boolean", "example": true }
+                "prorate": { "type": "boolean", "example": true },
+                "custom_days": { "type": "integer", "minimum": 1, "nullable": true, "example": 15 }
               },
               "required": ["billing_period"]
             }
