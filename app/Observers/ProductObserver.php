@@ -43,7 +43,13 @@ class ProductObserver
             return;
         }
 
-        $storeUids = \App\Models\Store::where('is_active', true)->pluck('uid');
+        // Bahan baku (raw material) hanya di-pivot ke toko pusat/gudang pusat.
+        // Toko cabang biasa hanya menerima barang jadi & jasa.
+        $storesQuery = \App\Models\Store::where('is_active', true);
+        if ($product->is_raw_material) {
+            $storesQuery->where('is_central', true);
+        }
+        $storeUids = $storesQuery->pluck('uid');
 
         foreach ($storeUids as $storeUid) {
             // ponytail: bypass BelongsToStore global scope — filter by store_uid

@@ -43,10 +43,16 @@ class PopulateItemStores extends Command
         foreach ($stores as $store) {
             $storeInserted = 0;
 
-            // Produk yang belum punya pivot di store ini, diproses per-chunk
-            // supaya tidak boros memory (master produk bisa ribuan).
-            Product::query()
-                ->whereDoesntHave('productStores', fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $store->uid))
+            // Bahan baku hanya di-pivot ke store pusat (is_central = true).
+            // Toko cabang biasa hanya menerima barang jadi & jasa.
+            $productQuery = Product::query()
+                ->whereDoesntHave('productStores', fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $store->uid));
+
+            if (! $store->is_central) {
+                $productQuery->where('is_raw_material', false);
+            }
+
+            $productQuery
                 ->select(['uid', 'stok', 'harga_beli', 'harga_jual', 'harga_beli_avg', 'margin', 'status'])
                 ->chunkById(500, function ($products) use ($store, &$storeInserted) {
                     $now = now();

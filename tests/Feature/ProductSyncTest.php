@@ -179,4 +179,60 @@ class ProductSyncTest extends TestCase
 
         Config::set('multistore.enabled', false);
     }
+
+    public function test_raw_material_only_pivots_to_central_store(): void
+    {
+        Config::set('multistore.enabled', true);
+
+        $centralStore = Store::create([
+            'uid' => (string) Str::uuid(),
+            'nama' => 'Gudang Pusat',
+            'is_active' => true,
+            'is_central' => true,
+        ]);
+
+        $branchStore = Store::create([
+            'uid' => (string) Str::uuid(),
+            'nama' => 'Toko Cabang',
+            'is_active' => true,
+            'is_central' => false,
+        ]);
+
+        $rawMaterial = Product::create([
+            'nama' => 'Kain Katun Rayon',
+            'barcode' => 'RAW-001',
+            'stok' => 50,
+            'harga' => 25000,
+            'is_raw_material' => true,
+            'status' => 'active',
+        ]);
+
+        $finishedGood = Product::create([
+            'nama' => 'Gamis Rayon',
+            'barcode' => 'FG-001',
+            'stok' => 10,
+            'harga' => 125000,
+            'is_raw_material' => false,
+            'status' => 'active',
+        ]);
+
+        // Raw material must exist in central store pivot
+        $this->assertTrue(
+            $rawMaterial->productStores()->withoutGlobalScope('store')->where('store_uid', $centralStore->uid)->exists()
+        );
+        // Raw material must NOT exist in branch store pivot
+        $this->assertFalse(
+            $rawMaterial->productStores()->withoutGlobalScope('store')->where('store_uid', $branchStore->uid)->exists()
+        );
+
+        // Finished good must exist in both central and branch store
+        $this->assertTrue(
+            $finishedGood->productStores()->withoutGlobalScope('store')->where('store_uid', $centralStore->uid)->exists()
+        );
+        $this->assertTrue(
+            $finishedGood->productStores()->withoutGlobalScope('store')->where('store_uid', $branchStore->uid)->exists()
+        );
+
+        Config::set('multistore.enabled', false);
+    }
 }
