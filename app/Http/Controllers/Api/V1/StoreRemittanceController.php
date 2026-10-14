@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\StoreRemittance;
+use App\Services\StoreRemittanceService;
+use App\Support\StoreContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class StoreRemittanceController extends Controller
+{
+    public function __construct(
+        protected StoreRemittanceService $service
+    ) {}
+
+    public function unsettled(): JsonResponse
+    {
+        $storeUid = StoreContext::uid();
+        if (! $storeUid) {
+            abort(400, 'Konteks toko (X-Store-UID) wajib disertakan.');
+        }
+
+        $data = $this->service->getUnsettled($storeUid);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'in:pending,verified,rejected'],
+            'store_uid' => ['nullable', 'string', 'uuid'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $store = StoreContext::current();
+        $isCentral = (bool) ($store?->is_central ?? false);
+        $storeUid = StoreContext::uid() ?? '';
+
+        $data = $this->service->index($validated, $storeUid, $isCentral);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
+    public function show(string $uid): JsonResponse
+    {
+        $remittance = $this->service->show($uid);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $remittance,
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'cash_account_source_uid' => ['required', 'string', 'uuid'],
+            'cash_account_dest_uid' => ['required', 'string', 'uuid'],
+            'nominal_disetor' => ['nullable', 'numeric', 'min:1'],
+            'bukti_transfer' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $storeUid = StoreContext::uid();
+        if (! $storeUid) {
+            abort(400, 'Konteks toko (X-Store-UID) wajib disertakan.');
+        }
+
+        $remittance = $this->service->create(
+            $validated,
+            $request->file('bukti_transfer'),
+            Auth::id() ?? '',
+            $storeUid
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Pengajuan setoran toko berhasil dibuat.',
+            'data' => $remittance,
+        ], 201);
+    }
+
+    public function verify(StoreRemittance $remittance): JsonResponse
+    {
+        $currentStore = StoreContext::current();
+        if (! $currentStore || ! $currentStore->is_central) {
+            abort(403, 'Hanya Toko Pusat yang dapat memverifikasi setoran cabang.');
+        }
+
+        $verified = $this->service->verify($remittance, Auth::id() ?? '');
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Setoran toko berhasil diverifikasi.',
+            'data' => $verified,
+        ]);
+    }
+
+    public function reject(Request $request, StoreRemittance $remittance): JsonResponse
+    {
+        $currentStore = StoreContext::current();
+        if (! $currentStore || ! $currentStore->is_central) {
+            abort(403, 'Hanya Toko Pusat yang dapat menolak setoran cabang.');
+        }
+
+        $validated = $request->validate([
+            'alasan' => ['required', 'string', 'max:500'],
+        ]);
+
+        $rejected = $this->service->reject($remittance, $validated['alasan'], Auth::id() ?? '');
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Setoran toko berhasil ditolak.',
+            'data' => $rejected,
+        ]);
+    }
+}

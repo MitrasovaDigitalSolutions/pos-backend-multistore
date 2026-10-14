@@ -49,6 +49,12 @@ class TransactionCoaMappingSeeder extends Seeder
             ['consignment_payment', 'consignment_payment_ap', '2-1150'],
             ['consignment_payment', 'consignment_payment_cash', '1-1100'],
             ['consignment_payment', 'consignment_payment_bank', '1-1200'],
+            ['sale', 'sale_internal_consignment_payable', '2-1180'],
+            ['sale', 'sale_internal_consignment_fee', '4-1300'],
+            ['store_remittance', 'remittance_payable', '2-1180'],
+            ['store_remittance', 'remittance_cash', '1-1100'],
+            ['store_remittance', 'remittance_bank', '1-1200'],
+            ['store_remittance', 'remittance_central_revenue', '4-1100'],
             ['equity', 'shu_prior_years', '3-3200'],
         ];
 

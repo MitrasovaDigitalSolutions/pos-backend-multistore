@@ -38,6 +38,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '2-1000', 'nama' => 'Kewajiban Jangka Pendek', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-0000'],
             ['kode' => '2-1100', 'nama' => 'Utang Sales', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-1000'],
             ['kode' => '2-1150', 'nama' => 'Hutang Konsinyasi', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-1000'],
+            ['kode' => '2-1180', 'nama' => 'Hutang Titipan Kas Pusat', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-1000'],
             ['kode' => '2-1200', 'nama' => 'Utang Pajak (PPN Keluaran)', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-1000'],
             ['kode' => '2-1300', 'nama' => 'Utang Gaji', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-1000'],
             ['kode' => '2-1400', 'nama' => 'Utang Lain-lain Jangka Pendek', 'tipe' => 'liability', 'saldo_normal' => 'kredit', 'parent_kode' => '2-1000'],
@@ -63,6 +64,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '4-1000', 'nama' => 'Pendapatan Usaha', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-0000'],
             ['kode' => '4-1100', 'nama' => 'Pendapatan Penjualan', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-1000'],
             ['kode' => '4-1200', 'nama' => 'Diskon Penjualan', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-1000'],
+            ['kode' => '4-1300', 'nama' => 'Pendapatan Komisi Toko', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-1000'],
             ['kode' => '4-2000', 'nama' => 'Pendapatan Lainnya', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-0000'],
             ['kode' => '4-2100', 'nama' => 'Pendapatan Lain-lain', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-2000'],
             ['kode' => '4-2200', 'nama' => 'Pendapatan Selisih Persediaan', 'tipe' => 'revenue', 'saldo_normal' => 'kredit', 'parent_kode' => '4-2000'],
@@ -145,7 +147,6 @@ class ChartOfAccountSeeder extends Seeder
         // Map old deprecated codes to their new canonical equivalents
         $remap = [
             '3-1200' => '3-3200', // SHU Tahun Lalu
-            '4-1300' => '4-1200', // Diskon Penjualan
             '5-9200' => '5-6100', // Biaya Kekurangan Kas
             '5-9900' => '5-6300', // Biaya Lain-lain
         ];

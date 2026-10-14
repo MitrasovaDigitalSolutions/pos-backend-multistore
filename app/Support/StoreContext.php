@@ -14,6 +14,11 @@ class StoreContext
         return $this->store;
     }
 
+    public static function current(): ?Store
+    {
+        return app()->bound(self::class) ? app(self::class)->store() : null;
+    }
+
     public static function uid(): ?string
     {
         return app(self::class)->store()->uid;

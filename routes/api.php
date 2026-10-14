@@ -43,6 +43,7 @@ use App\Http\Controllers\Api\V1\StockOpnameController;
 use App\Http\Controllers\Api\V1\StockReceivingController;
 use App\Http\Controllers\Api\V1\StockTransferController;
 use App\Http\Controllers\Api\V1\StoreController;
+use App\Http\Controllers\Api\V1\StoreRemittanceController;
 use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\SupplierSalesController;
 use App\Http\Controllers\Api\V1\TransactionController;
@@ -603,6 +604,21 @@ Route::prefix('v1')->group(function () {
             Route::post('summary/{summary_uid}/reject', [RequestTransferController::class, 'reject']);
             Route::post('summary/{summary_uid}/order', [RequestTransferController::class, 'order']);
             Route::post('summary/{summary_uid}/send', [RequestTransferController::class, 'send']);
+        });
+    });
+
+    // Store Remittances (Requires multi_store addon)
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:multi_store'])->prefix('store-remittances')->group(function () {
+        Route::middleware(['permission:view_store_remittances|manage_store_remittances'])->group(function () {
+            Route::get('unsettled', [StoreRemittanceController::class, 'unsettled']);
+            Route::get('/', [StoreRemittanceController::class, 'index']);
+            Route::get('{uid}', [StoreRemittanceController::class, 'show']);
+        });
+
+        Route::middleware(['permission:manage_store_remittances'])->group(function () {
+            Route::post('/', [StoreRemittanceController::class, 'store']);
+            Route::post('{remittance}/verify', [StoreRemittanceController::class, 'verify']);
+            Route::post('{remittance}/reject', [StoreRemittanceController::class, 'reject']);
         });
     });
 

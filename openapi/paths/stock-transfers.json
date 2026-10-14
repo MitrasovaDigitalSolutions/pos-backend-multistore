@@ -76,6 +76,12 @@
                                     "format": "uuid",
                                     "description": "UID toko tujuan. Harus aktif."
                                 },
+                                "tipe_transfer": {
+                                    "type": "string",
+                                    "enum": ["reguler", "konsinyasi_internal"],
+                                    "default": "reguler",
+                                    "description": "Tipe transfer: reguler (transfer stok dengan jurnal persediaan) atau konsinyasi_internal (suplai off-book konsinyasi ke cabang)"
+                                },
                                 "catatan": {
                                     "type": "string",
                                     "maxLength": 500,
@@ -95,6 +101,14 @@
                                             "kuantitas": {
                                                 "type": "number",
                                                 "minimum": 0.001
+                                            },
+                                            "harga_pasok_pusat": {
+                                                "type": "number",
+                                                "description": "Harga pasok dasar setor (khusus konsinyasi_internal). Default: harga_beli toko pusat."
+                                            },
+                                            "harga_jual_pusat": {
+                                                "type": "number",
+                                                "description": "Harga jual retail cabang (khusus konsinyasi_internal). Default: harga_jual toko pusat."
                                             }
                                         }
                                     }

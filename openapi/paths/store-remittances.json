@@ -1,0 +1,301 @@
+{
+    "/api/v1/store-remittances/unsettled": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" }
+        ],
+        "get": {
+            "tags": ["Store Remittances"],
+            "summary": "Ringkasan & daftar transaksi konsinyasi cabang yang belum disetor",
+            "description": "Menampilkan total omzet, hak komisi toko cabang, total wajib setor ke pusat, dan daftar item penjualan konsinyasi internal yang masih unsettled untuk toko cabang aktif. Memerlukan permission view_store_remittances atau manage_store_remittances.",
+            "responses": {
+                "200": {
+                    "description": "Ringkasan unsettled remittance berhasil diambil.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "total_omzet": { "type": "number", "example": 2500000 },
+                                            "total_fee_komisi": { "type": "number", "example": 500000 },
+                                            "total_wajib_setor": { "type": "number", "example": 2000000 },
+                                            "items_count": { "type": "integer", "example": 10 },
+                                            "items": {
+                                                "type": "array",
+                                                "items": { "type": "object" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "400": { "$ref": "#/components/responses/BadRequest" },
+                "401": { "$ref": "#/components/responses/Unauthenticated" },
+                "403": { "$ref": "#/components/responses/Forbidden" }
+            }
+        }
+    },
+    "/api/v1/store-remittances": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" }
+        ],
+        "get": {
+            "tags": ["Store Remittances"],
+            "summary": "Daftar riwayat setoran cabang",
+            "description": "Mengambil riwayat setoran toko ke pusat. Jika toko aktif adalah pusat, menampilkan seluruh setoran cabang (bisa difilter per cabang). Jika toko cabang, hanya menampilkan riwayat cabang sendiri.",
+            "parameters": [
+                {
+                    "name": "status",
+                    "in": "query",
+                    "required": false,
+                    "description": "Filter status: pending, verified, rejected",
+                    "schema": { "type": "string", "enum": ["pending", "verified", "rejected"] }
+                },
+                {
+                    "name": "store_uid",
+                    "in": "query",
+                    "required": false,
+                    "description": "Filter cabang pemohon (khusus pusat)",
+                    "schema": { "type": "string", "format": "uuid" }
+                },
+                {
+                    "name": "start_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "string", "format": "date" }
+                },
+                {
+                    "name": "end_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "string", "format": "date" }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "integer", "default": 15, "minimum": 1 }
+                },
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "integer", "default": 1, "minimum": 1 }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar setoran berhasil diambil.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "data": {
+                                        "type": "object",
+                                        "properties": {
+                                            "data": {
+                                                "type": "array",
+                                                "items": { "$ref": "#/components/schemas/StoreRemittance" }
+                                            },
+                                            "current_page": { "type": "integer" },
+                                            "last_page": { "type": "integer" },
+                                            "total": { "type": "integer" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "401": { "$ref": "#/components/responses/Unauthenticated" },
+                "403": { "$ref": "#/components/responses/Forbidden" }
+            }
+        },
+        "post": {
+            "tags": ["Store Remittances"],
+            "summary": "Buat pengajuan setoran baru dari cabang ke pusat",
+            "description": "Toko cabang mengajukan setoran dari kas toko ke rekening bank pusat dengan mengunci transaksi yang unsettled. Upload bukti transfer bersifat opsional atau wajib tergantung SOP.",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "multipart/form-data": {
+                        "schema": {
+                            "type": "object",
+                            "required": [
+                                "cash_account_source_uid",
+                                "cash_account_dest_uid"
+                            ],
+                            "properties": {
+                                "cash_account_source_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID akun kas toko cabang pengirim"
+                                },
+                                "cash_account_dest_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID akun bank/kas pusat tujuan"
+                                },
+                                "nominal_disetor": {
+                                    "type": "number",
+                                    "description": "Nominal disetor (default: total_wajib_setor)",
+                                    "example": 2000000
+                                },
+                                "bukti_transfer": {
+                                    "type": "string",
+                                    "format": "binary",
+                                    "description": "File bukti transfer gambar/PDF"
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "maxLength": 500
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "201": {
+                    "description": "Setoran toko berhasil dibuat (status pending).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "message": { "type": "string" },
+                                    "data": { "$ref": "#/components/schemas/StoreRemittance" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": { "$ref": "#/components/responses/ValidationError" }
+            }
+        }
+    },
+    "/api/v1/store-remittances/{uid}": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "uid",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "get": {
+            "tags": ["Store Remittances"],
+            "summary": "Detail pengajuan setoran toko",
+            "responses": {
+                "200": {
+                    "description": "Detail setoran toko.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "data": { "$ref": "#/components/schemas/StoreRemittance" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "404": { "$ref": "#/components/responses/NotFound" }
+            }
+        }
+    },
+    "/api/v1/store-remittances/{remittance}/verify": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "remittance",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Store Remittances"],
+            "summary": "Verifikasi & terima setoran cabang (Pusat)",
+            "description": "Admin pusat memverifikasi setoran cabang: status berubah menjadi verified, mencatat pengeluaran kas di cabang & penerimaan kas di pusat, memposting jurnal GL pelunasan titipan di cabang dan pendapatan setoran di pusat.",
+            "responses": {
+                "200": {
+                    "description": "Setoran berhasil diverifikasi.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "message": { "type": "string" },
+                                    "data": { "$ref": "#/components/schemas/StoreRemittance" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": { "$ref": "#/components/responses/Forbidden" },
+                "422": { "$ref": "#/components/responses/ValidationError" }
+            }
+        }
+    },
+    "/api/v1/store-remittances/{remittance}/reject": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" },
+            {
+                "name": "remittance",
+                "in": "path",
+                "required": true,
+                "schema": { "type": "string", "format": "uuid" }
+            }
+        ],
+        "post": {
+            "tags": ["Store Remittances"],
+            "summary": "Tolak setoran cabang (Pusat)",
+            "description": "Admin pusat menolak setoran cabang. Transaksi penjualan cabang dikembalikan ke status unsettled agar dapat diajukan ulang.",
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "required": ["alasan"],
+                            "properties": {
+                                "alasan": { "type": "string", "maxLength": 500 }
+                            }
+                        }
+                    }
+                }
+            },
+            "responses": {
+                "200": {
+                    "description": "Setoran berhasil ditolak.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "message": { "type": "string" },
+                                    "data": { "$ref": "#/components/schemas/StoreRemittance" }
+                                }
+                            }
+                        }
+                    }
+                },
+                "403": { "$ref": "#/components/responses/Forbidden" },
+                "422": { "$ref": "#/components/responses/ValidationError" }
+            }
+        }
+    }
+}

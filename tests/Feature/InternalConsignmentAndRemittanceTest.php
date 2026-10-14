@@ -1,0 +1,426 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashAccount;
+use App\Models\ChartOfAccount;
+use App\Models\GeneralLedger;
+use App\Models\Product;
+use App\Models\ProductStore;
+use App\Models\Sale;
+use App\Models\SaleItem;
+use App\Models\StockTransfer;
+use App\Models\Store;
+use App\Models\StoreRemittance;
+use App\Models\User;
+use App\Services\LedgerPostingService;
+use App\Services\SaleService;
+use App\Services\StockTransferService;
+use App\Support\StoreContext;
+use Database\Seeders\ChartOfAccountSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\StoreSeeder;
+use Database\Seeders\TransactionCoaMappingSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class InternalConsignmentAndRemittanceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $admin;
+    protected Store $centralStore;
+    protected Store $branchStore;
+    protected Product $product;
+    protected CashAccount $branchCashAccount;
+    protected CashAccount $centralBankAccount;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed([
+            RolePermissionSeeder::class,
+            ChartOfAccountSeeder::class,
+            TransactionCoaMappingSeeder::class,
+        ]);
+
+        $this->admin = User::create([
+            'uid' => (string) Str::uuid(),
+            'name' => 'Admin POS',
+            'username' => 'admin_pos',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+        $this->admin->assignRole('admin');
+
+        $this->centralStore = Store::create([
+            'uid' => (string) Str::uuid(),
+            'nama' => 'Gudang Pusat',
+            'is_central' => true,
+            'is_active' => true,
+        ]);
+
+        $this->branchStore = Store::create([
+            'uid' => (string) Str::uuid(),
+            'nama' => 'Toko Cabang Karanganyar',
+            'is_central' => false,
+            'is_active' => true,
+        ]);
+
+        $this->admin->stores()->attach([$this->centralStore->uid, $this->branchStore->uid]);
+
+        config(['multistore.enabled' => true]);
+        (new StoreSeeder())->seed($this->centralStore);
+        (new StoreSeeder())->seed($this->branchStore);
+        app()->forgetInstance(StoreContext::class);
+        app(LedgerPostingService::class)->clearCaches();
+
+        $this->product = Product::create([
+            'nama' => 'Kemeja Batik Premium',
+            'harga_beli' => 70000,
+            'harga_jual' => 120000,
+            'harga_beli_avg' => 70000,
+            'stok' => 100,
+        ]);
+
+        $centralPs = ProductStore::withoutGlobalScope('store')->firstOrCreate(
+            ['store_uid' => $this->centralStore->uid, 'product_uid' => $this->product->uid],
+            ['stok' => 100, 'harga_beli' => 70000, 'harga_jual' => 120000]
+        );
+        $centralPs->update(['stok' => 100]);
+
+        $this->branchCashAccount = CashAccount::withoutGlobalScope('store')
+            ->where('store_uid', $this->branchStore->uid)
+            ->where('tipe', 'cash')
+            ->first() ?? CashAccount::create([
+                'store_uid' => $this->branchStore->uid,
+                'nama' => 'Kas Toko Cabang',
+                'tipe' => 'cash',
+                'saldo' => 5000000,
+            ]);
+
+        $this->centralBankAccount = CashAccount::withoutGlobalScope('store')
+            ->where('store_uid', $this->centralStore->uid)
+            ->where('tipe', 'bank')
+            ->first() ?? CashAccount::create([
+                'store_uid' => $this->centralStore->uid,
+                'nama' => 'Bank BCA Pusat',
+                'tipe' => 'bank',
+                'saldo' => 10000000,
+            ]);
+    }
+
+    public function test_internal_consignment_transfer_is_off_book_and_syncs_latest_price(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Central creates draft transfer with tipe_transfer = konsinyasi_internal
+        $createPayload = [
+            'store_uid_destination' => $this->branchStore->uid,
+            'tipe_transfer' => 'konsinyasi_internal',
+            'catatan' => 'Suplai konsinyasi internal',
+            'items' => [
+                [
+                    'product_uid' => $this->product->uid,
+                    'kuantitas' => 10,
+                    'harga_pasok_pusat' => 75000,
+                    'harga_jual_pusat' => 125000,
+                ],
+            ],
+        ];
+
+        $response = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', $createPayload);
+
+        $response->assertStatus(201);
+        $transferUid = $response->json('data.uid');
+
+        $transfer = StockTransfer::findOrFail($transferUid);
+        $this->assertEquals('konsinyasi_internal', $transfer->tipe_transfer);
+        $item = $transfer->items()->first();
+        $this->assertEquals(75000, (float) $item->harga_pasok_pusat);
+        $this->assertEquals(125000, (float) $item->harga_jual_pusat);
+
+        // 2. Finalize transfer out from Central
+        $finalizeRes = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/finalize");
+        $finalizeRes->assertStatus(200);
+
+        // Check NO GL rows created for transfer_out (off-book)
+        $glCountOut = GeneralLedger::where('reference_type', 'stock_movement')->count();
+        $this->assertEquals(0, $glCountOut, 'Transfer out konsinyasi internal tidak boleh menghasilkan jurnal GL.');
+
+        // 3. Receive at branch
+        $receiveRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson("/api/v1/inventory/stock-transfers/{$transferUid}/items/{$item->uid}/receive", [
+                'status' => 'received',
+                'kuantitas_diterima' => 10,
+            ]);
+        $receiveRes->assertStatus(200);
+
+        // Check branch ProductStore has is_konsinyasi_internal = true & latest price synced
+        $branchPs = ProductStore::withoutGlobalScope('store')
+            ->where('store_uid', $this->branchStore->uid)
+            ->where('product_uid', $this->product->uid)
+            ->first();
+
+        $this->assertNotNull($branchPs);
+        $this->assertTrue((bool) $branchPs->is_konsinyasi_internal);
+        $this->assertEquals(75000, $branchPs->harga_beli);
+        $this->assertEquals(125000, $branchPs->harga_jual);
+        $this->assertEquals(10, (float) $branchPs->stok);
+
+        // Check NO GL rows created for transfer_in either (off-book)
+        $glCountIn = GeneralLedger::where('reference_type', 'stock_movement')->count();
+        $this->assertEquals(0, $glCountIn, 'Transfer in konsinyasi internal tidak boleh menghasilkan jurnal GL.');
+    }
+
+    public function test_branch_sale_of_internal_consignment_posts_payable_and_fee_without_cogs(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Setup branch product store as internal consignment
+        $branchPs = ProductStore::withoutGlobalScope('store')->firstOrCreate(
+            ['store_uid' => $this->branchStore->uid, 'product_uid' => $this->product->uid],
+            [
+                'stok' => 10,
+                'harga_beli' => 75000,
+                'harga_jual' => 125000,
+                'is_konsinyasi_internal' => true,
+            ]
+        );
+        $branchPs->update([
+            'stok' => 10,
+            'harga_beli' => 75000,
+            'harga_jual' => 125000,
+            'is_konsinyasi_internal' => true,
+        ]);
+
+        // Branch POS Sale: 2 pcs
+        $salePayload = [
+            'items' => [
+                [
+                    'product_uid' => $this->product->uid,
+                    'quantity' => 2,
+                ],
+            ],
+            'metode_pembayaran' => 'cash',
+            'cash_received' => 250000,
+        ];
+
+        $saleRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/transactions', $salePayload);
+
+        $saleRes->assertStatus(201);
+        $saleUid = $saleRes->json('data.uid');
+
+        $sale = Sale::withoutGlobalScope('store')->with('items')->findOrFail($saleUid);
+        $saleItem = $sale->items->first();
+
+        $this->assertTrue((bool) $saleItem->is_konsinyasi_internal);
+        $this->assertEquals(75000, (float) $saleItem->harga_pasok);
+        // Fee = 250.000 - (2 * 75.000) = 100.000
+        $this->assertEquals(100000, (float) $saleItem->fee_komisi_toko);
+        $this->assertEquals('unsettled', $saleItem->remittance_status);
+
+        // Check GL entries for branch sale
+        $glLines = GeneralLedger::where('reference_type', 'sale')
+            ->where('reference_uid', $saleUid)
+            ->get();
+
+        $coaHutangPusat = ChartOfAccount::where('kode', '2-1180')->first();
+        $coaKomisiToko = ChartOfAccount::where('kode', '4-1300')->first();
+        $coaKas = ChartOfAccount::where('kode', '1-1100')->first();
+        $coaHpp = ChartOfAccount::where('kode', '5-1100')->first();
+        $coaPersediaan = ChartOfAccount::where('kode', '1-1400')->first();
+
+        // 1. Kas (Dr) 250.000
+        $kasLine = $glLines->where('chart_of_account_uid', $coaKas->uid)->first();
+        $this->assertNotNull($kasLine);
+        $this->assertEquals(250000, (float) $kasLine->debit);
+
+        // 2. Hutang Titipan Kas Pusat (Cr) 150.000 (2 * 75.000)
+        $hutangLine = $glLines->where('chart_of_account_uid', $coaHutangPusat->uid)->first();
+        $this->assertNotNull($hutangLine, 'Jurnal Hutang Titipan Kas Pusat (2-1180) harus ada.');
+        $this->assertEquals(150000, (float) $hutangLine->credit);
+
+        // 3. Pendapatan Komisi Toko (Cr) 100.000
+        $komisiLine = $glLines->where('chart_of_account_uid', $coaKomisiToko->uid)->first();
+        $this->assertNotNull($komisiLine, 'Jurnal Pendapatan Komisi Toko (4-1300) harus ada.');
+        $this->assertEquals(100000, (float) $komisiLine->credit);
+
+        // 4. HPP & Persediaan must NOT be debited/credited for internal consignment
+        $hppLine = $glLines->where('chart_of_account_uid', $coaHpp->uid)->first();
+        $this->assertNull($hppLine, 'HPP tidak boleh muncul pada penjualan konsinyasi internal off-book.');
+
+        $persediaanLine = $glLines->where('chart_of_account_uid', $coaPersediaan->uid)->first();
+        $this->assertNull($persediaanLine, 'Persediaan tidak boleh dikredit pada penjualan konsinyasi internal off-book.');
+    }
+
+    public function test_unsettled_and_store_remittance_lifecycle(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Create 2 unsettled sale items
+        $sale = Sale::create([
+            'uid' => (string) Str::uuid(),
+            'store_uid' => $this->branchStore->uid,
+            'nomor_transaksi' => 'TRX-TEST-001',
+            'total_harga' => 250000,
+            'subtotal' => 250000,
+            'cash_amount' => 250000,
+            'status' => 'completed',
+        ]);
+
+        SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik 1',
+            'harga_satuan' => 125000,
+            'harga_beli' => 75000,
+            'kuantitas' => 2,
+            'subtotal' => 250000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 75000,
+            'fee_komisi_toko' => 100000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        // 1. GET /api/v1/store-remittances/unsettled
+        $unsettledRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances/unsettled');
+
+        $unsettledRes->assertStatus(200);
+        $unsettledRes->assertJsonPath('data.total_omzet', 250000);
+        $unsettledRes->assertJsonPath('data.total_wajib_setor', 150000);
+        $unsettledRes->assertJsonPath('data.total_fee_komisi', 100000);
+        $unsettledRes->assertJsonPath('data.items_count', 1);
+
+        // 2. Submit Remittance from Branch
+        $remitPayload = [
+            'cash_account_source_uid' => $this->branchCashAccount->uid,
+            'cash_account_dest_uid' => $this->centralBankAccount->uid,
+            'nominal_disetor' => 150000,
+            'catatan' => 'Setoran omzet konsinyasi',
+        ];
+
+        $createRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/store-remittances', $remitPayload);
+
+        $createRes->assertStatus(201);
+        $remittanceUid = $createRes->json('data.uid');
+
+        $remittance = StoreRemittance::findOrFail($remittanceUid);
+        $this->assertEquals('pending', $remittance->status);
+        $this->assertEquals(150000, (float) $remittance->nominal_disetor);
+
+        // Sale item status should become pending_remittance
+        $item = SaleItem::withoutGlobalScope('store')->where('sale_uid', $sale->uid)->first();
+        $this->assertEquals('pending_remittance', $item->remittance_status);
+        $this->assertEquals($remittanceUid, $item->store_remittance_uid);
+
+        // 3. Verify by Central Admin
+        $verifyRes = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson("/api/v1/store-remittances/{$remittanceUid}/verify");
+
+        $verifyRes->assertStatus(200);
+        $remittance->refresh();
+        $this->assertEquals('verified', $remittance->status);
+
+        $item->refresh();
+        $this->assertEquals('remitted', $item->remittance_status);
+
+        // 4. Verify GL entries created for remittance
+        $glRemit = GeneralLedger::withoutGlobalScope('store')
+            ->where('reference_type', 'store_remittance')
+            ->where('reference_uid', $remittanceUid)
+            ->get();
+
+        $coaHutangPusat = ChartOfAccount::where('kode', '2-1180')->first();
+        $coaKasCabang = ChartOfAccount::where('kode', '1-1100')->first();
+        $coaBankPusat = ChartOfAccount::where('kode', '1-1200')->first();
+        $coaPendapatanPusat = ChartOfAccount::where('kode', '4-1100')->first();
+
+        // Cabang: Dr 2-1180 (150.000) / Cr 1-1100 (150.000)
+        $branchDr = $glRemit->where('store_uid', $this->branchStore->uid)
+            ->where('chart_of_account_uid', $coaHutangPusat->uid)->first();
+        $this->assertNotNull($branchDr);
+        $this->assertEquals(150000, (float) $branchDr->debit);
+
+        $branchCr = $glRemit->where('store_uid', $this->branchStore->uid)
+            ->where('chart_of_account_uid', $coaKasCabang->uid)->first();
+        $this->assertNotNull($branchCr);
+        $this->assertEquals(150000, (float) $branchCr->credit);
+
+        // Pusat: Dr 1-1200 (150.000) / Cr 4-1100 (150.000)
+        $centralDr = $glRemit->where('store_uid', $this->centralStore->uid)
+            ->where('chart_of_account_uid', $coaBankPusat->uid)->first();
+        $this->assertNotNull($centralDr);
+        $this->assertEquals(150000, (float) $centralDr->debit);
+
+        $centralCr = $glRemit->where('store_uid', $this->centralStore->uid)
+            ->where('chart_of_account_uid', $coaPendapatanPusat->uid)->first();
+        $this->assertNotNull($centralCr);
+        $this->assertEquals(150000, (float) $centralCr->credit);
+    }
+
+    public function test_rejection_resets_sale_items_to_unsettled(): void
+    {
+        $this->actingAs($this->admin);
+
+        $sale = Sale::create([
+            'uid' => (string) Str::uuid(),
+            'store_uid' => $this->branchStore->uid,
+            'nomor_transaksi' => 'TRX-TEST-002',
+            'total_harga' => 125000,
+            'subtotal' => 125000,
+            'cash_amount' => 125000,
+            'status' => 'completed',
+        ]);
+
+        $item = SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik 2',
+            'harga_satuan' => 125000,
+            'harga_beli' => 75000,
+            'kuantitas' => 1,
+            'subtotal' => 125000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 75000,
+            'fee_komisi_toko' => 50000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        $createRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/store-remittances', [
+                'cash_account_source_uid' => $this->branchCashAccount->uid,
+                'cash_account_dest_uid' => $this->centralBankAccount->uid,
+                'nominal_disetor' => 75000,
+            ]);
+
+        $createRes->assertStatus(201);
+        $remittanceUid = $createRes->json('data.uid');
+
+        // Central rejects remittance
+        $rejectRes = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson("/api/v1/store-remittances/{$remittanceUid}/reject", [
+                'alasan' => 'Bukti transfer tidak terbaca',
+            ]);
+
+        $rejectRes->assertStatus(200);
+
+        $remittance = StoreRemittance::findOrFail($remittanceUid);
+        $this->assertEquals('rejected', $remittance->status);
+        $this->assertEquals('Bukti transfer tidak terbaca', $remittance->alasan_penolakan);
+
+        $item->refresh();
+        $this->assertEquals('unsettled', $item->remittance_status);
+        $this->assertNull($item->store_remittance_uid);
+    }
+}

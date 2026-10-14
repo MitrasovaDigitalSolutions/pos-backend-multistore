@@ -17,6 +17,7 @@ use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
 use App\Models\StockTransfer;
+use App\Models\StoreRemittance;
 use App\Models\SupplierPayment;
 use App\Models\TransactionCoaMapping;
 use App\Support\StoreContext;
@@ -217,7 +218,33 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_receivable', '1-1300'), $date, $debt, 0, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Piutang usaha', $this->mappingUidForSlot('sale', 'sale_receivable'));
         }
 
-        $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_revenue', '4-1100'), $date, 0, $subtotal, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Pendapatan penjualan', $this->mappingUidForSlot('sale', 'sale_revenue'));
+        $subtotalKonsinyasiInternal = 0;
+        $hutangPusat = 0;
+        $feeKomisi = 0;
+        foreach ($sale->items as $item) {
+            if ($item->is_konsinyasi_internal) {
+                $itemSubtotal = (float) $item->subtotal;
+                $subtotalKonsinyasiInternal += $itemSubtotal;
+                $pasok = (float) ($item->harga_pasok ?: 0) * (float) $item->kuantitas;
+                $komisi = (float) ($item->fee_komisi_toko ?: 0);
+                if ($komisi <= 0 && $itemSubtotal > $pasok) {
+                    $komisi = $itemSubtotal - $pasok;
+                }
+                $hutangPusat += $pasok;
+                $feeKomisi += $komisi;
+            }
+        }
+
+        $subtotalReguler = $subtotal - $subtotalKonsinyasiInternal;
+        if ($subtotalReguler > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_revenue', '4-1100'), $date, 0, $subtotalReguler, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Pendapatan penjualan', $this->mappingUidForSlot('sale', 'sale_revenue'));
+        }
+        if ($hutangPusat > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_internal_consignment_payable', '2-1180'), $date, 0, $hutangPusat, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Hutang titipan kas pusat', $this->mappingUidForSlot('sale', 'sale_internal_consignment_payable'));
+        }
+        if ($feeKomisi > 0) {
+            $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_internal_consignment_fee', '4-1300'), $date, 0, $feeKomisi, 'sale', $sale->uid, $sale->nomor_transaksi . ' — Komisi penjualan konsinyasi', $this->mappingUidForSlot('sale', 'sale_internal_consignment_fee'));
+        }
 
         if ($pajak > 0) {
             $this->addLine($lines, $this->coaUidForSlot('sale', 'sale_vat', '2-1200'), $date, 0, $pajak, 'sale', $sale->uid, $sale->nomor_transaksi . ' — PPN Penjualan', $this->mappingUidForSlot('sale', 'sale_vat'));
@@ -232,6 +259,9 @@ class LedgerPostingService
         $cogs = 0;
         $cogsKonsinyasi = 0;
         foreach ($sale->items as $item) {
+            if ($item->is_konsinyasi_internal) {
+                continue;
+            }
             $itemCogs = (int) round((float) $item->harga_beli * (float) $item->kuantitas);
             $cogs += $itemCogs;
             // ponytail: konsinyasi diidentifikasi dari FK sesi (bukan flag boolean).
@@ -417,7 +447,7 @@ class LedgerPostingService
         // variant whose GL is already posted by expenseLines — including it here would
         // double-count the cash credit. consignment_payment is posted by
         // consignmentPaymentLines (void payment is blocked, so no void variant exists).
-        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out', 'asset_purchase', 'asset_sale'], true)) {
+        if (in_array($l->kategori, ['sales', 'supplier_payment', 'consignment_payment', 'remittance', 'expense', 'debt_payment', 'purchase_return_refund', 'transfer_manual', 'cash_drawer_open', 'cash_drawer_close', 'cash_in', 'cash_out', 'asset_purchase', 'asset_sale'], true)) {
             return $lines;
         }
 
@@ -660,6 +690,13 @@ class LedgerPostingService
         // (Dr Persediaan / Cr Mutasi when goods arrive, Dr Mutasi / Cr Persediaan when they
         // leave; cancel also uses transfer_out with positive qty = goods return).
         if (in_array($movement->tipe, ['transfer_out', 'transfer_in'], true)) {
+            if ($movement->referensi_tipe === 'stock_transfer' && $movement->referensi_uid) {
+                $transfer = StockTransfer::find($movement->referensi_uid);
+                if ($transfer && $transfer->tipe_transfer === 'konsinyasi_internal') {
+                    return $lines;
+                }
+            }
+
             // ponytail: resolve COA from the movement's own store, not the acting
             // StoreContext — koreksi posts transfer_in at the destination while the
             // source store is validating, so the COA must come from the destination.
@@ -775,6 +812,80 @@ class LedgerPostingService
         $this->insertLines($lines);
     }
 
+    public function storeRemittanceLines(StoreRemittance $remittance): array
+    {
+        $lines = [];
+
+        if ($remittance->status !== 'verified') {
+            return $lines;
+        }
+
+        $date = $this->resolveModelDateTime($remittance, 'verified_at');
+        $nominal = (float) $remittance->nominal_disetor;
+        if ($nominal <= 0) {
+            return $lines;
+        }
+
+        $sourceAccount = $remittance->sourceCashAccount;
+        $destAccount = $remittance->destinationCashAccount;
+
+        $sourceCoa = $sourceAccount?->chart_of_account_uid
+            ?: $this->coaUidForSlot('store_remittance', 'remittance_cash', '1-1100', $remittance->store_uid);
+        $destCoa = $destAccount?->chart_of_account_uid
+            ?: $this->coaUidForSlot('store_remittance', 'remittance_bank', '1-1200', $remittance->store_uid_dest);
+
+        $payableCoa = $this->coaUidForSlot('store_remittance', 'remittance_payable', '2-1180', $remittance->store_uid);
+        $revenueCoa = $this->coaUidForSlot('store_remittance', 'remittance_central_revenue', '4-1100', $remittance->store_uid_dest);
+
+        $lines[] = [
+            'chart_of_account_uid' => $payableCoa,
+            'transaction_date' => $date,
+            'debit' => $nominal,
+            'credit' => 0,
+            'reference_type' => 'store_remittance',
+            'reference_uid' => $remittance->uid,
+            'description' => $remittance->nomor_remittance . ' — Pelunasan titipan kas ke pusat',
+            'transaction_coa_mapping_uid' => $this->mappingUidForSlot('store_remittance', 'remittance_payable', $remittance->store_uid),
+            'store_uid' => $remittance->store_uid,
+        ];
+        $lines[] = [
+            'chart_of_account_uid' => $sourceCoa,
+            'transaction_date' => $date,
+            'debit' => 0,
+            'credit' => $nominal,
+            'reference_type' => 'store_remittance',
+            'reference_uid' => $remittance->uid,
+            'description' => $remittance->nomor_remittance . ' — Setoran kas ke pusat',
+            'transaction_coa_mapping_uid' => $this->mappingUidForSlot('store_remittance', 'remittance_cash', $remittance->store_uid),
+            'store_uid' => $remittance->store_uid,
+        ];
+
+        $lines[] = [
+            'chart_of_account_uid' => $destCoa,
+            'transaction_date' => $date,
+            'debit' => $nominal,
+            'credit' => 0,
+            'reference_type' => 'store_remittance',
+            'reference_uid' => $remittance->uid,
+            'description' => $remittance->nomor_remittance . ' — Penerimaan setoran cabang',
+            'transaction_coa_mapping_uid' => $this->mappingUidForSlot('store_remittance', 'remittance_bank', $remittance->store_uid_dest),
+            'store_uid' => $remittance->store_uid_dest,
+        ];
+        $lines[] = [
+            'chart_of_account_uid' => $revenueCoa,
+            'transaction_date' => $date,
+            'debit' => 0,
+            'credit' => $nominal,
+            'reference_type' => 'store_remittance',
+            'reference_uid' => $remittance->uid,
+            'description' => $remittance->nomor_remittance . ' — Pendapatan penjualan setoran cabang',
+            'transaction_coa_mapping_uid' => $this->mappingUidForSlot('store_remittance', 'remittance_central_revenue', $remittance->store_uid_dest),
+            'store_uid' => $remittance->store_uid_dest,
+        ];
+
+        return $lines;
+    }
+
     // ponytail: a voided source must leave NO GL rows. Soft-void types set status='void'
     // or voided_at; hard-deleted types are cleared via the observer's deleted() event.
     private function isVoided(Model $model): bool
@@ -796,6 +907,7 @@ class LedgerPostingService
             $model instanceof StockReceiving => $this->stockReceivingLines($model),
             $model instanceof SupplierPayment => $this->supplierPaymentLines($model),
             $model instanceof ConsignmentPayment => $this->consignmentPaymentLines($model),
+            $model instanceof StoreRemittance => $this->storeRemittanceLines($model),
             $model instanceof Expense => $this->expenseLines($model),
             $model instanceof MemberPayment => $this->memberPaymentLines($model),
             $model instanceof PurchaseReturn => $this->purchaseReturnLines($model),
@@ -811,6 +923,7 @@ class LedgerPostingService
             $model instanceof StockReceiving => 'stock_receiving',
             $model instanceof SupplierPayment => 'supplier_payment',
             $model instanceof ConsignmentPayment => 'consignment_payment',
+            $model instanceof StoreRemittance => 'store_remittance',
             $model instanceof Expense => 'expense',
             $model instanceof MemberPayment => 'member_payment',
             $model instanceof PurchaseReturn => 'purchase_return',

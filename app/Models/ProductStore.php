@@ -23,6 +23,7 @@ class ProductStore extends Model
         'is_grosir',
         'margin',
         'status',
+        'is_konsinyasi_internal',
     ];
 
     protected $casts = [
@@ -33,6 +34,7 @@ class ProductStore extends Model
         'harga_grosir' => 'integer',
         'min_qty_grosir' => 'integer',
         'is_grosir' => 'boolean',
+        'is_konsinyasi_internal' => 'boolean',
         'margin' => 'decimal:2',
     ];
 

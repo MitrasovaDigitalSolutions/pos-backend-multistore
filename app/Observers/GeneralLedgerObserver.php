@@ -12,6 +12,7 @@ use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
+use App\Models\StoreRemittance;
 use App\Models\SupplierPayment;
 use App\Services\LedgerPostingService;
 use Illuminate\Database\Eloquent\Model;
@@ -77,6 +78,7 @@ class GeneralLedgerObserver
             $model instanceof PurchaseReturn => 'purchase_return',
             $model instanceof CashLedger => 'cash_ledger',
             $model instanceof StockMovement => 'stock_movement',
+            $model instanceof StoreRemittance => 'store_remittance',
             $model instanceof Asset => 'asset_acquisition',
             $model instanceof AssetPenyusutan => 'asset_penyusutan',
         };

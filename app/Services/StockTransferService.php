@@ -49,6 +49,7 @@ class StockTransferService
                 'store_uid_source' => $sourceUid,
                 'store_uid_destination' => $destUid,
                 'nomor_transfer' => $this->generateNomorTransfer(),
+                'tipe_transfer' => $validated['tipe_transfer'] ?? 'reguler',
                 'status' => 'draft',
                 'status_penerimaan' => 'pending',
                 'user_uid_source' => Auth::id() ?? '',
@@ -90,10 +91,14 @@ class StockTransferService
         }
 
         $transfer = DB::transaction(function () use ($transfer, $validated, $destUid) {
-            $transfer->update([
+            $updateData = [
                 'store_uid_destination' => $destUid,
                 'catatan' => $validated['catatan'] ?? null,
-            ]);
+            ];
+            if (isset($validated['tipe_transfer'])) {
+                $updateData['tipe_transfer'] = $validated['tipe_transfer'];
+            }
+            $transfer->update($updateData);
             $transfer->items()->delete();
             $this->createItemRows($transfer, $validated['items']);
 
@@ -123,10 +128,16 @@ class StockTransferService
             }
 
             $recTransfer = $product->stockPriceRecord(StoreContext::uid());
+            $isKonsinyasiInternal = $transfer->tipe_transfer === 'konsinyasi_internal';
+            $hargaPasok = $isKonsinyasiInternal ? ($item['harga_pasok_pusat'] ?? $recTransfer->harga_beli ?? 0) : null;
+            $hargaJual = $isKonsinyasiInternal ? ($item['harga_jual_pusat'] ?? $recTransfer->harga_jual ?? 0) : null;
+
             $transfer->items()->create([
                 'product_uid' => $item['product_uid'],
                 'kuantitas' => $item['kuantitas'],
                 'harga_beli_avg' => $recTransfer->harga_beli_avg ?? $recTransfer->harga_beli ?? 0,
+                'harga_pasok_pusat' => $hargaPasok,
+                'harga_jual_pusat' => $hargaJual,
             ]);
         }
     }
@@ -299,7 +310,18 @@ class StockTransferService
                     // For stock that actually enters destination, cap at kuantitas. Excess is held for koreksi validation.
                     $masukDest = min($diterima, (float) $item->kuantitas);
 
-                    if ($sourceRec) {
+                    if ($transfer->tipe_transfer === 'konsinyasi_internal') {
+                        $rec->is_konsinyasi_internal = true;
+                        $hargaPasok = (int) ($item->harga_pasok_pusat ?? $sourceRec?->harga_beli ?? $rec->harga_beli ?? 0);
+                        $hargaJual = (int) ($item->harga_jual_pusat ?? $sourceRec?->harga_jual ?? $rec->harga_jual ?? 0);
+                        if ($hargaPasok > 0) {
+                            $rec->harga_beli = $hargaPasok;
+                            $rec->harga_beli_avg = $hargaPasok;
+                        }
+                        if ($hargaJual > 0) {
+                            $rec->harga_jual = $hargaJual;
+                        }
+                    } elseif ($sourceRec) {
                         $totalStok = $stokSebelum + $masukDest;
                         if ($totalStok > 0) {
                             $hargaTujuanLama = (float) ($rec->harga_beli ?? 0);

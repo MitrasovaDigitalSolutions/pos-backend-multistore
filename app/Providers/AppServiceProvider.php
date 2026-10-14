@@ -20,6 +20,7 @@ use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\StockReceiving;
+use App\Models\StoreRemittance;
 use App\Models\SupplierPayment;
 use App\Observers\ConsignmentPaymentObserver;
 use App\Observers\GeneralLedgerObserver;
@@ -59,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         StockMovement::observe(GeneralLedgerObserver::class);
         Asset::observe(GeneralLedgerObserver::class);
         AssetPenyusutan::observe(GeneralLedgerObserver::class);
+        StoreRemittance::observe(GeneralLedgerObserver::class);
 
         // Throttle login attempts per username + IP to mitigate brute force
         // and credential-stuffing attacks.

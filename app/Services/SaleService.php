@@ -207,6 +207,10 @@ class SaleService
                     }
                 }
 
+                $isKonsinyasiInternal = (bool) ($ps?->is_konsinyasi_internal ?? false);
+                $hargaPasok = $isKonsinyasiInternal ? (float) ($ps?->harga_beli ?? 0) : 0;
+                $feeKomisi = $isKonsinyasiInternal ? max(0, $subtotal - ($itemData['quantity'] * $hargaPasok)) : 0;
+
                 $transaction->items()->create([
                     'product_uid' => $product->uid,
                     'nama_produk' => $product->nama,
@@ -217,6 +221,10 @@ class SaleService
                     'subtotal' => $subtotal,
                     'is_taxable' => true,
                     'diskon_item' => $diskonItem ?? 0,
+                    'is_konsinyasi_internal' => $isKonsinyasiInternal,
+                    'harga_pasok' => $hargaPasok,
+                    'fee_komisi_toko' => $feeKomisi,
+                    'remittance_status' => $isKonsinyasiInternal ? 'unsettled' : 'none',
                 ]);
 
                 // Debug: rincian per barang (untuk error nominal bayar kurang)

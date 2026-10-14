@@ -29,6 +29,8 @@ class StockTransferItem extends Model
         'stok_sebelum_dest',
         'stok_sesudah_dest',
         'harga_beli_avg',
+        'harga_pasok_pusat',
+        'harga_jual_pusat',
     ];
 
     protected $casts = [
@@ -41,6 +43,8 @@ class StockTransferItem extends Model
         'stok_sebelum_dest' => 'float',
         'stok_sesudah_dest' => 'float',
         'harga_beli_avg' => 'integer',
+        'harga_pasok_pusat' => 'decimal:2',
+        'harga_jual_pusat' => 'decimal:2',
         'validated_at' => 'datetime',
     ];
 

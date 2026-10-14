@@ -3143,6 +3143,15 @@
                 "type": "string",
                 "example": "TRF-20260716-AB12"
             },
+            "tipe_transfer": {
+                "type": "string",
+                "enum": [
+                    "reguler",
+                    "konsinyasi_internal"
+                ],
+                "default": "reguler",
+                "description": "Tipe transfer stok: reguler atau konsinyasi_internal"
+            },
             "status": {
                 "type": "string",
                 "enum": [
@@ -4394,5 +4403,41 @@
             "can_operate",
             "active_addons"
         ]
+    },
+    "StoreRemittance": {
+        "type": "object",
+        "properties": {
+            "uid": { "type": "string", "format": "uuid" },
+            "nomor_remittance": { "type": "string", "example": "REM-20261014-0001" },
+            "store_uid": { "type": "string", "format": "uuid", "description": "Toko cabang pemohon" },
+            "store_uid_dest": { "type": "string", "format": "uuid", "description": "Toko pusat penerima" },
+            "user_uid": { "type": "string", "format": "uuid" },
+            "cash_account_source_uid": { "type": "string", "format": "uuid" },
+            "cash_account_dest_uid": { "type": "string", "format": "uuid" },
+            "total_omzet": { "type": "number", "example": 2500000 },
+            "total_fee_komisi": { "type": "number", "example": 500000 },
+            "total_wajib_setor": { "type": "number", "example": 2000000 },
+            "nominal_disetor": { "type": "number", "example": 2000000 },
+            "bukti_transfer_url": { "type": "string", "nullable": true },
+            "status": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+            "catatan": { "type": "string", "nullable": true },
+            "alasan_penolakan": { "type": "string", "nullable": true },
+            "verified_by": { "type": "string", "format": "uuid", "nullable": true },
+            "verified_at": { "type": "string", "format": "date-time", "nullable": true },
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" }
+        }
+    },
+    "StoreRemittanceItem": {
+        "type": "object",
+        "properties": {
+            "uid": { "type": "string", "format": "uuid" },
+            "store_remittance_uid": { "type": "string", "format": "uuid" },
+            "sale_item_uid": { "type": "string", "format": "uuid" },
+            "nominal_pasok": { "type": "number", "example": 150000 },
+            "nominal_komisi": { "type": "number", "example": 50000 },
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" }
+        }
     }
 }

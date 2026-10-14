@@ -17,6 +17,7 @@ class SaleItem extends Model
     protected $primaryKey = 'uid';
 
     protected $fillable = [
+        'store_uid',
         'sale_uid',
         'product_uid',
         'nama_produk',
@@ -28,6 +29,11 @@ class SaleItem extends Model
         'subtotal',
         'is_taxable',
         'diskon_item',
+        'is_konsinyasi_internal',
+        'harga_pasok',
+        'fee_komisi_toko',
+        'remittance_status',
+        'store_remittance_uid',
     ];
 
     protected function casts(): array
@@ -42,7 +48,17 @@ class SaleItem extends Model
             'subtotal' => 'integer',
             'is_taxable' => 'boolean',
             'diskon_item' => 'integer',
+            'is_konsinyasi_internal' => 'boolean',
+            'harga_pasok' => 'decimal:2',
+            'fee_komisi_toko' => 'decimal:2',
+            'remittance_status' => 'string',
+            'store_remittance_uid' => 'string',
         ];
+    }
+
+    public function remittance(): BelongsTo
+    {
+        return $this->belongsTo(StoreRemittance::class, 'store_remittance_uid', 'uid');
     }
 
     public function sale(): BelongsTo
