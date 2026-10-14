@@ -11,8 +11,8 @@ return new class extends Migration
         Schema::create('store_remittances', function (Blueprint $table) {
             $table->uuid('uid')->primary();
             $table->string('nomor_remittance', 50)->unique();
-            $table->uuid('store_uid');
-            $table->uuid('store_uid_dest');
+            $table->string('store_uid', 36);
+            $table->string('store_uid_dest', 36);
             $table->uuid('user_uid');
             $table->uuid('cash_account_source_uid');
             $table->uuid('cash_account_dest_uid');
@@ -28,13 +28,6 @@ return new class extends Migration
             $table->timestamp('verified_at')->nullable();
             $table->timestamps();
 
-            $table->foreign('store_uid')->references('uid')->on('stores')->cascadeOnDelete();
-            $table->foreign('store_uid_dest')->references('uid')->on('stores')->cascadeOnDelete();
-            $table->foreign('user_uid')->references('uid')->on('users')->cascadeOnDelete();
-            $table->foreign('cash_account_source_uid')->references('uid')->on('cash_accounts')->cascadeOnDelete();
-            $table->foreign('cash_account_dest_uid')->references('uid')->on('cash_accounts')->cascadeOnDelete();
-            $table->foreign('verified_by')->references('uid')->on('users')->nullOnDelete();
-
             $table->index(['store_uid', 'status']);
             $table->index(['store_uid_dest', 'status']);
         });
@@ -47,8 +40,8 @@ return new class extends Migration
             $table->decimal('nominal_komisi', 15, 2)->default(0);
             $table->timestamps();
 
-            $table->foreign('store_remittance_uid')->references('uid')->on('store_remittances')->cascadeOnDelete();
-            $table->foreign('sale_item_uid')->references('uid')->on('sale_items')->cascadeOnDelete();
+            $table->index('store_remittance_uid');
+            $table->index('sale_item_uid');
         });
     }
 
