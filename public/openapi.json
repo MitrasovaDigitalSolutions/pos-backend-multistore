@@ -105,6 +105,10 @@
             "description": "Inter-store stock transfer (draft, finalize, receive, cancel). Pusat ↔ cabang only."
         },
         {
+            "name": "Store Remittances",
+            "description": "Setoran penjualan konsinyasi internal cabang ke pusat (unsettled summary, unsettled items, stok konsinyasi cabang, pengajuan setoran, verifikasi & penolakan setoran)."
+        },
+        {
             "name": "Stores",
             "description": "Multi-store management — store CRUD, user assignment, product-to-store assignment"
         },
