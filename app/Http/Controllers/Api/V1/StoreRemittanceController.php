@@ -25,10 +25,7 @@ class StoreRemittanceController extends Controller
 
         $data = $this->service->getUnsettled($storeUid);
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $data,
-        ]);
+        return $this->responseSuccess($data, 'Ringkasan unsettled remittance berhasil diambil.');
     }
 
     public function unsettledItems(Request $request): JsonResponse
@@ -46,10 +43,11 @@ class StoreRemittanceController extends Controller
 
         $data = $this->service->getUnsettledItems($storeUid, $validated);
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $data,
-        ]);
+        if ($data instanceof \Illuminate\Pagination\LengthAwarePaginator) {
+            return $this->responsePaginated($data);
+        }
+
+        return $this->responseSuccess($data, 'Daftar unsettled items berhasil diambil.');
     }
 
     public function consignmentStock(Request $request): JsonResponse
@@ -67,10 +65,11 @@ class StoreRemittanceController extends Controller
 
         $data = $this->service->getConsignmentStock($storeUid, $isCentral, $validated);
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $data,
-        ]);
+        if ($data instanceof \Illuminate\Pagination\LengthAwarePaginator) {
+            return $this->responsePaginated($data);
+        }
+
+        return $this->responseSuccess($data, 'Daftar stok konsinyasi internal berhasil diambil.');
     }
 
     public function index(Request $request): JsonResponse
@@ -89,20 +88,14 @@ class StoreRemittanceController extends Controller
 
         $data = $this->service->index($validated, $storeUid, $isCentral);
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $data,
-        ]);
+        return $this->responsePaginated($data);
     }
 
     public function show(string $uid): JsonResponse
     {
         $remittance = $this->service->show($uid);
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $remittance,
-        ]);
+        return $this->responseSuccess($remittance, 'Detail setoran toko berhasil diambil.');
     }
 
     public function store(Request $request): JsonResponse
@@ -143,11 +136,7 @@ class StoreRemittanceController extends Controller
 
         $verified = $this->service->verify($remittance, Auth::id() ?? '');
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Setoran toko berhasil diverifikasi.',
-            'data' => $verified,
-        ]);
+        return $this->responseSuccess($verified, 'Setoran toko berhasil diverifikasi.');
     }
 
     public function reject(Request $request, StoreRemittance $remittance): JsonResponse
@@ -163,10 +152,6 @@ class StoreRemittanceController extends Controller
 
         $rejected = $this->service->reject($remittance, $validated['alasan'], Auth::id() ?? '');
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Setoran toko berhasil ditolak.',
-            'data' => $rejected,
-        ]);
+        return $this->responseSuccess($rejected, 'Setoran toko berhasil ditolak.');
     }
 }

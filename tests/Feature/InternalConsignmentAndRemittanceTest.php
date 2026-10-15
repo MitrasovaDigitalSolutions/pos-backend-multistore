@@ -536,21 +536,22 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         // Test GET /unsettled-items
         $resItems = $this->withHeader('X-Store-UID', $this->branchStore->uid)
             ->getJson('/api/v1/store-remittances/unsettled-items');
-        $resItems->assertStatus(200)
-            ->assertJsonPath('status', 'success');
-        $this->assertGreaterThanOrEqual(1, count($resItems->json('data.data')));
+        $resItems->assertStatus(200);
+        $this->assertGreaterThanOrEqual(1, count($resItems->json('data')));
+        $this->assertNotNull($resItems->json('meta.total'));
 
         // Test alias GET /unsettle-items
         $resAlias = $this->withHeader('X-Store-UID', $this->branchStore->uid)
             ->getJson('/api/v1/store-remittances/unsettle-items');
         $resAlias->assertStatus(200);
+        $this->assertGreaterThanOrEqual(1, count($resAlias->json('data')));
 
         // Test GET /consignment-stock
         $resStock = $this->withHeader('X-Store-UID', $this->branchStore->uid)
             ->getJson('/api/v1/store-remittances/consignment-stock');
-        $resStock->assertStatus(200)
-            ->assertJsonPath('status', 'success');
-        $this->assertGreaterThanOrEqual(1, count($resStock->json('data.data')));
+        $resStock->assertStatus(200);
+        $this->assertGreaterThanOrEqual(1, count($resStock->json('data')));
+        $this->assertNotNull($resStock->json('meta.total'));
 
         // Test non-UUID does not hit show and trigger 500
         $resNotFound = $this->withHeader('X-Store-UID', $this->branchStore->uid)
