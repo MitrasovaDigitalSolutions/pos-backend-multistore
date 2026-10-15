@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
@@ -130,17 +131,47 @@ class StockTransferService
             $recTransfer = $product->stockPriceRecord(StoreContext::uid());
             $isKonsinyasiInternal = $transfer->tipe_transfer === 'konsinyasi_internal';
             
-            // Harga Beli Cabang = Harga Jual Pusat (nilai yang disetor cabang ke pusat)
-            $hargaBeliCabang = $item['harga_beli_cabang'] ?? $item['harga_pasok_pusat'] ?? null;
-            if ($hargaBeliCabang === null && isset($item['harga_jual_pusat']) && ! isset($item['harga_jual_cabang'])) {
-                // If only harga_jual_pusat is sent under the new clear terminology
-                $hargaBeliCabang = $item['harga_jual_pusat'];
-            }
-            $hargaPasok = $isKonsinyasiInternal ? ($hargaBeliCabang ?? $recTransfer->harga_beli ?? 0) : null;
+            $tipeKomisi = $item['tipe_komisi'] ?? 'percentage';
+            $nilaiKomisi = isset($item['nilai_komisi']) ? (float) $item['nilai_komisi'] : 0.0;
 
-            // Harga Jual Cabang (harga yang dibayar konsumen di toko cabang)
-            $hargaJualCabang = $item['harga_jual_cabang'] ?? $item['harga_jual_pusat'] ?? null;
-            $hargaJual = $isKonsinyasiInternal ? ($hargaJualCabang ?? $recTransfer->harga_jual ?? 0) : null;
+            if ($isKonsinyasiInternal) {
+                // Harga Dasar Pusat (harga jual master / patokan awal pusat)
+                $hargaDasarPusat = (float) ($recTransfer->harga_jual ?? $product->harga_jual ?? $product->harga ?? 0);
+
+                // Hitung nominal komisi cabang
+                if ($tipeKomisi === 'fixed') {
+                    $komisiNominal = max(0, $nilaiKomisi);
+                } else {
+                    $komisiNominal = max(0, ($nilaiKomisi / 100.0) * $hargaDasarPusat);
+                }
+
+                $commissionMode = AppSetting::getValue(AppSetting::CONSIGNMENT_COMMISSION_MODE, 'cut_revenue');
+
+                if ($commissionMode === 'markup_price') {
+                    // Mode Markup: Banderol cabang naik, Wajib Setor = Harga Dasar Pusat
+                    $defaultHargaJualCabang = (int) round($hargaDasarPusat + $komisiNominal);
+                    $defaultHargaBeliCabang = (int) round($hargaDasarPusat);
+                } else {
+                    // Mode Cut Revenue (default): Banderol cabang tetap, Wajib Setor = Harga Dasar - Komisi
+                    $defaultHargaJualCabang = (int) round($hargaDasarPusat);
+                    $defaultHargaBeliCabang = (int) max(0, round($hargaDasarPusat - $komisiNominal));
+                }
+
+                // Jika user menginput eksplisit harga_beli_cabang / harga_jual_cabang, prioritaskan input eksplisit
+                $hargaBeliCabang = $item['harga_beli_cabang'] ?? $item['harga_pasok_pusat'] ?? null;
+                if ($hargaBeliCabang === null && isset($item['harga_jual_pusat']) && ! isset($item['harga_jual_cabang'])) {
+                    $hargaBeliCabang = $item['harga_jual_pusat'];
+                }
+                $hargaPasok = $hargaBeliCabang !== null ? (float) $hargaBeliCabang : $defaultHargaBeliCabang;
+
+                $hargaJualCabang = $item['harga_jual_cabang'] ?? ($item['harga_jual_pusat'] ?? null);
+                $hargaJual = $hargaJualCabang !== null ? (float) $hargaJualCabang : $defaultHargaJualCabang;
+            } else {
+                $hargaPasok = null;
+                $hargaJual = null;
+                $tipeKomisi = null;
+                $nilaiKomisi = 0;
+            }
 
             $transfer->items()->create([
                 'product_uid' => $item['product_uid'],
@@ -148,6 +179,8 @@ class StockTransferService
                 'harga_beli_avg' => $recTransfer->harga_beli_avg ?? $recTransfer->harga_beli ?? 0,
                 'harga_pasok_pusat' => $hargaPasok,
                 'harga_jual_pusat' => $hargaJual,
+                'tipe_komisi' => $tipeKomisi,
+                'nilai_komisi' => $nilaiKomisi,
             ]);
         }
     }

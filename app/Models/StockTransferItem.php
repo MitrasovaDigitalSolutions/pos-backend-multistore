@@ -31,6 +31,8 @@ class StockTransferItem extends Model
         'harga_beli_avg',
         'harga_pasok_pusat',
         'harga_jual_pusat',
+        'tipe_komisi',
+        'nilai_komisi',
     ];
 
     protected $casts = [
@@ -45,6 +47,7 @@ class StockTransferItem extends Model
         'harga_beli_avg' => 'integer',
         'harga_pasok_pusat' => 'decimal:2',
         'harga_jual_pusat' => 'decimal:2',
+        'nilai_komisi' => 'decimal:2',
         'validated_at' => 'datetime',
     ];
 

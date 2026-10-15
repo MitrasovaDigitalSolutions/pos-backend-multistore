@@ -34,6 +34,7 @@ class AppSetting extends Model
     public const HPP_ADJUSTMENT_METHOD = 'hpp_adjustment_method';
     public const BRANCH_CAN_CREATE_PRODUCT = 'branch_can_create_product';
     public const CASH_IN_OUT_ENABLED = 'cash_in_out_enabled';
+    public const CONSIGNMENT_COMMISSION_MODE = 'consignment_commission_mode';
 
     /**
      * Key yang berlaku untuk semua toko (store_uid = null),
@@ -44,6 +45,7 @@ class AppSetting extends Model
         return [
             self::BRANCH_CAN_CREATE_PRODUCT,
             self::CASH_IN_OUT_ENABLED,
+            self::CONSIGNMENT_COMMISSION_MODE,
             self::TAX_RATE_PPN,
             self::POINT_RATE,
             self::POINT_SYSTEM_ENABLED,
@@ -156,6 +158,12 @@ class AppSetting extends Model
                 'description' => 'Apakah kasir dapat mencatat cash in / cash out pada sesi laci kas (true/false).',
                 'group_name' => 'general',
                 'default' => 'true',
+            ],
+            self::CONSIGNMENT_COMMISSION_MODE => [
+                'label' => 'Perlakuan Komisi Konsinyasi Cabang',
+                'description' => 'Mode perhitungan komisi cabang: cut_revenue (potong dari pendapatan/wajib setor, banderol konsumen tetap) atau markup_price (naikkan harga jual di cabang).',
+                'group_name' => 'general',
+                'default' => 'cut_revenue',
             ],
         ];
     }

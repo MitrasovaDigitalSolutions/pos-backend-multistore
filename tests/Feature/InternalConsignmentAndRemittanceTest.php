@@ -608,4 +608,94 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $this->assertEquals(120000, $transferItem->harga_jual_cabang);
         $this->assertEquals(40000, $transferItem->laba_cabang);
     }
+
+    public function test_automatic_consignment_commission_calculation(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Product base selling price = 120,000
+
+        // 1. Default Commission = 0 (Cut Revenue mode)
+        \App\Models\AppSetting::setValue(\App\Models\AppSetting::CONSIGNMENT_COMMISSION_MODE, 'cut_revenue');
+
+        $resDef = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', [
+                'store_uid_destination' => $this->branchStore->uid,
+                'tipe_transfer' => 'konsinyasi_internal',
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 1,
+                        'nilai_komisi' => 0,
+                    ],
+                ],
+            ]);
+        $resDef->assertStatus(201);
+        $itemDef = \App\Models\StockTransferItem::where('stock_transfer_uid', $resDef->json('data.uid'))->first();
+        $this->assertEquals(120000, $itemDef->harga_jual_cabang);
+        $this->assertEquals(120000, $itemDef->harga_beli_cabang);
+        $this->assertEquals(0, $itemDef->laba_cabang);
+
+        // 2. Cut Revenue Mode: 10% commission
+        $resCutPct = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', [
+                'store_uid_destination' => $this->branchStore->uid,
+                'tipe_transfer' => 'konsinyasi_internal',
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 1,
+                        'tipe_komisi' => 'percentage',
+                        'nilai_komisi' => 10, // 10% of 120,000 = 12,000
+                    ],
+                ],
+            ]);
+        $resCutPct->assertStatus(201);
+        $itemCutPct = \App\Models\StockTransferItem::where('stock_transfer_uid', $resCutPct->json('data.uid'))->first();
+        $this->assertEquals(120000, $itemCutPct->harga_jual_cabang);
+        $this->assertEquals(108000, $itemCutPct->harga_beli_cabang); // 120k - 12k
+        $this->assertEquals(12000, $itemCutPct->laba_cabang);
+
+        // 3. Markup Price Mode: 10% commission
+        \App\Models\AppSetting::setValue(\App\Models\AppSetting::CONSIGNMENT_COMMISSION_MODE, 'markup_price');
+
+        $resMarkupPct = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', [
+                'store_uid_destination' => $this->branchStore->uid,
+                'tipe_transfer' => 'konsinyasi_internal',
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 1,
+                        'tipe_komisi' => 'percentage',
+                        'nilai_komisi' => 10, // 10% of 120,000 = 12,000
+                    ],
+                ],
+            ]);
+        $resMarkupPct->assertStatus(201);
+        $itemMarkupPct = \App\Models\StockTransferItem::where('stock_transfer_uid', $resMarkupPct->json('data.uid'))->first();
+        $this->assertEquals(132000, $itemMarkupPct->harga_jual_cabang); // 120k + 12k
+        $this->assertEquals(120000, $itemMarkupPct->harga_beli_cabang); // 120k
+        $this->assertEquals(12000, $itemMarkupPct->laba_cabang);
+
+        // 4. Markup Price Mode: Fixed nominal Rp 15,000
+        $resMarkupFix = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', [
+                'store_uid_destination' => $this->branchStore->uid,
+                'tipe_transfer' => 'konsinyasi_internal',
+                'items' => [
+                    [
+                        'product_uid' => $this->product->uid,
+                        'kuantitas' => 1,
+                        'tipe_komisi' => 'fixed',
+                        'nilai_komisi' => 15000,
+                    ],
+                ],
+            ]);
+        $resMarkupFix->assertStatus(201);
+        $itemMarkupFix = \App\Models\StockTransferItem::where('stock_transfer_uid', $resMarkupFix->json('data.uid'))->first();
+        $this->assertEquals(135000, $itemMarkupFix->harga_jual_cabang); // 120k + 15k
+        $this->assertEquals(120000, $itemMarkupFix->harga_beli_cabang); // 120k
+        $this->assertEquals(15000, $itemMarkupFix->laba_cabang);
+    }
 }

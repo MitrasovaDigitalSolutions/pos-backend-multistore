@@ -102,13 +102,32 @@
                                                 "type": "number",
                                                 "minimum": 0.001
                                             },
+                                            "tipe_komisi": {
+                                                "type": "string",
+                                                "enum": ["percentage", "fixed"],
+                                                "default": "percentage",
+                                                "description": "Tipe komisi cabang: percentage (%) atau fixed (Rp). Khusus konsinyasi_internal."
+                                            },
+                                            "nilai_komisi": {
+                                                "type": "number",
+                                                "default": 0,
+                                                "description": "Besaran komisi cabang (default 0). Sistem otomatis menghitung harga_beli_cabang & harga_jual_cabang berdasarkan pengaturan global consignment_commission_mode."
+                                            },
+                                            "harga_beli_cabang": {
+                                                "type": "number",
+                                                "description": "Override opsional: Nilai beli cabang / wajib setor ke pusat (khusus konsinyasi_internal)."
+                                            },
+                                            "harga_jual_cabang": {
+                                                "type": "number",
+                                                "description": "Override opsional: Harga banderol jual ke konsumen di cabang (khusus konsinyasi_internal)."
+                                            },
                                             "harga_pasok_pusat": {
                                                 "type": "number",
-                                                "description": "Harga pasok dasar setor (khusus konsinyasi_internal). Default: harga_beli toko pusat."
+                                                "description": "Alias legacy untuk harga_beli_cabang."
                                             },
                                             "harga_jual_pusat": {
                                                 "type": "number",
-                                                "description": "Harga jual retail cabang (khusus konsinyasi_internal). Default: harga_jual toko pusat."
+                                                "description": "Alias legacy untuk harga_jual_cabang."
                                             }
                                         }
                                     }

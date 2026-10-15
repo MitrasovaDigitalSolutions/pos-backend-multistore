@@ -24,6 +24,8 @@ class StoreStockTransferRequest extends FormRequest
             'items.*.harga_jual_pusat' => ['nullable', 'numeric', 'min:0'],
             'items.*.harga_beli_cabang' => ['nullable', 'numeric', 'min:0'],
             'items.*.harga_jual_cabang' => ['nullable', 'numeric', 'min:0'],
+            'items.*.tipe_komisi' => ['nullable', 'string', 'in:percentage,fixed'],
+            'items.*.nilai_komisi' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 
