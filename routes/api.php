@@ -359,6 +359,13 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:view_inventory|manage_inventory'])->group(function () {
             Route::get('movements', [StockMovementController::class, 'index']);
             Route::get('movements/{product_uid}', [StockMovementController::class, 'showByProduct']);
+        });
+
+        // Inventory Operations (Manager+)
+        Route::middleware(['permission:manage_inventory'])->group(function () {
+            Route::post('adjustment', [StockAdjustmentController::class, 'store']);
+        });
+
         // Stock Opname (Requires stock_opname addon)
         Route::middleware(['license.addon:stock_opname'])->group(function () {
             // Read-Only
@@ -386,7 +393,6 @@ Route::prefix('v1')->group(function () {
                 Route::post('opname/{opname_uid}/finalize', [StockOpnameController::class, 'finalize']);
                 Route::delete('opname/{opname_uid}', [StockOpnameController::class, 'destroy']);
             });
-        });
         });
 
         // Stock Transfers (Requires multi_store addon)
