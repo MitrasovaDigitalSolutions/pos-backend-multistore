@@ -558,4 +558,54 @@ class InternalConsignmentAndRemittanceTest extends TestCase
             ->getJson('/api/v1/store-remittances/non-existent-endpoint');
         $resNotFound->assertStatus(404);
     }
+
+    public function test_stock_transfer_price_validation_and_accessors(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Validation fails if harga_beli_cabang > harga_jual_cabang
+        $invalidPayload = [
+            'store_uid_destination' => $this->branchStore->uid,
+            'tipe_transfer' => 'konsinyasi_internal',
+            'items' => [
+                [
+                    'product_uid' => $this->product->uid,
+                    'kuantitas' => 5,
+                    'harga_beli_cabang' => 120000,
+                    'harga_jual_cabang' => 100000,
+                ],
+            ],
+        ];
+
+        $resInvalid = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', $invalidPayload);
+        $resInvalid->assertStatus(422)
+            ->assertJsonValidationErrors(['items.0.harga_beli_cabang']);
+
+        // 2. Validation succeeds when harga_beli_cabang <= harga_jual_cabang
+        $validPayload = [
+            'store_uid_destination' => $this->branchStore->uid,
+            'tipe_transfer' => 'konsinyasi_internal',
+            'items' => [
+                [
+                    'product_uid' => $this->product->uid,
+                    'kuantitas' => 5,
+                    'harga_beli_cabang' => 80000,
+                    'harga_jual_cabang' => 120000,
+                ],
+            ],
+        ];
+
+        $resValid = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson('/api/v1/inventory/stock-transfers', $validPayload);
+        $resValid->assertStatus(201);
+
+        $transferItem = \App\Models\StockTransferItem::where('product_uid', $this->product->uid)
+            ->latest('created_at')
+            ->first();
+
+        $this->assertEquals(80000, $transferItem->harga_beli_cabang);
+        $this->assertEquals(120000, $transferItem->harga_jual_cabang);
+        $this->assertEquals(40000, $transferItem->laba_cabang);
+    }
 }

@@ -129,8 +129,18 @@ class StockTransferService
 
             $recTransfer = $product->stockPriceRecord(StoreContext::uid());
             $isKonsinyasiInternal = $transfer->tipe_transfer === 'konsinyasi_internal';
-            $hargaPasok = $isKonsinyasiInternal ? ($item['harga_pasok_pusat'] ?? $recTransfer->harga_beli ?? 0) : null;
-            $hargaJual = $isKonsinyasiInternal ? ($item['harga_jual_pusat'] ?? $recTransfer->harga_jual ?? 0) : null;
+            
+            // Harga Beli Cabang = Harga Jual Pusat (nilai yang disetor cabang ke pusat)
+            $hargaBeliCabang = $item['harga_beli_cabang'] ?? $item['harga_pasok_pusat'] ?? null;
+            if ($hargaBeliCabang === null && isset($item['harga_jual_pusat']) && ! isset($item['harga_jual_cabang'])) {
+                // If only harga_jual_pusat is sent under the new clear terminology
+                $hargaBeliCabang = $item['harga_jual_pusat'];
+            }
+            $hargaPasok = $isKonsinyasiInternal ? ($hargaBeliCabang ?? $recTransfer->harga_beli ?? 0) : null;
+
+            // Harga Jual Cabang (harga yang dibayar konsumen di toko cabang)
+            $hargaJualCabang = $item['harga_jual_cabang'] ?? $item['harga_jual_pusat'] ?? null;
+            $hargaJual = $isKonsinyasiInternal ? ($hargaJualCabang ?? $recTransfer->harga_jual ?? 0) : null;
 
             $transfer->items()->create([
                 'product_uid' => $item['product_uid'],

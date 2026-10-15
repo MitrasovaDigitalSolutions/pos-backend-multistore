@@ -84,7 +84,11 @@ class StoreRemittanceService
     {
         $query = ProductStore::withoutGlobalScope('store')
             ->where('is_konsinyasi_internal', true)
-            ->with(['product:uid,nama,barcode,sku,kategori,satuan,status'])
+            ->with([
+                'product:uid,nama,barcode,satuan,merek,status,category_uid',
+                'product.category:uid,nama',
+                'store:uid,nama,is_central',
+            ])
             ->orderBy('updated_at', 'desc');
 
         if (! $isCentral) {
@@ -97,8 +101,7 @@ class StoreRemittanceService
             $search = $filters['search'];
             $query->whereHas('product', function ($pq) use ($search) {
                 $pq->where('barcode', 'like', "%{$search}%")
-                  ->orWhere('nama', 'like', "%{$search}%")
-                  ->orWhere('sku', 'like', "%{$search}%");
+                  ->orWhere('nama', 'like', "%{$search}%");
             });
         }
 

@@ -46,7 +46,7 @@ class Product extends Model
         'created_by_toko',
     ];
 
-    protected $appends = ['image_url', 'harga'];
+    protected $appends = ['image_url', 'harga', 'sku'];
 
     protected function casts(): array
     {
@@ -106,6 +106,14 @@ class Product extends Model
     public function getHargaAttribute(): int
     {
         return (int) ($this->attributes['harga_jual'] ?? 0);
+    }
+
+    /**
+     * Backward-compatible accessor for sku (maps to barcode).
+     */
+    public function getSkuAttribute(): ?string
+    {
+        return $this->attributes['barcode'] ?? null;
     }
 
     /**

@@ -38,6 +38,30 @@ class ProductStore extends Model
         'margin' => 'decimal:2',
     ];
 
+    protected $appends = [
+        'harga_beli_cabang',
+        'harga_jual_cabang',
+        'laba_cabang',
+    ];
+
+    public function getHargaBeliCabangAttribute(): ?int
+    {
+        return $this->is_konsinyasi_internal ? (int) ($this->harga_beli ?? 0) : null;
+    }
+
+    public function getHargaJualCabangAttribute(): ?int
+    {
+        return $this->is_konsinyasi_internal ? (int) ($this->harga_jual ?? 0) : null;
+    }
+
+    public function getLabaCabangAttribute(): ?int
+    {
+        if (! $this->is_konsinyasi_internal) {
+            return null;
+        }
+        return max(0, (int) ($this->harga_jual ?? 0) - (int) ($this->harga_beli ?? 0));
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_uid', 'uid');

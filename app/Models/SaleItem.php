@@ -56,6 +56,27 @@ class SaleItem extends Model
         ];
     }
 
+    protected $appends = [
+        'harga_beli_cabang',
+        'harga_jual_cabang',
+        'laba_cabang',
+    ];
+
+    public function getHargaBeliCabangAttribute(): ?float
+    {
+        return $this->attributes['harga_pasok'] !== null ? (float) $this->attributes['harga_pasok'] : null;
+    }
+
+    public function getHargaJualCabangAttribute(): ?float
+    {
+        return $this->attributes['harga_satuan'] !== null ? (float) $this->attributes['harga_satuan'] : null;
+    }
+
+    public function getLabaCabangAttribute(): ?float
+    {
+        return $this->attributes['fee_komisi_toko'] !== null ? (float) $this->attributes['fee_komisi_toko'] : null;
+    }
+
     public function remittance(): BelongsTo
     {
         return $this->belongsTo(StoreRemittance::class, 'store_remittance_uid', 'uid');

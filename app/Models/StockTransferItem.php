@@ -48,6 +48,36 @@ class StockTransferItem extends Model
         'validated_at' => 'datetime',
     ];
 
+    protected $appends = [
+        'harga_beli_pusat',
+        'harga_beli_cabang',
+        'harga_jual_cabang',
+        'laba_cabang',
+    ];
+
+    public function getHargaBeliPusatAttribute(): ?int
+    {
+        return $this->harga_beli_avg ? (int) $this->harga_beli_avg : null;
+    }
+
+    public function getHargaBeliCabangAttribute(): ?float
+    {
+        return $this->attributes['harga_pasok_pusat'] !== null ? (float) $this->attributes['harga_pasok_pusat'] : null;
+    }
+
+    public function getHargaJualCabangAttribute(): ?float
+    {
+        return $this->attributes['harga_jual_pusat'] !== null ? (float) $this->attributes['harga_jual_pusat'] : null;
+    }
+
+    public function getLabaCabangAttribute(): ?float
+    {
+        if ($this->attributes['harga_jual_pusat'] === null || $this->attributes['harga_pasok_pusat'] === null) {
+            return null;
+        }
+        return max(0, (float) $this->attributes['harga_jual_pusat'] - (float) $this->attributes['harga_pasok_pusat']);
+    }
+
     public function transfer(): BelongsTo
     {
         return $this->belongsTo(StockTransfer::class, 'stock_transfer_uid', 'uid');
