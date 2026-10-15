@@ -126,8 +126,8 @@ class InternalConsignmentAndRemittanceTest extends TestCase
                 [
                     'product_uid' => $this->product->uid,
                     'kuantitas' => 10,
-                    'harga_pasok_pusat' => 75000,
-                    'harga_jual_pusat' => 125000,
+                    'tipe_komisi' => 'fixed',
+                    'nilai_komisi' => 20000,
                 ],
             ],
         ];
@@ -141,8 +141,9 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $transfer = StockTransfer::findOrFail($transferUid);
         $this->assertEquals('konsinyasi_internal', $transfer->tipe_transfer);
         $item = $transfer->items()->first();
-        $this->assertEquals(75000, (float) $item->harga_pasok_pusat);
-        $this->assertEquals(125000, (float) $item->harga_jual_pusat);
+        // Cut revenue: harga_jual = 120,000, harga_pasok = 120,000 - 20,000 = 100,000
+        $this->assertEquals(100000, (float) $item->harga_pasok_pusat);
+        $this->assertEquals(120000, (float) $item->harga_jual_pusat);
 
         // 2. Finalize transfer out from Central
         $finalizeRes = $this->withHeader('X-Store-UID', $this->centralStore->uid)
@@ -169,8 +170,8 @@ class InternalConsignmentAndRemittanceTest extends TestCase
 
         $this->assertNotNull($branchPs);
         $this->assertTrue((bool) $branchPs->is_konsinyasi_internal);
-        $this->assertEquals(75000, $branchPs->harga_beli);
-        $this->assertEquals(125000, $branchPs->harga_jual);
+        $this->assertEquals(100000, $branchPs->harga_beli);
+        $this->assertEquals(120000, $branchPs->harga_jual);
         $this->assertEquals(10, (float) $branchPs->stok);
 
         // Check NO GL rows created for transfer_in either (off-book)
@@ -563,26 +564,7 @@ class InternalConsignmentAndRemittanceTest extends TestCase
     {
         $this->actingAs($this->admin);
 
-        // 1. Validation fails if harga_beli_cabang > harga_jual_cabang
-        $invalidPayload = [
-            'store_uid_destination' => $this->branchStore->uid,
-            'tipe_transfer' => 'konsinyasi_internal',
-            'items' => [
-                [
-                    'product_uid' => $this->product->uid,
-                    'kuantitas' => 5,
-                    'harga_beli_cabang' => 120000,
-                    'harga_jual_cabang' => 100000,
-                ],
-            ],
-        ];
-
-        $resInvalid = $this->withHeader('X-Store-UID', $this->centralStore->uid)
-            ->postJson('/api/v1/inventory/stock-transfers', $invalidPayload);
-        $resInvalid->assertStatus(422)
-            ->assertJsonValidationErrors(['items.0.harga_beli_cabang']);
-
-        // 2. Validation succeeds when harga_beli_cabang <= harga_jual_cabang
+        // Validation: user only sends product_uid, kuantitas, tipe_komisi, nilai_komisi
         $validPayload = [
             'store_uid_destination' => $this->branchStore->uid,
             'tipe_transfer' => 'konsinyasi_internal',
@@ -590,8 +572,8 @@ class InternalConsignmentAndRemittanceTest extends TestCase
                 [
                     'product_uid' => $this->product->uid,
                     'kuantitas' => 5,
-                    'harga_beli_cabang' => 80000,
-                    'harga_jual_cabang' => 120000,
+                    'tipe_komisi' => 'percentage',
+                    'nilai_komisi' => 20, // 20% commission on 120,000 = 24,000
                 ],
             ],
         ];
@@ -604,9 +586,13 @@ class InternalConsignmentAndRemittanceTest extends TestCase
             ->latest('created_at')
             ->first();
 
-        $this->assertEquals(80000, $transferItem->harga_beli_cabang);
+        // Cut revenue mode by default:
+        // Harga Jual Cabang = 120,000
+        // Harga Beli Cabang (Wajib Setor) = 120,000 - 24,000 = 96,000
+        // Laba Cabang = 24,000
+        $this->assertEquals(96000, $transferItem->harga_beli_cabang);
         $this->assertEquals(120000, $transferItem->harga_jual_cabang);
-        $this->assertEquals(40000, $transferItem->laba_cabang);
+        $this->assertEquals(24000, $transferItem->laba_cabang);
     }
 
     public function test_automatic_consignment_commission_calculation(): void

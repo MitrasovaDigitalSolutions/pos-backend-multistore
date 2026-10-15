@@ -149,23 +149,13 @@ class StockTransferService
 
                 if ($commissionMode === 'markup_price') {
                     // Mode Markup: Banderol cabang naik, Wajib Setor = Harga Dasar Pusat
-                    $defaultHargaJualCabang = (int) round($hargaDasarPusat + $komisiNominal);
-                    $defaultHargaBeliCabang = (int) round($hargaDasarPusat);
+                    $hargaJual = (int) round($hargaDasarPusat + $komisiNominal);
+                    $hargaPasok = (int) round($hargaDasarPusat);
                 } else {
                     // Mode Cut Revenue (default): Banderol cabang tetap, Wajib Setor = Harga Dasar - Komisi
-                    $defaultHargaJualCabang = (int) round($hargaDasarPusat);
-                    $defaultHargaBeliCabang = (int) max(0, round($hargaDasarPusat - $komisiNominal));
+                    $hargaJual = (int) round($hargaDasarPusat);
+                    $hargaPasok = (int) max(0, round($hargaDasarPusat - $komisiNominal));
                 }
-
-                // Jika user menginput eksplisit harga_beli_cabang / harga_jual_cabang, prioritaskan input eksplisit
-                $hargaBeliCabang = $item['harga_beli_cabang'] ?? $item['harga_pasok_pusat'] ?? null;
-                if ($hargaBeliCabang === null && isset($item['harga_jual_pusat']) && ! isset($item['harga_jual_cabang'])) {
-                    $hargaBeliCabang = $item['harga_jual_pusat'];
-                }
-                $hargaPasok = $hargaBeliCabang !== null ? (float) $hargaBeliCabang : $defaultHargaBeliCabang;
-
-                $hargaJualCabang = $item['harga_jual_cabang'] ?? ($item['harga_jual_pusat'] ?? null);
-                $hargaJual = $hargaJualCabang !== null ? (float) $hargaJualCabang : $defaultHargaJualCabang;
             } else {
                 $hargaPasok = null;
                 $hargaJual = null;
