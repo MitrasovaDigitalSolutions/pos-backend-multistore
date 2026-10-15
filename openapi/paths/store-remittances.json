@@ -40,6 +40,98 @@
             }
         }
     },
+    "/api/v1/store-remittances/unsettled-items": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" }
+        ],
+        "get": {
+            "tags": ["Store Remittances"],
+            "summary": "Daftar paginasi item penjualan konsinyasi internal yang belum disetor",
+            "description": "Mengambil rincian per baris item penjualan konsinyasi internal (SaleItem) yang belum disetor untuk toko cabang aktif. Mendukung pagination dan search. Memerlukan permission view_remittances, create_remittances, atau verify_remittances.",
+            "parameters": [
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "schema": { "type": "integer", "default": 20 }
+                },
+                {
+                    "name": "search",
+                    "in": "query",
+                    "schema": { "type": "string" }
+                },
+                {
+                    "name": "all",
+                    "in": "query",
+                    "schema": { "type": "boolean" }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar unsettled items berhasil diambil.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "data": { "type": "object" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/api/v1/store-remittances/consignment-stock": {
+        "parameters": [
+            { "$ref": "#/components/parameters/XStoreUID" }
+        ],
+        "get": {
+            "tags": ["Store Remittances"],
+            "summary": "Daftar stok barang konsinyasi internal toko",
+            "description": "Mengambil daftar inventori produk toko yang bertipe konsinyasi internal (ProductStore dengan is_konsinyasi_internal=true). Memerlukan permission view_remittances, create_remittances, atau verify_remittances.",
+            "parameters": [
+                {
+                    "name": "store_uid",
+                    "in": "query",
+                    "description": "Filter store jika diakses oleh toko pusat",
+                    "schema": { "type": "string", "format": "uuid" }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "schema": { "type": "integer", "default": 20 }
+                },
+                {
+                    "name": "search",
+                    "in": "query",
+                    "schema": { "type": "string" }
+                },
+                {
+                    "name": "all",
+                    "in": "query",
+                    "schema": { "type": "boolean" }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Daftar stok konsinyasi internal berhasil diambil.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "data": { "type": "object" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
     "/api/v1/store-remittances": {
         "parameters": [
             { "$ref": "#/components/parameters/XStoreUID" }

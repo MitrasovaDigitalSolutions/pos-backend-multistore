@@ -617,8 +617,11 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'store.context', 'license.addon:multi_store'])->prefix('store-remittances')->group(function () {
         Route::middleware(['permission:view_remittances|create_remittances|verify_remittances'])->group(function () {
             Route::get('unsettled', [StoreRemittanceController::class, 'unsettled']);
+            Route::get('unsettled-items', [StoreRemittanceController::class, 'unsettledItems']);
+            Route::get('unsettle-items', [StoreRemittanceController::class, 'unsettledItems']);
+            Route::get('consignment-stock', [StoreRemittanceController::class, 'consignmentStock']);
             Route::get('/', [StoreRemittanceController::class, 'index']);
-            Route::get('{uid}', [StoreRemittanceController::class, 'show']);
+            Route::get('{uid}', [StoreRemittanceController::class, 'show'])->whereUuid('uid');
         });
 
         Route::middleware(['permission:create_remittances'])->group(function () {
@@ -626,8 +629,8 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::middleware(['permission:verify_remittances'])->group(function () {
-            Route::post('{remittance}/verify', [StoreRemittanceController::class, 'verify']);
-            Route::post('{remittance}/reject', [StoreRemittanceController::class, 'reject']);
+            Route::post('{remittance}/verify', [StoreRemittanceController::class, 'verify'])->whereUuid('remittance');
+            Route::post('{remittance}/reject', [StoreRemittanceController::class, 'reject'])->whereUuid('remittance');
         });
     });
 

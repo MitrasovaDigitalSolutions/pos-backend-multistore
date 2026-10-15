@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\AppSetting;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
+use App\Models\ProductStore;
 use App\Models\SaleItem;
 use App\Models\Store;
 use App\Models\StoreRemittance;
@@ -46,6 +47,67 @@ class StoreRemittanceService
             'items_count' => $items->count(),
             'items' => $items,
         ];
+    }
+
+    public function getUnsettledItems(string $storeUid, array $filters = []): mixed
+    {
+        $query = SaleItem::withoutGlobalScope('store')
+            ->where('store_uid', $storeUid)
+            ->where('is_konsinyasi_internal', true)
+            ->where('remittance_status', 'unsettled')
+            ->with(['sale:uid,nomor_transaksi,tanggal_transaksi,created_at', 'product:uid,nama,barcode'])
+            ->orderBy('created_at', 'asc');
+
+        if (! empty($filters['search'])) {
+            $search = $filters['search'];
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_produk', 'like', "%{$search}%")
+                  ->orWhereHas('product', function ($pq) use ($search) {
+                      $pq->where('barcode', 'like', "%{$search}%")
+                        ->orWhere('nama', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('sale', function ($sq) use ($search) {
+                      $sq->where('nomor_transaksi', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if (! empty($filters['all'])) {
+            return $query->get();
+        }
+
+        $perPage = isset($filters['per_page']) ? (int) $filters['per_page'] : 20;
+        return $query->paginate($perPage);
+    }
+
+    public function getConsignmentStock(string $storeUid, bool $isCentral, array $filters = []): mixed
+    {
+        $query = ProductStore::withoutGlobalScope('store')
+            ->where('is_konsinyasi_internal', true)
+            ->with(['product:uid,nama,barcode,sku,kategori,satuan,status'])
+            ->orderBy('updated_at', 'desc');
+
+        if (! $isCentral) {
+            $query->where('store_uid', $storeUid);
+        } elseif (! empty($filters['store_uid'])) {
+            $query->where('store_uid', $filters['store_uid']);
+        }
+
+        if (! empty($filters['search'])) {
+            $search = $filters['search'];
+            $query->whereHas('product', function ($pq) use ($search) {
+                $pq->where('barcode', 'like', "%{$search}%")
+                  ->orWhere('nama', 'like', "%{$search}%")
+                  ->orWhere('sku', 'like', "%{$search}%");
+            });
+        }
+
+        if (! empty($filters['all'])) {
+            return $query->get();
+        }
+
+        $perPage = isset($filters['per_page']) ? (int) $filters['per_page'] : 20;
+        return $query->paginate($perPage);
     }
 
     public function index(array $filters, string $storeUid, bool $isCentral): LengthAwarePaginator

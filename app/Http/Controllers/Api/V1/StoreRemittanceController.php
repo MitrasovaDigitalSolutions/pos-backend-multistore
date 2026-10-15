@@ -31,6 +31,48 @@ class StoreRemittanceController extends Controller
         ]);
     }
 
+    public function unsettledItems(Request $request): JsonResponse
+    {
+        $storeUid = StoreContext::uid();
+        if (! $storeUid) {
+            abort(400, 'Konteks toko (X-Store-UID) wajib disertakan.');
+        }
+
+        $validated = $request->validate([
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'all' => ['nullable', 'boolean'],
+        ]);
+
+        $data = $this->service->getUnsettledItems($storeUid, $validated);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
+    public function consignmentStock(Request $request): JsonResponse
+    {
+        $store = StoreContext::current();
+        $isCentral = (bool) ($store?->is_central ?? false);
+        $storeUid = StoreContext::uid() ?? '';
+
+        $validated = $request->validate([
+            'store_uid' => ['nullable', 'string', 'uuid'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'all' => ['nullable', 'boolean'],
+        ]);
+
+        $data = $this->service->getConsignmentStock($storeUid, $isCentral, $validated);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([

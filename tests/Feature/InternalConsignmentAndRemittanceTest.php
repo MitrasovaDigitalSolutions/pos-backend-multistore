@@ -493,4 +493,68 @@ class InternalConsignmentAndRemittanceTest extends TestCase
             ->postJson("/api/v1/store-remittances/{$remit->uid}/verify");
         $verifyRes->assertStatus(403);
     }
+
+    public function test_unsettled_items_and_consignment_stock_endpoints(): void
+    {
+        $this->actingAs($this->admin);
+
+        // 1. Create internal consignment stock in branch
+        $ps = \App\Models\ProductStore::withoutGlobalScope('store')
+            ->where('store_uid', $this->branchStore->uid)
+            ->where('product_uid', $this->product->uid)
+            ->first();
+        $ps->update([
+            'is_konsinyasi_internal' => true,
+            'stok' => 25,
+        ]);
+
+        // Create an unsettled sale
+        $sale = Sale::create([
+            'uid' => (string) Str::uuid(),
+            'store_uid' => $this->branchStore->uid,
+            'nomor_transaksi' => 'TRX-UNSETTLED-001',
+            'total_harga' => 125000,
+            'subtotal' => 125000,
+            'cash_amount' => 125000,
+            'status' => 'completed',
+        ]);
+        SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik Unsettled',
+            'harga_satuan' => 125000,
+            'harga_beli' => 75000,
+            'kuantitas' => 2,
+            'subtotal' => 250000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 75000,
+            'fee_komisi_toko' => 50000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        // Test GET /unsettled-items
+        $resItems = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances/unsettled-items');
+        $resItems->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+        $this->assertGreaterThanOrEqual(1, count($resItems->json('data.data')));
+
+        // Test alias GET /unsettle-items
+        $resAlias = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances/unsettle-items');
+        $resAlias->assertStatus(200);
+
+        // Test GET /consignment-stock
+        $resStock = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances/consignment-stock');
+        $resStock->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+        $this->assertGreaterThanOrEqual(1, count($resStock->json('data.data')));
+
+        // Test non-UUID does not hit show and trigger 500
+        $resNotFound = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances/non-existent-endpoint');
+        $resNotFound->assertStatus(404);
+    }
 }
