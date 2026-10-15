@@ -116,6 +116,8 @@ class SettingController extends Controller
                 $valueRules[] = 'exists:cash_accounts,uid';
             } elseif (in_array($key, [AppSetting::POINT_SYSTEM_ENABLED, AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
                 $valueRules[] = Rule::in(['true', 'false']);
+            } elseif ($key === AppSetting::CONSIGNMENT_COMMISSION_MODE) {
+                $valueRules[] = Rule::in(['cut_revenue', 'markup_price']);
             }
             $validated = $request->validate([
                 'value' => $valueRules,
