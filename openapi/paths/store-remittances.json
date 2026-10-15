@@ -6,7 +6,7 @@
         "get": {
             "tags": ["Store Remittances"],
             "summary": "Ringkasan & daftar transaksi konsinyasi cabang yang belum disetor",
-            "description": "Menampilkan total omzet, hak komisi toko cabang, total wajib setor ke pusat, dan daftar item penjualan konsinyasi internal yang masih unsettled untuk toko cabang aktif. Memerlukan permission view_store_remittances atau manage_store_remittances.",
+            "description": "Menampilkan total omzet, hak komisi toko cabang, total wajib setor ke pusat, dan daftar item penjualan konsinyasi internal yang masih unsettled untuk toko cabang aktif. Memerlukan permission view_remittances, create_remittances, atau verify_remittances.",
             "responses": {
                 "200": {
                     "description": "Ringkasan unsettled remittance berhasil diambil.",
@@ -47,7 +47,7 @@
         "get": {
             "tags": ["Store Remittances"],
             "summary": "Daftar riwayat setoran cabang",
-            "description": "Mengambil riwayat setoran toko ke pusat. Jika toko aktif adalah pusat, menampilkan seluruh setoran cabang (bisa difilter per cabang). Jika toko cabang, hanya menampilkan riwayat cabang sendiri.",
+            "description": "Mengambil riwayat setoran toko ke pusat. Jika toko aktif adalah pusat, menampilkan seluruh setoran cabang (bisa difilter per cabang). Jika toko cabang, hanya menampilkan riwayat cabang sendiri. Memerlukan permission view_remittances, create_remittances, atau verify_remittances.",
             "parameters": [
                 {
                     "name": "status",
@@ -121,27 +121,23 @@
         "post": {
             "tags": ["Store Remittances"],
             "summary": "Buat pengajuan setoran baru dari cabang ke pusat",
-            "description": "Toko cabang mengajukan setoran dari kas toko ke rekening bank pusat dengan mengunci transaksi yang unsettled. Upload bukti transfer bersifat opsional atau wajib tergantung SOP.",
+            "description": "Toko cabang mengajukan setoran dari kas toko ke rekening bank pusat dengan mengunci transaksi yang unsettled. Akun kas source dan dest bersifat opsional (default otomatis ke Kas Utama toko cabang dan Kas Utama toko pusat dari pengaturan). Upload bukti transfer bersifat opsional. Memerlukan permission create_remittances.",
             "requestBody": {
                 "required": true,
                 "content": {
                     "multipart/form-data": {
                         "schema": {
                             "type": "object",
-                            "required": [
-                                "cash_account_source_uid",
-                                "cash_account_dest_uid"
-                            ],
                             "properties": {
                                 "cash_account_source_uid": {
                                     "type": "string",
                                     "format": "uuid",
-                                    "description": "UID akun kas toko cabang pengirim"
+                                    "description": "UID akun kas toko cabang pengirim (opsional, default: Kas Utama cabang)"
                                 },
                                 "cash_account_dest_uid": {
                                     "type": "string",
                                     "format": "uuid",
-                                    "description": "UID akun bank/kas pusat tujuan"
+                                    "description": "UID akun bank/kas pusat tujuan (opsional, default: Kas Utama pusat)"
                                 },
                                 "nominal_disetor": {
                                     "type": "number",
@@ -227,7 +223,7 @@
         "post": {
             "tags": ["Store Remittances"],
             "summary": "Verifikasi & terima setoran cabang (Pusat)",
-            "description": "Admin pusat memverifikasi setoran cabang: status berubah menjadi verified, mencatat pengeluaran kas di cabang & penerimaan kas di pusat, memposting jurnal GL pelunasan titipan di cabang dan pendapatan setoran di pusat.",
+            "description": "Admin pusat memverifikasi setoran cabang: status berubah menjadi verified, mencatat pengeluaran kas di cabang & penerimaan kas di pusat, memposting jurnal GL pelunasan titipan di cabang dan pendapatan setoran di pusat. Memerlukan permission verify_remittances.",
             "responses": {
                 "200": {
                     "description": "Setoran berhasil diverifikasi.",
@@ -262,7 +258,7 @@
         "post": {
             "tags": ["Store Remittances"],
             "summary": "Tolak setoran cabang (Pusat)",
-            "description": "Admin pusat menolak setoran cabang. Transaksi penjualan cabang dikembalikan ke status unsettled agar dapat diajukan ulang.",
+            "description": "Admin pusat menolak setoran cabang. Transaksi penjualan cabang dikembalikan ke status unsettled agar dapat diajukan ulang. Memerlukan permission verify_remittances.",
             "requestBody": {
                 "required": true,
                 "content": {

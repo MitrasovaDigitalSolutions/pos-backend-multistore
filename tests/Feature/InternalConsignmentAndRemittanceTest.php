@@ -423,4 +423,74 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $this->assertEquals('unsettled', $item->remittance_status);
         $this->assertNull($item->store_remittance_uid);
     }
+
+    public function test_remittance_defaults_to_kas_utama_and_respects_granular_permissions(): void
+    {
+        // 1. Create a branch staff user with only 'create_remittances' and 'view_remittances'
+        $branchStaff = User::create([
+            'uid' => (string) Str::uuid(),
+            'name' => 'Staf Cabang',
+            'username' => 'staf_cabang',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+        ]);
+        $branchStaff->givePermissionTo(['view_remittances', 'create_remittances']);
+        $branchStaff->stores()->attach([$this->branchStore->uid]);
+
+        // Create an unsettled sale
+        $sale = Sale::create([
+            'uid' => (string) Str::uuid(),
+            'store_uid' => $this->branchStore->uid,
+            'nomor_transaksi' => 'TRX-DEFAULT-001',
+            'total_harga' => 125000,
+            'subtotal' => 125000,
+            'cash_amount' => 125000,
+            'status' => 'completed',
+        ]);
+        SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik Kas Utama',
+            'harga_satuan' => 125000,
+            'harga_beli' => 75000,
+            'kuantitas' => 1,
+            'subtotal' => 125000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 75000,
+            'fee_komisi_toko' => 50000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        $this->actingAs($branchStaff);
+
+        // Submit without cash_account_source_uid and cash_account_dest_uid
+        $res = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/store-remittances', [
+                'nominal_disetor' => 75000,
+                'catatan' => 'Auto Kas Utama',
+            ]);
+
+        $res->assertStatus(201);
+        $remit = StoreRemittance::findOrFail($res->json('data.uid'));
+
+        // Verify source is branch's Kas Utama from AppSetting
+        $expectedBranchMain = \App\Models\AppSetting::withoutGlobalScope('store')
+            ->where('store_uid', $this->branchStore->uid)
+            ->where('key', \App\Models\AppSetting::CASH_ACCOUNT_MAIN_UID)
+            ->value('value');
+        $this->assertEquals($expectedBranchMain, $remit->cash_account_source_uid);
+
+        // Verify dest is central's Kas Utama from AppSetting
+        $expectedCentralMain = \App\Models\AppSetting::withoutGlobalScope('store')
+            ->where('store_uid', $this->centralStore->uid)
+            ->where('key', \App\Models\AppSetting::CASH_ACCOUNT_MAIN_UID)
+            ->value('value');
+        $this->assertEquals($expectedCentralMain, $remit->cash_account_dest_uid);
+
+        // Branch staff cannot verify (lacks verify_remittances permission)
+        $verifyRes = $this->withHeader('X-Store-UID', $this->centralStore->uid)
+            ->postJson("/api/v1/store-remittances/{$remit->uid}/verify");
+        $verifyRes->assertStatus(403);
+    }
 }

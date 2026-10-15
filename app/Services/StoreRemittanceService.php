@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\CashAccount;
 use App\Models\CashLedger;
 use App\Models\SaleItem;
@@ -114,13 +115,21 @@ class StoreRemittanceService
             ]);
         }
 
-        $sourceAccount = CashAccount::withoutGlobalScope('store')
-            ->where('store_uid', $storeUid)
-            ->findOrFail($validated['cash_account_source_uid']);
+        if (! empty($validated['cash_account_source_uid'])) {
+            $sourceAccount = CashAccount::withoutGlobalScope('store')
+                ->where('store_uid', $storeUid)
+                ->findOrFail($validated['cash_account_source_uid']);
+        } else {
+            $sourceAccount = $this->resolveMainCashAccount($storeUid, 'cabang');
+        }
 
-        $destAccount = CashAccount::withoutGlobalScope('store')
-            ->where('store_uid', $centralStore->uid)
-            ->findOrFail($validated['cash_account_dest_uid']);
+        if (! empty($validated['cash_account_dest_uid'])) {
+            $destAccount = CashAccount::withoutGlobalScope('store')
+                ->where('store_uid', $centralStore->uid)
+                ->findOrFail($validated['cash_account_dest_uid']);
+        } else {
+            $destAccount = $this->resolveMainCashAccount($centralStore->uid, 'pusat');
+        }
 
         return DB::transaction(function () use ($validated, $buktiFile, $userUid, $branchStore, $centralStore, $sourceAccount, $destAccount) {
             $unsettledItems = SaleItem::withoutGlobalScope('store')
@@ -282,6 +291,43 @@ class StoreRemittanceService
 
             return $remittance->fresh(['store', 'destinationStore', 'verifiedByUser']);
         });
+    }
+
+    public function resolveMainCashAccount(string $storeUid, string $storeRole = 'cabang'): CashAccount
+    {
+        $settingUid = AppSetting::withoutGlobalScope('store')
+            ->where('store_uid', $storeUid)
+            ->where('key', AppSetting::CASH_ACCOUNT_MAIN_UID)
+            ->value('value');
+
+        if ($settingUid) {
+            $account = CashAccount::withoutGlobalScope('store')
+                ->where('store_uid', $storeUid)
+                ->where('uid', $settingUid)
+                ->first();
+            if ($account) {
+                return $account;
+            }
+        }
+
+        // Fallback: search cash account with tipe 'cash' or name containing 'Kas Utama'
+        $account = CashAccount::withoutGlobalScope('store')
+            ->where('store_uid', $storeUid)
+            ->where(function ($q) {
+                $q->where('tipe', 'cash')
+                  ->orWhere('nama', 'like', '%Kas Utama%');
+            })
+            ->first();
+
+        if ($account) {
+            return $account;
+        }
+
+        $field = $storeRole === 'pusat' ? 'cash_account_dest_uid' : 'cash_account_source_uid';
+        $label = $storeRole === 'pusat' ? 'toko pusat' : 'toko cabang';
+        throw ValidationException::withMessages([
+            $field => ["Akun Kas Utama untuk {$label} belum diatur dalam pengaturan."],
+        ]);
     }
 
     private function generateNomorRemittance(): string

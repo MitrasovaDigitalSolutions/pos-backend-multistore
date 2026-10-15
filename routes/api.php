@@ -609,14 +609,17 @@ Route::prefix('v1')->group(function () {
 
     // Store Remittances (Requires multi_store addon)
     Route::middleware(['auth:sanctum', 'store.context', 'license.addon:multi_store'])->prefix('store-remittances')->group(function () {
-        Route::middleware(['permission:view_store_remittances|manage_store_remittances'])->group(function () {
+        Route::middleware(['permission:view_remittances|create_remittances|verify_remittances'])->group(function () {
             Route::get('unsettled', [StoreRemittanceController::class, 'unsettled']);
             Route::get('/', [StoreRemittanceController::class, 'index']);
             Route::get('{uid}', [StoreRemittanceController::class, 'show']);
         });
 
-        Route::middleware(['permission:manage_store_remittances'])->group(function () {
+        Route::middleware(['permission:create_remittances'])->group(function () {
             Route::post('/', [StoreRemittanceController::class, 'store']);
+        });
+
+        Route::middleware(['permission:verify_remittances'])->group(function () {
             Route::post('{remittance}/verify', [StoreRemittanceController::class, 'verify']);
             Route::post('{remittance}/reject', [StoreRemittanceController::class, 'reject']);
         });
