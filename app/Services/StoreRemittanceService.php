@@ -25,7 +25,7 @@ class StoreRemittanceService
             ->where('store_uid', $storeUid)
             ->where('is_konsinyasi_internal', true)
             ->where('remittance_status', 'unsettled')
-            ->with(['sale:uid,nomor_transaksi,tanggal_transaksi,created_at', 'product:uid,nama,barcode'])
+            ->with(['sale:uid,nomor_transaksi,created_at', 'product:uid,nama,barcode'])
             ->orderBy('created_at', 'asc')
             ->get();
 
@@ -55,7 +55,7 @@ class StoreRemittanceService
             ->where('store_uid', $storeUid)
             ->where('is_konsinyasi_internal', true)
             ->where('remittance_status', 'unsettled')
-            ->with(['sale:uid,nomor_transaksi,tanggal_transaksi,created_at', 'product:uid,nama,barcode'])
+            ->with(['sale:uid,nomor_transaksi,created_at', 'product:uid,nama,barcode'])
             ->orderBy('created_at', 'asc');
 
         if (! empty($filters['search'])) {

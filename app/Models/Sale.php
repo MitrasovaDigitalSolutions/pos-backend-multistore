@@ -18,7 +18,7 @@ class Sale extends Model
 
     protected $primaryKey = 'uid';
 
-    protected $appends = ['cash_received'];
+    protected $appends = ['cash_received', 'tanggal_transaksi'];
 
     protected $fillable = [
         'uid',
@@ -232,6 +232,11 @@ class Sale extends Model
     public function getCashReceivedAttribute(): int
     {
         return (int) ($this->cash_amount ?? 0);
+    }
+
+    public function getTanggalTransaksiAttribute(): ?string
+    {
+        return $this->created_at?->toIso8601String() ?? $this->created_at?->toDateTimeString();
     }
 }
 

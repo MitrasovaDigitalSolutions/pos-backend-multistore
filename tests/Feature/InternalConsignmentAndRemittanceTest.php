@@ -540,6 +540,8 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $resItems->assertStatus(200);
         $this->assertGreaterThanOrEqual(1, count($resItems->json('data')));
         $this->assertNotNull($resItems->json('meta.total'));
+        $this->assertNotNull($resItems->json('data.0.sale.tanggal_transaksi'));
+        $this->assertNotNull($resItems->json('data.0.sale.created_at'));
 
         // Test alias GET /unsettle-items
         $resAlias = $this->withHeader('X-Store-UID', $this->branchStore->uid)
