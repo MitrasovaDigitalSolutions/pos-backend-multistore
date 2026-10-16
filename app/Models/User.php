@@ -19,6 +19,8 @@ class User extends Authenticatable
 
     protected $primaryKey = 'uid';
 
+    protected $appends = ['nama'];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -60,5 +62,10 @@ class User extends Authenticatable
     public function stores(): BelongsToMany
     {
         return $this->belongsToMany(Store::class, 'user_stores', 'user_uid', 'store_uid');
+    }
+
+    public function getNamaAttribute(): ?string
+    {
+        return $this->attributes['name'] ?? null;
     }
 }

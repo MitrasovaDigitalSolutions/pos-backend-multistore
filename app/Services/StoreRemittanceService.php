@@ -119,8 +119,8 @@ class StoreRemittanceService
             ->with([
                 'store:uid,nama,is_central',
                 'destinationStore:uid,nama,is_central',
-                'user:uid,nama,username',
-                'verifiedByUser:uid,nama,username',
+                'user:uid,name,username',
+                'verifiedByUser:uid,name,username',
                 'sourceCashAccount:uid,nama,nomor_rekening',
                 'destinationCashAccount:uid,nama,nomor_rekening',
             ]);

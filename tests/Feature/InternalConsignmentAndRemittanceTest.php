@@ -332,6 +332,19 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $remittance->refresh();
         $this->assertEquals('verified', $remittance->status);
 
+        // 3b. Test GET index & show
+        $indexRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances');
+        $indexRes->assertStatus(200);
+        $this->assertNotEmpty($indexRes->json('data'));
+        $this->assertNotNull($indexRes->json('data.0.user.name'));
+        $this->assertNotNull($indexRes->json('data.0.user.nama'));
+
+        $showRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson("/api/v1/store-remittances/{$remittanceUid}");
+        $showRes->assertStatus(200);
+        $this->assertEquals($remittanceUid, $showRes->json('data.uid'));
+
         $item->refresh();
         $this->assertEquals('remitted', $item->remittance_status);
 
