@@ -20,6 +20,7 @@ class CashLedger extends Model
     protected $table = 'cash_ledger';
 
     protected $fillable = [
+        'store_uid',
         'cash_account_uid',
         'amount',
         'tipe',

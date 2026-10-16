@@ -345,6 +345,23 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $showRes->assertStatus(200);
         $this->assertEquals($remittanceUid, $showRes->json('data.uid'));
 
+        // 3c. Verify CashLedger entries created for remittance
+        $branchOutflow = \App\Models\CashLedger::withoutGlobalScope('store')
+            ->where('store_uid', $this->branchStore->uid)
+            ->where('tipe', 'transfer')
+            ->where('kategori', 'remittance')
+            ->first();
+        $this->assertNotNull($branchOutflow);
+        $this->assertEquals(-150000, $branchOutflow->amount);
+
+        $centralInflow = \App\Models\CashLedger::withoutGlobalScope('store')
+            ->where('store_uid', $this->centralStore->uid)
+            ->where('tipe', 'transfer')
+            ->where('kategori', 'remittance')
+            ->first();
+        $this->assertNotNull($centralInflow);
+        $this->assertEquals(150000, $centralInflow->amount);
+
         $item->refresh();
         $this->assertEquals('remitted', $item->remittance_status);
 

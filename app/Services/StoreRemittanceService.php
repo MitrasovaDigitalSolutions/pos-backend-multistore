@@ -292,23 +292,25 @@ class StoreRemittanceService
                 ->where('store_remittance_uid', $remittance->uid)
                 ->update(['remittance_status' => 'remitted']);
 
+            $nominal = (int) round((float) $remittance->nominal_disetor);
+
             // Outflow dari kas cabang
             CashLedger::create([
+                'store_uid' => $remittance->store_uid,
                 'cash_account_uid' => $remittance->cash_account_source_uid,
-                'amount' => -$remittance->nominal_disetor,
+                'amount' => -$nominal,
                 'tipe' => 'transfer',
                 'kategori' => 'remittance',
-                'catatan' => $remittance->nomor_remittance . ' — Setoran kas cabang ke pusat',
                 'user_uid' => $verifiedBy,
             ]);
 
             // Inflow ke bank/kas pusat
             CashLedger::create([
+                'store_uid' => $remittance->store_uid_dest,
                 'cash_account_uid' => $remittance->cash_account_dest_uid,
-                'amount' => $remittance->nominal_disetor,
+                'amount' => $nominal,
                 'tipe' => 'transfer',
                 'kategori' => 'remittance',
-                'catatan' => $remittance->nomor_remittance . ' — Penerimaan setoran kas cabang',
                 'user_uid' => $verifiedBy,
             ]);
 
