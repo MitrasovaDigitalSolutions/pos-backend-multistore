@@ -353,6 +353,7 @@ class InternalConsignmentAndRemittanceTest extends TestCase
             ->first();
         $this->assertNotNull($branchOutflow);
         $this->assertEquals(-150000, $branchOutflow->amount);
+        $this->assertEquals($remittanceUid, $branchOutflow->store_remittance_uid);
 
         $centralInflow = \App\Models\CashLedger::withoutGlobalScope('store')
             ->where('store_uid', $this->centralStore->uid)
@@ -361,6 +362,7 @@ class InternalConsignmentAndRemittanceTest extends TestCase
             ->first();
         $this->assertNotNull($centralInflow);
         $this->assertEquals(150000, $centralInflow->amount);
+        $this->assertEquals($remittanceUid, $centralInflow->store_remittance_uid);
 
         $item->refresh();
         $this->assertEquals('remitted', $item->remittance_status);

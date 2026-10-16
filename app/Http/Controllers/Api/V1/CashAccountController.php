@@ -342,6 +342,9 @@ class CashAccountController extends Controller
             'user',
             'sale',
             'supplierPayment',
+            'consignmentPayment',
+            'storeRemittance.store',
+            'storeRemittance.destinationStore',
             'purchaseReturnSettlement.purchaseReturn',
             'expense.category',
             'cashDrawerMovement',
@@ -393,6 +396,10 @@ class CashAccountController extends Controller
                   ->orWhereHas('expense', function ($sq) use ($search, $likeOperator) {
                       $sq->where('nomor_pengeluaran', $likeOperator, "%{$search}%")
                         ->orWhere('nama', $likeOperator, "%{$search}%")
+                        ->orWhere('catatan', $likeOperator, "%{$search}%");
+                  })
+                  ->orWhereHas('storeRemittance', function ($sq) use ($search, $likeOperator) {
+                      $sq->where('nomor_remittance', $likeOperator, "%{$search}%")
                         ->orWhere('catatan', $likeOperator, "%{$search}%");
                   })
                   ->orWhereHas('cashDrawerMovement', function ($sq) use ($search, $likeOperator) {

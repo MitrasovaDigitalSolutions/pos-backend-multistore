@@ -29,6 +29,7 @@ class CashLedger extends Model
         'member_payment_uid',
         'supplier_payment_uid',
         'consignment_payment_uid',
+        'store_remittance_uid',
         'purchase_return_settlement_uid',
         'stock_receiving_uid',
         'cash_drawer_session_uid',
@@ -48,6 +49,7 @@ class CashLedger extends Model
             'member_payment_uid' => 'string',
             'supplier_payment_uid' => 'string',
             'consignment_payment_uid' => 'string',
+            'store_remittance_uid' => 'string',
             'purchase_return_settlement_uid' => 'string',
             'stock_receiving_uid' => 'string',
             'cash_drawer_session_uid' => 'string',
@@ -112,6 +114,11 @@ class CashLedger extends Model
     public function consignmentPayment(): BelongsTo
     {
         return $this->belongsTo(ConsignmentPayment::class, 'consignment_payment_uid', 'uid');
+    }
+
+    public function storeRemittance(): BelongsTo
+    {
+        return $this->belongsTo(StoreRemittance::class, 'store_remittance_uid', 'uid');
     }
 
     public function purchaseReturnSettlement(): BelongsTo

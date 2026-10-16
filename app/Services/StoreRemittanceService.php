@@ -298,6 +298,7 @@ class StoreRemittanceService
             CashLedger::create([
                 'store_uid' => $remittance->store_uid,
                 'cash_account_uid' => $remittance->cash_account_source_uid,
+                'store_remittance_uid' => $remittance->uid,
                 'amount' => -$nominal,
                 'tipe' => 'transfer',
                 'kategori' => 'remittance',
@@ -308,6 +309,7 @@ class StoreRemittanceService
             CashLedger::create([
                 'store_uid' => $remittance->store_uid_dest,
                 'cash_account_uid' => $remittance->cash_account_dest_uid,
+                'store_remittance_uid' => $remittance->uid,
                 'amount' => $nominal,
                 'tipe' => 'transfer',
                 'kategori' => 'remittance',
