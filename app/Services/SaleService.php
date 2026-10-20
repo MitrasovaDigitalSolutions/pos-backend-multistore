@@ -179,18 +179,17 @@ class SaleService
                     ]);
                 }
 
-                // If the frontend tries to send a price for a NON-JASA item, check branch policy
-                $canEditPrice = AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT, false);
-                if (! $product->is_jasa && isset($itemData['harga_satuan']) && ! $canEditPrice) {
+                // If the frontend tries to send a price for a NON-JASA item, block it immediately!
+                if (! $product->is_jasa && isset($itemData['harga_satuan'])) {
                     throw ValidationException::withMessages([
-                        'items' => ["Produk {$product->nama} bukan jasa. Perubahan harga saat checkout tidak diizinkan."],
+                        'items' => ["Produk {$product->nama} bukan jasa. Harga tidak dapat diubah secara manual."],
                     ]);
                 }
 
                 $storeUid = $transaction->store_uid;
                 $ps = $product->storeRecord($storeUid);
 
-                $hargaSatuan = (($product->is_jasa || $canEditPrice) && isset($itemData['harga_satuan']))
+                $hargaSatuan = ($product->is_jasa && isset($itemData['harga_satuan']))
                     ? (int) $itemData['harga_satuan']
                     : ($ps?->harga_jual ?? $product->harga_jual);
 

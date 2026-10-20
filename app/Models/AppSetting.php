@@ -37,11 +37,9 @@ class AppSetting extends Model
     public const BRANCH_CAN_EDIT_MASTER_DATA = 'branch_can_edit_master_data';
     public const BRANCH_CAN_MANUAL_STOCK_ADJUSTMENT = 'branch_can_manual_stock_adjustment';
     public const BRANCH_CAN_STOCK_OPNAME = 'branch_can_stock_opname';
-    public const BRANCH_OPNAME_REQUIRES_APPROVAL = 'branch_opname_requires_approval';
     public const BRANCH_CAN_DIRECT_PURCHASE = 'branch_can_direct_purchase';
     public const BRANCH_CAN_TRANSFER_TO_OTHER_BRANCH = 'branch_can_transfer_to_other_branch';
     public const BRANCH_CAN_APPLY_MANUAL_DISCOUNT = 'branch_can_apply_manual_discount';
-    public const BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT = 'branch_can_edit_price_at_checkout';
     public const CASH_IN_OUT_ENABLED = 'cash_in_out_enabled';
     public const CONSIGNMENT_COMMISSION_MODE = 'consignment_commission_mode';
 
@@ -57,11 +55,9 @@ class AppSetting extends Model
             self::BRANCH_CAN_EDIT_MASTER_DATA,
             self::BRANCH_CAN_MANUAL_STOCK_ADJUSTMENT,
             self::BRANCH_CAN_STOCK_OPNAME,
-            self::BRANCH_OPNAME_REQUIRES_APPROVAL,
             self::BRANCH_CAN_DIRECT_PURCHASE,
             self::BRANCH_CAN_TRANSFER_TO_OTHER_BRANCH,
             self::BRANCH_CAN_APPLY_MANUAL_DISCOUNT,
-            self::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT,
             self::CASH_IN_OUT_ENABLED,
             self::CONSIGNMENT_COMMISSION_MODE,
             self::TAX_RATE_PPN,
@@ -195,12 +191,6 @@ class AppSetting extends Model
                 'group_name' => 'branch_policy',
                 'default' => 'true',
             ],
-            self::BRANCH_OPNAME_REQUIRES_APPROVAL => [
-                'label' => 'Persetujuan Pusat untuk Opname Cabang',
-                'description' => 'Apakah hasil selisih stok opname cabang wajib disetujui pusat sebelum stok ter-adjust (true/false).',
-                'group_name' => 'branch_policy',
-                'default' => 'true',
-            ],
             self::BRANCH_CAN_DIRECT_PURCHASE => [
                 'label' => 'Pembelian Langsung ke Supplier Luar',
                 'description' => 'Apakah cabang diizinkan membuat PO / penerimaan barang langsung dari supplier luar (true/false).',
@@ -216,12 +206,6 @@ class AppSetting extends Model
             self::BRANCH_CAN_APPLY_MANUAL_DISCOUNT => [
                 'label' => 'Diskon Manual Kasir di Cabang',
                 'description' => 'Apakah kasir cabang diizinkan memberikan diskon manual saat checkout (true/false).',
-                'group_name' => 'branch_policy',
-                'default' => 'false',
-            ],
-            self::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT => [
-                'label' => 'Ubah Harga Satuan di Kasir Cabang',
-                'description' => 'Apakah kasir cabang diizinkan mengubah harga satuan barang saat checkout (true/false).',
                 'group_name' => 'branch_policy',
                 'default' => 'false',
             ],

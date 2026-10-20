@@ -194,7 +194,7 @@ class BranchPolicyEnforcementTest extends TestCase
         $resCentral->assertStatus(201);
     }
 
-    public function test_branch_stock_opname_and_approval_policy(): void
+    public function test_branch_stock_opname_policy(): void
     {
         $this->setPolicy(AppSetting::BRANCH_CAN_STOCK_OPNAME, 'false');
 
@@ -205,9 +205,8 @@ class BranchPolicyEnforcementTest extends TestCase
             ]);
         $res->assertStatus(403);
 
-        // Enable opname but require approval
+        // Enable opname
         $this->setPolicy(AppSetting::BRANCH_CAN_STOCK_OPNAME, 'true');
-        $this->setPolicy(AppSetting::BRANCH_OPNAME_REQUIRES_APPROVAL, 'true');
 
         $createRes = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->branchStoreA->uid)
@@ -215,22 +214,6 @@ class BranchPolicyEnforcementTest extends TestCase
                 'catatan' => 'Opname cabang boleh buat',
             ]);
         $createRes->assertStatus(201);
-        $opnameUid = $createRes->json('data.uid');
-
-        // Add an item so it can finalize
-        \App\Models\StockOpnameItem::create([
-            'stock_opname_uid' => $opnameUid,
-            'product_uid' => $this->product->uid,
-            'stok_fisik' => 10,
-            'stok_sistem' => 0,
-            'selisih' => 10,
-        ]);
-
-        // Finalize from branch should be blocked due to approval required
-        $finalizeRes = $this->actingAs($this->admin, 'sanctum')
-            ->withHeader('X-Store-UID', $this->branchStoreA->uid)
-            ->postJson("/api/v1/inventory/opname/{$opnameUid}/finalize");
-        $finalizeRes->assertStatus(403);
     }
 
     public function test_branch_direct_purchase_policy(): void
@@ -300,7 +283,6 @@ class BranchPolicyEnforcementTest extends TestCase
             ]);
 
         $this->setPolicy(AppSetting::BRANCH_CAN_APPLY_MANUAL_DISCOUNT, 'false');
-        $this->setPolicy(AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT, 'false');
 
         // Discount blocked
         $resDiscount = $this->actingAs($this->admin, 'sanctum')
@@ -319,7 +301,7 @@ class BranchPolicyEnforcementTest extends TestCase
         $resDiscount->assertStatus(422);
         $resDiscount->assertJsonValidationErrors(['diskon']);
 
-        // Price override blocked
+        // Manual price edit on non-jasa is always blocked by system
         $resPrice = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->branchStoreA->uid)
             ->postJson('/api/v1/transactions', [
@@ -336,21 +318,21 @@ class BranchPolicyEnforcementTest extends TestCase
         $resPrice->assertStatus(422);
         $resPrice->assertJsonValidationErrors(['items']);
 
-        // Allowed if policy enabled
-        $this->setPolicy(AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT, 'true');
-        $resPriceAllowed = $this->actingAs($this->admin, 'sanctum')
+        // Discount allowed if policy enabled
+        $this->setPolicy(AppSetting::BRANCH_CAN_APPLY_MANUAL_DISCOUNT, 'true');
+        $resDiscountAllowed = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->branchStoreA->uid)
             ->postJson('/api/v1/transactions', [
+                'diskon' => 5000,
                 'metode_pembayaran' => 'cash',
-                'cash_received' => 25000,
+                'cash_received' => 20000,
                 'items' => [
                     [
                         'product_uid' => $this->product->uid,
                         'quantity' => 1,
-                        'harga_satuan' => 25000,
                     ],
                 ],
             ]);
-        $resPriceAllowed->assertStatus(201);
+        $resDiscountAllowed->assertStatus(201);
     }
 }

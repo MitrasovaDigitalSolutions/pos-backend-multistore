@@ -14,11 +14,9 @@ return new class extends Migration
             AppSetting::BRANCH_CAN_EDIT_MASTER_DATA,
             AppSetting::BRANCH_CAN_MANUAL_STOCK_ADJUSTMENT,
             AppSetting::BRANCH_CAN_STOCK_OPNAME,
-            AppSetting::BRANCH_OPNAME_REQUIRES_APPROVAL,
             AppSetting::BRANCH_CAN_DIRECT_PURCHASE,
             AppSetting::BRANCH_CAN_TRANSFER_TO_OTHER_BRANCH,
             AppSetting::BRANCH_CAN_APPLY_MANUAL_DISCOUNT,
-            AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT,
         ];
 
         $general = AppSetting::generalSettings();
@@ -49,11 +47,9 @@ return new class extends Migration
             AppSetting::BRANCH_CAN_EDIT_MASTER_DATA,
             AppSetting::BRANCH_CAN_MANUAL_STOCK_ADJUSTMENT,
             AppSetting::BRANCH_CAN_STOCK_OPNAME,
-            AppSetting::BRANCH_OPNAME_REQUIRES_APPROVAL,
             AppSetting::BRANCH_CAN_DIRECT_PURCHASE,
             AppSetting::BRANCH_CAN_TRANSFER_TO_OTHER_BRANCH,
             AppSetting::BRANCH_CAN_APPLY_MANUAL_DISCOUNT,
-            AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT,
         ];
 
         AppSetting::withoutGlobalScope('store')

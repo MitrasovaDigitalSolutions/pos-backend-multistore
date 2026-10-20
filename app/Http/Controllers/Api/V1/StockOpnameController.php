@@ -729,15 +729,6 @@ class StockOpnameController extends Controller
 
         StoreContext::assertOwns($opname);
 
-        if (StoreContext::enabled() && ! StoreContext::current()?->is_central) {
-            $requiresApproval = AppSetting::withoutGlobalScope('store')
-                ->where('key', AppSetting::BRANCH_OPNAME_REQUIRES_APPROVAL)
-                ->value('value') ?? 'true';
-            if ($requiresApproval === 'true') {
-                abort(403, 'Finalisasi stock opname cabang memerlukan persetujuan dari Gudang Pusat.');
-            }
-        }
-
         if ($opname->status !== 'draft') {
             return response()->json(['message' => 'Hanya draft stock opname yang dapat difinalisasi.'], 422);
         }
