@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StockAdjustmentRequest;
+use App\Models\AppSetting;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\ActivityLog;
@@ -16,6 +17,12 @@ class StockAdjustmentController extends Controller
 {
     public function store(StockAdjustmentRequest $request): JsonResponse
     {
+        abort_unless(
+            AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_MANUAL_STOCK_ADJUSTMENT, false),
+            403,
+            'Penyesuaian stok manual di toko cabang tidak diizinkan.'
+        );
+
         $validated = $request->validated();
 
         $movement = DB::transaction(function () use ($validated, $request) {

@@ -36,14 +36,16 @@ class StockTransferService
             ]);
         }
 
-        /*
-        // ponytail: removed restriction, allow branch-to-branch transfers
-        if (!$sourceStore->is_central && !$destinationStore->is_central) {
-            throw ValidationException::withMessages([
-                'destination_store_uid' => ['Mutasi stok hanya dapat dilakukan antara Pusat dan Cabang.'],
-            ]);
+        if (! $source->is_central && ! $dest->is_central) {
+            $allowed = AppSetting::withoutGlobalScope('store')
+                ->where('key', AppSetting::BRANCH_CAN_TRANSFER_TO_OTHER_BRANCH)
+                ->value('value') ?? 'true';
+            if ($allowed === 'false') {
+                throw ValidationException::withMessages([
+                    'store_uid_destination' => ['Transfer stok antar-cabang tidak diizinkan. Pengiriman harus melalui Gudang Pusat.'],
+                ]);
+            }
         }
-        */
 
         $transfer = DB::transaction(function () use ($validated, $sourceUid, $destUid) {
             $transfer = StockTransfer::create([

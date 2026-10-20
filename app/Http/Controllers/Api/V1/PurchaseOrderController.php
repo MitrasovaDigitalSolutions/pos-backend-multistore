@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PurchaseOrderBulkRequest;
 use App\Http\Requests\PurchaseOrderRequest;
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\PurchaseOrder;
 use App\Models\StockReceiving;
 use App\Support\StoreContext;
@@ -65,6 +66,12 @@ class PurchaseOrderController extends Controller
 
     public function store(PurchaseOrderRequest $request): JsonResponse
     {
+        abort_unless(
+            AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_DIRECT_PURCHASE, false),
+            403,
+            'Pembelian langsung ke supplier luar dari toko cabang tidak diizinkan.'
+        );
+
         $validated = $request->validated();
 
         $po = DB::transaction(function () use ($validated, $request) {

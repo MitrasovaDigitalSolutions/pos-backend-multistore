@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\CashDrawerSession;
 use App\Models\ConsignmentReceivingItem;
 use App\Models\Member;
@@ -122,6 +123,14 @@ class SaleService
                 'offline_id' => $validated['offline_id'] ?? null,
             ]);
 
+            if (! empty($validated['diskon']) && (int) $validated['diskon'] > 0) {
+                if (! AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_APPLY_MANUAL_DISCOUNT, false)) {
+                    throw ValidationException::withMessages([
+                        'diskon' => ['Pemberian diskon manual di kasir toko cabang tidak diizinkan.'],
+                    ]);
+                }
+            }
+
             if (! empty($validated['created_at'])) {
                 $transaction->created_at = $validated['created_at'];
             }
@@ -170,17 +179,18 @@ class SaleService
                     ]);
                 }
 
-                // If the frontend tries to send a price for a NON-JASA item, block it immediately!
-                if (! $product->is_jasa && isset($itemData['harga_satuan'])) {
+                // If the frontend tries to send a price for a NON-JASA item, check branch policy
+                $canEditPrice = AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT, false);
+                if (! $product->is_jasa && isset($itemData['harga_satuan']) && ! $canEditPrice) {
                     throw ValidationException::withMessages([
-                        'items' => ["Produk {$product->nama} bukan jasa. Harga tidak dapat diubah secara manual."],
+                        'items' => ["Produk {$product->nama} bukan jasa. Perubahan harga saat checkout tidak diizinkan."],
                     ]);
                 }
 
                 $storeUid = $transaction->store_uid;
                 $ps = $product->storeRecord($storeUid);
 
-                $hargaSatuan = ($product->is_jasa && isset($itemData['harga_satuan']))
+                $hargaSatuan = (($product->is_jasa || $canEditPrice) && isset($itemData['harga_satuan']))
                     ? (int) $itemData['harga_satuan']
                     : ($ps?->harga_jual ?? $product->harga_jual);
 

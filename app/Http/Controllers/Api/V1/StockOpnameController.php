@@ -7,6 +7,7 @@ use App\Http\Requests\StockOpnameStoreRequest;
 use App\Http\Requests\StockOpnameUpdateRequest;
 use App\Jobs\FinalizeStockOpnameJob;
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\Product;
 use App\Models\StockOpname;
 use App\Services\StockOpnameSheetService;
@@ -51,6 +52,12 @@ class StockOpnameController extends Controller
 
     public function store(StockOpnameStoreRequest $request): JsonResponse
     {
+        abort_unless(
+            AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_STOCK_OPNAME, true),
+            403,
+            'Pelaksanaan stock opname mandiri di toko cabang tidak diizinkan.'
+        );
+
         $validated = $request->validated();
 
         $opname = DB::transaction(function () use ($validated, $request) {
@@ -721,6 +728,15 @@ class StockOpnameController extends Controller
         }
 
         StoreContext::assertOwns($opname);
+
+        if (StoreContext::enabled() && ! StoreContext::current()?->is_central) {
+            $requiresApproval = AppSetting::withoutGlobalScope('store')
+                ->where('key', AppSetting::BRANCH_OPNAME_REQUIRES_APPROVAL)
+                ->value('value') ?? 'true';
+            if ($requiresApproval === 'true') {
+                abort(403, 'Finalisasi stock opname cabang memerlukan persetujuan dari Gudang Pusat.');
+            }
+        }
 
         if ($opname->status !== 'draft') {
             return response()->json(['message' => 'Hanya draft stock opname yang dapat difinalisasi.'], 422);

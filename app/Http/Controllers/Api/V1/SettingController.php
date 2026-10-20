@@ -114,7 +114,20 @@ class SettingController extends Controller
             $valueRules = ['required', 'string', 'max:255'];
             if (array_key_exists($key, AppSetting::cashAccountSettings())) {
                 $valueRules[] = 'exists:cash_accounts,uid';
-            } elseif (in_array($key, [AppSetting::POINT_SYSTEM_ENABLED, AppSetting::BRANCH_CAN_CREATE_PRODUCT, AppSetting::CASH_IN_OUT_ENABLED], true)) {
+            } elseif (in_array($key, [
+                AppSetting::POINT_SYSTEM_ENABLED,
+                AppSetting::BRANCH_CAN_CREATE_PRODUCT,
+                AppSetting::BRANCH_CAN_EDIT_PRODUCT_PRICE,
+                AppSetting::BRANCH_CAN_EDIT_MASTER_DATA,
+                AppSetting::BRANCH_CAN_MANUAL_STOCK_ADJUSTMENT,
+                AppSetting::BRANCH_CAN_STOCK_OPNAME,
+                AppSetting::BRANCH_OPNAME_REQUIRES_APPROVAL,
+                AppSetting::BRANCH_CAN_DIRECT_PURCHASE,
+                AppSetting::BRANCH_CAN_TRANSFER_TO_OTHER_BRANCH,
+                AppSetting::BRANCH_CAN_APPLY_MANUAL_DISCOUNT,
+                AppSetting::BRANCH_CAN_EDIT_PRICE_AT_CHECKOUT,
+                AppSetting::CASH_IN_OUT_ENABLED,
+            ], true)) {
                 $valueRules[] = Rule::in(['true', 'false']);
             } elseif ($key === AppSetting::CONSIGNMENT_COMMISSION_MODE) {
                 $valueRules[] = Rule::in(['cut_revenue', 'markup_price']);

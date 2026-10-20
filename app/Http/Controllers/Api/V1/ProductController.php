@@ -480,12 +480,11 @@ class ProductController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        if (StoreContext::enabled() && ! app(StoreContext::class)->store()->is_central) {
-            $allowed = AppSetting::withoutGlobalScope('store')
-                ->where('key', AppSetting::BRANCH_CAN_CREATE_PRODUCT)
-                ->value('value') ?? 'true';
-            abort_unless($allowed === 'true', 403, 'Pembuatan produk di toko cabang tidak diizinkan.');
-        }
+        abort_unless(
+            AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_CREATE_PRODUCT, false),
+            403,
+            'Pembuatan produk di toko cabang tidak diizinkan.'
+        );
 
         $payload = $request->all();
         $isBulk = $payload !== [] && array_is_list($payload);
@@ -572,6 +571,25 @@ class ProductController extends Controller
     public function update(Request $request, Product $product_uid): JsonResponse
     {
         Log::info('Product update payload keys: '.implode(', ', array_keys($request->all())));
+
+        $priceFields = ['harga', 'harga_jual', 'harga_beli', 'harga_grosir', 'margin', 'min_qty_grosir', 'is_grosir'];
+        if ($request->hasAny($priceFields)) {
+            abort_unless(
+                AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_EDIT_PRODUCT_PRICE, false),
+                403,
+                'Perubahan harga produk di toko cabang tidak diizinkan.'
+            );
+        }
+
+        $masterFields = ['nama', 'satuan', 'merek', 'barcode', 'category_uid', 'brand_uid', 'unit_uid', 'image', 'is_jasa', 'is_raw_material', 'status'];
+        if ($request->hasAny($masterFields)) {
+            abort_unless(
+                AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_EDIT_MASTER_DATA, true),
+                403,
+                'Perubahan data master produk di toko cabang tidak diizinkan.'
+            );
+        }
+
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('products', 'nama')->where(fn ($q) => $q->where('status', '!=', 'archived'))->ignore($product_uid->uid, 'uid')],
             'satuan' => ['sometimes', 'nullable', 'string', 'max:20'],

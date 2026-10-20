@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StockReceivingBulkRequest;
 use App\Http\Requests\StockReceivingRequest;
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\Product;
 use App\Models\PurchaseOrderItem;
 use App\Models\StockReceiving;
@@ -207,11 +208,23 @@ class StockReceivingController extends Controller
 
     public function bulkStore(StockReceivingBulkRequest $request): JsonResponse
     {
+        abort_unless(
+            AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_DIRECT_PURCHASE, false),
+            403,
+            'Penerimaan pembelian langsung dari supplier di toko cabang tidak diizinkan.'
+        );
+
         return $this->stockReceivingService->bulkStore($request);
     }
 
     public function store(StockReceivingRequest $request): JsonResponse
     {
+        abort_unless(
+            AppSetting::isBranchActionAllowed(AppSetting::BRANCH_CAN_DIRECT_PURCHASE, false),
+            403,
+            'Penerimaan pembelian langsung dari supplier di toko cabang tidak diizinkan.'
+        );
+
         return $this->stockReceivingService->store($request);
     }
 
