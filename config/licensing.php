@@ -38,6 +38,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Default Business Preset Fallback
+    |--------------------------------------------------------------------------
+    |
+    | Used if no license is stored or when licensing check is bypassed.
+    | Options: 'retail', 'confectionery', 'pharmacy'
+    |
+    */
+    'default_business_type' => env('DEFAULT_BUSINESS_TYPE', 'retail'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Backup / Fallback Credentials (.env debug fallback)
     |--------------------------------------------------------------------------
     |

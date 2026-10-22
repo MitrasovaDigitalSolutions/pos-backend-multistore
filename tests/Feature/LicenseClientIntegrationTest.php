@@ -39,6 +39,7 @@ class LicenseClientIntegrationTest extends TestCase
                 'data' => [
                     'has_license' => false,
                     'status' => 'not_activated',
+                    'business_type' => 'retail',
                     'can_operate' => false,
                 ],
             ]);
@@ -56,6 +57,7 @@ class LicenseClientIntegrationTest extends TestCase
             'domain_instance' => 'localhost',
             'client_name' => 'Budi Santoso',
             'subscription_type' => 'pro',
+            'business_type' => 'confectionery',
             'server_type' => 'cloud',
             'status' => 'active',
             'expires_at' => now()->addMonths(6)->toIso8601String(),
@@ -89,6 +91,7 @@ class LicenseClientIntegrationTest extends TestCase
                     'status' => 'active',
                     'can_operate' => true,
                     'subscription_type' => 'pro',
+                    'business_type' => 'confectionery',
                     'active_addons' => ['production', 'assets', 'accounting'],
                 ],
             ]);
@@ -97,6 +100,7 @@ class LicenseClientIntegrationTest extends TestCase
             'license_key' => 'LIC-POS-MOCKTEST123',
             'status' => 'active',
             'subscription_type' => 'pro',
+            'business_type' => 'confectionery',
         ]);
     }
 
@@ -209,6 +213,7 @@ class LicenseClientIntegrationTest extends TestCase
             'license_key' => 'LIC-POS-SYNC123',
             'status' => 'active',
             'subscription_type' => 'enterprise',
+            'business_type' => 'confectionery',
             'expires_at' => now()->addYear()->toIso8601String(),
             'is_grace_period' => false,
             'grace_period_days' => 7,
@@ -233,11 +238,13 @@ class LicenseClientIntegrationTest extends TestCase
                 'status' => 'success',
                 'data' => [
                     'subscription_type' => 'enterprise',
+                    'business_type' => 'confectionery',
                     'active_addons' => ['production', 'assets', 'accounting', 'consignment'],
                 ],
             ]);
 
         $this->assertEquals('enterprise', $license->fresh()->subscription_type);
+        $this->assertEquals('confectionery', $license->fresh()->business_type);
         $this->assertCount(4, $license->fresh()->active_addons);
     }
 
@@ -734,5 +741,61 @@ class LicenseClientIntegrationTest extends TestCase
                 $request['addons'][0]['id'] === 'addon_multi_store' &&
                 $request['addons'][0]['custom_days'] === 15;
         });
+    }
+
+    public function test_app_profile_helper_and_business_type_middleware(): void
+    {
+        // 1. Create a retail license
+        $license = AppLicense::create([
+            'license_key' => 'LIC-POS-RETAIL-01',
+            'license_secret' => 'secret',
+            'business_type' => 'retail',
+            'status' => 'active',
+            'expires_at' => now()->addMonth(),
+            'grace_period_days' => 7,
+            'active_addons' => ['production'], // Has addon, but business type is retail
+        ]);
+
+        $this->assertEquals('retail', \App\Support\AppProfile::type());
+        $this->assertTrue(\App\Support\AppProfile::isRetail());
+        $this->assertFalse(\App\Support\AppProfile::isConfectionery());
+
+        $store = \App\Models\Store::create([
+            'uid' => (string) \Illuminate\Support\Str::uuid(),
+            'nama' => 'Toko Konveksi',
+            'is_active' => true,
+            'is_central' => true,
+        ]);
+        $this->adminUser->stores()->syncWithoutDetaching([$store->uid]);
+
+        // 2. Accessing production endpoint should be blocked because business_type is retail
+        $response = $this->actingAs($this->adminUser)
+            ->withHeader('X-Store-UID', $store->uid)
+            ->getJson('/api/v1/productions');
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'status' => 'error',
+                'required_business_types' => ['confectionery'],
+                'current_business_type' => 'retail',
+            ]);
+
+        // 3. Update license business_type to confectionery
+        $license->update(['business_type' => 'confectionery']);
+        app(\App\Services\LicenseClientService::class)->clearLicenseCache();
+
+        $this->assertEquals('confectionery', \App\Support\AppProfile::type());
+        $this->assertTrue(\App\Support\AppProfile::isConfectionery());
+
+        // 4. Accessing production should now pass business_type check (reaches controller)
+        // Give manage_production permission to adminUser
+        \Spatie\Permission\Models\Permission::findOrCreate('view_production', 'web');
+        $this->adminUser->givePermissionTo('view_production');
+
+        $responseAllowed = $this->actingAs($this->adminUser)
+            ->withHeader('X-Store-UID', $store->uid)
+            ->getJson('/api/v1/productions');
+
+        $responseAllowed->assertStatus(200);
     }
 }

@@ -24,6 +24,7 @@ class AppLicense extends Model
         'instance_name',
         'domain_instance',
         'subscription_type',
+        'business_type',
         'status',
         'expires_at',
         'grace_period_days',

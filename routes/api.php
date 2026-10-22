@@ -583,7 +583,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 4d. Production (produksi harian konveksi/manufaktur)
-    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production'])->prefix('productions')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production', 'business.type:confectionery'])->prefix('productions')->group(function () {
         Route::middleware(['permission:view_production|manage_production'])->group(function () {
             Route::get('/', [ProductionController::class, 'index']);
             Route::get('{production_uid}', [ProductionController::class, 'show']);

@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'store.context' => \App\Http\Middleware\ResolveStoreContext::class,
             'license.check' => \App\Http\Middleware\CheckLicenseStatus::class,
             'license.addon' => \App\Http\Middleware\CheckLicenseAddon::class,
+            'business.type' => \App\Http\Middleware\EnsureBusinessType::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
