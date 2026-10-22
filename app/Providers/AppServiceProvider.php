@@ -38,6 +38,15 @@ class AppServiceProvider extends ServiceProvider
         // ponytail: singleton so the observer's instance is shared with app(LedgerPostingService::class),
         // letting clearCaches() (after a CoA-mapping change) actually flush the cached mappings.
         $this->app->singleton(LedgerPostingService::class);
+
+        // Multi-preset domain bindings
+        $this->app->bind(\App\Domain\Sales\Contracts\SaleExtension::class, function () {
+            return match (\App\Support\AppProfile::type()) {
+                \App\Support\AppProfile::TYPE_CONFECTIONERY => new \App\Domain\Sales\Extensions\ConfectionerySaleExtension(),
+                \App\Support\AppProfile::TYPE_PHARMACY => new \App\Domain\Sales\Extensions\PharmacySaleExtension(),
+                default => new \App\Domain\Sales\Extensions\RetailSaleExtension(),
+            };
+        });
     }
 
     /**

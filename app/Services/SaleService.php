@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Domain\Sales\Contracts\SaleExtension;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
 use App\Models\CashDrawerSession;
@@ -20,6 +21,12 @@ use Illuminate\Validation\ValidationException;
 
 class SaleService
 {
+    public function __construct(
+        protected ?SaleExtension $saleExtension = null
+    ) {
+        $this->saleExtension = $saleExtension ?? app(SaleExtension::class);
+    }
+
     /**
      * Create a new sale transaction (checkout).
      *
@@ -570,6 +577,8 @@ class SaleService
             $transaction->update($paymentDetails);
 
             $finalTrx = $transaction->fresh(['items.product', 'user', 'member']);
+            $this->saleExtension->afterSaleCompleted($finalTrx, $validated);
+
             ActivityLog::log($logAction, $logMessage, $finalTrx, [
                 'total' => $finalTrx->total,
                 'nominal_bayar' => $finalTrx->nominal_bayar,
@@ -678,62 +687,7 @@ class SaleService
 
     private function validateAndDeductStock(Sale $transaction, $user): void
     {
-        if ($transaction->items()->count() === 0) {
-            throw ValidationException::withMessages([
-                'items' => ['Transaksi tidak memiliki item.'],
-            ]);
-        }
-
-        $storeUid = $transaction->store_uid;
-
-        $productUids = $transaction->items->pluck('product_uid')->unique()->all();
-        $products = Product::with('productStores')
-            ->whereIn('uid', $productUids)
-            ->lockForUpdate()
-            ->get()
-            ->keyBy('uid');
-
-        foreach ($transaction->items as $item) {
-            $product = $products->get($item->product_uid);
-
-            if (! $product) {
-                throw ValidationException::withMessages([
-                    'items' => ["Produk {$item->nama_produk} tidak ditemukan."],
-                ]);
-            }
-
-            // Skip stock checking, decrementing, and logging for services
-            if ($product->is_jasa) {
-                continue;
-            }
-
-            $rec = $product->stockPriceRecord($storeUid);
-            $stokSebelum = (float) $rec->stok;
-
-            if ($stokSebelum < $item->kuantitas) {
-                throw ValidationException::withMessages([
-                    'items' => ["Stok {$product->nama} tidak mencukupi. Sisa stok: {$stokSebelum}."],
-                ]);
-            }
-
-            $stokSesudah = $stokSebelum - $item->kuantitas;
-
-            $rec->stok = $stokSesudah;
-            $rec->save();
-
-            StockMovement::create([
-                'store_uid' => $storeUid,
-                'product_uid' => $product->uid,
-                'tipe' => 'sale',
-                'kuantitas' => -$item->kuantitas,
-                'stok_sebelum' => $stokSebelum,
-                'stok_sesudah' => $stokSesudah,
-                'referensi_uid' => $transaction->uid,
-                'referensi_tipe' => 'sale',
-                'alasan' => 'Transaksi penjualan '.$transaction->nomor_transaksi,
-                'user_uid' => $user->uid,
-            ]);
-        }
+        $this->saleExtension->deductStock($transaction, $user);
     }
 
     private function recordCashDrawerSale(Sale $transaction, $user, int $cashAmount): ?string
