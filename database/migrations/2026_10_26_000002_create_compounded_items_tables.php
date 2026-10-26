@@ -8,22 +8,38 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('prescriptions', function (Blueprint $table) {
-            $table->string('doctor_name')->nullable()->change();
-            $table->string('patient_name')->nullable()->change();
-            $table->date('prescription_date')->nullable()->change();
+        Schema::create('prescriptions', function (Blueprint $table) {
+            $table->uuid('uid')->primary();
+            $table->string('store_uid', 36)->index();
+            $table->string('nama_racikan');
+            $table->string('jenis_racikan')->default('puyer'); // puyer, kapsul, salep, sirup, tetes, lainnya
+            $table->string('aturan_pakai')->nullable();
+            $table->decimal('tuslah_fee', 15, 2)->default(0);
+            $table->decimal('embalase_fee', 15, 2)->default(0);
+            $table->timestamps();
+
+            $table->foreign('store_uid')->references('uid')->on('stores')->onDelete('cascade');
         });
 
-        Schema::table('sale_item_batches', function (Blueprint $table) {
-            $table->uuid('sale_item_uid')->nullable()->change();
+        Schema::create('prescription_ingredients', function (Blueprint $table) {
+            $table->uuid('uid')->primary();
+            $table->uuid('prescription_uid')->index();
+            $table->uuid('product_uid')->index();
+            $table->string('nama_produk');
+            $table->decimal('kuantitas', 15, 4);
+            $table->string('dosis')->nullable();
+            $table->timestamps();
+
+            $table->foreign('prescription_uid')->references('uid')->on('prescriptions')->onDelete('cascade');
+            $table->foreign('product_uid')->references('uid')->on('products')->onDelete('cascade');
         });
 
-        Schema::create('compounded_items', function (Blueprint $table) {
+        Schema::create('prescription_histories', function (Blueprint $table) {
             $table->uuid('uid')->primary();
             $table->uuid('sale_uid')->index();
             $table->uuid('prescription_uid')->nullable()->index();
             $table->string('nama_racikan');
-            $table->string('jenis_racikan')->default('puyer'); // puyer, kapsul, salep, sirup, tetes, lainnya
+            $table->string('jenis_racikan')->default('puyer');
             $table->integer('jumlah_kemasan')->default(1);
             $table->string('aturan_pakai')->nullable();
             $table->decimal('tuslah_fee', 15, 2)->default(0);
@@ -35,25 +51,26 @@ return new class extends Migration
             $table->foreign('prescription_uid')->references('uid')->on('prescriptions')->onDelete('set null');
         });
 
-        Schema::create('compounded_item_ingredients', function (Blueprint $table) {
+        Schema::create('prescription_history_ingredients', function (Blueprint $table) {
             $table->uuid('uid')->primary();
-            $table->uuid('compounded_item_uid')->index();
+            $table->uuid('prescription_history_uid')->index();
             $table->uuid('product_uid')->index();
             $table->string('nama_produk');
             $table->decimal('kuantitas', 15, 4);
-            $table->string('dosis_per_kemasan')->nullable();
-            $table->decimal('harga_satuan', 15, 2);
-            $table->decimal('subtotal', 15, 2);
+            $table->decimal('harga_satuan', 15, 2)->default(0);
+            $table->decimal('subtotal', 15, 2)->default(0);
             $table->timestamps();
 
-            $table->foreign('compounded_item_uid')->references('uid')->on('compounded_items')->onDelete('cascade');
+            $table->foreign('prescription_history_uid')->references('uid')->on('prescription_histories')->onDelete('cascade');
             $table->foreign('product_uid')->references('uid')->on('products')->onDelete('cascade');
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('compounded_item_ingredients');
-        Schema::dropIfExists('compounded_items');
+        Schema::dropIfExists('prescription_history_ingredients');
+        Schema::dropIfExists('prescription_histories');
+        Schema::dropIfExists('prescription_ingredients');
+        Schema::dropIfExists('prescriptions');
     }
 };

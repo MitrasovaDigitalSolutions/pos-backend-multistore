@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class CompoundedItemIngredient extends Model
+class PrescriptionIngredient extends Model
 {
     use HasFactory, HasUuids;
 
@@ -16,27 +16,23 @@ class CompoundedItemIngredient extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'compounded_item_uid',
+        'prescription_uid',
         'product_uid',
         'nama_produk',
         'kuantitas',
-        'dosis_per_kemasan',
-        'harga_satuan',
-        'subtotal',
+        'dosis',
     ];
 
     protected function casts(): array
     {
         return [
             'kuantitas' => 'float',
-            'harga_satuan' => 'float',
-            'subtotal' => 'float',
         ];
     }
 
-    public function compoundedItem(): BelongsTo
+    public function prescription(): BelongsTo
     {
-        return $this->belongsTo(CompoundedItem::class, 'compounded_item_uid', 'uid');
+        return $this->belongsTo(Prescription::class, 'prescription_uid', 'uid');
     }
 
     public function product(): BelongsTo

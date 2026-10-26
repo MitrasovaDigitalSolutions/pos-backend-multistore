@@ -37,25 +37,6 @@ return new class extends Migration
             $table->unique(['product_uid', 'unit_name']);
         });
 
-        Schema::create('prescriptions', function (Blueprint $table) {
-            $table->uuid('uid')->primary();
-            $table->uuid('sale_uid')->nullable()->index();
-            $table->string('store_uid', 36)->index();
-            $table->string('doctor_name')->nullable();
-            $table->string('doctor_sip')->nullable();
-            $table->string('patient_name')->nullable();
-            $table->integer('patient_age')->nullable();
-            $table->text('patient_address')->nullable();
-            $table->date('prescription_date')->nullable();
-            $table->text('notes')->nullable();
-            $table->decimal('tuslah_fee', 15, 2)->default(0);
-            $table->decimal('embalase_fee', 15, 2)->default(0);
-            $table->timestamps();
-
-            $table->foreign('sale_uid')->references('uid')->on('sales')->onDelete('set null');
-            $table->foreign('store_uid')->references('uid')->on('stores')->onDelete('cascade');
-        });
-
         Schema::create('sale_item_batches', function (Blueprint $table) {
             $table->uuid('uid')->primary();
             $table->uuid('sale_item_uid')->nullable()->index();
@@ -71,7 +52,6 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('sale_item_batches');
-        Schema::dropIfExists('prescriptions');
         Schema::dropIfExists('product_unit_conversions');
         Schema::dropIfExists('product_batches');
     }

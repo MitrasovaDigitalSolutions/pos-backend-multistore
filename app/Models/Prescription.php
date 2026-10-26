@@ -18,15 +18,10 @@ class Prescription extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'sale_uid',
         'store_uid',
-        'doctor_name',
-        'doctor_sip',
-        'patient_name',
-        'patient_age',
-        'patient_address',
-        'prescription_date',
-        'notes',
+        'nama_racikan',
+        'jenis_racikan',
+        'aturan_pakai',
         'tuslah_fee',
         'embalase_fee',
     ];
@@ -34,16 +29,9 @@ class Prescription extends Model
     protected function casts(): array
     {
         return [
-            'prescription_date' => 'date',
             'tuslah_fee' => 'float',
             'embalase_fee' => 'float',
-            'patient_age' => 'integer',
         ];
-    }
-
-    public function sale(): BelongsTo
-    {
-        return $this->belongsTo(Sale::class, 'sale_uid', 'uid');
     }
 
     public function store(): BelongsTo
@@ -51,8 +39,13 @@ class Prescription extends Model
         return $this->belongsTo(Store::class, 'store_uid', 'uid');
     }
 
-    public function compoundedItems(): HasMany
+    public function ingredients(): HasMany
     {
-        return $this->hasMany(CompoundedItem::class, 'prescription_uid', 'uid');
+        return $this->hasMany(PrescriptionIngredient::class, 'prescription_uid', 'uid');
+    }
+
+    public function histories(): HasMany
+    {
+        return $this->hasMany(PrescriptionHistory::class, 'prescription_uid', 'uid');
     }
 }

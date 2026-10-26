@@ -704,6 +704,12 @@
                 "items": {
                     "$ref": "#/components/schemas/SaleCreateItem"
                 }
+            },
+            "prescriptions": {
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/SalePrescriptionCreate"
+                }
             }
         }
     },
@@ -4485,41 +4491,83 @@
             "updated_at": { "type": "string", "format": "date-time" }
         }
     },
+    "SalePrescriptionIngredientCreate": {
+        "type": "object",
+        "required": ["product_uid", "kuantitas"],
+        "properties": {
+            "product_uid": { "type": "string", "format": "uuid" },
+            "nama_produk": { "type": "string", "example": "Paracetamol 500mg" },
+            "kuantitas": { "type": "number", "example": 5 },
+            "dosis": { "type": "string", "nullable": true, "example": "0.5 tablet" },
+            "harga_satuan": { "type": "number", "example": 1000 },
+            "subtotal": { "type": "number", "example": 5000 }
+        }
+    },
+    "SalePrescriptionCreate": {
+        "type": "object",
+        "required": ["nama_racikan", "jumlah_kemasan", "ingredients"],
+        "properties": {
+            "prescription_uid": { "type": "string", "format": "uuid", "nullable": true },
+            "nama_racikan": { "type": "string", "example": "Puyer Batuk Anak" },
+            "jenis_racikan": { "type": "string", "enum": ["puyer", "kapsul", "salep", "sirup", "tetes", "lainnya"], "example": "puyer" },
+            "jumlah_kemasan": { "type": "integer", "example": 10 },
+            "aturan_pakai": { "type": "string", "nullable": true, "example": "3x1 bungkus sesudah makan" },
+            "tuslah_fee": { "type": "number", "example": 3000 },
+            "embalase_fee": { "type": "number", "example": 2000 },
+            "total_harga": { "type": "number", "example": 12500 },
+            "save_as_template": { "type": "boolean", "example": false },
+            "ingredients": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/SalePrescriptionIngredientCreate" }
+            }
+        }
+    },
+    "PharmacyPrescriptionIngredient": {
+        "type": "object",
+        "properties": {
+            "uid": { "type": "string", "format": "uuid" },
+            "prescription_uid": { "type": "string", "format": "uuid" },
+            "product_uid": { "type": "string", "format": "uuid" },
+            "nama_produk": { "type": "string", "example": "Paracetamol 500mg" },
+            "kuantitas": { "type": "number", "example": 5 },
+            "dosis": { "type": "string", "nullable": true, "example": "0.5 tablet" },
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" }
+        }
+    },
     "PharmacyPrescription": {
         "type": "object",
         "properties": {
             "uid": { "type": "string", "format": "uuid" },
-            "sale_uid": { "type": "string", "format": "uuid", "nullable": true },
             "store_uid": { "type": "string", "format": "uuid" },
-            "doctor_name": { "type": "string", "example": "dr. Budi Santoso" },
-            "doctor_sip": { "type": "string", "nullable": true, "example": "SIP/503/123/2026" },
-            "patient_name": { "type": "string", "example": "Ahmad Dani" },
-            "patient_age": { "type": "integer", "nullable": true, "example": 32 },
-            "patient_address": { "type": "string", "nullable": true, "example": "Jl. Kaliurang KM 5" },
-            "prescription_date": { "type": "string", "format": "date", "example": "2026-10-26" },
-            "notes": { "type": "string", "nullable": true, "example": "Racikan 3x1 sesudah makan" },
-            "tuslah_fee": { "type": "number", "example": 5000 },
+            "nama_racikan": { "type": "string", "example": "Puyer Batuk Anak" },
+            "jenis_racikan": { "type": "string", "enum": ["puyer", "kapsul", "salep", "sirup", "tetes", "lainnya"], "example": "puyer" },
+            "aturan_pakai": { "type": "string", "nullable": true, "example": "3x1 bungkus sesudah makan" },
+            "tuslah_fee": { "type": "number", "example": 3000 },
             "embalase_fee": { "type": "number", "example": 2000 },
+            "ingredients": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/PharmacyPrescriptionIngredient" }
+            },
             "created_at": { "type": "string", "format": "date-time" },
             "updated_at": { "type": "string", "format": "date-time" }
         }
     },
-    "PharmacyCompoundedItemIngredient": {
+    "PharmacyPrescriptionHistoryIngredient": {
         "type": "object",
         "properties": {
             "uid": { "type": "string", "format": "uuid" },
-            "compounded_item_uid": { "type": "string", "format": "uuid" },
+            "prescription_history_uid": { "type": "string", "format": "uuid" },
             "product_uid": { "type": "string", "format": "uuid" },
             "nama_produk": { "type": "string", "example": "Paracetamol 500mg" },
             "kuantitas": { "type": "number", "example": 5 },
-            "dosis_per_kemasan": { "type": "string", "nullable": true, "example": "0.5 tablet" },
-            "harga_satuan": { "type": "number", "example": 1500 },
-            "subtotal": { "type": "number", "example": 7500 },
+            "harga_satuan": { "type": "number", "example": 1000 },
+            "subtotal": { "type": "number", "example": 5000 },
             "created_at": { "type": "string", "format": "date-time" },
             "updated_at": { "type": "string", "format": "date-time" }
         }
     },
-    "PharmacyCompoundedItem": {
+    "PharmacyPrescriptionHistory": {
         "type": "object",
         "properties": {
             "uid": { "type": "string", "format": "uuid" },
@@ -4529,12 +4577,12 @@
             "jenis_racikan": { "type": "string", "enum": ["puyer", "kapsul", "salep", "sirup", "tetes", "lainnya"], "example": "puyer" },
             "jumlah_kemasan": { "type": "integer", "example": 10 },
             "aturan_pakai": { "type": "string", "nullable": true, "example": "3x1 bungkus sesudah makan" },
-            "tuslah_fee": { "type": "number", "example": 5000 },
+            "tuslah_fee": { "type": "number", "example": 3000 },
             "embalase_fee": { "type": "number", "example": 2000 },
-            "total_harga": { "type": "number", "example": 19000 },
+            "total_harga": { "type": "number", "example": 12500 },
             "ingredients": {
                 "type": "array",
-                "items": { "$ref": "#/components/schemas/PharmacyCompoundedItemIngredient" }
+                "items": { "$ref": "#/components/schemas/PharmacyPrescriptionHistoryIngredient" }
             },
             "created_at": { "type": "string", "format": "date-time" },
             "updated_at": { "type": "string", "format": "date-time" }

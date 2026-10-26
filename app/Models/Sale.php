@@ -17,7 +17,7 @@ class Sale extends Model
     use BelongsToStore;
     use HasFactory, HasUuids;
 
-    public ?array $compounded_items_payload = null;
+    public ?array $prescriptions_payload = null;
 
     protected $primaryKey = 'uid';
 
@@ -242,14 +242,9 @@ class Sale extends Model
         return $this->created_at?->toIso8601String() ?? $this->created_at?->toDateTimeString();
     }
 
-    public function prescription(): HasOne
+    public function prescriptionHistories(): HasMany
     {
-        return $this->hasOne(Prescription::class, 'sale_uid', 'uid');
-    }
-
-    public function compoundedItems(): HasMany
-    {
-        return $this->hasMany(CompoundedItem::class, 'sale_uid', 'uid');
+        return $this->hasMany(PrescriptionHistory::class, 'sale_uid', 'uid');
     }
 }
 

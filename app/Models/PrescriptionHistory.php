@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class CompoundedItem extends Model
+class PrescriptionHistory extends Model
 {
     use HasFactory, HasUuids;
 
@@ -50,6 +50,6 @@ class CompoundedItem extends Model
 
     public function ingredients(): HasMany
     {
-        return $this->hasMany(CompoundedItemIngredient::class, 'compounded_item_uid', 'uid');
+        return $this->hasMany(PrescriptionHistoryIngredient::class, 'prescription_history_uid', 'uid');
     }
 }

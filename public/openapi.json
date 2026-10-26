@@ -935,6 +935,12 @@
                         "items": {
                             "$ref": "#/components/schemas/SaleCreateItem"
                         }
+                    },
+                    "prescriptions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalePrescriptionCreate"
+                        }
                     }
                 }
             },
@@ -4867,81 +4873,110 @@
                     }
                 }
             },
-            "PharmacyPrescription": {
+            "SalePrescriptionIngredientCreate": {
                 "type": "object",
+                "required": [
+                    "product_uid",
+                    "kuantitas"
+                ],
                 "properties": {
-                    "uid": {
+                    "product_uid": {
                         "type": "string",
                         "format": "uuid"
                     },
-                    "sale_uid": {
+                    "nama_produk": {
+                        "type": "string",
+                        "example": "Paracetamol 500mg"
+                    },
+                    "kuantitas": {
+                        "type": "number",
+                        "example": 5
+                    },
+                    "dosis": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "0.5 tablet"
+                    },
+                    "harga_satuan": {
+                        "type": "number",
+                        "example": 1000
+                    },
+                    "subtotal": {
+                        "type": "number",
+                        "example": 5000
+                    }
+                }
+            },
+            "SalePrescriptionCreate": {
+                "type": "object",
+                "required": [
+                    "nama_racikan",
+                    "jumlah_kemasan",
+                    "ingredients"
+                ],
+                "properties": {
+                    "prescription_uid": {
                         "type": "string",
                         "format": "uuid",
                         "nullable": true
                     },
-                    "store_uid": {
+                    "nama_racikan": {
                         "type": "string",
-                        "format": "uuid"
+                        "example": "Puyer Batuk Anak"
                     },
-                    "doctor_name": {
+                    "jenis_racikan": {
                         "type": "string",
-                        "example": "dr. Budi Santoso"
+                        "enum": [
+                            "puyer",
+                            "kapsul",
+                            "salep",
+                            "sirup",
+                            "tetes",
+                            "lainnya"
+                        ],
+                        "example": "puyer"
                     },
-                    "doctor_sip": {
-                        "type": "string",
-                        "nullable": true,
-                        "example": "SIP/503/123/2026"
-                    },
-                    "patient_name": {
-                        "type": "string",
-                        "example": "Ahmad Dani"
-                    },
-                    "patient_age": {
+                    "jumlah_kemasan": {
                         "type": "integer",
-                        "nullable": true,
-                        "example": 32
+                        "example": 10
                     },
-                    "patient_address": {
+                    "aturan_pakai": {
                         "type": "string",
                         "nullable": true,
-                        "example": "Jl. Kaliurang KM 5"
-                    },
-                    "prescription_date": {
-                        "type": "string",
-                        "format": "date",
-                        "example": "2026-10-26"
-                    },
-                    "notes": {
-                        "type": "string",
-                        "nullable": true,
-                        "example": "Racikan 3x1 sesudah makan"
+                        "example": "3x1 bungkus sesudah makan"
                     },
                     "tuslah_fee": {
                         "type": "number",
-                        "example": 5000
+                        "example": 3000
                     },
                     "embalase_fee": {
                         "type": "number",
                         "example": 2000
                     },
-                    "created_at": {
-                        "type": "string",
-                        "format": "date-time"
+                    "total_harga": {
+                        "type": "number",
+                        "example": 12500
                     },
-                    "updated_at": {
-                        "type": "string",
-                        "format": "date-time"
+                    "save_as_template": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "ingredients": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalePrescriptionIngredientCreate"
+                        }
                     }
                 }
             },
-            "PharmacyCompoundedItemIngredient": {
+            "PharmacyPrescriptionIngredient": {
                 "type": "object",
                 "properties": {
                     "uid": {
                         "type": "string",
                         "format": "uuid"
                     },
-                    "compounded_item_uid": {
+                    "prescription_uid": {
                         "type": "string",
                         "format": "uuid"
                     },
@@ -4957,18 +4992,10 @@
                         "type": "number",
                         "example": 5
                     },
-                    "dosis_per_kemasan": {
+                    "dosis": {
                         "type": "string",
                         "nullable": true,
                         "example": "0.5 tablet"
-                    },
-                    "harga_satuan": {
-                        "type": "number",
-                        "example": 1500
-                    },
-                    "subtotal": {
-                        "type": "number",
-                        "example": 7500
                     },
                     "created_at": {
                         "type": "string",
@@ -4980,7 +5007,104 @@
                     }
                 }
             },
-            "PharmacyCompoundedItem": {
+            "PharmacyPrescription": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "store_uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "nama_racikan": {
+                        "type": "string",
+                        "example": "Puyer Batuk Anak"
+                    },
+                    "jenis_racikan": {
+                        "type": "string",
+                        "enum": [
+                            "puyer",
+                            "kapsul",
+                            "salep",
+                            "sirup",
+                            "tetes",
+                            "lainnya"
+                        ],
+                        "example": "puyer"
+                    },
+                    "aturan_pakai": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "3x1 bungkus sesudah makan"
+                    },
+                    "tuslah_fee": {
+                        "type": "number",
+                        "example": 3000
+                    },
+                    "embalase_fee": {
+                        "type": "number",
+                        "example": 2000
+                    },
+                    "ingredients": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PharmacyPrescriptionIngredient"
+                        }
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "PharmacyPrescriptionHistoryIngredient": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "prescription_history_uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "nama_produk": {
+                        "type": "string",
+                        "example": "Paracetamol 500mg"
+                    },
+                    "kuantitas": {
+                        "type": "number",
+                        "example": 5
+                    },
+                    "harga_satuan": {
+                        "type": "number",
+                        "example": 1000
+                    },
+                    "subtotal": {
+                        "type": "number",
+                        "example": 5000
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "PharmacyPrescriptionHistory": {
                 "type": "object",
                 "properties": {
                     "uid": {
@@ -5023,7 +5147,7 @@
                     },
                     "tuslah_fee": {
                         "type": "number",
-                        "example": 5000
+                        "example": 3000
                     },
                     "embalase_fee": {
                         "type": "number",
@@ -5031,12 +5155,12 @@
                     },
                     "total_harga": {
                         "type": "number",
-                        "example": 19000
+                        "example": 12500
                     },
                     "ingredients": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/PharmacyCompoundedItemIngredient"
+                            "$ref": "#/components/schemas/PharmacyPrescriptionHistoryIngredient"
                         }
                     },
                     "created_at": {
@@ -14626,7 +14750,7 @@
                 "tags": [
                     "Pharmacy"
                 ],
-                "summary": "Daftar resep dokter & biaya racikan",
+                "summary": "Daftar template racikan master store",
                 "operationId": "getPharmacyPrescriptions",
                 "security": [
                     {
@@ -14654,7 +14778,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Daftar resep berhasil diambil",
+                        "description": "Daftar template racikan berhasil diambil",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14676,33 +14800,85 @@
                         }
                     }
                 }
-            }
-        },
-        "/api/v1/pharmacy/prescriptions/{uid}": {
-            "get": {
+            },
+            "post": {
                 "tags": [
                     "Pharmacy"
                 ],
-                "summary": "Detail resep dokter dan transaksi terkait",
-                "operationId": "getPharmacyPrescriptionDetail",
+                "summary": "Simpan template racikan baru beserta bahan",
+                "operationId": "storePharmacyPrescription",
                 "security": [
                     {
                         "bearerAuth": []
                     }
                 ],
-                "parameters": [
-                    {
-                        "name": "uid",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "nama_racikan",
+                                    "ingredients"
+                                ],
+                                "properties": {
+                                    "nama_racikan": {
+                                        "type": "string",
+                                        "example": "Puyer Batuk Anak"
+                                    },
+                                    "jenis_racikan": {
+                                        "type": "string",
+                                        "example": "puyer"
+                                    },
+                                    "aturan_pakai": {
+                                        "type": "string",
+                                        "example": "3x1 bungkus"
+                                    },
+                                    "tuslah_fee": {
+                                        "type": "number",
+                                        "example": 3000
+                                    },
+                                    "embalase_fee": {
+                                        "type": "number",
+                                        "example": 2000
+                                    },
+                                    "ingredients": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "product_uid",
+                                                "kuantitas"
+                                            ],
+                                            "properties": {
+                                                "product_uid": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "nama_produk": {
+                                                    "type": "string",
+                                                    "example": "Paracetamol"
+                                                },
+                                                "kuantitas": {
+                                                    "type": "number",
+                                                    "example": 5
+                                                },
+                                                "dosis": {
+                                                    "type": "string",
+                                                    "example": "0.5 tablet"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                ],
+                },
                 "responses": {
-                    "200": {
-                        "description": "Detail resep berhasil diambil",
+                    "201": {
+                        "description": "Template racikan berhasil disimpan",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14723,13 +14899,13 @@
                 }
             }
         },
-        "/api/v1/pharmacy/compounded-items": {
+        "/api/v1/pharmacy/prescriptions/history": {
             "get": {
                 "tags": [
                     "Pharmacy"
                 ],
-                "summary": "Daftar obat racikan (puyer/kapsul/salep) yang terjual",
-                "operationId": "getPharmacyCompoundedItems",
+                "summary": "Daftar riwayat racikan yang terjual pada transaksi checkout",
+                "operationId": "getPharmacyPrescriptionHistory",
                 "security": [
                     {
                         "bearerAuth": []
@@ -14756,7 +14932,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Daftar racikan berhasil diambil",
+                        "description": "Riwayat racikan berhasil diambil",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14769,7 +14945,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/PharmacyCompoundedItem"
+                                                "$ref": "#/components/schemas/PharmacyPrescriptionHistory"
                                             }
                                         }
                                     }
@@ -14780,13 +14956,13 @@
                 }
             }
         },
-        "/api/v1/pharmacy/compounded-items/{uid}": {
+        "/api/v1/pharmacy/prescriptions/{uid}": {
             "get": {
                 "tags": [
                     "Pharmacy"
                 ],
-                "summary": "Detail obat racikan beserta komposisi bahan dan transaksi",
-                "operationId": "getPharmacyCompoundedItemDetail",
+                "summary": "Detail template racikan",
+                "operationId": "getPharmacyPrescriptionDetail",
                 "security": [
                     {
                         "bearerAuth": []
@@ -14804,7 +14980,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Detail racikan berhasil diambil",
+                        "description": "Detail template racikan berhasil diambil",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14815,12 +14991,39 @@
                                             "example": "success"
                                         },
                                         "data": {
-                                            "$ref": "#/components/schemas/PharmacyCompoundedItem"
+                                            "$ref": "#/components/schemas/PharmacyPrescription"
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Pharmacy"
+                ],
+                "summary": "Hapus template racikan",
+                "operationId": "deletePharmacyPrescription",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "uid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Template racikan berhasil dihapus"
                     }
                 }
             }

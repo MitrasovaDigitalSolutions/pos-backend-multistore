@@ -2,9 +2,10 @@
 
 namespace App\Domain\Sales\Extensions;
 
-use App\Models\CompoundedItem;
-use App\Models\CompoundedItemIngredient;
 use App\Models\Prescription;
+use App\Models\PrescriptionIngredient;
+use App\Models\PrescriptionHistory;
+use App\Models\PrescriptionHistoryIngredient;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\Sale;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Pharmacy sale extension.
- * FEFO batch allocation, prescription handling, and stock validation.
+ * FEFO batch allocation, prescription racikan handling, and stock validation.
  */
 class PharmacySaleExtension extends RetailSaleExtension
 {
@@ -51,12 +52,12 @@ class PharmacySaleExtension extends RetailSaleExtension
             }
         }
 
-        // Compounded items validation
-        $compoundedItems = $sale->compounded_items_payload ?? request()->input('compounded_items', []);
-        if (is_array($compoundedItems) && ! empty($compoundedItems)) {
+        // Prescriptions / Racikan ingredients stock validation
+        $prescriptions = $sale->prescriptions_payload ?? request()->input('prescriptions', []);
+        if (is_array($prescriptions) && ! empty($prescriptions)) {
             $requiredIngredients = [];
-            foreach ($compoundedItems as $cItem) {
-                foreach ($cItem['ingredients'] ?? [] as $ing) {
+            foreach ($prescriptions as $racikan) {
+                foreach ($racikan['ingredients'] ?? [] as $ing) {
                     $pUid = $ing['product_uid'];
                     $qty = (float) $ing['kuantitas'];
                     $requiredIngredients[$pUid] = ($requiredIngredients[$pUid] ?? 0) + $qty;
@@ -67,7 +68,7 @@ class PharmacySaleExtension extends RetailSaleExtension
                 $product = Product::with('productStores')->find($productUid);
                 if (! $product) {
                     throw ValidationException::withMessages([
-                        'compounded_items' => ["Bahan produk tidak ditemukan: {$productUid}"],
+                        'prescriptions' => ["Bahan produk tidak ditemukan: {$productUid}"],
                     ]);
                 }
 
@@ -75,7 +76,7 @@ class PharmacySaleExtension extends RetailSaleExtension
                 $availableProductStock = (float) ($rec?->stok ?? 0);
                 if ($availableProductStock < $requiredQty) {
                     throw ValidationException::withMessages([
-                        'compounded_items' => ["Stok bahan {$product->nama} tidak mencukupi. Dibutuhkan: {$requiredQty}, tersedia: {$availableProductStock}."],
+                        'prescriptions' => ["Stok bahan {$product->nama} tidak mencukupi. Dibutuhkan: {$requiredQty}, tersedia: {$availableProductStock}."],
                     ]);
                 }
 
@@ -91,7 +92,7 @@ class PharmacySaleExtension extends RetailSaleExtension
 
                     if ($activeBatchStock < $requiredQty) {
                         throw ValidationException::withMessages([
-                            'compounded_items' => ["Stok batch bahan {$product->nama} tidak mencukupi. Sisa stok batch aktif: {$activeBatchStock}."],
+                            'prescriptions' => ["Stok batch bahan {$product->nama} tidak mencukupi. Sisa stok batch aktif: {$activeBatchStock}."],
                         ]);
                     }
                 }
@@ -147,15 +148,15 @@ class PharmacySaleExtension extends RetailSaleExtension
             }
         }
 
-        // Deduct stock for compounded items
-        $compoundedItems = $sale->compounded_items_payload ?? request()->input('compounded_items', []);
-        if (is_array($compoundedItems) && ! empty($compoundedItems)) {
+        // Deduct stock for racikan ingredients
+        $prescriptions = $sale->prescriptions_payload ?? request()->input('prescriptions', []);
+        if (is_array($prescriptions) && ! empty($prescriptions)) {
             $firstSaleItemUid = $sale->items->first()?->uid;
 
-            foreach ($compoundedItems as $cItem) {
-                $racikanName = $cItem['nama_racikan'] ?? 'Racikan';
+            foreach ($prescriptions as $racikan) {
+                $racikanName = $racikan['nama_racikan'] ?? 'Racikan';
 
-                foreach ($cItem['ingredients'] ?? [] as $ing) {
+                foreach ($racikan['ingredients'] ?? [] as $ing) {
                     $productUid = $ing['product_uid'];
                     $qtyToDeduct = (float) $ing['kuantitas'];
 
@@ -229,7 +230,7 @@ class PharmacySaleExtension extends RetailSaleExtension
     }
 
     /**
-     * Optional domain hook executed after transaction record and payment are saved.
+     * Domain hook executed after transaction record and payment are saved.
      */
     public function afterSaleCompleted(Sale $sale, array $payload): void
     {
@@ -237,48 +238,59 @@ class PharmacySaleExtension extends RetailSaleExtension
             ?? (StoreContext::enabled() && StoreContext::uid() ? StoreContext::uid() : null)
             ?? ($sale->user?->store_uid);
 
-        $prescription = null;
-        if (! empty($payload['prescription'])) {
-            $prescriptionData = $payload['prescription'];
-            $prescription = Prescription::create([
-                'sale_uid' => $sale->uid,
-                'store_uid' => $saleStoreUid,
-                'doctor_name' => $prescriptionData['doctor_name'] ?? null,
-                'doctor_sip' => $prescriptionData['doctor_sip'] ?? null,
-                'patient_name' => $prescriptionData['patient_name'] ?? null,
-                'patient_age' => isset($prescriptionData['patient_age']) ? (int) $prescriptionData['patient_age'] : null,
-                'patient_address' => $prescriptionData['patient_address'] ?? null,
-                'prescription_date' => $prescriptionData['prescription_date'] ?? now()->toDateString(),
-                'notes' => $prescriptionData['notes'] ?? null,
-                'tuslah_fee' => (float) ($prescriptionData['tuslah_fee'] ?? 0),
-                'embalase_fee' => (float) ($prescriptionData['embalase_fee'] ?? 0),
-            ]);
-        }
+        $prescriptions = $payload['prescriptions'] ?? [];
+        if (! empty($prescriptions)) {
+            foreach ($prescriptions as $racikan) {
+                $prescriptionUid = $racikan['prescription_uid'] ?? null;
 
-        if (! empty($payload['compounded_items'])) {
-            foreach ($payload['compounded_items'] as $itemData) {
-                $compoundedItem = CompoundedItem::create([
+                // If save_as_template is requested or no template exists and save_as_template is true
+                if (! empty($racikan['save_as_template'])) {
+                    $template = Prescription::create([
+                        'store_uid' => $saleStoreUid,
+                        'nama_racikan' => $racikan['nama_racikan'],
+                        'jenis_racikan' => $racikan['jenis_racikan'] ?? 'puyer',
+                        'aturan_pakai' => $racikan['aturan_pakai'] ?? null,
+                        'tuslah_fee' => (float) ($racikan['tuslah_fee'] ?? 0),
+                        'embalase_fee' => (float) ($racikan['embalase_fee'] ?? 0),
+                    ]);
+
+                    foreach ($racikan['ingredients'] ?? [] as $ing) {
+                        $prod = Product::find($ing['product_uid']);
+                        PrescriptionIngredient::create([
+                            'prescription_uid' => $template->uid,
+                            'product_uid' => $ing['product_uid'],
+                            'nama_produk' => $ing['nama_produk'] ?? $prod?->nama ?? 'Unknown',
+                            'kuantitas' => (float) $ing['kuantitas'],
+                            'dosis' => $ing['dosis'] ?? null,
+                        ]);
+                    }
+
+                    if (! $prescriptionUid) {
+                        $prescriptionUid = $template->uid;
+                    }
+                }
+
+                $history = PrescriptionHistory::create([
                     'sale_uid' => $sale->uid,
-                    'prescription_uid' => $prescription?->uid,
-                    'nama_racikan' => $itemData['nama_racikan'],
-                    'jenis_racikan' => $itemData['jenis_racikan'] ?? 'puyer',
-                    'jumlah_kemasan' => (int) ($itemData['jumlah_kemasan'] ?? 1),
-                    'aturan_pakai' => $itemData['aturan_pakai'] ?? null,
-                    'tuslah_fee' => (float) ($itemData['tuslah_fee'] ?? 0),
-                    'embalase_fee' => (float) ($itemData['embalase_fee'] ?? 0),
-                    'total_harga' => (float) ($itemData['total_harga'] ?? 0),
+                    'prescription_uid' => $prescriptionUid,
+                    'nama_racikan' => $racikan['nama_racikan'],
+                    'jenis_racikan' => $racikan['jenis_racikan'] ?? 'puyer',
+                    'jumlah_kemasan' => (int) ($racikan['jumlah_kemasan'] ?? 1),
+                    'aturan_pakai' => $racikan['aturan_pakai'] ?? null,
+                    'tuslah_fee' => (float) ($racikan['tuslah_fee'] ?? 0),
+                    'embalase_fee' => (float) ($racikan['embalase_fee'] ?? 0),
+                    'total_harga' => (float) ($racikan['total_harga'] ?? 0),
                 ]);
 
-                foreach ($itemData['ingredients'] ?? [] as $ingredientData) {
-                    $product = Product::find($ingredientData['product_uid']);
-                    CompoundedItemIngredient::create([
-                        'compounded_item_uid' => $compoundedItem->uid,
-                        'product_uid' => $ingredientData['product_uid'],
-                        'nama_produk' => $ingredientData['nama_produk'] ?? $product?->nama ?? 'Unknown',
-                        'kuantitas' => (float) $ingredientData['kuantitas'],
-                        'dosis_per_kemasan' => $ingredientData['dosis_per_kemasan'] ?? null,
-                        'harga_satuan' => (float) ($ingredientData['harga_satuan'] ?? 0),
-                        'subtotal' => (float) ($ingredientData['subtotal'] ?? 0),
+                foreach ($racikan['ingredients'] ?? [] as $ing) {
+                    $product = Product::find($ing['product_uid']);
+                    PrescriptionHistoryIngredient::create([
+                        'prescription_history_uid' => $history->uid,
+                        'product_uid' => $ing['product_uid'],
+                        'nama_produk' => $ing['nama_produk'] ?? $product?->nama ?? 'Unknown',
+                        'kuantitas' => (float) $ing['kuantitas'],
+                        'harga_satuan' => (float) ($ing['harga_satuan'] ?? 0),
+                        'subtotal' => (float) ($ing['subtotal'] ?? 0),
                     ]);
                 }
             }

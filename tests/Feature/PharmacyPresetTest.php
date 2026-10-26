@@ -4,9 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AppLicense;
 use App\Models\CashAccount;
-use App\Models\CompoundedItem;
-use App\Models\CompoundedItemIngredient;
 use App\Models\Prescription;
+use App\Models\PrescriptionHistory;
+use App\Models\PrescriptionHistoryIngredient;
+use App\Models\PrescriptionIngredient;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductUnitConversion;
@@ -235,80 +236,74 @@ class PharmacyPresetTest extends TestCase
         $this->assertEquals(2, (float) $allocB->quantity);
     }
 
-    public function test_prescription_payload_saved_during_checkout(): void
+    public function test_saving_and_listing_prescription_templates(): void
     {
-        $this->user->givePermissionTo('create_sales');
-
-        $product = Product::create([
-            'nama' => 'Antibiotik Khusus',
-            'stok' => 10,
-            'harga' => 25000,
-            'harga_jual' => 25000,
+        $paracetamol = Product::create([
+            'nama' => 'Paracetamol 500mg',
+            'stok' => 20,
+            'harga' => 1000,
+            'harga_jual' => 1000,
             'status' => 'active',
             'is_jasa' => false,
             'is_raw_material' => false,
         ]);
-        $product->productStores()->create([
+        $paracetamol->productStores()->create([
             'store_uid' => $this->store->uid,
-            'harga_jual' => 25000,
-            'stok' => 10,
+            'harga_jual' => 1000,
+            'stok' => 20,
         ]);
 
-        $req = Request::create('/api/v1/transactions', 'POST', [
-            'metode_pembayaran' => 'cash',
-            'nominal_bayar' => 25000,
-            'items' => [
-                [
-                    'product_uid' => $product->uid,
-                    'quantity' => 1,
-                ],
-            ],
-            'prescription' => [
-                'doctor_name' => 'dr. Budi Santoso, Sp.A',
-                'doctor_sip' => 'SIP/123/2026',
-                'patient_name' => 'Ananda Siti',
-                'patient_age' => 8,
-                'patient_address' => 'Jl. Merdeka No. 45',
-                'prescription_date' => '2026-10-26',
-                'notes' => '3x sehari 1 sendok teh sesudah makan',
-                'tuslah_fee' => 2000,
-                'embalase_fee' => 1000,
-            ],
-        ]);
-        $req->headers->set('X-Store-UID', $this->store->uid);
-        $req->setUserResolver(fn () => $this->user);
-
-        $saleService = app(SaleService::class);
-        $res = $saleService->checkout($req);
-
-        $this->assertEquals(201, $res->getStatusCode());
-
-        $sale = Sale::latest()->first();
-        $this->assertNotNull($sale->prescription);
-        $this->assertEquals('dr. Budi Santoso, Sp.A', $sale->prescription->doctor_name);
-        $this->assertEquals('Ananda Siti', $sale->prescription->patient_name);
-        $this->assertEquals(8, $sale->prescription->patient_age);
-        $this->assertEquals(2000, (float) $sale->prescription->tuslah_fee);
-        $this->assertEquals(1000, (float) $sale->prescription->embalase_fee);
-
-        // Check index & show endpoints for prescriptions
-        $indexRes = $this->actingAs($this->user, 'sanctum')
+        $createRes = $this->actingAs($this->user, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
-            ->getJson('/api/v1/pharmacy/prescriptions?search=Budi');
+            ->postJson('/api/v1/pharmacy/prescriptions', [
+                'nama_racikan' => 'Racikan Paracetamol Template',
+                'jenis_racikan' => 'puyer',
+                'aturan_pakai' => '3x1 bungkus',
+                'tuslah_fee' => 3000,
+                'embalase_fee' => 1500,
+                'ingredients' => [
+                    [
+                        'product_uid' => $paracetamol->uid,
+                        'nama_produk' => 'Paracetamol 500mg',
+                        'kuantitas' => 5,
+                        'dosis' => '0.5 tablet',
+                    ],
+                ],
+            ]);
 
-        $indexRes->assertStatus(200)
-            ->assertJsonCount(1, 'data');
+        $createRes->assertStatus(201)
+            ->assertJsonPath('data.nama_racikan', 'Racikan Paracetamol Template');
 
+        $templateUid = $createRes->json('data.uid');
+
+        // Test listing
+        $listRes = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson('/api/v1/pharmacy/prescriptions?search=Template');
+
+        $listRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.nama_racikan', 'Racikan Paracetamol Template');
+
+        // Test show
         $showRes = $this->actingAs($this->user, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
-            ->getJson("/api/v1/pharmacy/prescriptions/{$sale->prescription->uid}");
+            ->getJson("/api/v1/pharmacy/prescriptions/{$templateUid}");
 
         $showRes->assertStatus(200)
-            ->assertJsonPath('data.doctor_name', 'dr. Budi Santoso, Sp.A')
-            ->assertJsonPath('data.sale.uid', $sale->uid);
+            ->assertJsonPath('data.nama_racikan', 'Racikan Paracetamol Template')
+            ->assertJsonCount(1, 'data.ingredients');
+
+        // Test delete
+        $delRes = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->deleteJson("/api/v1/pharmacy/prescriptions/{$templateUid}");
+
+        $delRes->assertStatus(200);
+        $this->assertDatabaseMissing('prescriptions', ['uid' => $templateUid]);
     }
 
-    public function test_pharmacy_checkout_with_compounded_medicine_deducts_ingredients_stock_fefo(): void
+    public function test_pharmacy_checkout_with_prescription_racikan_deducts_ingredients_stock_fefo_and_records_history(): void
     {
         $this->user->givePermissionTo('create_sales');
 
@@ -371,7 +366,7 @@ class PharmacyPresetTest extends TestCase
             'status' => 'active',
         ]);
 
-        // Standalone product for regular checkout item
+        // Regular checkout item
         $vitc = Product::create([
             'nama' => 'Vitamin C 50mg',
             'stok' => 10,
@@ -396,7 +391,7 @@ class PharmacyPresetTest extends TestCase
                     'quantity' => 1,
                 ],
             ],
-            'compounded_items' => [
+            'prescriptions' => [
                 [
                     'nama_racikan' => 'Puyer Flu & Batuk',
                     'jenis_racikan' => 'puyer',
@@ -405,18 +400,19 @@ class PharmacyPresetTest extends TestCase
                     'tuslah_fee' => 3000,
                     'embalase_fee' => 2000,
                     'total_harga' => 12500,
+                    'save_as_template' => true,
                     'ingredients' => [
                         [
                             'product_uid' => $paracetamol->uid,
                             'kuantitas' => 5,
-                            'dosis_per_kemasan' => '0.5 tablet',
+                            'dosis' => '0.5 tablet',
                             'harga_satuan' => 1000,
                             'subtotal' => 5000,
                         ],
                         [
                             'product_uid' => $ctm->uid,
                             'kuantitas' => 5,
-                            'dosis_per_kemasan' => '0.5 tablet',
+                            'dosis' => '0.5 tablet',
                             'harga_satuan' => 500,
                             'subtotal' => 2500,
                         ],
@@ -432,19 +428,19 @@ class PharmacyPresetTest extends TestCase
 
         $this->assertEquals(201, $res->getStatusCode());
 
-        // Assert CompoundedItem and Ingredients created
+        // Assert PrescriptionHistory and Ingredients created
         $sale = Sale::latest()->first();
-        $this->assertCount(1, $sale->compoundedItems);
-        $compoundedItem = $sale->compoundedItems->first();
-        $this->assertEquals('Puyer Flu & Batuk', $compoundedItem->nama_racikan);
-        $this->assertEquals('puyer', $compoundedItem->jenis_racikan);
-        $this->assertEquals(10, $compoundedItem->jumlah_kemasan);
-        $this->assertEquals(3000, (float) $compoundedItem->tuslah_fee);
-        $this->assertEquals(2000, (float) $compoundedItem->embalase_fee);
-        $this->assertEquals(12500, (float) $compoundedItem->total_harga);
-        $this->assertNull($compoundedItem->prescription_uid);
+        $this->assertCount(1, $sale->prescriptionHistories);
+        $history = $sale->prescriptionHistories->first();
+        $this->assertEquals('Puyer Flu & Batuk', $history->nama_racikan);
+        $this->assertEquals('puyer', $history->jenis_racikan);
+        $this->assertEquals(10, $history->jumlah_kemasan);
+        $this->assertEquals(3000, (float) $history->tuslah_fee);
+        $this->assertEquals(2000, (float) $history->embalase_fee);
+        $this->assertEquals(12500, (float) $history->total_harga);
+        $this->assertNotNull($history->prescription_uid);
 
-        $this->assertCount(2, $compoundedItem->ingredients);
+        $this->assertCount(2, $history->ingredients);
 
         // Assert Paracetamol batches & stock depleted
         $batchP1->refresh();
@@ -456,93 +452,20 @@ class PharmacyPresetTest extends TestCase
 
         // Assert CTM batch & stock depleted
         $batchC1->refresh();
+        $batchC1->refresh();
         $this->assertEquals(0, (float) $batchC1->current_stock);
         $this->assertEquals('depleted', $batchC1->status);
         $this->assertEquals(15, (float) $ctm->storeRecord($this->store->uid)->stok);
 
-        // Verify API endpoints for compounded items
-        $indexRes = $this->actingAs($this->user, 'sanctum')
+        // Verify API endpoint for racikan history
+        $historyRes = $this->actingAs($this->user, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
-            ->getJson('/api/v1/pharmacy/compounded-items?search=Puyer');
+            ->getJson('/api/v1/pharmacy/prescriptions/history?search=Puyer');
 
-        $indexRes->assertStatus(200)
+        $historyRes->assertStatus(200)
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.nama_racikan', 'Puyer Flu & Batuk');
-
-        $showRes = $this->actingAs($this->user, 'sanctum')
-            ->withHeader('X-Store-UID', $this->store->uid)
-            ->getJson("/api/v1/pharmacy/compounded-items/{$compoundedItem->uid}");
-
-        $showRes->assertStatus(200)
-            ->assertJsonPath('data.nama_racikan', 'Puyer Flu & Batuk')
-            ->assertJsonCount(2, 'data.ingredients');
-    }
-
-    public function test_pharmacy_checkout_with_compounded_medicine_and_optional_prescription_header(): void
-    {
-        $this->user->givePermissionTo('create_sales');
-
-        $paracetamol = Product::create([
-            'nama' => 'Paracetamol Syrup',
-            'stok' => 10,
-            'harga' => 15000,
-            'harga_jual' => 15000,
-            'status' => 'active',
-            'is_jasa' => false,
-            'is_raw_material' => false,
-        ]);
-        $paracetamol->productStores()->create([
-            'store_uid' => $this->store->uid,
-            'harga_jual' => 15000,
-            'stok' => 10,
-        ]);
-
-        $req = Request::create('/api/v1/transactions', 'POST', [
-            'metode_pembayaran' => 'cash',
-            'nominal_bayar' => 20000,
-            'items' => [
-                [
-                    'product_uid' => $paracetamol->uid,
-                    'quantity' => 1,
-                ],
-            ],
-            'prescription' => [
-                'doctor_name' => 'dr. Hendra',
-                'patient_name' => 'Doni',
-            ],
-            'compounded_items' => [
-                [
-                    'nama_racikan' => 'Racikan Sirup Parasetamol',
-                    'jenis_racikan' => 'sirup',
-                    'jumlah_kemasan' => 1,
-                    'aturan_pakai' => '3x sehari 5ml',
-                    'ingredients' => [
-                        [
-                            'product_uid' => $paracetamol->uid,
-                            'kuantitas' => 1,
-                            'harga_satuan' => 15000,
-                            'subtotal' => 15000,
-                        ],
-                    ],
-                ],
-            ],
-        ]);
-        $req->headers->set('X-Store-UID', $this->store->uid);
-        $req->setUserResolver(fn () => $this->user);
-
-        $saleService = app(SaleService::class);
-        $res = $saleService->checkout($req);
-
-        $this->assertEquals(201, $res->getStatusCode());
-
-        $sale = Sale::latest()->first();
-        $this->assertNotNull($sale->prescription);
-        $this->assertEquals('dr. Hendra', $sale->prescription->doctor_name);
-
-        $this->assertCount(1, $sale->compoundedItems);
-        $compoundedItem = $sale->compoundedItems->first();
-        $this->assertEquals($sale->prescription->uid, $compoundedItem->prescription_uid);
-        $this->assertEquals($sale->prescription->uid, $compoundedItem->prescription->uid);
+            ->assertJsonPath('data.0.nama_racikan', 'Puyer Flu & Batuk')
+            ->assertJsonCount(2, 'data.0.ingredients');
     }
 
     public function test_stock_receiving_automatically_allocates_and_groups_batch_by_expired_date(): void
