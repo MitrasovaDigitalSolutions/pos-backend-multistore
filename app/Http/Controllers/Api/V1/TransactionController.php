@@ -20,7 +20,7 @@ class TransactionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = Sale::query()->with(['items', 'user', 'voidBy']);
+        $query = Sale::query()->with(['items', 'user', 'voidBy', 'prescriptionHistories.ingredients']);
 
         // Kasir can only view their own transactions
         if ($user->hasRole('kasir')) {
@@ -76,7 +76,7 @@ class TransactionController extends Controller
     public function show(Request $request, string $sale_uid): JsonResponse
     {
         $user = $request->user() ?? auth()->user();
-        $query = Sale::with(['items', 'user', 'voidBy', 'member']);
+        $query = Sale::with(['items', 'user', 'voidBy', 'member', 'prescriptionHistories.ingredients']);
 
         if ($user && $user->hasRole('kasir')) {
             $query->where('user_uid', $user->uid);

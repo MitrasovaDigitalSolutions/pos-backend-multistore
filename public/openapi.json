@@ -643,6 +643,13 @@
                             "$ref": "#/components/schemas/SaleItem"
                         }
                     },
+                    "prescription_histories": {
+                        "type": "array",
+                        "description": "Compounded medicine (obat racikan) items attached to this sale in pharmacy preset",
+                        "items": {
+                            "$ref": "#/components/schemas/PrescriptionHistory"
+                        }
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time"
