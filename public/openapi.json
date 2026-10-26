@@ -4558,6 +4558,16 @@
                         ],
                         "example": "multi_store"
                     },
+                    "business_type": {
+                        "type": "string",
+                        "enum": [
+                            "retail",
+                            "confectionery",
+                            "pharmacy"
+                        ],
+                        "example": "pharmacy",
+                        "description": "Global business preset type for this POS instance"
+                    },
                     "instance_name": {
                         "type": [
                             "string",
