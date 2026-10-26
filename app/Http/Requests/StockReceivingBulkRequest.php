@@ -32,6 +32,8 @@ class StockReceivingBulkRequest extends FormRequest
             'items.*.update_harga_jual' => ['nullable', 'boolean'],
             'items.*.harga_jual_baru' => ['nullable', 'integer', 'min:0'],
             'items.*.margin_baru' => ['nullable', 'numeric', 'min:0'],
+            'items.*.batch_number' => ['nullable', 'string'],
+            'items.*.expired_date' => ['nullable', 'date'],
         ];
     }
 }

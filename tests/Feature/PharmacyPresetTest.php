@@ -13,6 +13,7 @@ use App\Models\ProductUnitConversion;
 use App\Models\Sale;
 use App\Models\SaleItemBatch;
 use App\Models\Store;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\LicenseClientService;
 use App\Services\SaleService;
@@ -47,6 +48,7 @@ class PharmacyPresetTest extends TestCase
 
         $this->user = User::factory()->create([
             'username' => 'apoteker_test',
+            'store_uid' => $this->store->uid,
         ]);
         $this->user->stores()->syncWithoutDetaching([$this->store->uid]);
 
@@ -55,6 +57,7 @@ class PharmacyPresetTest extends TestCase
             'license_secret' => 'secret',
             'business_type' => 'pharmacy',
             'status' => 'active',
+            'active_addons' => ['purchasing'],
         ]);
         app(LicenseClientService::class)->clearLicenseCache();
     }
@@ -540,5 +543,113 @@ class PharmacyPresetTest extends TestCase
         $compoundedItem = $sale->compoundedItems->first();
         $this->assertEquals($sale->prescription->uid, $compoundedItem->prescription_uid);
         $this->assertEquals($sale->prescription->uid, $compoundedItem->prescription->uid);
+    }
+
+    public function test_stock_receiving_automatically_allocates_and_groups_batch_by_expired_date(): void
+    {
+        $this->user->assignRole('admin');
+
+        $supplier = Supplier::create([
+            'nama' => 'PT Farmasi Sentosa',
+            'store_uid' => $this->store->uid,
+        ]);
+
+        $product = Product::create([
+            'nama' => 'Amoxicillin 500mg Kapsul',
+            'stok' => 0,
+            'harga_beli' => 5000,
+            'harga_jual' => 8000,
+            'status' => 'active',
+            'is_jasa' => false,
+        ]);
+
+        // 1. Simulate receiving item with expired_date 2027-12-31 and qty 10
+        $res1 = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson('/api/v1/purchase/receiving/bulk', [
+                'supplier_uid' => $supplier->uid,
+                'status_pembayaran' => 'pending',
+                'metode_transaksi' => 'credit',
+                'tanggal_terima' => now()->toDateString(),
+                'items' => [
+                    [
+                        'product_uid' => $product->uid,
+                        'kuantitas' => 10,
+                        'harga_beli' => 5000,
+                        'expired_date' => '2027-12-31',
+                    ],
+                ],
+            ]);
+
+        $res1->assertStatus(201);
+
+        // Assert batch created with current_stock = 10, batch_number generated
+        $batches = ProductBatch::withoutGlobalScopes()
+            ->where('store_uid', $this->store->uid)
+            ->where('product_uid', $product->uid)
+            ->get();
+
+        $this->assertCount(1, $batches);
+        $batch1 = $batches->first();
+        $this->assertEquals(10, (float) $batch1->current_stock);
+        $this->assertNotEmpty($batch1->batch_number);
+        $this->assertStringStartsWith('BTH-20271231-', $batch1->batch_number);
+
+        // 2. Simulate second receiving item for SAME product with SAME expired_date 2027-12-31 and qty 5
+        $res2 = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson('/api/v1/purchase/receiving/bulk', [
+                'supplier_uid' => $supplier->uid,
+                'status_pembayaran' => 'pending',
+                'metode_transaksi' => 'credit',
+                'tanggal_terima' => now()->toDateString(),
+                'items' => [
+                    [
+                        'product_uid' => $product->uid,
+                        'kuantitas' => 5,
+                        'harga_beli' => 5000,
+                        'expired_date' => '2027-12-31',
+                    ],
+                ],
+            ]);
+
+        $res2->assertStatus(201);
+
+        // Assert only 1 batch exists for this product with current_stock = 15
+        $batchesAfterSecond = ProductBatch::withoutGlobalScopes()
+            ->where('store_uid', $this->store->uid)
+            ->where('product_uid', $product->uid)
+            ->get();
+
+        $this->assertCount(1, $batchesAfterSecond);
+        $this->assertEquals(15, (float) $batchesAfterSecond->first()->current_stock);
+
+        // 3. Simulate receiving for SAME product with DIFFERENT expired_date 2028-06-30 and qty 8
+        $res3 = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson('/api/v1/purchase/receiving/bulk', [
+                'supplier_uid' => $supplier->uid,
+                'status_pembayaran' => 'pending',
+                'metode_transaksi' => 'credit',
+                'tanggal_terima' => now()->toDateString(),
+                'items' => [
+                    [
+                        'product_uid' => $product->uid,
+                        'kuantitas' => 8,
+                        'harga_beli' => 5000,
+                        'expired_date' => '2028-06-30',
+                    ],
+                ],
+            ]);
+
+        $res3->assertStatus(201);
+
+        // Assert 2 batches now exist for this product
+        $batchesAfterThird = ProductBatch::withoutGlobalScopes()
+            ->where('store_uid', $this->store->uid)
+            ->where('product_uid', $product->uid)
+            ->get();
+
+        $this->assertCount(2, $batchesAfterThird);
     }
 }

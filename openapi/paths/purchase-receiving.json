@@ -150,6 +150,17 @@
                                             },
                                             "harga_beli": {
                                                 "type": "number"
+                                            },
+                                            "batch_number": {
+                                                "type": "string",
+                                                "nullable": true,
+                                                "example": "BTH-20271231-A1B2"
+                                            },
+                                            "expired_date": {
+                                                "type": "string",
+                                                "format": "date",
+                                                "nullable": true,
+                                                "example": "2027-12-31"
                                             }
                                         },
                                         "required": [
@@ -779,6 +790,17 @@
                                             "margin_baru": {
                                                 "type": "number",
                                                 "example": 20.7
+                                            },
+                                            "batch_number": {
+                                                "type": "string",
+                                                "nullable": true,
+                                                "example": "BTH-20271231-A1B2"
+                                            },
+                                            "expired_date": {
+                                                "type": "string",
+                                                "format": "date",
+                                                "nullable": true,
+                                                "example": "2027-12-31"
                                             }
                                         }
                                     }

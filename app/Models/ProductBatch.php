@@ -62,4 +62,50 @@ class ProductBatch extends Model
     {
         return $query->orderBy('expired_date', 'asc');
     }
+
+    public static function generateBatchNumber(string $productUid, string $expiredDate): string
+    {
+        return 'BTH-' . date('Ymd', strtotime($expiredDate)) . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+    }
+
+    public static function findOrCreateOrIncrement(
+        string $storeUid,
+        string $productUid,
+        string $expiredDate,
+        float $qty,
+        ?float $buyPrice = null,
+        ?string $batchNumber = null
+    ): self {
+        $formattedDate = date('Y-m-d', strtotime($expiredDate));
+
+        $batch = self::withoutGlobalScopes()
+            ->where('store_uid', $storeUid)
+            ->where('product_uid', $productUid)
+            ->whereDate('expired_date', $formattedDate)
+            ->first();
+
+        if ($batch) {
+            $batch->current_stock += $qty;
+            if (in_array($batch->status, ['depleted', 'expired'])) {
+                $isNotExpired = strtotime($formattedDate) >= strtotime(date('Y-m-d'));
+                if ($isNotExpired && $batch->current_stock > 0) {
+                    $batch->status = 'active';
+                }
+            }
+            $batch->save();
+
+            return $batch;
+        }
+
+        return self::create([
+            'store_uid' => $storeUid,
+            'product_uid' => $productUid,
+            'batch_number' => $batchNumber ?: self::generateBatchNumber($productUid, $expiredDate),
+            'expired_date' => $formattedDate,
+            'initial_stock' => $qty,
+            'current_stock' => $qty,
+            'buy_price' => $buyPrice,
+            'status' => 'active',
+        ]);
+    }
 }

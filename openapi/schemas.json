@@ -1420,6 +1420,17 @@
                 "type": "integer",
                 "example": 4000
             },
+            "batch_number": {
+                "type": "string",
+                "nullable": true,
+                "example": "BTH-20271231-A1B2"
+            },
+            "expired_date": {
+                "type": "string",
+                "format": "date",
+                "nullable": true,
+                "example": "2027-12-31"
+            },
             "kuantitas_po": {
                 "type": "integer",
                 "example": 15

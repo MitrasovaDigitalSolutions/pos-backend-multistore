@@ -22,7 +22,7 @@ return new class extends Migration
 
             $table->foreign('store_uid')->references('uid')->on('stores')->onDelete('cascade');
             $table->foreign('product_uid')->references('uid')->on('products')->onDelete('cascade');
-            $table->unique(['store_uid', 'product_uid', 'batch_number']);
+            $table->unique(['store_uid', 'product_uid', 'expired_date']);
         });
 
         Schema::create('product_unit_conversions', function (Blueprint $table) {

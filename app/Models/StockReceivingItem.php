@@ -11,12 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockReceivingItem extends Model
 {
-    use BelongsToStore;
-    use HasUuids;
+    use BelongsToStore, HasFactory, HasUuids;
 
     protected $primaryKey = 'uid';
-    use HasFactory;
-    use BelongsToStore;
 
     protected $fillable = [
         'stock_receiving_uid',
@@ -26,14 +23,20 @@ class StockReceivingItem extends Model
         'update_harga_jual',
         'harga_jual_baru',
         'margin_baru',
+        'batch_number',
+        'expired_date',
     ];
 
-    protected $casts = [
-        'harga_beli' => 'integer',
-        'kuantitas' => 'float',
-        'harga_jual_baru' => 'integer',
-        'margin_baru' => 'float',
-    ];
+    protected function casts(): array
+    {
+        return [
+            'harga_beli' => 'integer',
+            'kuantitas' => 'float',
+            'harga_jual_baru' => 'integer',
+            'margin_baru' => 'float',
+            'expired_date' => 'date',
+        ];
+    }
 
     public function receiving(): BelongsTo
     {

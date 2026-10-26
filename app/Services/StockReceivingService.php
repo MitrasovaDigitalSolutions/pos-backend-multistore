@@ -7,6 +7,7 @@ use App\Http\Requests\StockReceivingRequest;
 use App\Models\ActivityLog;
 use App\Models\CashAccount;
 use App\Models\Product;
+use App\Models\ProductBatch;
 use App\Models\ProductStore;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
@@ -16,6 +17,7 @@ use App\Models\StockReceiving;
 use App\Models\StockReceivingItem;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
+use App\Support\AppProfile;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,6 +70,8 @@ class StockReceivingService
                     'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
                     'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
                     'margin_baru' => $itemData['margin_baru'] ?? null,
+                    'batch_number' => $itemData['batch_number'] ?? null,
+                    'expired_date' => $itemData['expired_date'] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ])->all();
@@ -170,6 +174,24 @@ class StockReceivingService
                     ])->all();
                     $receiving->items()->insert($rows);
                 }
+            } elseif (! empty($validated['items'])) {
+                $now = now();
+                $rows = collect($validated['items'])->map(fn ($itemData) => [
+                    'uid' => (string) Str::uuid(),
+                    'store_uid' => StoreContext::uid(),
+                    'stock_receiving_uid' => $receiving->uid,
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                    'batch_number' => $itemData['batch_number'] ?? null,
+                    'expired_date' => $itemData['expired_date'] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+                $receiving->items()->insert($rows);
             }
 
             return $this->loadPoQuantityDetails($receiving);
@@ -299,6 +321,8 @@ class StockReceivingService
             'items.*.update_harga_jual' => 'nullable|boolean',
             'items.*.harga_jual_baru' => 'nullable|integer|min:0',
             'items.*.margin_baru' => 'nullable|numeric|min:0',
+            'items.*.batch_number' => 'nullable|string',
+            'items.*.expired_date' => 'nullable|date',
         ]);
 
         $updatedReceiving = DB::transaction(function () use ($validated, $receiving) {
@@ -315,6 +339,8 @@ class StockReceivingService
                 'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
                 'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
                 'margin_baru' => $itemData['margin_baru'] ?? null,
+                'batch_number' => $itemData['batch_number'] ?? null,
+                'expired_date' => $itemData['expired_date'] ?? null,
                 'created_at' => $now,
                 'updated_at' => $now,
             ])->all();
@@ -542,7 +568,7 @@ class StockReceivingService
                     ->keyBy('product_uid');
             }
 
-            $storeUid = StoreContext::uid();
+            $storeUid = StoreContext::uid() ?? $receiving->store_uid;
             $stockMovements = [];
             $now = now();
 
@@ -630,6 +656,24 @@ class StockReceivingService
                                 'created_at' => $now,
                                 'updated_at' => $now,
                             ];
+
+                            $expiredDate = $item->expired_date ? ($item->expired_date instanceof \DateTimeInterface ? $item->expired_date->format('Y-m-d') : (string) $item->expired_date) : null;
+
+                            if (AppProfile::isPharmacy() || ! empty($expiredDate)) {
+                                $targetExpiry = $expiredDate ?: now()->addYear()->toDateString();
+                                $batch = ProductBatch::findOrCreateOrIncrement(
+                                    $item->store_uid ?: $storeUid,
+                                    $item->product_uid,
+                                    $targetExpiry,
+                                    (float) ($item->kuantitas_diterima ?? $item->kuantitas),
+                                    $item->harga_beli !== null ? (float) $item->harga_beli : null,
+                                    $item->batch_number ?: null
+                                );
+
+                                $item->batch_number = $batch->batch_number;
+                                $item->expired_date = $batch->expired_date;
+                                $item->save();
+                            }
                         }
                     }
 
