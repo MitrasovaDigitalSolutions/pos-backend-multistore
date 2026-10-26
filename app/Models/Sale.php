@@ -17,6 +17,8 @@ class Sale extends Model
     use BelongsToStore;
     use HasFactory, HasUuids;
 
+    public ?array $compounded_items_payload = null;
+
     protected $primaryKey = 'uid';
 
     protected $appends = ['cash_received', 'tanggal_transaksi'];
@@ -243,6 +245,11 @@ class Sale extends Model
     public function prescription(): HasOne
     {
         return $this->hasOne(Prescription::class, 'sale_uid', 'uid');
+    }
+
+    public function compoundedItems(): HasMany
+    {
+        return $this->hasMany(CompoundedItem::class, 'sale_uid', 'uid');
     }
 }
 

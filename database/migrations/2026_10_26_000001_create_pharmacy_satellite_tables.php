@@ -41,12 +41,12 @@ return new class extends Migration
             $table->uuid('uid')->primary();
             $table->uuid('sale_uid')->nullable()->index();
             $table->string('store_uid', 36)->index();
-            $table->string('doctor_name');
+            $table->string('doctor_name')->nullable();
             $table->string('doctor_sip')->nullable();
-            $table->string('patient_name');
+            $table->string('patient_name')->nullable();
             $table->integer('patient_age')->nullable();
             $table->text('patient_address')->nullable();
-            $table->date('prescription_date');
+            $table->date('prescription_date')->nullable();
             $table->text('notes')->nullable();
             $table->decimal('tuslah_fee', 15, 2)->default(0);
             $table->decimal('embalase_fee', 15, 2)->default(0);
@@ -58,7 +58,7 @@ return new class extends Migration
 
         Schema::create('sale_item_batches', function (Blueprint $table) {
             $table->uuid('uid')->primary();
-            $table->uuid('sale_item_uid')->index();
+            $table->uuid('sale_item_uid')->nullable()->index();
             $table->uuid('product_batch_uid')->index();
             $table->decimal('quantity', 15, 4);
             $table->timestamps();

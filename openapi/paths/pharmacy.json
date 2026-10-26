@@ -318,5 +318,78 @@
         }
       }
     }
+  },
+  "/api/v1/pharmacy/compounded-items": {
+    "get": {
+      "tags": ["Pharmacy"],
+      "summary": "Daftar obat racikan (puyer/kapsul/salep) yang terjual",
+      "operationId": "getPharmacyCompoundedItems",
+      "security": [{ "bearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "search",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "string" }
+        },
+        {
+          "name": "per_page",
+          "in": "query",
+          "required": false,
+          "schema": { "type": "integer", "default": 15 }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Daftar racikan berhasil diambil",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "data": {
+                    "type": "array",
+                    "items": { "$ref": "#/components/schemas/PharmacyCompoundedItem" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/pharmacy/compounded-items/{uid}": {
+    "get": {
+      "tags": ["Pharmacy"],
+      "summary": "Detail obat racikan beserta komposisi bahan dan transaksi",
+      "operationId": "getPharmacyCompoundedItemDetail",
+      "security": [{ "bearerAuth": [] }],
+      "parameters": [
+        {
+          "name": "uid",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string" }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Detail racikan berhasil diambil",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": { "type": "string", "example": "success" },
+                  "data": { "$ref": "#/components/schemas/PharmacyCompoundedItem" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

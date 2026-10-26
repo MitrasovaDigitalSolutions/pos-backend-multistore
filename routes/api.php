@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
 use App\Http\Controllers\Api\V1\Pharmacy\ProductBatchController;
 use App\Http\Controllers\Api\V1\Pharmacy\ProductUnitConversionController;
+use App\Http\Controllers\Api\V1\Pharmacy\CompoundedItemController;
 use App\Http\Controllers\Api\V1\Pharmacy\PrescriptionController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\RequestTransferController;
@@ -742,5 +743,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('units/{conversionUid}', [ProductUnitConversionController::class, 'destroy']);
         Route::get('prescriptions', [PrescriptionController::class, 'index']);
         Route::get('prescriptions/{uid}', [PrescriptionController::class, 'show']);
+        Route::get('compounded-items', [CompoundedItemController::class, 'index']);
+        Route::get('compounded-items/{uid}', [CompoundedItemController::class, 'show']);
     });
 });

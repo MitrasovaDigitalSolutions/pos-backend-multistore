@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\AppLicense;
 use App\Models\CashAccount;
+use App\Models\CompoundedItem;
+use App\Models\CompoundedItemIngredient;
+use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductUnitConversion;
@@ -300,5 +303,242 @@ class PharmacyPresetTest extends TestCase
         $showRes->assertStatus(200)
             ->assertJsonPath('data.doctor_name', 'dr. Budi Santoso, Sp.A')
             ->assertJsonPath('data.sale.uid', $sale->uid);
+    }
+
+    public function test_pharmacy_checkout_with_compounded_medicine_deducts_ingredients_stock_fefo(): void
+    {
+        $this->user->givePermissionTo('create_sales');
+
+        $paracetamol = Product::create([
+            'nama' => 'Paracetamol 500mg',
+            'stok' => 20,
+            'harga' => 1000,
+            'harga_jual' => 1000,
+            'status' => 'active',
+            'is_jasa' => false,
+            'is_raw_material' => false,
+        ]);
+        $paracetamol->productStores()->create([
+            'store_uid' => $this->store->uid,
+            'harga_jual' => 1000,
+            'stok' => 20,
+        ]);
+
+        $batchP1 = ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $paracetamol->uid,
+            'batch_number' => 'PCT-BATCH-1',
+            'expired_date' => '2026-11-01',
+            'initial_stock' => 3,
+            'current_stock' => 3,
+            'status' => 'active',
+        ]);
+        $batchP2 = ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $paracetamol->uid,
+            'batch_number' => 'PCT-BATCH-2',
+            'expired_date' => '2026-12-01',
+            'initial_stock' => 17,
+            'current_stock' => 17,
+            'status' => 'active',
+        ]);
+
+        $ctm = Product::create([
+            'nama' => 'CTM 4mg',
+            'stok' => 20,
+            'harga' => 500,
+            'harga_jual' => 500,
+            'status' => 'active',
+            'is_jasa' => false,
+            'is_raw_material' => false,
+        ]);
+        $ctm->productStores()->create([
+            'store_uid' => $this->store->uid,
+            'harga_jual' => 500,
+            'stok' => 20,
+        ]);
+
+        $batchC1 = ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $ctm->uid,
+            'batch_number' => 'CTM-BATCH-1',
+            'expired_date' => '2026-11-15',
+            'initial_stock' => 5,
+            'current_stock' => 5,
+            'status' => 'active',
+        ]);
+
+        // Standalone product for regular checkout item
+        $vitc = Product::create([
+            'nama' => 'Vitamin C 50mg',
+            'stok' => 10,
+            'harga' => 2000,
+            'harga_jual' => 2000,
+            'status' => 'active',
+            'is_jasa' => false,
+            'is_raw_material' => false,
+        ]);
+        $vitc->productStores()->create([
+            'store_uid' => $this->store->uid,
+            'harga_jual' => 2000,
+            'stok' => 10,
+        ]);
+
+        $req = Request::create('/api/v1/transactions', 'POST', [
+            'metode_pembayaran' => 'cash',
+            'nominal_bayar' => 20000,
+            'items' => [
+                [
+                    'product_uid' => $vitc->uid,
+                    'quantity' => 1,
+                ],
+            ],
+            'compounded_items' => [
+                [
+                    'nama_racikan' => 'Puyer Flu & Batuk',
+                    'jenis_racikan' => 'puyer',
+                    'jumlah_kemasan' => 10,
+                    'aturan_pakai' => '3x1 bungkus sesudah makan',
+                    'tuslah_fee' => 3000,
+                    'embalase_fee' => 2000,
+                    'total_harga' => 12500,
+                    'ingredients' => [
+                        [
+                            'product_uid' => $paracetamol->uid,
+                            'kuantitas' => 5,
+                            'dosis_per_kemasan' => '0.5 tablet',
+                            'harga_satuan' => 1000,
+                            'subtotal' => 5000,
+                        ],
+                        [
+                            'product_uid' => $ctm->uid,
+                            'kuantitas' => 5,
+                            'dosis_per_kemasan' => '0.5 tablet',
+                            'harga_satuan' => 500,
+                            'subtotal' => 2500,
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $req->headers->set('X-Store-UID', $this->store->uid);
+        $req->setUserResolver(fn () => $this->user);
+
+        $saleService = app(SaleService::class);
+        $res = $saleService->checkout($req);
+
+        $this->assertEquals(201, $res->getStatusCode());
+
+        // Assert CompoundedItem and Ingredients created
+        $sale = Sale::latest()->first();
+        $this->assertCount(1, $sale->compoundedItems);
+        $compoundedItem = $sale->compoundedItems->first();
+        $this->assertEquals('Puyer Flu & Batuk', $compoundedItem->nama_racikan);
+        $this->assertEquals('puyer', $compoundedItem->jenis_racikan);
+        $this->assertEquals(10, $compoundedItem->jumlah_kemasan);
+        $this->assertEquals(3000, (float) $compoundedItem->tuslah_fee);
+        $this->assertEquals(2000, (float) $compoundedItem->embalase_fee);
+        $this->assertEquals(12500, (float) $compoundedItem->total_harga);
+        $this->assertNull($compoundedItem->prescription_uid);
+
+        $this->assertCount(2, $compoundedItem->ingredients);
+
+        // Assert Paracetamol batches & stock depleted
+        $batchP1->refresh();
+        $batchP2->refresh();
+        $this->assertEquals(0, (float) $batchP1->current_stock);
+        $this->assertEquals('depleted', $batchP1->status);
+        $this->assertEquals(15, (float) $batchP2->current_stock);
+        $this->assertEquals(15, (float) $paracetamol->storeRecord($this->store->uid)->stok);
+
+        // Assert CTM batch & stock depleted
+        $batchC1->refresh();
+        $this->assertEquals(0, (float) $batchC1->current_stock);
+        $this->assertEquals('depleted', $batchC1->status);
+        $this->assertEquals(15, (float) $ctm->storeRecord($this->store->uid)->stok);
+
+        // Verify API endpoints for compounded items
+        $indexRes = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson('/api/v1/pharmacy/compounded-items?search=Puyer');
+
+        $indexRes->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.nama_racikan', 'Puyer Flu & Batuk');
+
+        $showRes = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson("/api/v1/pharmacy/compounded-items/{$compoundedItem->uid}");
+
+        $showRes->assertStatus(200)
+            ->assertJsonPath('data.nama_racikan', 'Puyer Flu & Batuk')
+            ->assertJsonCount(2, 'data.ingredients');
+    }
+
+    public function test_pharmacy_checkout_with_compounded_medicine_and_optional_prescription_header(): void
+    {
+        $this->user->givePermissionTo('create_sales');
+
+        $paracetamol = Product::create([
+            'nama' => 'Paracetamol Syrup',
+            'stok' => 10,
+            'harga' => 15000,
+            'harga_jual' => 15000,
+            'status' => 'active',
+            'is_jasa' => false,
+            'is_raw_material' => false,
+        ]);
+        $paracetamol->productStores()->create([
+            'store_uid' => $this->store->uid,
+            'harga_jual' => 15000,
+            'stok' => 10,
+        ]);
+
+        $req = Request::create('/api/v1/transactions', 'POST', [
+            'metode_pembayaran' => 'cash',
+            'nominal_bayar' => 20000,
+            'items' => [
+                [
+                    'product_uid' => $paracetamol->uid,
+                    'quantity' => 1,
+                ],
+            ],
+            'prescription' => [
+                'doctor_name' => 'dr. Hendra',
+                'patient_name' => 'Doni',
+            ],
+            'compounded_items' => [
+                [
+                    'nama_racikan' => 'Racikan Sirup Parasetamol',
+                    'jenis_racikan' => 'sirup',
+                    'jumlah_kemasan' => 1,
+                    'aturan_pakai' => '3x sehari 5ml',
+                    'ingredients' => [
+                        [
+                            'product_uid' => $paracetamol->uid,
+                            'kuantitas' => 1,
+                            'harga_satuan' => 15000,
+                            'subtotal' => 15000,
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $req->headers->set('X-Store-UID', $this->store->uid);
+        $req->setUserResolver(fn () => $this->user);
+
+        $saleService = app(SaleService::class);
+        $res = $saleService->checkout($req);
+
+        $this->assertEquals(201, $res->getStatusCode());
+
+        $sale = Sale::latest()->first();
+        $this->assertNotNull($sale->prescription);
+        $this->assertEquals('dr. Hendra', $sale->prescription->doctor_name);
+
+        $this->assertCount(1, $sale->compoundedItems);
+        $compoundedItem = $sale->compoundedItems->first();
+        $this->assertEquals($sale->prescription->uid, $compoundedItem->prescription_uid);
+        $this->assertEquals($sale->prescription->uid, $compoundedItem->prescription->uid);
     }
 }

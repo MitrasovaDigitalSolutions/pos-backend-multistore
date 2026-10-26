@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Prescription extends Model
 {
@@ -48,5 +49,10 @@ class Prescription extends Model
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class, 'store_uid', 'uid');
+    }
+
+    public function compoundedItems(): HasMany
+    {
+        return $this->hasMany(CompoundedItem::class, 'prescription_uid', 'uid');
     }
 }

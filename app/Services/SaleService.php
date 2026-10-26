@@ -134,6 +134,22 @@ class SaleService
             'prescription.notes' => ['nullable', 'string'],
             'prescription.tuslah_fee' => ['nullable', 'numeric', 'min:0'],
             'prescription.embalase_fee' => ['nullable', 'numeric', 'min:0'],
+
+            // Compounded items (Obat Racikan - Pharmacy preset)
+            'compounded_items' => ['nullable', 'array'],
+            'compounded_items.*.nama_racikan' => ['required', 'string'],
+            'compounded_items.*.jenis_racikan' => ['nullable', 'string'],
+            'compounded_items.*.jumlah_kemasan' => ['required', 'integer', 'min:1'],
+            'compounded_items.*.aturan_pakai' => ['nullable', 'string'],
+            'compounded_items.*.tuslah_fee' => ['nullable', 'numeric', 'min:0'],
+            'compounded_items.*.embalase_fee' => ['nullable', 'numeric', 'min:0'],
+            'compounded_items.*.total_harga' => ['nullable', 'numeric', 'min:0'],
+            'compounded_items.*.ingredients' => ['required', 'array', 'min:1'],
+            'compounded_items.*.ingredients.*.product_uid' => ['required', 'string'],
+            'compounded_items.*.ingredients.*.kuantitas' => ['required', 'numeric', 'min:0.0001'],
+            'compounded_items.*.ingredients.*.dosis_per_kemasan' => ['nullable', 'string'],
+            'compounded_items.*.ingredients.*.harga_satuan' => ['nullable', 'numeric', 'min:0'],
+            'compounded_items.*.ingredients.*.subtotal' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $updatedTransaction = DB::transaction(function () use ($validated, $request) {
@@ -171,6 +187,10 @@ class SaleService
             }
 
             $transaction->save();
+
+            if (isset($validated['compounded_items'])) {
+                $transaction->compounded_items_payload = $validated['compounded_items'];
+            }
 
             // Add items
             $debugItems = [];
