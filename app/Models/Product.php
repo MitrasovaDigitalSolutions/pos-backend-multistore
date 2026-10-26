@@ -289,4 +289,14 @@ class Product extends Model
 
         return $this;
     }
+
+    public function batches(): HasMany
+    {
+        return $this->hasMany(ProductBatch::class, 'product_uid', 'uid');
+    }
+
+    public function unitConversions(): HasMany
+    {
+        return $this->hasMany(ProductUnitConversion::class, 'product_uid', 'uid');
+    }
 }

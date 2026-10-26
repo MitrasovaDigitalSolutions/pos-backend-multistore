@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 
@@ -90,6 +91,11 @@ class SaleItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_uid', 'uid');
+    }
+
+    public function saleItemBatches(): HasMany
+    {
+        return $this->hasMany(SaleItemBatch::class, 'sale_item_uid', 'uid');
     }
 }
 

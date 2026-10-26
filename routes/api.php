@@ -33,6 +33,9 @@ use App\Http\Controllers\Api\V1\PurchaseReturnController;
 use App\Http\Controllers\Api\V1\ProductionController;
 use App\Http\Controllers\Api\V1\QzTrayController;
 use App\Http\Controllers\Api\V1\ReceivingPaymentController;
+use App\Http\Controllers\Api\V1\Pharmacy\ProductBatchController;
+use App\Http\Controllers\Api\V1\Pharmacy\ProductUnitConversionController;
+use App\Http\Controllers\Api\V1\Pharmacy\PrescriptionController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\RequestTransferController;
 use App\Http\Controllers\Api\V1\RolePermissionController;
@@ -727,5 +730,17 @@ Route::prefix('v1')->group(function () {
     Route::prefix('qz')->group(function () {
         Route::get('/certificate', [QzTrayController::class, 'certificate']);
         Route::post('/sign', [QzTrayController::class, 'sign']);
+    });
+
+    // Pharmacy Satellite Routes
+    Route::prefix('pharmacy')->middleware(['auth:sanctum', 'store.context'])->group(function () {
+        Route::get('products/{productUid}/batches', [ProductBatchController::class, 'index']);
+        Route::post('products/{productUid}/batches', [ProductBatchController::class, 'store']);
+        Route::put('batches/{batchUid}', [ProductBatchController::class, 'update']);
+        Route::get('products/{productUid}/units', [ProductUnitConversionController::class, 'index']);
+        Route::post('products/{productUid}/units', [ProductUnitConversionController::class, 'store']);
+        Route::delete('units/{conversionUid}', [ProductUnitConversionController::class, 'destroy']);
+        Route::get('prescriptions', [PrescriptionController::class, 'index']);
+        Route::get('prescriptions/{uid}', [PrescriptionController::class, 'show']);
     });
 });

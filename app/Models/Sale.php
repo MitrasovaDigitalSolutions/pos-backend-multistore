@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use App\Models\Concerns\BelongsToStore;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use App\Models\CashDrawerMovement;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -237,6 +238,11 @@ class Sale extends Model
     public function getTanggalTransaksiAttribute(): ?string
     {
         return $this->created_at?->toIso8601String() ?? $this->created_at?->toDateTimeString();
+    }
+
+    public function prescription(): HasOne
+    {
+        return $this->hasOne(Prescription::class, 'sale_uid', 'uid');
     }
 }
 

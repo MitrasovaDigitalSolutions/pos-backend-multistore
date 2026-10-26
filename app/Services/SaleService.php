@@ -24,7 +24,17 @@ class SaleService
     public function __construct(
         protected ?SaleExtension $saleExtension = null
     ) {
-        $this->saleExtension = $saleExtension ?? app(SaleExtension::class);
+        $this->saleExtension = $saleExtension;
+    }
+
+    protected function getSaleExtension(): SaleExtension
+    {
+        return $this->saleExtension ?? app(SaleExtension::class);
+    }
+
+    public function checkout(Request $request): JsonResponse
+    {
+        return $this->createSale($request);
     }
 
     /**
@@ -112,14 +122,29 @@ class SaleService
             'split_details.last_four' => ['nullable', 'string', 'size:4'],
             'split_details.referensi_edc' => ['nullable', 'string', 'max:50'],
             'split_details.reference_number' => ['nullable', 'string', 'max:50'],
+
+            // Prescription details (Pharmacy preset)
+            'prescription' => ['nullable', 'array'],
+            'prescription.doctor_name' => ['nullable', 'string', 'max:255'],
+            'prescription.doctor_sip' => ['nullable', 'string', 'max:255'],
+            'prescription.patient_name' => ['nullable', 'string', 'max:255'],
+            'prescription.patient_age' => ['nullable', 'integer', 'min:0'],
+            'prescription.patient_address' => ['nullable', 'string'],
+            'prescription.prescription_date' => ['nullable', 'date'],
+            'prescription.notes' => ['nullable', 'string'],
+            'prescription.tuslah_fee' => ['nullable', 'numeric', 'min:0'],
+            'prescription.embalase_fee' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $updatedTransaction = DB::transaction(function () use ($validated, $request) {
             $nomorTransaksi = $validated['nomor_transaksi'] ?? $this->generateTransactionNumber();
+            $storeUid = (StoreContext::enabled() && StoreContext::uid())
+                ? StoreContext::uid()
+                : ($request->header('X-Store-UID') ?? $request->user()?->store_uid ?? $request->user()?->stores()->first()?->uid);
 
             $transaction = new Sale([
                 'uid' => $validated['uid'] ?? (string) Str::uuid(),
-                'store_uid' => StoreContext::uid() ?? $request->user()->store_uid,
+                'store_uid' => $storeUid,
                 'user_uid' => $request->user()->uid,
                 'nomor_transaksi' => $nomorTransaksi,
                 'nama_transaksi' => $validated['nama_transaksi'] ?? null,
@@ -577,7 +602,7 @@ class SaleService
             $transaction->update($paymentDetails);
 
             $finalTrx = $transaction->fresh(['items.product', 'user', 'member']);
-            $this->saleExtension->afterSaleCompleted($finalTrx, $validated);
+            $this->getSaleExtension()->afterSaleCompleted($finalTrx, $validated);
 
             ActivityLog::log($logAction, $logMessage, $finalTrx, [
                 'total' => $finalTrx->total,
@@ -687,7 +712,7 @@ class SaleService
 
     private function validateAndDeductStock(Sale $transaction, $user): void
     {
-        $this->saleExtension->deductStock($transaction, $user);
+        $this->getSaleExtension()->deductStock($transaction, $user);
     }
 
     private function recordCashDrawerSale(Sale $transaction, $user, int $cashAmount): ?string

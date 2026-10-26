@@ -4445,5 +4445,52 @@
             "created_at": { "type": "string", "format": "date-time" },
             "updated_at": { "type": "string", "format": "date-time" }
         }
+    },
+    "PharmacyBatch": {
+        "type": "object",
+        "properties": {
+            "uid": { "type": "string", "format": "uuid" },
+            "store_uid": { "type": "string", "format": "uuid" },
+            "product_uid": { "type": "string", "format": "uuid" },
+            "batch_number": { "type": "string", "example": "BTH-2026-001" },
+            "expired_date": { "type": "string", "format": "date", "example": "2027-12-31" },
+            "current_stock": { "type": "number", "example": 80 },
+            "initial_stock": { "type": "number", "example": 100 },
+            "buy_price": { "type": "number", "nullable": true, "example": 12500 },
+            "status": { "type": "string", "enum": ["active", "depleted", "expired"] },
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" }
+        }
+    },
+    "PharmacyUnitConversion": {
+        "type": "object",
+        "properties": {
+            "uid": { "type": "string", "format": "uuid" },
+            "product_uid": { "type": "string", "format": "uuid" },
+            "unit_name": { "type": "string", "example": "Strip" },
+            "multiplier": { "type": "number", "example": 10 },
+            "selling_price": { "type": "number", "nullable": true, "example": 15000 },
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" }
+        }
+    },
+    "PharmacyPrescription": {
+        "type": "object",
+        "properties": {
+            "uid": { "type": "string", "format": "uuid" },
+            "sale_uid": { "type": "string", "format": "uuid", "nullable": true },
+            "store_uid": { "type": "string", "format": "uuid" },
+            "doctor_name": { "type": "string", "example": "dr. Budi Santoso" },
+            "doctor_sip": { "type": "string", "nullable": true, "example": "SIP/503/123/2026" },
+            "patient_name": { "type": "string", "example": "Ahmad Dani" },
+            "patient_age": { "type": "integer", "nullable": true, "example": 32 },
+            "patient_address": { "type": "string", "nullable": true, "example": "Jl. Kaliurang KM 5" },
+            "prescription_date": { "type": "string", "format": "date", "example": "2026-10-26" },
+            "notes": { "type": "string", "nullable": true, "example": "Racikan 3x1 sesudah makan" },
+            "tuslah_fee": { "type": "number", "example": 5000 },
+            "embalase_fee": { "type": "number", "example": 2000 },
+            "created_at": { "type": "string", "format": "date-time" },
+            "updated_at": { "type": "string", "format": "date-time" }
+        }
     }
 }
