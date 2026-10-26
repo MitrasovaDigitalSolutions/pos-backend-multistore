@@ -9,9 +9,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('product_batches', function (Blueprint $table) {
-            $table->string('uid', 36)->primary();
+            $table->uuid('uid')->primary();
             $table->string('store_uid', 36)->index();
-            $table->string('product_uid', 36)->index();
+            $table->uuid('product_uid')->index();
             $table->string('batch_number');
             $table->date('expired_date')->index();
             $table->decimal('current_stock', 15, 4)->default(0);
@@ -26,8 +26,8 @@ return new class extends Migration
         });
 
         Schema::create('product_unit_conversions', function (Blueprint $table) {
-            $table->string('uid', 36)->primary();
-            $table->string('product_uid', 36)->index();
+            $table->uuid('uid')->primary();
+            $table->uuid('product_uid')->index();
             $table->string('unit_name');
             $table->decimal('multiplier', 15, 4)->default(1);
             $table->decimal('selling_price', 15, 2)->nullable();
@@ -38,8 +38,8 @@ return new class extends Migration
         });
 
         Schema::create('prescriptions', function (Blueprint $table) {
-            $table->string('uid', 36)->primary();
-            $table->string('sale_uid', 36)->nullable()->index();
+            $table->uuid('uid')->primary();
+            $table->uuid('sale_uid')->nullable()->index();
             $table->string('store_uid', 36)->index();
             $table->string('doctor_name');
             $table->string('doctor_sip')->nullable();
@@ -57,9 +57,9 @@ return new class extends Migration
         });
 
         Schema::create('sale_item_batches', function (Blueprint $table) {
-            $table->string('uid', 36)->primary();
-            $table->string('sale_item_uid', 36)->index();
-            $table->string('product_batch_uid', 36)->index();
+            $table->uuid('uid')->primary();
+            $table->uuid('sale_item_uid')->index();
+            $table->uuid('product_batch_uid')->index();
             $table->decimal('quantity', 15, 4);
             $table->timestamps();
 
