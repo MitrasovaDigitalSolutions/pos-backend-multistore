@@ -47,10 +47,30 @@ class SaleService
         // Idempotency check for offline sync retries
         // ponytail: bypass BelongsToStore scope — a retry may arrive under a different header store.
         if ($request->filled('uid')) {
-            $existingSale = Sale::withoutGlobalScopes()->with(['items.product', 'user'])->find($request->input('uid'));
+            $existingSale = Sale::withoutGlobalScopes()->with(['items.product', 'user', 'prescriptionHistories.ingredients'])->find($request->input('uid'));
             if ($existingSale) {
                 return $this->responseSuccess($existingSale, 'Transaksi sudah disinkronisasi sebelumnya.', 200);
             }
+        }
+
+        // Support both 'compounded_items' and 'prescriptions' payload formats
+        if ($request->has('compounded_items') && ! $request->has('prescriptions')) {
+            $prescriptions = $request->input('compounded_items');
+            if (is_array($prescriptions)) {
+                foreach ($prescriptions as &$racikan) {
+                    if (isset($racikan['uid']) && ! isset($racikan['prescription_uid'])) {
+                        $racikan['prescription_uid'] = $racikan['uid'];
+                    }
+                    if (isset($racikan['ingredients']) && is_array($racikan['ingredients'])) {
+                        foreach ($racikan['ingredients'] as &$ing) {
+                            if (isset($ing['dosis_per_kemasan']) && ! isset($ing['dosis'])) {
+                                $ing['dosis'] = $ing['dosis_per_kemasan'];
+                            }
+                        }
+                    }
+                }
+            }
+            $request->merge(['prescriptions' => $prescriptions]);
         }
 
         $validated = $request->validate([
@@ -124,7 +144,9 @@ class SaleService
             'split_details.reference_number' => ['nullable', 'string', 'max:50'],
 
             // Prescriptions / Racikan (Pharmacy preset)
+            'compounded_items' => ['nullable', 'array'],
             'prescriptions' => ['nullable', 'array'],
+            'prescriptions.*.uid' => ['nullable', 'string'],
             'prescriptions.*.prescription_uid' => ['nullable', 'string'],
             'prescriptions.*.nama_racikan' => ['required', 'string'],
             'prescriptions.*.jenis_racikan' => ['nullable', 'string'],
@@ -133,13 +155,17 @@ class SaleService
             'prescriptions.*.tuslah_fee' => ['nullable', 'numeric', 'min:0'],
             'prescriptions.*.embalase_fee' => ['nullable', 'numeric', 'min:0'],
             'prescriptions.*.total_harga' => ['nullable', 'numeric', 'min:0'],
+            'prescriptions.*.notes' => ['nullable', 'string'],
             'prescriptions.*.save_as_template' => ['nullable', 'boolean'],
             'prescriptions.*.ingredients' => ['required', 'array', 'min:1'],
             'prescriptions.*.ingredients.*.product_uid' => ['required', 'string'],
+            'prescriptions.*.ingredients.*.nama_produk' => ['nullable', 'string'],
             'prescriptions.*.ingredients.*.kuantitas' => ['required', 'numeric', 'min:0.0001'],
             'prescriptions.*.ingredients.*.dosis' => ['nullable', 'string'],
+            'prescriptions.*.ingredients.*.dosis_per_kemasan' => ['nullable', 'string'],
             'prescriptions.*.ingredients.*.harga_satuan' => ['nullable', 'numeric', 'min:0'],
             'prescriptions.*.ingredients.*.subtotal' => ['nullable', 'numeric', 'min:0'],
+            'prescriptions.*.ingredients.*.stok_tersedia' => ['nullable', 'numeric'],
         ]);
 
         $updatedTransaction = DB::transaction(function () use ($validated, $request) {
@@ -178,8 +204,9 @@ class SaleService
 
             $transaction->save();
 
-            if (isset($validated['prescriptions'])) {
-                $transaction->prescriptions_payload = $validated['prescriptions'];
+            $prescriptionsPayload = $validated['prescriptions'] ?? $validated['compounded_items'] ?? null;
+            if ($prescriptionsPayload) {
+                $transaction->prescriptions_payload = $prescriptionsPayload;
             }
 
             // Add items
@@ -613,6 +640,7 @@ class SaleService
 
             $finalTrx = $transaction->fresh(['items.product', 'user', 'member']);
             $this->getSaleExtension()->afterSaleCompleted($finalTrx, $validated);
+            $finalTrx->load(['prescriptionHistories.ingredients']);
 
             ActivityLog::log($logAction, $logMessage, $finalTrx, [
                 'total' => $finalTrx->total,

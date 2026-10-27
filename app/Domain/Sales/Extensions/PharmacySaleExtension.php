@@ -53,7 +53,9 @@ class PharmacySaleExtension extends RetailSaleExtension
         }
 
         // Prescriptions / Racikan ingredients stock validation
-        $prescriptions = $sale->prescriptions_payload ?? request()->input('prescriptions', []);
+        $prescriptions = $sale->prescriptions_payload 
+            ?? request()->input('prescriptions') 
+            ?? request()->input('compounded_items', []);
         if (is_array($prescriptions) && ! empty($prescriptions)) {
             $requiredIngredients = [];
             foreach ($prescriptions as $racikan) {
@@ -149,7 +151,9 @@ class PharmacySaleExtension extends RetailSaleExtension
         }
 
         // Deduct stock for racikan ingredients
-        $prescriptions = $sale->prescriptions_payload ?? request()->input('prescriptions', []);
+        $prescriptions = $sale->prescriptions_payload 
+            ?? request()->input('prescriptions') 
+            ?? request()->input('compounded_items', []);
         if (is_array($prescriptions) && ! empty($prescriptions)) {
             $firstSaleItemUid = $sale->items->first()?->uid;
 
@@ -238,10 +242,16 @@ class PharmacySaleExtension extends RetailSaleExtension
             ?? (StoreContext::enabled() && StoreContext::uid() ? StoreContext::uid() : null)
             ?? ($sale->user?->store_uid);
 
-        $prescriptions = $payload['prescriptions'] ?? [];
+        $prescriptions = $payload['prescriptions'] 
+            ?? $payload['compounded_items'] 
+            ?? $sale->prescriptions_payload 
+            ?? [];
         if (! empty($prescriptions)) {
             foreach ($prescriptions as $racikan) {
-                $prescriptionUid = $racikan['prescription_uid'] ?? null;
+                $rawPrescriptionUid = $racikan['prescription_uid'] ?? $racikan['uid'] ?? null;
+                $prescriptionUid = ($rawPrescriptionUid && Prescription::where('uid', $rawPrescriptionUid)->exists())
+                    ? $rawPrescriptionUid
+                    : null;
 
                 // If save_as_template is requested or no template exists and save_as_template is true
                 if (! empty($racikan['save_as_template'])) {
@@ -261,7 +271,7 @@ class PharmacySaleExtension extends RetailSaleExtension
                             'product_uid' => $ing['product_uid'],
                             'nama_produk' => $ing['nama_produk'] ?? $prod?->nama ?? 'Unknown',
                             'kuantitas' => (float) $ing['kuantitas'],
-                            'dosis' => $ing['dosis'] ?? null,
+                            'dosis' => $ing['dosis'] ?? $ing['dosis_per_kemasan'] ?? null,
                         ]);
                     }
 

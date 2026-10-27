@@ -51,6 +51,7 @@ class PharmacyPresetTest extends TestCase
             'username' => 'apoteker_test',
             'store_uid' => $this->store->uid,
         ]);
+        $this->user->assignRole('admin');
         $this->user->stores()->syncWithoutDetaching([$this->store->uid]);
 
         AppLicense::create([
@@ -466,6 +467,99 @@ class PharmacyPresetTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.nama_racikan', 'Puyer Flu & Batuk')
             ->assertJsonCount(2, 'data.0.ingredients');
+
+        // Verify transaction detail endpoint includes prescription_histories & compounded_items
+        $trxRes = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson("/api/v1/transactions/{$sale->uid}");
+
+        $trxRes->assertStatus(200)
+            ->assertJsonPath('data.prescription_histories.0.nama_racikan', 'Puyer Flu & Batuk')
+            ->assertJsonPath('data.compounded_items.0.nama_racikan', 'Puyer Flu & Batuk');
+    }
+
+    public function test_pharmacy_checkout_with_compounded_items_alias_payload(): void
+    {
+        $paracetamol = Product::create([
+            'nama' => 'Paracetamol 500mg Strip',
+            'harga_jual' => 1000,
+            'stok' => 20,
+        ]);
+        $paracetamol->productStores()->create([
+            'store_uid' => $this->store->uid,
+            'harga_jual' => 1000,
+            'stok' => 20,
+        ]);
+
+        ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $paracetamol->uid,
+            'batch_number' => 'BTH-PCT-ALIAS',
+            'expired_date' => now()->addYear()->toDateString(),
+            'initial_stock' => 20,
+            'current_stock' => 20,
+            'buy_price' => 500,
+            'status' => 'active',
+        ]);
+
+        $payload = [
+            'metode_pembayaran' => 'cash',
+            'nominal_bayar' => 50000,
+            'items' => [
+                [
+                    'product_uid' => $paracetamol->uid,
+                    'quantity' => 1,
+                ],
+            ],
+            'compounded_items' => [
+                [
+                    'uid' => '83844d64-755a-45f8-8ba1-98c66a7e2423',
+                    'nama_racikan' => 'Batuk Berdahak',
+                    'jenis_racikan' => 'puyer',
+                    'jumlah_kemasan' => 10,
+                    'aturan_pakai' => '3 x 1 Sehari Sebelum Makan',
+                    'tuslah_fee' => 5000,
+                    'embalase_fee' => 2000,
+                    'total_harga' => 202000,
+                    'notes' => null,
+                    'ingredients' => [
+                        [
+                            'product_uid' => $paracetamol->uid,
+                            'nama_produk' => 'Paracetamol 500mg Strip',
+                            'kuantitas' => 5,
+                            'dosis_per_kemasan' => '0.5 tablet',
+                            'harga_satuan' => 1000,
+                            'subtotal' => 5000,
+                            'stok_tersedia' => 20,
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $req = Request::create('/api/v1/transactions', 'POST', $payload);
+        $req->headers->set('X-Store-UID', $this->store->uid);
+        $req->setUserResolver(fn () => $this->user);
+
+        $saleService = app(SaleService::class);
+        $res = $saleService->checkout($req);
+
+        $this->assertEquals(201, $res->getStatusCode());
+
+        $sale = Sale::latest()->first();
+        $this->assertCount(1, $sale->prescriptionHistories);
+        $history = $sale->prescriptionHistories->first();
+        $this->assertEquals('Batuk Berdahak', $history->nama_racikan);
+        $this->assertEquals(10, $history->jumlah_kemasan);
+
+        // Verify GET transaction detail returns both prescription_histories and compounded_items
+        $trxRes = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson("/api/v1/transactions/{$sale->uid}");
+
+        $trxRes->assertStatus(200)
+            ->assertJsonPath('data.prescription_histories.0.nama_racikan', 'Batuk Berdahak')
+            ->assertJsonPath('data.compounded_items.0.nama_racikan', 'Batuk Berdahak');
     }
 
     public function test_stock_receiving_automatically_allocates_and_groups_batch_by_expired_date(): void

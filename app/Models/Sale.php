@@ -21,7 +21,7 @@ class Sale extends Model
 
     protected $primaryKey = 'uid';
 
-    protected $appends = ['cash_received', 'tanggal_transaksi'];
+    protected $appends = ['cash_received', 'tanggal_transaksi', 'compounded_items', 'prescriptions'];
 
     protected $fillable = [
         'uid',
@@ -245,6 +245,20 @@ class Sale extends Model
     public function prescriptionHistories(): HasMany
     {
         return $this->hasMany(PrescriptionHistory::class, 'sale_uid', 'uid');
+    }
+
+    public function getCompoundedItemsAttribute()
+    {
+        return $this->relationLoaded('prescriptionHistories')
+            ? $this->prescriptionHistories
+            : null;
+    }
+
+    public function getPrescriptionsAttribute()
+    {
+        return $this->relationLoaded('prescriptionHistories')
+            ? $this->prescriptionHistories
+            : null;
     }
 }
 
