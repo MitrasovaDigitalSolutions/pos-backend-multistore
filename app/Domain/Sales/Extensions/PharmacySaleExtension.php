@@ -27,7 +27,21 @@ class PharmacySaleExtension extends RetailSaleExtension
      */
     public function validateStock(Sale $sale): void
     {
-        parent::validateStock($sale);
+        $hasItems = $sale->items()->count() > 0;
+        $prescriptions = $sale->prescriptions_payload 
+            ?? request()->input('prescriptions') 
+            ?? request()->input('compounded_items', []);
+        $hasPrescriptions = is_array($prescriptions) && ! empty($prescriptions);
+
+        if (! $hasItems && ! $hasPrescriptions) {
+            throw ValidationException::withMessages([
+                'items' => ['Transaksi tidak memiliki item atau racikan.'],
+            ]);
+        }
+
+        if ($hasItems) {
+            parent::validateStock($sale);
+        }
 
         $storeUid = $sale->store_uid;
 
@@ -230,7 +244,9 @@ class PharmacySaleExtension extends RetailSaleExtension
             }
         }
 
-        parent::deductStock($sale, $cashier);
+        if ($sale->items()->count() > 0) {
+            parent::deductStock($sale, $cashier);
+        }
     }
 
     /**

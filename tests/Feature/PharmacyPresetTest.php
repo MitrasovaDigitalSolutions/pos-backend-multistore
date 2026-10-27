@@ -18,7 +18,10 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\LicenseClientService;
 use App\Services\SaleService;
+use Database\Seeders\ChartOfAccountSeeder;
 use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\TransactionCoaMappingSeeder;
+use App\Models\GeneralLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Tests\TestCase;
@@ -562,6 +565,103 @@ class PharmacyPresetTest extends TestCase
         $trxRes->assertStatus(200)
             ->assertJsonPath('data.prescription_histories.0.nama_racikan', 'Batuk Berdahak')
             ->assertJsonPath('data.compounded_items.0.nama_racikan', 'Batuk Berdahak');
+    }
+
+    public function test_pharmacy_checkout_posts_balanced_general_ledger_with_racikan_cogs(): void
+    {
+        $this->seed(ChartOfAccountSeeder::class);
+        $this->seed(TransactionCoaMappingSeeder::class);
+
+        $paracetamol = Product::create([
+            'nama' => 'Paracetamol 500mg Raw',
+            'harga_beli' => 400,
+            'harga_jual' => 1000,
+            'stok' => 50,
+        ]);
+        $paracetamol->productStores()->create([
+            'store_uid' => $this->store->uid,
+            'harga_beli' => 400,
+            'harga_jual' => 1000,
+            'stok' => 50,
+        ]);
+
+        ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $paracetamol->uid,
+            'batch_number' => 'BTH-PCT-GL',
+            'expired_date' => now()->addYear()->toDateString(),
+            'initial_stock' => 50,
+            'current_stock' => 50,
+            'buy_price' => 400,
+            'status' => 'active',
+        ]);
+
+        $payload = [
+            'metode_pembayaran' => 'cash',
+            'nominal_bayar' => 50000,
+            'prescriptions' => [
+                [
+                    'nama_racikan' => 'Puyer Demam Anak',
+                    'jenis_racikan' => 'puyer',
+                    'jumlah_kemasan' => 10,
+                    'aturan_pakai' => '3x1 sesudah makan',
+                    'tuslah_fee' => 5000,
+                    'embalase_fee' => 2000,
+                    'total_harga' => 17000, // 10000 (bahan) + 7000 (fee)
+                    'ingredients' => [
+                        [
+                            'product_uid' => $paracetamol->uid,
+                            'nama_produk' => 'Paracetamol 500mg Raw',
+                            'kuantitas' => 10, // 10 * 400 = 4000 (HPP), 10 * 1000 = 10000 (Jual)
+                            'harga_satuan' => 1000,
+                            'subtotal' => 10000,
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $req = Request::create('/api/v1/transactions', 'POST', $payload);
+        $req->headers->set('X-Store-UID', $this->store->uid);
+        $req->setUserResolver(fn () => $this->user);
+
+        $saleService = app(SaleService::class);
+        $res = $saleService->checkout($req);
+
+        $this->assertEquals(201, $res->getStatusCode());
+
+        $sale = Sale::latest()->first();
+        $this->assertEquals(17000, $sale->total);
+
+        // Verify GeneralLedger entries
+        $glEntries = GeneralLedger::where('reference_type', 'sale')
+            ->where('reference_uid', $sale->uid)
+            ->get();
+
+        $this->assertNotEmpty($glEntries);
+
+        $totalDebit = (float) $glEntries->sum('debit');
+        $totalCredit = (float) $glEntries->sum('credit');
+
+        // Debit must equal Credit (Neraca Balanced)
+        $this->assertEquals($totalDebit, $totalCredit);
+        $this->assertGreaterThan(0, $totalDebit);
+
+        // Verify Kas received (Debit 17.000)
+        $kasLine = $glEntries->first(fn ($entry) => $entry->debit == 17000);
+        $this->assertNotNull($kasLine);
+
+        // Verify Pendapatan Penjualan (Credit 17.000)
+        $penjualanLine = $glEntries->first(fn ($entry) => $entry->credit == 17000);
+        $this->assertNotNull($penjualanLine);
+
+        // Verify HPP racikan ingredients (Debit 4.000 = 10 qty * 400 harga_beli)
+        $cogsLine = $glEntries->first(fn ($entry) => $entry->debit == 4000);
+        $this->assertNotNull($cogsLine);
+
+        // Verify Persediaan berkurang (Credit 4.000)
+        $inventoryLine = $glEntries->first(fn ($entry) => $entry->credit == 4000);
+        $this->assertNotNull($inventoryLine);
     }
 
     public function test_stock_receiving_automatically_allocates_and_groups_batch_by_expired_date(): void

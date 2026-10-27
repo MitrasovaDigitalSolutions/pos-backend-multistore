@@ -11,6 +11,7 @@ use App\Models\ConsignmentPayment;
 use App\Models\Expense;
 use App\Models\GeneralLedger;
 use App\Models\MemberPayment;
+use App\Models\Product;
 use App\Models\Production;
 use App\Models\PurchaseReturn;
 use App\Models\Sale;
@@ -268,6 +269,23 @@ class LedgerPostingService
             // HPP konsinyasi: Dr 5-1100 / Cr 2-1150 (off-book saat terima, hutang timbul saat laku).
             if ($item->consignment_receiving_item_uid) {
                 $cogsKonsinyasi += $itemCogs;
+            }
+        }
+
+        // COGS for racikan ingredients (Pharmacy preset)
+        $prescriptionHistories = $sale->relationLoaded('prescriptionHistories')
+            ? $sale->prescriptionHistories
+            : $sale->prescriptionHistories()->with('ingredients')->get();
+
+        foreach ($prescriptionHistories as $ph) {
+            foreach ($ph->ingredients as $ing) {
+                $product = $ing->relationLoaded('product') ? $ing->product : Product::with('productStores')->find($ing->product_uid);
+                if ($product) {
+                    $storeRec = $product->storeRecord($sale->store_uid);
+                    $hargaBeli = (float) ($storeRec?->harga_beli ?? $product->harga_beli ?? 0);
+                    $ingCogs = (int) round($hargaBeli * (float) $ing->kuantitas);
+                    $cogs += $ingCogs;
+                }
             }
         }
         if ($cogs > 0) {

@@ -648,6 +648,13 @@ class SaleService
             $finalTrx = $transaction->fresh(['items.product', 'user', 'member']);
             $this->getSaleExtension()->afterSaleCompleted($finalTrx, $validated);
             $finalTrx->load(['prescriptionHistories.ingredients']);
+            if ($finalTrx->prescriptionHistories->isNotEmpty()) {
+                try {
+                    app(LedgerPostingService::class)->post($finalTrx);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
 
             ActivityLog::log($logAction, $logMessage, $finalTrx, [
                 'total' => $finalTrx->total,
