@@ -465,18 +465,18 @@ Route::prefix('v1')->group(function () {
             // Route::put('orders/{id}/items', [PurchaseOrderController::class, 'updateItems']);
         });
 
+        // Supplier Debts under Receivings (Requires debts addon) - must be before {stock_receiving_uid} wildcard
+        Route::middleware(['license.addon:debts', 'permission:view_purchase|manage_purchase'])->group(function () {
+            Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
+            Route::get('receiving/debts/summary', [StockReceivingController::class, 'debtSummary']);
+        });
+
         // 2. Receivings (Penerimaan)
         Route::middleware(['permission:view_purchase|manage_purchase'])->group(function () {
             Route::get('receiving', [StockReceivingController::class, 'index']);
             // Route::get('receivings', [StockReceivingController::class, 'index']);
             Route::get('receiving/{stock_receiving_uid}', [StockReceivingController::class, 'show']);
             // Route::get('receivings/{id}', [StockReceivingController::class, 'show']);
-        });
-
-        // Supplier Debts under Receivings (Requires debts addon)
-        Route::middleware(['license.addon:debts', 'permission:view_purchase|manage_purchase'])->group(function () {
-            Route::get('receiving/debts', [StockReceivingController::class, 'debtIndex']);
-            Route::get('receiving/debts/summary', [StockReceivingController::class, 'debtSummary']);
         });
 
         Route::middleware(['permission:manage_purchase'])->group(function () {
@@ -733,7 +733,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Pharmacy Satellite Routes
-    Route::prefix('pharmacy')->middleware(['auth:sanctum', 'store.context'])->group(function () {
+    Route::prefix('pharmacy')->middleware(['auth:sanctum', 'store.context', 'business.type:pharmacy'])->group(function () {
         Route::get('products/{productUid}/batches', [ProductBatchController::class, 'index']);
         Route::post('products/{productUid}/batches', [ProductBatchController::class, 'store']);
         Route::put('batches/{batchUid}', [ProductBatchController::class, 'update']);
