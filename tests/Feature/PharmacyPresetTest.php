@@ -504,7 +504,7 @@ class PharmacyPresetTest extends TestCase
 
         $payload = [
             'metode_pembayaran' => 'cash',
-            'nominal_bayar' => 50000,
+            'nominal_bayar' => 210000,
             'items' => [
                 [
                     'product_uid' => $paracetamol->uid,
@@ -547,6 +547,8 @@ class PharmacyPresetTest extends TestCase
         $this->assertEquals(201, $res->getStatusCode());
 
         $sale = Sale::latest()->first();
+        $this->assertEquals(203000, $sale->subtotal);
+        $this->assertEquals(203000, $sale->total);
         $this->assertCount(1, $sale->prescriptionHistories);
         $history = $sale->prescriptionHistories->first();
         $this->assertEquals('Batuk Berdahak', $history->nama_racikan);

@@ -83,7 +83,7 @@ class SaleService
             'created_at' => ['nullable', 'date'],
             'diskon' => ['nullable', 'integer', 'min:0'],
             'pajak' => ['nullable', 'integer', 'min:0'],
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['required_without_all:prescriptions,compounded_items', 'nullable', 'array'],
             'items.*.product_uid' => ['required_without:items.*.barcode', 'nullable', 'string', 'exists:products,uid'],
             'items.*.barcode' => ['nullable', 'string'],
             'items.*.quantity' => ['required', 'numeric', 'min:1'],
@@ -209,19 +209,26 @@ class SaleService
                 $transaction->prescriptions_payload = $prescriptionsPayload;
             }
 
+            $itemsList = $validated['items'] ?? [];
+            if (empty($itemsList) && empty($prescriptionsPayload)) {
+                throw ValidationException::withMessages([
+                    'items' => ['Transaksi minimal harus memiliki satu produk atau obat racikan.'],
+                ]);
+            }
+
             // Add items
             $debugItems = [];
 
             // ponytail: prefetch semua produk (by uid / by barcode) sekali, eager load
             // pivot store supaya storeRecord() di dalam loop tidak query per item.
-            $prefetch = Product::with('productStores')->where(function ($q) use ($validated) {
-                $q->whereIn('uid', collect($validated['items'])->pluck('product_uid')->filter()->all());
-                $q->orWhereIn('barcode', collect($validated['items'])->pluck('barcode')->filter()->all());
+            $prefetch = Product::with('productStores')->where(function ($q) use ($itemsList) {
+                $q->whereIn('uid', collect($itemsList)->pluck('product_uid')->filter()->all());
+                $q->orWhereIn('barcode', collect($itemsList)->pluck('barcode')->filter()->all());
             })->get();
             $productsByUid = $prefetch->keyBy('uid');
             $productsByBarcode = $prefetch->where('status', '!=', 'archived')->keyBy('barcode');
 
-            foreach ($validated['items'] as $itemData) {
+            foreach ($itemsList as $itemData) {
                 $product = null;
                 if (! empty($itemData['product_uid'])) {
                     $product = $productsByUid->get($itemData['product_uid']);
@@ -814,15 +821,43 @@ class SaleService
             $diskonGrosir += $item->diskon_item;
         }
 
+        // Add compounded items / prescriptions total to subtotal
+        $prescriptions = $transaction->prescriptions_payload;
+        if (! $prescriptions) {
+            if ($transaction->relationLoaded('prescriptionHistories') || $transaction->prescriptionHistories()->exists()) {
+                $prescriptions = $transaction->prescriptionHistories;
+            }
+        }
+
+        if (! empty($prescriptions)) {
+            foreach ($prescriptions as $racikan) {
+                $racikanTotal = 0;
+                if (is_array($racikan)) {
+                    $racikanTotal = (float) ($racikan['total_harga'] ?? 0);
+                    if ($racikanTotal <= 0 && isset($racikan['ingredients'])) {
+                        $ingSubtotal = collect($racikan['ingredients'])->sum(function ($ing) {
+                            return (float) ($ing['subtotal'] ?? ((float) ($ing['harga_satuan'] ?? 0) * (float) ($ing['kuantitas'] ?? 0)));
+                        });
+                        $tuslah = (float) ($racikan['tuslah_fee'] ?? 0);
+                        $embalase = (float) ($racikan['embalase_fee'] ?? 0);
+                        $racikanTotal = $ingSubtotal + $tuslah + $embalase;
+                    }
+                } elseif ($racikan instanceof PrescriptionHistory) {
+                    $racikanTotal = (float) $racikan->total_harga;
+                }
+                $subtotal += $racikanTotal;
+            }
+        }
+
         $discount = $customDiscount !== null ? $customDiscount : $transaction->diskon;
         $tax = $customTax !== null ? $customTax : $transaction->pajak;
 
         $transaction->update([
-            'subtotal' => $subtotal,
+            'subtotal' => (int) round($subtotal),
             'diskon' => $discount,
             'diskon_grosir' => $diskonGrosir,
             'pajak' => $tax,
-            'total' => max(0, $subtotal - $discount - $diskonGrosir + $tax),
+            'total' => (int) round(max(0, $subtotal - $discount - $diskonGrosir + $tax)),
         ]);
     }
 

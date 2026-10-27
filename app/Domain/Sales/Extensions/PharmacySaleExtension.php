@@ -280,6 +280,16 @@ class PharmacySaleExtension extends RetailSaleExtension
                     }
                 }
 
+                $totalHarga = (float) ($racikan['total_harga'] ?? 0);
+                if ($totalHarga <= 0 && isset($racikan['ingredients'])) {
+                    $ingSubtotal = collect($racikan['ingredients'])->sum(function ($ing) {
+                        return (float) ($ing['subtotal'] ?? ((float) ($ing['harga_satuan'] ?? 0) * (float) ($ing['kuantitas'] ?? 0)));
+                    });
+                    $tuslah = (float) ($racikan['tuslah_fee'] ?? 0);
+                    $embalase = (float) ($racikan['embalase_fee'] ?? 0);
+                    $totalHarga = $ingSubtotal + $tuslah + $embalase;
+                }
+
                 $history = PrescriptionHistory::create([
                     'sale_uid' => $sale->uid,
                     'prescription_uid' => $prescriptionUid,
@@ -289,18 +299,25 @@ class PharmacySaleExtension extends RetailSaleExtension
                     'aturan_pakai' => $racikan['aturan_pakai'] ?? null,
                     'tuslah_fee' => (float) ($racikan['tuslah_fee'] ?? 0),
                     'embalase_fee' => (float) ($racikan['embalase_fee'] ?? 0),
-                    'total_harga' => (float) ($racikan['total_harga'] ?? 0),
+                    'total_harga' => $totalHarga,
                 ]);
 
                 foreach ($racikan['ingredients'] ?? [] as $ing) {
                     $product = Product::find($ing['product_uid']);
+                    $subtotal = (float) ($ing['subtotal'] ?? 0);
+                    $hargaSatuan = (float) ($ing['harga_satuan'] ?? 0);
+                    $qty = (float) ($ing['kuantitas'] ?? 0);
+                    if ($subtotal <= 0 && $hargaSatuan > 0 && $qty > 0) {
+                        $subtotal = $hargaSatuan * $qty;
+                    }
+
                     PrescriptionHistoryIngredient::create([
                         'prescription_history_uid' => $history->uid,
                         'product_uid' => $ing['product_uid'],
                         'nama_produk' => $ing['nama_produk'] ?? $product?->nama ?? 'Unknown',
-                        'kuantitas' => (float) $ing['kuantitas'],
-                        'harga_satuan' => (float) ($ing['harga_satuan'] ?? 0),
-                        'subtotal' => (float) ($ing['subtotal'] ?? 0),
+                        'kuantitas' => $qty,
+                        'harga_satuan' => $hargaSatuan,
+                        'subtotal' => $subtotal,
                     ]);
                 }
             }
