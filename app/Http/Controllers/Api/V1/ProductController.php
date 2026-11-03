@@ -10,6 +10,7 @@ use App\Jobs\FinishProductImport;
 use App\Models\ActivityLog;
 use App\Models\AppSetting;
 use App\Models\Product;
+use App\Models\ProductBatch;
 use App\Models\ProductImportJob;
 use App\Models\ProductPriceLog;
 use App\Models\ProductStore;
@@ -21,6 +22,7 @@ use App\Models\StockOpnameItem;
 use App\Models\StockReceivingItem;
 use App\Models\StockTransferItem;
 use App\Services\BarcodeGenerator;
+use App\Support\AppProfile;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -854,6 +856,39 @@ class ProductController extends Controller
                     $product->min_qty_grosir = $ps->min_qty_grosir;
                 }
             });
+        }
+
+        if (AppProfile::isPharmacy()) {
+            $storeUid = (StoreContext::enabled() && StoreContext::uid())
+                ? StoreContext::uid()
+                : ($request->header('X-Store-UID') ?? $request->user()?->store_uid ?? $request->user()?->stores()->first()?->uid);
+
+            if ($storeUid) {
+                $productUids = $products->pluck('uid')->all();
+                $batchesByProduct = ProductBatch::query()
+                    ->where('store_uid', $storeUid)
+                    ->whereIn('product_uid', $productUids)
+                    ->active()
+                    ->fefo()
+                    ->get()
+                    ->groupBy('product_uid');
+
+                $products->each(function ($product) use ($batchesByProduct) {
+                    $batches = $batchesByProduct->get($product->uid, collect());
+                    $product->batches = $batches->map(function ($batch) {
+                        return [
+                            'id_batch' => $batch->uid,
+                            'batch_uid' => $batch->uid,
+                            'batch_number' => $batch->batch_number,
+                            'qty_batch' => (float) $batch->current_stock,
+                            'current_stock' => (float) $batch->current_stock,
+                            'tanggal_terima' => $batch->created_at ? $batch->created_at->format('Y-m-d') : null,
+                            'tanggal_kedaluarsa' => $batch->expired_date ? $batch->expired_date->format('Y-m-d') : null,
+                            'expired_date' => $batch->expired_date ? $batch->expired_date->format('Y-m-d') : null,
+                        ];
+                    })->values();
+                });
+            }
         }
 
         return $this->responseSuccess($products, 'Produk berhasil ditemukan.');

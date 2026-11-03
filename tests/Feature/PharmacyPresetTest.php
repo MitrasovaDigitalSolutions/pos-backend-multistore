@@ -771,4 +771,71 @@ class PharmacyPresetTest extends TestCase
 
         $this->assertCount(2, $batchesAfterThird);
     }
+
+    public function test_show_by_barcode_includes_active_fefo_batches_in_pharmacy_preset(): void
+    {
+        $product = Product::create([
+            'nama' => 'Amoxicillin 500mg',
+            'barcode' => 'AMX-500-TEST',
+            'harga_jual' => 8000,
+            'stok' => 20,
+            'status' => 'active',
+        ]);
+
+        // Create 2 batches: one expiring 2027-01-22 (qty 5), one expiring 2027-05-10 (qty 10), and one depleted (qty 0)
+        ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $product->uid,
+            'batch_number' => 'BTH-20270510-0002',
+            'expired_date' => '2027-05-10',
+            'initial_stock' => 10,
+            'current_stock' => 10,
+            'status' => 'active',
+        ]);
+
+        ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $product->uid,
+            'batch_number' => 'BTH-20270122-0001',
+            'expired_date' => '2027-01-22',
+            'initial_stock' => 5,
+            'current_stock' => 5,
+            'status' => 'active',
+        ]);
+
+        ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $product->uid,
+            'batch_number' => 'BTH-DEPLETED-0000',
+            'expired_date' => '2026-12-31',
+            'initial_stock' => 5,
+            'current_stock' => 0,
+            'status' => 'depleted',
+        ]);
+
+        $response = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson("/api/v1/products/barcode/{$product->barcode}");
+
+        $response->assertStatus(200);
+        $data = $response->json('data');
+
+        $this->assertNotEmpty($data);
+        $firstItem = $data[0];
+        $this->assertEquals($product->uid, $firstItem['uid']);
+        $this->assertArrayHasKey('batches', $firstItem);
+
+        // Only 2 active batches with current_stock > 0 should be present
+        $this->assertCount(2, $firstItem['batches']);
+
+        // First batch must be 2027-01-22 (FEFO order)
+        $this->assertEquals('2027-01-22', $firstItem['batches'][0]['expired_date']);
+        $this->assertEquals('2027-01-22', $firstItem['batches'][0]['tanggal_kedaluarsa']);
+        $this->assertEquals(5, $firstItem['batches'][0]['qty_batch']);
+        $this->assertNotEmpty($firstItem['batches'][0]['tanggal_terima']);
+
+        // Second batch must be 2027-05-10
+        $this->assertEquals('2027-05-10', $firstItem['batches'][1]['expired_date']);
+        $this->assertEquals(10, $firstItem['batches'][1]['qty_batch']);
+    }
 }
