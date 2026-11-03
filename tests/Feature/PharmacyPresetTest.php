@@ -838,4 +838,41 @@ class PharmacyPresetTest extends TestCase
         $this->assertEquals('2027-05-10', $firstItem['batches'][1]['expired_date']);
         $this->assertEquals(10, $firstItem['batches'][1]['qty_batch']);
     }
+
+    public function test_product_sync_includes_active_fefo_batches_in_pharmacy_preset(): void
+    {
+        $product = Product::create([
+            'nama' => 'Cefixime 100mg',
+            'barcode' => 'CFX-100-TEST',
+            'harga_jual' => 15000,
+            'stok' => 25,
+            'status' => 'active',
+        ]);
+
+        ProductBatch::create([
+            'store_uid' => $this->store->uid,
+            'product_uid' => $product->uid,
+            'batch_number' => 'BTH-20270820-0001',
+            'expired_date' => '2027-08-20',
+            'initial_stock' => 15,
+            'current_stock' => 15,
+            'status' => 'active',
+        ]);
+
+        $response = $this->actingAs($this->user, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->getJson('/api/v1/products/sync');
+
+        $response->assertStatus(200);
+        $items = $response->json('data.items');
+        $this->assertNotEmpty($items);
+
+        $targetProduct = collect($items)->firstWhere('uid', $product->uid);
+        $this->assertNotNull($targetProduct);
+        $this->assertArrayHasKey('batches', $targetProduct);
+        $this->assertCount(1, $targetProduct['batches']);
+        $this->assertEquals('BTH-20270820-0001', $targetProduct['batches'][0]['batch_number']);
+        $this->assertEquals('2027-08-20', $targetProduct['batches'][0]['tanggal_kedaluarsa']);
+        $this->assertEquals(15, $targetProduct['batches'][0]['qty_batch']);
+    }
 }

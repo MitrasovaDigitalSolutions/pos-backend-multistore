@@ -154,6 +154,24 @@ class ProductController extends Controller
         $hasMore = $rows->count() > $limit;
         $items = $hasMore ? $rows->take($limit) : $rows;
 
+        $batchesByProduct = collect();
+        if (AppProfile::isPharmacy()) {
+            $effectiveStoreUid = (StoreContext::enabled() && StoreContext::uid())
+                ? StoreContext::uid()
+                : ($request->header('X-Store-UID') ?? $request->user()?->store_uid ?? $request->user()?->stores()->first()?->uid);
+
+            if ($effectiveStoreUid && $items->isNotEmpty()) {
+                $productUids = $items->pluck('uid')->all();
+                $batchesByProduct = ProductBatch::query()
+                    ->where('store_uid', $effectiveStoreUid)
+                    ->whereIn('product_uid', $productUids)
+                    ->active()
+                    ->fefo()
+                    ->get()
+                    ->groupBy('product_uid');
+            }
+        }
+
         $last = $items->last();
 
         return response()->json([
@@ -183,6 +201,18 @@ class ProductController extends Controller
                         : null,
                     'brand' => $p->brand
                         ? ['uid' => $p->brand->uid, 'nama' => $p->brand->nama]
+                        : null,
+                    'batches' => AppProfile::isPharmacy()
+                        ? $batchesByProduct->get($p->uid, collect())->map(fn ($b) => [
+                            'id_batch' => $b->uid,
+                            'batch_uid' => $b->uid,
+                            'batch_number' => $b->batch_number,
+                            'qty_batch' => (float) $b->current_stock,
+                            'current_stock' => (float) $b->current_stock,
+                            'tanggal_terima' => $b->created_at ? $b->created_at->format('Y-m-d') : null,
+                            'tanggal_kedaluarsa' => $b->expired_date ? $b->expired_date->format('Y-m-d') : null,
+                            'expired_date' => $b->expired_date ? $b->expired_date->format('Y-m-d') : null,
+                        ])->values()->all()
                         : null,
                     'updated_at' => $p->updated_at?->toISOString(),
                 ])->values(),
