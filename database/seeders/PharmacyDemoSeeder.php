@@ -34,11 +34,11 @@ class PharmacyDemoSeeder extends Seeder
         // 2. Supplier PBF
         $supplierKimiaFarma = Supplier::firstOrCreate(
             ['nama' => 'PT Kimia Farma Trading & Distribution'],
-            ['telepon' => '021-3847755', 'alamat' => 'Jl. Budi Utomo No. 1, Jakarta Pusat']
+            ['nomor_telepon' => '021-3847755', 'alamat' => 'Jl. Budi Utomo No. 1, Jakarta Pusat']
         );
         $supplierAnugerah = Supplier::firstOrCreate(
             ['nama' => 'PT Anugerah Pharmindo Lestari (APL)'],
-            ['telepon' => '021-8370900', 'alamat' => 'Jl. Mega Kuningan Barat, Jakarta Selatan']
+            ['nomor_telepon' => '021-8370900', 'alamat' => 'Jl. Mega Kuningan Barat, Jakarta Selatan']
         );
 
         // 3. Products Master (Obat Paten, OTC, dan Bahan Racik)
