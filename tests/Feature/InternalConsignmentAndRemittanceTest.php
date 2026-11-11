@@ -718,4 +718,147 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $this->assertEquals(120000, $itemMarkupFix->harga_beli_cabang); // 120k
         $this->assertEquals(15000, $itemMarkupFix->laba_cabang);
     }
+
+    public function test_remittance_with_selected_items_leaves_unselected_unsettled(): void
+    {
+        $this->actingAs($this->admin);
+
+        $sale = Sale::create([
+            'store_uid' => $this->branchStore->uid,
+            'user_uid' => $this->admin->uid,
+            'nomor_transaksi' => 'TRX-SEL-001',
+            'subtotal' => 250000,
+            'pajak' => 0,
+            'diskon' => 0,
+            'total' => 250000,
+            'payment_method' => 'cash',
+            'cash_amount' => 250000,
+            'status' => 'completed',
+        ]);
+
+        $item1 = SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik Motif A',
+            'harga_satuan' => 100000,
+            'harga_beli' => 60000,
+            'kuantitas' => 1,
+            'subtotal' => 100000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 60000,
+            'fee_komisi_toko' => 40000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        $item2 = SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik Motif B',
+            'harga_satuan' => 150000,
+            'harga_beli' => 90000,
+            'kuantitas' => 1,
+            'subtotal' => 150000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 90000,
+            'fee_komisi_toko' => 60000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        // Branch submits remittance ONLY for item 1
+        $res = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/store-remittances', [
+                'sale_item_uids' => [$item1->uid],
+                'cash_account_source_uid' => $this->branchCashAccount->uid,
+                'cash_account_dest_uid' => $this->centralBankAccount->uid,
+                'nominal_disetor' => 60000,
+                'catatan' => 'Setor Item 1 Saja',
+            ]);
+
+        $res->assertStatus(201);
+        $remittanceUid = $res->json('data.uid');
+        $remittance = StoreRemittance::findOrFail($remittanceUid);
+
+        $this->assertEquals(100000, (float) $remittance->total_omzet);
+        $this->assertEquals(60000, (float) $remittance->total_wajib_setor);
+        $this->assertEquals(60000, (float) $remittance->nominal_disetor);
+        $this->assertEquals(40000, (float) $remittance->total_fee_komisi);
+
+        // Check item 1 became pending_remittance
+        $item1->refresh();
+        $this->assertEquals('pending_remittance', $item1->remittance_status);
+        $this->assertEquals($remittanceUid, $item1->store_remittance_uid);
+
+        // Check item 2 remains unsettled without remittance UID
+        $item2->refresh();
+        $this->assertEquals('unsettled', $item2->remittance_status);
+        $this->assertNull($item2->store_remittance_uid);
+
+        // Query unsettled summary again -> only item 2 remains
+        $unsettledRes = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->getJson('/api/v1/store-remittances/unsettled');
+        $unsettledRes->assertStatus(200);
+        $unsettledRes->assertJsonPath('data.total_wajib_setor', 90000);
+        $unsettledRes->assertJsonPath('data.items_count', 1);
+    }
+
+    public function test_remittance_fails_when_nominal_disetor_does_not_match_selected_items(): void
+    {
+        $this->actingAs($this->admin);
+
+        $sale = Sale::create([
+            'store_uid' => $this->branchStore->uid,
+            'user_uid' => $this->admin->uid,
+            'nomor_transaksi' => 'TRX-SEL-002',
+            'subtotal' => 100000,
+            'pajak' => 0,
+            'diskon' => 0,
+            'total' => 100000,
+            'payment_method' => 'cash',
+            'cash_amount' => 100000,
+            'status' => 'completed',
+        ]);
+
+        $item = SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Batik C',
+            'harga_satuan' => 100000,
+            'harga_beli' => 60000,
+            'kuantitas' => 1,
+            'subtotal' => 100000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 60000,
+            'fee_komisi_toko' => 40000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        // Submit with different nominal_disetor (e.g. 50000 instead of 60000)
+        $res = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/store-remittances', [
+                'sale_item_uids' => [$item->uid],
+                'nominal_disetor' => 50000,
+            ]);
+
+        $res->assertStatus(422);
+        $res->assertJsonValidationErrors(['nominal_disetor']);
+    }
+
+    public function test_remittance_fails_when_selected_items_invalid_or_already_remitted(): void
+    {
+        $this->actingAs($this->admin);
+
+        $fakeUuid = (string) \Illuminate\Support\Str::uuid();
+
+        // Submit with non-existent item UUID
+        $res = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->postJson('/api/v1/store-remittances', [
+                'sale_item_uids' => [$fakeUuid],
+            ]);
+
+        $res->assertStatus(422);
+        $res->assertJsonValidationErrors(['sale_item_uids']);
+    }
 }

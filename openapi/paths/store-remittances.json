@@ -211,7 +211,7 @@
         "post": {
             "tags": ["Store Remittances"],
             "summary": "Buat pengajuan setoran baru dari cabang ke pusat",
-            "description": "Toko cabang mengajukan setoran dari kas toko ke rekening bank pusat dengan mengunci transaksi yang unsettled. Akun kas source dan dest bersifat opsional (default otomatis ke Kas Utama toko cabang dan Kas Utama toko pusat dari pengaturan). Upload bukti transfer bersifat opsional. Memerlukan permission create_remittances.",
+            "description": "Toko cabang mengajukan setoran dari kas toko ke rekening bank pusat dengan mengunci transaksi yang unsettled. Bisa memilih item tertentu melalui sale_item_uids atau seluruh transaksi unsettled jika dikosongkan. Nominal disetor wajib sama persis dengan total wajib setor dari item yang dipilih. Akun kas source dan dest bersifat opsional (default otomatis ke Kas Utama toko cabang dan Kas Utama toko pusat dari pengaturan). Upload bukti transfer bersifat opsional. Memerlukan permission create_remittances.",
             "requestBody": {
                 "required": true,
                 "content": {
@@ -219,6 +219,14 @@
                         "schema": {
                             "type": "object",
                             "properties": {
+                                "sale_item_uids": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "description": "Daftar UUID SaleItem yang dipilih untuk disetor (opsional, jika kosong sistem menyetor semua transaksi unsettled). Nominal disetor harus sama dengan total wajib setor dari item yang dipilih."
+                                },
                                 "cash_account_source_uid": {
                                     "type": "string",
                                     "format": "uuid",

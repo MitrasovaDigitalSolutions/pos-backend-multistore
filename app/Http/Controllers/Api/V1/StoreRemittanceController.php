@@ -101,6 +101,8 @@ class StoreRemittanceController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'sale_item_uids' => ['nullable', 'array', 'min:1'],
+            'sale_item_uids.*' => ['required', 'string', 'uuid'],
             'cash_account_source_uid' => ['nullable', 'string', 'uuid'],
             'cash_account_dest_uid' => ['nullable', 'string', 'uuid'],
             'nominal_disetor' => ['nullable', 'numeric', 'min:1'],

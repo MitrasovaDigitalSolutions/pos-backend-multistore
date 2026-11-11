@@ -197,12 +197,24 @@ class StoreRemittanceService
         }
 
         return DB::transaction(function () use ($validated, $buktiFile, $userUid, $branchStore, $centralStore, $sourceAccount, $destAccount) {
-            $unsettledItems = SaleItem::withoutGlobalScope('store')
+            $selectedItemUids = $validated['sale_item_uids'] ?? null;
+
+            $itemsQuery = SaleItem::withoutGlobalScope('store')
                 ->where('store_uid', $branchStore->uid)
                 ->where('is_konsinyasi_internal', true)
-                ->where('remittance_status', 'unsettled')
-                ->lockForUpdate()
-                ->get();
+                ->where('remittance_status', 'unsettled');
+
+            if (! empty($selectedItemUids)) {
+                $itemsQuery->whereIn('uid', $selectedItemUids);
+            }
+
+            $unsettledItems = $itemsQuery->lockForUpdate()->get();
+
+            if (! empty($selectedItemUids) && $unsettledItems->count() !== count(array_unique($selectedItemUids))) {
+                throw ValidationException::withMessages([
+                    'sale_item_uids' => ['Sebagian atau seluruh item transaksi yang dipilih tidak valid, bukan barang konsinyasi, atau sudah diajukan setoran.'],
+                ]);
+            }
 
             if ($unsettledItems->isEmpty()) {
                 throw ValidationException::withMessages([
@@ -220,9 +232,22 @@ class StoreRemittanceService
             }
 
             $totalFeeKomisi = max(0, $totalOmzet - $totalWajibSetor);
-            $nominalDisetor = isset($validated['nominal_disetor']) && (float) $validated['nominal_disetor'] > 0
-                ? (float) $validated['nominal_disetor']
-                : $totalWajibSetor;
+
+            // Opsi 1: Nominal disetor wajib sama persis dengan total wajib setor dari item yang dipilih
+            if (isset($validated['nominal_disetor']) && (float) $validated['nominal_disetor'] > 0) {
+                if (abs((float) $validated['nominal_disetor'] - $totalWajibSetor) > 0.01) {
+                    throw ValidationException::withMessages([
+                        'nominal_disetor' => [
+                            'Nominal yang disetor (Rp ' . number_format((float) $validated['nominal_disetor'], 0, ',', '.')
+                            . ') harus sama dengan total wajib setor dari item yang dipilih (Rp '
+                            . number_format($totalWajibSetor, 0, ',', '.') . ').',
+                        ],
+                    ]);
+                }
+                $nominalDisetor = (float) $validated['nominal_disetor'];
+            } else {
+                $nominalDisetor = $totalWajibSetor;
+            }
 
             $buktiUrl = null;
             if ($buktiFile && $buktiFile->isValid()) {
