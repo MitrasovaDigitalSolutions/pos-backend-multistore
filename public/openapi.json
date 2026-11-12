@@ -22725,12 +22725,21 @@
                                 "type": "object",
                                 "properties": {
                                     "sale_item_uids": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string",
-                                            "format": "uuid"
-                                        },
-                                        "description": "Daftar UUID SaleItem yang dipilih untuk disetor (opsional, jika kosong sistem menyetor semua transaksi unsettled)."
+                                        "oneOf": [
+                                            {
+                                                "type": "string",
+                                                "description": "String UUID SaleItem yang dipisah koma (contoh: 'uuid1,uuid2') atau JSON encoded array string (contoh: '[\"uuid1\",\"uuid2\"]')."
+                                            },
+                                            {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "description": "Array UUID SaleItem yang dipilih untuk disetor."
+                                            }
+                                        ],
+                                        "description": "Daftar UUID SaleItem yang dipilih untuk disetor (opsional, jika kosong sistem menyetor semua transaksi unsettled). Dapat dikirim sebagai string koma ('uuid1,uuid2') maupun JSON string di FormData."
                                     },
                                     "cash_account_source_uid": {
                                         "type": "string",

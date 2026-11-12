@@ -100,6 +100,20 @@ class StoreRemittanceController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        // Normalisasi sale_item_uids jika dikirim sebagai string (comma-separated atau JSON string)
+        if ($request->has('sale_item_uids') && is_string($request->input('sale_item_uids'))) {
+            $raw = trim($request->input('sale_item_uids'));
+            if ($raw === '') {
+                $request->merge(['sale_item_uids' => null]);
+            } elseif (str_starts_with($raw, '[') && str_ends_with($raw, ']')) {
+                $decoded = json_decode($raw, true);
+                $request->merge(['sale_item_uids' => is_array($decoded) ? $decoded : []]);
+            } else {
+                $items = array_values(array_filter(array_map('trim', explode(',', $raw))));
+                $request->merge(['sale_item_uids' => $items]);
+            }
+        }
+
         $validated = $request->validate([
             'sale_item_uids' => ['nullable', 'array', 'min:1'],
             'sale_item_uids.*' => ['required', 'string', 'uuid'],
