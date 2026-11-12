@@ -803,6 +803,77 @@ class InternalConsignmentAndRemittanceTest extends TestCase
         $unsettledRes->assertJsonPath('data.items_count', 1);
     }
 
+    public function test_remittance_with_selected_items_via_multipart_form_data(): void
+    {
+        $this->actingAs($this->admin);
+
+        $sale = Sale::create([
+            'store_uid' => $this->branchStore->uid,
+            'user_uid' => $this->admin->uid,
+            'nomor_transaksi' => 'TRX-MULTIPART-001',
+            'subtotal' => 200000,
+            'pajak' => 0,
+            'diskon' => 0,
+            'total' => 200000,
+            'payment_method' => 'cash',
+            'cash_amount' => 200000,
+            'status' => 'completed',
+        ]);
+
+        $item1 = SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Item Multipart 1',
+            'harga_satuan' => 100000,
+            'harga_beli' => 60000,
+            'kuantitas' => 1,
+            'subtotal' => 100000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 60000,
+            'fee_komisi_toko' => 40000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        $item2 = SaleItem::create([
+            'sale_uid' => $sale->uid,
+            'store_uid' => $this->branchStore->uid,
+            'product_uid' => $this->product->uid,
+            'nama_produk' => 'Item Multipart 2',
+            'harga_satuan' => 100000,
+            'harga_beli' => 60000,
+            'kuantitas' => 1,
+            'subtotal' => 100000,
+            'is_konsinyasi_internal' => true,
+            'harga_pasok' => 60000,
+            'fee_komisi_toko' => 40000,
+            'remittance_status' => 'unsettled',
+        ]);
+
+        $file = \Illuminate\Http\UploadedFile::fake()->create('bukti.jpg', 100, 'image/jpeg');
+
+        // Testing multipart/form-data with PHP array notation: sale_item_uids[]
+        $res = $this->withHeader('X-Store-UID', $this->branchStore->uid)
+            ->post('/api/v1/store-remittances', [
+                'sale_item_uids' => [$item1->uid],
+                'cash_account_source_uid' => $this->branchCashAccount->uid,
+                'cash_account_dest_uid' => $this->centralBankAccount->uid,
+                'nominal_disetor' => 60000,
+                'bukti_transfer' => $file,
+                'catatan' => 'Setoran via FormData',
+            ]);
+
+        $res->assertStatus(201);
+        $remit = StoreRemittance::findOrFail($res->json('data.uid'));
+        $this->assertEquals(60000, (float) $remit->nominal_disetor);
+        $this->assertNotNull($remit->bukti_transfer_url);
+
+        $item1->refresh();
+        $this->assertEquals('pending_remittance', $item1->remittance_status);
+        $item2->refresh();
+        $this->assertEquals('unsettled', $item2->remittance_status);
+    }
+
     public function test_remittance_fails_when_nominal_disetor_does_not_match_selected_items(): void
     {
         $this->actingAs($this->admin);
