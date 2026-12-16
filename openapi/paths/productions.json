@@ -107,7 +107,26 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Daftar produksi."
+                    "description": "Daftar produksi (sudah memuat materials, outputs dengan reject_kuantitas & nilai_reject, dan additional_costs).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "data": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -116,6 +135,7 @@
                 "Production"
             ],
             "summary": "Buat transaksi produksi baru (draft atau selesai)",
+            "description": "Mendukung mode 'sales_value' (Catat Produksi Aktual tanpa BOM menggunakan Rasio Harga Jual), 'actual_hybrid' (3-tier BOM Hybrid), dan 'flat_average'. Qty bagus menambah stok saat status 'completed'/finalize; qty reject dihitung dalam denominator HPP lalu nilai reject didebit ke COA 5-6500 (Beban Kerugian Reject Produksi).",
             "security": [
                 {
                     "BearerAuth": []
@@ -126,121 +146,36 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "type": "object",
-                            "required": [
-                                "materials",
-                                "outputs"
-                            ],
-                            "properties": {
-                                "tanggal_mulai": {
-                                    "type": "string",
-                                    "format": "date"
-                                },
-                                "tanggal_selesai": {
-                                    "type": "string",
-                                    "format": "date",
-                                    "nullable": true
-                                },
-                                "status": {
-                                    "type": "string",
-                                    "enum": [
-                                        "draft",
-                                        "completed"
-                                    ],
-                                    "default": "draft"
-                                },
-                                "catatan": {
-                                    "type": "string",
-                                    "nullable": true
-                                },
-                                "materials": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "required": [
-                                            "product_uid",
-                                            "kuantitas"
-                                        ],
-                                        "properties": {
-                                            "product_uid": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "kuantitas": {
-                                                "type": "number",
-                                                "example": 20.0
-                                            },
-                                            "harga_satuan": {
-                                                "type": "integer",
-                                                "nullable": true
-                                            }
-                                        }
-                                    }
-                                },
-                                "additional_costs": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "required": [
-                                            "nama_biaya",
-                                            "nominal"
-                                        ],
-                                        "properties": {
-                                            "nama_biaya": {
-                                                "type": "string",
-                                                "example": "Ongkos Jahit Makloon"
-                                            },
-                                            "nominal": {
-                                                "type": "integer",
-                                                "example": 1000000
-                                            }
-                                        }
-                                    }
-                                },
-                                "outputs": {
-                                    "type": "array",
-                                    "items": {
-                                        "type": "object",
-                                        "required": [
-                                            "product_uid",
-                                            "kuantitas"
-                                        ],
-                                        "properties": {
-                                            "product_uid": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "kuantitas": {
-                                                "type": "number",
-                                                "example": 50
-                                            },
-                                            "hpp_satuan": {
-                                                "type": "integer",
-                                                "nullable": true
-                                            },
-                                            "update_harga_jual": {
-                                                "type": "boolean",
-                                                "default": false
-                                            },
-                                            "harga_jual_baru": {
-                                                "type": "integer",
-                                                "nullable": true
-                                            },
-                                            "margin_baru": {
-                                                "type": "number",
-                                                "nullable": true
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            "$ref": "#/components/schemas/ProductionCreate"
                         }
                     }
                 }
             },
             "responses": {
                 "201": {
-                    "description": "Produksi berhasil dibuat."
+                    "description": "Produksi berhasil dibuat.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/Production"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
                 }
             }
         }
@@ -312,7 +247,8 @@
             "tags": [
                 "Production"
             ],
-            "summary": "Simulasi / Live preview alokasi HPP Actual Hybrid sebelum disimpan",
+            "summary": "Simulasi / Live preview alokasi HPP (sales_value, actual_hybrid, flat_average)",
+            "description": "Menghitung rekomendasi HPP/pcs, nilai stok bagus (subtotal_hpp), serta nilai kerugian reject (nilai_reject) sebelum disimpan ke database.",
             "security": [
                 {
                     "BearerAuth": []
@@ -323,29 +259,36 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "type": "object",
-                            "required": [
-                                "materials",
-                                "outputs"
-                            ],
-                            "properties": {
-                                "materials": {
-                                    "type": "array"
-                                },
-                                "additional_costs": {
-                                    "type": "array"
-                                },
-                                "outputs": {
-                                    "type": "array"
-                                }
-                            }
+                            "$ref": "#/components/schemas/ProductionCreate"
                         }
                     }
                 }
             },
             "responses": {
                 "200": {
-                    "description": "Simulasi alokasi HPP berhasil."
+                    "description": "Simulasi alokasi HPP berhasil.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "message": {
+                                        "type": "string"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/ProductionPreviewResponse"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
                 }
             }
         }
@@ -377,7 +320,26 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Detail produksi."
+                    "description": "Detail produksi (memuat materials, outputs, dan additional_costs).",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/Production"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "404": {
+                    "$ref": "#/components/responses/NotFound"
                 }
             }
         },
@@ -386,14 +348,44 @@
                 "Production"
             ],
             "summary": "Update draft produksi",
+            "description": "Memperbarui draft produksi yang masih berstatus 'draft', atau langsung menyelesaikan jika status='completed' atau finalize=true.",
             "security": [
                 {
                     "BearerAuth": []
                 }
             ],
+            "requestBody": {
+                "required": true,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ProductionCreate"
+                        }
+                    }
+                }
+            },
             "responses": {
                 "200": {
-                    "description": "Draft produksi berhasil diperbarui."
+                    "description": "Draft produksi berhasil diperbarui.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/Production"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
                 }
             }
         },
@@ -433,15 +425,52 @@
             "tags": [
                 "Production"
             ],
-            "summary": "Finalisasi draft produksi (mutasi stok & post GL)",
+            "summary": "Finalisasi draft produksi (mutasi stok bagus, reject ke 5-6500 & post GL)",
+            "description": "Memotong stok bahan baku, menambah stok barang jadi HANYA sebesar kuantitas bagus (update harga_beli & harga_beli_avg), serta memposting jurnal GL (Dr 1-1400 bagus, Dr 5-6500 rugi reject jika > 0, Cr 1-1400 bahan, Cr 2-1100 biaya tambahan, selisih pembulatan 4-2400/5-6400).",
             "security": [
                 {
                     "BearerAuth": []
                 }
             ],
+            "requestBody": {
+                "required": false,
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "tanggal_selesai": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "responses": {
                 "200": {
-                    "description": "Produksi berhasil difinalisasi."
+                    "description": "Produksi berhasil difinalisasi.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/Production"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
                 }
             }
         }
@@ -466,6 +495,7 @@
                 "Production"
             ],
             "summary": "Batalkan (void) produksi yang sudah selesai",
+            "description": "Mengembalikan stok bahan baku, menarik kembali stok barang jadi bagus saja, dan menghapus seluruh baris jurnal GL produksi termasuk beban reject (5-6500).",
             "security": [
                 {
                     "BearerAuth": []
@@ -473,7 +503,26 @@
             ],
             "responses": {
                 "200": {
-                    "description": "Produksi berhasil dibatalkan."
+                    "description": "Produksi berhasil dibatalkan.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "success"
+                                    },
+                                    "data": {
+                                        "$ref": "#/components/schemas/Production"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "422": {
+                    "$ref": "#/components/responses/ValidationError"
                 }
             }
         }

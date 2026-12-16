@@ -17,12 +17,16 @@ class ProductionAdditionalCost extends Model
     protected $fillable = [
         'production_uid',
         'nama_biaya',
+        'tipe_hitung',
+        'tarif',
         'nominal',
     ];
 
     protected function casts(): array
     {
         return [
+            'tipe_hitung' => 'string',
+            'tarif' => 'integer',
             'nominal' => 'integer',
         ];
     }

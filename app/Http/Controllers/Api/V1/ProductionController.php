@@ -16,7 +16,7 @@ class ProductionController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Production::with(['materials.product', 'outputs.product', 'user'])
+        $query = Production::with(['materials.product', 'outputs.product', 'additionalCosts', 'user'])
             ->orderByDesc('tanggal_mulai')
             ->orderByDesc('created_at');
 
@@ -54,7 +54,7 @@ class ProductionController extends Controller
 
     public function show(string $production_uid): JsonResponse
     {
-        $production = Production::with(['materials.product', 'outputs.product', 'user'])
+        $production = Production::with(['materials.product', 'outputs.product', 'additionalCosts', 'user'])
             ->where('uid', $production_uid)
             ->first();
 

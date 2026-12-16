@@ -744,18 +744,21 @@ class LedgerPostingService
         return $lines;
     }
 
-    // ponytail: production converts raw-material value + additional costs into finished-goods value.
-    // Finished goods (Debit 1-1400) = Raw materials (Credit 1-1400) + Additional costs/wages (Credit 2-1100).
+    // ponytail: production converts raw-material value + additional costs into finished-goods value (+ optional reject loss).
+    // Finished goods (Debit 1-1400) + Reject loss (Debit 5-6500) = Raw materials (Credit 1-1400) + Additional costs/wages (Credit 2-1100).
     public function postProduction(Production $production): void
     {
-        $production->loadMissing(['outputs', 'additionalCosts']);
+        $outputs = $production->outputs()->get();
+        $production->loadMissing(['additionalCosts']);
 
-        $totalOutputHpp = (int) round((float) $production->outputs->sum('subtotal_hpp'));
-        if ($totalOutputHpp <= 0) {
+        $totalOutputHpp = (int) round((float) $outputs->sum('subtotal_hpp'));
+        $totalRejectLoss = (int) round((float) $outputs->sum('nilai_reject'));
+
+        if ($totalOutputHpp <= 0 && $totalRejectLoss <= 0) {
             $totalOutputHpp = (int) round((float) $production->total_biaya_bahan + (float) $production->total_biaya_tambahan);
         }
 
-        if ($totalOutputHpp <= 0) {
+        if ($totalOutputHpp <= 0 && $totalRejectLoss <= 0) {
             return;
         }
 
@@ -766,8 +769,17 @@ class LedgerPostingService
         $coaInventory = $this->coaUidForSlot('production', 'production_inventory', '1-1400', $production->store_uid);
         $mappingInvUid = $this->mappingUidForSlot('production', 'production_inventory', $production->store_uid);
 
-        // 1. Finished goods received: Debit Persediaan Barang Jadi
-        $this->addLine($lines, $coaInventory, $date, $totalOutputHpp, 0, 'production', $production->uid, $prefix . 'Persediaan barang jadi', $mappingInvUid);
+        // 1. Finished goods received (good qty only): Debit Persediaan Barang Jadi
+        if ($totalOutputHpp > 0) {
+            $this->addLine($lines, $coaInventory, $date, $totalOutputHpp, 0, 'production', $production->uid, $prefix . 'Persediaan barang jadi', $mappingInvUid);
+        }
+
+        // 1b. Reject loss (Keputusan 6.5): Debit Beban Kerugian Reject Produksi
+        if ($totalRejectLoss > 0) {
+            $coaRejectLoss = $this->coaUidForSlot('production', 'production_reject_loss', '5-6500', $production->store_uid);
+            $mappingRejectUid = $this->mappingUidForSlot('production', 'production_reject_loss', $production->store_uid);
+            $this->addLine($lines, $coaRejectLoss, $date, $totalRejectLoss, 0, 'production', $production->uid, $prefix . 'Beban kerugian reject produksi', $mappingRejectUid);
+        }
 
         // 2. Raw materials consumed: Credit Persediaan Bahan Baku
         $totalMaterial = (int) round((float) $production->total_biaya_bahan);

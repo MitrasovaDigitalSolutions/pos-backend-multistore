@@ -566,8 +566,8 @@ class StockReceivingService
                         // Process pricing updates
                         $rec->harga_beli = $item->harga_beli;
 
-                        // Recalculate weighted average cost
-                        $currentStock = (float) $rec->stok;
+                        // Recalculate weighted average cost using stock BEFORE receipt
+                        $currentStock = $stokSebelum;
                         $currentAvg = (int) ($rec->harga_beli_avg ?? 0);
                         $incomingQty = (float) $item->kuantitas;
                         $incomingPrice = (int) $item->harga_beli;

@@ -103,6 +103,7 @@ class ChartOfAccountSeeder extends Seeder
             ['kode' => '5-6200', 'nama' => 'Biaya Diskon / Retur', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
             ['kode' => '5-6300', 'nama' => 'Biaya Lain-lain', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
             ['kode' => '5-6400', 'nama' => 'Beban Selisih Pembulatan Produksi', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
+            ['kode' => '5-6500', 'nama' => 'Beban Kerugian Reject Produksi', 'tipe' => 'expense', 'saldo_normal' => 'debit', 'parent_kode' => '5-6000'],
         ];
 
         // 1. Create/update all accounts

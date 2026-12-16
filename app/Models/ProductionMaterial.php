@@ -20,6 +20,7 @@ class ProductionMaterial extends Model
         'kuantitas',
         'harga_satuan',
         'subtotal',
+        'keterangan',
     ];
 
     protected function casts(): array
@@ -30,6 +31,7 @@ class ProductionMaterial extends Model
             'kuantitas' => 'float',
             'harga_satuan' => 'integer',
             'subtotal' => 'integer',
+            'keterangan' => 'string',
         ];
     }
 

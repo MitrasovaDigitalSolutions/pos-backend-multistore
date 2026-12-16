@@ -357,11 +357,17 @@ class StockTransferService
                             $rec->harga_jual = $hargaJual;
                         }
                     } elseif ($sourceRec) {
+                        $hppMethod = AppSetting::getValue(AppSetting::HPP_ADJUSTMENT_METHOD, 'latest');
                         $totalStok = $stokSebelum + $masukDest;
                         if ($totalStok > 0) {
-                            $hargaTujuanLama = (float) ($rec->harga_beli ?? 0);
+                            $hargaTujuanLama = $hppMethod === 'average'
+                                ? (float) ($rec->harga_beli_avg ?: $rec->harga_beli ?: 0)
+                                : (float) ($rec->harga_beli ?? 0);
+                            $hargaSumber = $hppMethod === 'average'
+                                ? (float) ($sourceRec->harga_beli_avg ?: $sourceRec->harga_beli ?: 0)
+                                : (float) ($sourceRec->harga_beli ?? 0);
                             $rec->harga_beli_avg = (int) round(
-                                (($stokSebelum * $hargaTujuanLama) + ($masukDest * (float) $sourceRec->harga_beli)) / $totalStok
+                                (($stokSebelum * $hargaTujuanLama) + ($masukDest * $hargaSumber)) / $totalStok
                             );
                         }
                     }

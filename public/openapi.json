@@ -1520,8 +1520,8 @@
                         "example": "receive"
                     },
                     "kuantitas": {
-                        "type": "integer",
-                        "example": 10
+                        "type": "number",
+                        "example": 25.4
                     },
                     "stok_sebelum": {
                         "type": "integer",
@@ -1644,8 +1644,8 @@
                         "example": "123e4567-e89b-12d3-a456-426614174000"
                     },
                     "kuantitas": {
-                        "type": "integer",
-                        "example": 10
+                        "type": "number",
+                        "example": 25.4
                     },
                     "harga_beli": {
                         "type": "integer",
@@ -4009,6 +4009,59 @@
                     }
                 }
             },
+            "ProductionAdditionalCost": {
+                "type": "object",
+                "description": "Biaya proses / tambahan free-text per batch (bukan master data biaya). Mendukung mode 'per_unit' (Per Baju) dan 'total' (Total).",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "production_uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "nama_biaya": {
+                        "type": "string",
+                        "maxLength": 150,
+                        "example": "Ongkos Jahit & Sablon",
+                        "description": "Nama biaya bebas (free text per batch)."
+                    },
+                    "tipe_hitung": {
+                        "type": "string",
+                        "enum": [
+                            "total",
+                            "per_unit"
+                        ],
+                        "default": "total",
+                        "example": "per_unit",
+                        "description": "Mode perhitungan baris biaya: 'per_unit' = Per Baju (tarif × total qty kotor batch); 'total' = Total nominal langsung per batch."
+                    },
+                    "tarif": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "nullable": true,
+                        "example": 3000,
+                        "description": "Tarif per baju (Rp/pcs) saat tipe_hitung = 'per_unit'; null saat tipe_hitung = 'total'."
+                    },
+                    "nominal": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "example": 288000,
+                        "description": "Nominal total baris biaya dalam Rupiah. Saat tipe_hitung = 'per_unit', dihitung otomatis = round(tarif × total_qty_kotor)."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
             "ProductionCreate": {
                 "type": "object",
                 "required": [
@@ -4037,12 +4090,24 @@
                         ],
                         "default": "draft"
                     },
+                    "metode_alokasi": {
+                        "type": "string",
+                        "enum": [
+                            "actual_hybrid",
+                            "sales_value",
+                            "flat_average",
+                            "standard"
+                        ],
+                        "default": "actual_hybrid",
+                        "description": "Metode alokasi HPP: 'sales_value' = Rasio Harga Jual tanpa wajib BOM (mode Catat Produksi Aktual), 'actual_hybrid' = 3-tier BOM Hybrid (ketika output memiliki BOM; fallback flat bila tanpa BOM), 'flat_average'/'standard' = rata-rata qty kotor."
+                    },
                     "catatan": {
                         "type": "string",
                         "nullable": true
                     },
                     "materials": {
                         "type": "array",
+                        "minItems": 1,
                         "items": {
                             "type": "object",
                             "required": [
@@ -4056,19 +4121,70 @@
                                 },
                                 "kuantitas": {
                                     "type": "number",
-                                    "minimum": 0
+                                    "exclusiveMinimum": true,
+                                    "minimum": 0,
+                                    "example": 25.4
                                 },
                                 "harga_satuan": {
                                     "type": "integer",
                                     "minimum": 0,
                                     "nullable": true,
-                                    "description": "Kosongkan agar sistem memakai HPP bahan saat itu."
+                                    "description": "Opsional override harga bahan. Kosongkan/null agar memakai harga_beli_avg (fallback harga_beli) bahan baku dari stok."
+                                },
+                                "keterangan": {
+                                    "type": "string",
+                                    "maxLength": 255,
+                                    "nullable": true,
+                                    "example": "Pakai sisa gulungan batch sebelumnya",
+                                    "description": "Keterangan/catatan bebas opsional per baris bahan baku."
+                                }
+                            }
+                        }
+                    },
+                    "additional_costs": {
+                        "type": "array",
+                        "description": "Biaya proses / upah langsung free-text yang dapat ditambah bebas per batch (bukan master data biaya dan bukan preset tetap). Mendukung mode 'per_unit' (Per Baju: wajib isi 'tarif', backend menghitung nominal = round(tarif × total_qty_kotor)) atau 'total' (Total: wajib isi 'nominal' langsung). Dialokasikan merata per qty kotor.",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "nama_biaya"
+                            ],
+                            "properties": {
+                                "nama_biaya": {
+                                    "type": "string",
+                                    "maxLength": 150,
+                                    "example": "Ongkos Jahit"
+                                },
+                                "tipe_hitung": {
+                                    "type": "string",
+                                    "enum": [
+                                        "total",
+                                        "per_unit"
+                                    ],
+                                    "default": "total",
+                                    "example": "per_unit",
+                                    "description": "Pilih 'per_unit' (tarif per baju) atau 'total' (nominal langsung per batch). Default 'total' demi kompatibilitas mundur."
+                                },
+                                "tarif": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "nullable": true,
+                                    "example": 3000,
+                                    "description": "Wajib diisi jika tipe_hitung = 'per_unit'. Tarif per pcs (Rp/baju) dikalikan total qty kotor batch (bagus + reject)."
+                                },
+                                "nominal": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "nullable": true,
+                                    "example": 288000,
+                                    "description": "Wajib diisi jika tipe_hitung = 'total'. Opsional/diabaikan jika tipe_hitung = 'per_unit' karena otomatis dihitung backend."
                                 }
                             }
                         }
                     },
                     "outputs": {
                         "type": "array",
+                        "minItems": 1,
                         "items": {
                             "type": "object",
                             "required": [
@@ -4082,13 +4198,22 @@
                                 },
                                 "kuantitas": {
                                     "type": "number",
-                                    "minimum": 0
+                                    "minimum": 0,
+                                    "example": 100,
+                                    "description": "Kuantitas barang jadi BAGUS yang akan masuk ke stok. Boleh 0 selama kuantitas + reject_kuantitas > 0."
+                                },
+                                "reject_kuantitas": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "default": 0,
+                                    "example": 4,
+                                    "description": "Kuantitas barang REJECT/cacat. Masuk denominator HPP kotor (kuantitas + reject_kuantitas) agar HPP bagus tidak terdistorsi, namun TIDAK menambah stok bagus; nilainya dibukukan ke beban COA 5-6500 saat finalisasi."
                                 },
                                 "hpp_satuan": {
                                     "type": "integer",
                                     "minimum": 0,
                                     "nullable": true,
-                                    "description": "Kosongkan agar sistem menghitung rekomendasi HPP (bobot harga beli lama)."
+                                    "description": "Opsional override HPP/pcs. Kosongkan/null agar backend menghitung rekomendasi HPP sesuai metode_alokasi."
                                 },
                                 "update_harga_jual": {
                                     "type": "boolean",
@@ -4097,7 +4222,8 @@
                                 "harga_jual_baru": {
                                     "type": "integer",
                                     "minimum": 0,
-                                    "nullable": true
+                                    "nullable": true,
+                                    "description": "Bila update_harga_jual=true dan diisi, dipakai juga sebagai basis bobot pada metode sales_value."
                                 },
                                 "margin_baru": {
                                     "type": "number",
@@ -4126,15 +4252,20 @@
                     },
                     "kuantitas": {
                         "type": "number",
-                        "example": 10
+                        "example": 25.4
                     },
                     "harga_satuan": {
                         "type": "integer",
-                        "example": 10000
+                        "example": 116500
                     },
                     "subtotal": {
                         "type": "integer",
-                        "example": 100000
+                        "example": 2959100
+                    },
+                    "keterangan": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Pakai sisa gulungan batch sebelumnya"
                     },
                     "product": {
                         "$ref": "#/components/schemas/Product"
@@ -4158,15 +4289,27 @@
                     },
                     "kuantitas": {
                         "type": "number",
-                        "example": 5
+                        "example": 25,
+                        "description": "Kuantitas barang jadi bagus yang masuk stok."
+                    },
+                    "reject_kuantitas": {
+                        "type": "number",
+                        "example": 1,
+                        "description": "Kuantitas barang reject/cacat (tidak masuk stok barang jadi)."
                     },
                     "hpp_satuan": {
                         "type": "integer",
-                        "example": 24000
+                        "example": 36683
                     },
                     "subtotal_hpp": {
                         "type": "integer",
-                        "example": 120000
+                        "example": 917075,
+                        "description": "Nilai persediaan barang jadi bagus saja (kuantitas x hpp_satuan)."
+                    },
+                    "nilai_reject": {
+                        "type": "integer",
+                        "example": 36683,
+                        "description": "Nilai kerugian reject (reject_kuantitas x hpp_satuan) yang didebit ke beban COA 5-6500."
                     },
                     "update_harga_jual": {
                         "type": "boolean",
@@ -4189,6 +4332,127 @@
                     }
                 }
             },
+            "ProductionPreviewOutput": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "product_nama": {
+                        "type": "string",
+                        "example": "Kaos Maroon 24s - Size M"
+                    },
+                    "satuan": {
+                        "type": "string",
+                        "example": "Pcs"
+                    },
+                    "kuantitas": {
+                        "type": "number",
+                        "example": 25
+                    },
+                    "reject_kuantitas": {
+                        "type": "number",
+                        "example": 1
+                    },
+                    "recommended_hpp_satuan": {
+                        "type": "integer",
+                        "example": 36683
+                    },
+                    "hpp_satuan": {
+                        "type": "integer",
+                        "example": 36683
+                    },
+                    "subtotal_hpp": {
+                        "type": "integer",
+                        "example": 917075
+                    },
+                    "nilai_reject": {
+                        "type": "integer",
+                        "example": 36683
+                    },
+                    "update_harga_jual": {
+                        "type": "boolean"
+                    },
+                    "harga_jual_lama": {
+                        "type": "integer",
+                        "example": 50000
+                    },
+                    "harga_jual_baru": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "margin_baru": {
+                        "type": "number",
+                        "nullable": true
+                    }
+                }
+            },
+            "ProductionPreviewResponse": {
+                "type": "object",
+                "properties": {
+                    "metode_alokasi": {
+                        "type": "string",
+                        "enum": [
+                            "actual_hybrid",
+                            "sales_value",
+                            "flat_average",
+                            "standard"
+                        ],
+                        "example": "sales_value"
+                    },
+                    "total_biaya_bahan": {
+                        "type": "integer",
+                        "example": 3243020
+                    },
+                    "total_biaya_tambahan": {
+                        "type": "integer",
+                        "example": 572000
+                    },
+                    "total_biaya_bersih": {
+                        "type": "integer",
+                        "example": 3815020
+                    },
+                    "total_qty_output": {
+                        "type": "number",
+                        "example": 100
+                    },
+                    "total_qty_reject": {
+                        "type": "number",
+                        "example": 4
+                    },
+                    "total_alokasi_hpp": {
+                        "type": "integer",
+                        "example": 3668300
+                    },
+                    "total_nilai_reject": {
+                        "type": "integer",
+                        "example": 146732
+                    },
+                    "outputs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductionPreviewOutput"
+                        }
+                    },
+                    "materials": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductionMaterial"
+                        }
+                    },
+                    "additional_costs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductionAdditionalCost"
+                        }
+                    }
+                }
+            },
             "Production": {
                 "type": "object",
                 "properties": {
@@ -4202,7 +4466,7 @@
                     },
                     "nomor_produksi": {
                         "type": "string",
-                        "example": "PRD-20260831-AB12"
+                        "example": "PRD-20261216-AB12"
                     },
                     "tanggal": {
                         "type": "string",
@@ -4221,11 +4485,37 @@
                     },
                     "total_biaya_bahan": {
                         "type": "integer",
-                        "example": 120000
+                        "example": 3243020
+                    },
+                    "total_biaya_tambahan": {
+                        "type": "integer",
+                        "example": 572000
+                    },
+                    "total_biaya_bersih": {
+                        "type": "integer",
+                        "example": 3815020
+                    },
+                    "metode_alokasi": {
+                        "type": "string",
+                        "enum": [
+                            "actual_hybrid",
+                            "sales_value",
+                            "flat_average",
+                            "standard"
+                        ],
+                        "example": "sales_value"
                     },
                     "total_qty_output": {
                         "type": "number",
-                        "example": 5
+                        "example": 100
+                    },
+                    "total_qty_reject": {
+                        "type": "number",
+                        "example": 4
+                    },
+                    "total_nilai_reject": {
+                        "type": "integer",
+                        "example": 146732
                     },
                     "catatan": {
                         "type": "string",
@@ -4264,6 +4554,12 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/ProductionMaterial"
+                        }
+                    },
+                    "additional_costs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProductionAdditionalCost"
                         }
                     },
                     "outputs": {
@@ -14260,7 +14556,26 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Daftar produksi."
+                        "description": "Daftar produksi (sudah memuat materials, outputs dengan reject_kuantitas & nilai_reject, dan additional_costs).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Production"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -14269,6 +14584,7 @@
                     "Production"
                 ],
                 "summary": "Buat transaksi produksi baru (draft atau selesai)",
+                "description": "Mendukung mode 'sales_value' (Catat Produksi Aktual tanpa BOM menggunakan Rasio Harga Jual), 'actual_hybrid' (3-tier BOM Hybrid), dan 'flat_average'. Qty bagus menambah stok saat status 'completed'/finalize; qty reject dihitung dalam denominator HPP lalu nilai reject didebit ke COA 5-6500 (Beban Kerugian Reject Produksi).",
                 "security": [
                     {
                         "BearerAuth": []
@@ -14279,121 +14595,36 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "required": [
-                                    "materials",
-                                    "outputs"
-                                ],
-                                "properties": {
-                                    "tanggal_mulai": {
-                                        "type": "string",
-                                        "format": "date"
-                                    },
-                                    "tanggal_selesai": {
-                                        "type": "string",
-                                        "format": "date",
-                                        "nullable": true
-                                    },
-                                    "status": {
-                                        "type": "string",
-                                        "enum": [
-                                            "draft",
-                                            "completed"
-                                        ],
-                                        "default": "draft"
-                                    },
-                                    "catatan": {
-                                        "type": "string",
-                                        "nullable": true
-                                    },
-                                    "materials": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "required": [
-                                                "product_uid",
-                                                "kuantitas"
-                                            ],
-                                            "properties": {
-                                                "product_uid": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "kuantitas": {
-                                                    "type": "number",
-                                                    "example": 20
-                                                },
-                                                "harga_satuan": {
-                                                    "type": "integer",
-                                                    "nullable": true
-                                                }
-                                            }
-                                        }
-                                    },
-                                    "additional_costs": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "required": [
-                                                "nama_biaya",
-                                                "nominal"
-                                            ],
-                                            "properties": {
-                                                "nama_biaya": {
-                                                    "type": "string",
-                                                    "example": "Ongkos Jahit Makloon"
-                                                },
-                                                "nominal": {
-                                                    "type": "integer",
-                                                    "example": 1000000
-                                                }
-                                            }
-                                        }
-                                    },
-                                    "outputs": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "required": [
-                                                "product_uid",
-                                                "kuantitas"
-                                            ],
-                                            "properties": {
-                                                "product_uid": {
-                                                    "type": "string",
-                                                    "format": "uuid"
-                                                },
-                                                "kuantitas": {
-                                                    "type": "number",
-                                                    "example": 50
-                                                },
-                                                "hpp_satuan": {
-                                                    "type": "integer",
-                                                    "nullable": true
-                                                },
-                                                "update_harga_jual": {
-                                                    "type": "boolean",
-                                                    "default": false
-                                                },
-                                                "harga_jual_baru": {
-                                                    "type": "integer",
-                                                    "nullable": true
-                                                },
-                                                "margin_baru": {
-                                                    "type": "number",
-                                                    "nullable": true
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                "$ref": "#/components/schemas/ProductionCreate"
                             }
                         }
                     }
                 },
                 "responses": {
                     "201": {
-                        "description": "Produksi berhasil dibuat."
+                        "description": "Produksi berhasil dibuat.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -14465,7 +14696,8 @@
                 "tags": [
                     "Production"
                 ],
-                "summary": "Simulasi / Live preview alokasi HPP Actual Hybrid sebelum disimpan",
+                "summary": "Simulasi / Live preview alokasi HPP (sales_value, actual_hybrid, flat_average)",
+                "description": "Menghitung rekomendasi HPP/pcs, nilai stok bagus (subtotal_hpp), serta nilai kerugian reject (nilai_reject) sebelum disimpan ke database.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -14476,29 +14708,36 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "type": "object",
-                                "required": [
-                                    "materials",
-                                    "outputs"
-                                ],
-                                "properties": {
-                                    "materials": {
-                                        "type": "array"
-                                    },
-                                    "additional_costs": {
-                                        "type": "array"
-                                    },
-                                    "outputs": {
-                                        "type": "array"
-                                    }
-                                }
+                                "$ref": "#/components/schemas/ProductionCreate"
                             }
                         }
                     }
                 },
                 "responses": {
                     "200": {
-                        "description": "Simulasi alokasi HPP berhasil."
+                        "description": "Simulasi alokasi HPP berhasil.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProductionPreviewResponse"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -14530,7 +14769,26 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Detail produksi."
+                        "description": "Detail produksi (memuat materials, outputs, dan additional_costs).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
                     }
                 }
             },
@@ -14539,14 +14797,44 @@
                     "Production"
                 ],
                 "summary": "Update draft produksi",
+                "description": "Memperbarui draft produksi yang masih berstatus 'draft', atau langsung menyelesaikan jika status='completed' atau finalize=true.",
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductionCreate"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
-                        "description": "Draft produksi berhasil diperbarui."
+                        "description": "Draft produksi berhasil diperbarui.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             },
@@ -14586,15 +14874,52 @@
                 "tags": [
                     "Production"
                 ],
-                "summary": "Finalisasi draft produksi (mutasi stok & post GL)",
+                "summary": "Finalisasi draft produksi (mutasi stok bagus, reject ke 5-6500 & post GL)",
+                "description": "Memotong stok bahan baku, menambah stok barang jadi HANYA sebesar kuantitas bagus (update harga_beli & harga_beli_avg), serta memposting jurnal GL (Dr 1-1400 bagus, Dr 5-6500 rugi reject jika > 0, Cr 1-1400 bahan, Cr 2-1100 biaya tambahan, selisih pembulatan 4-2400/5-6400).",
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "tanggal_selesai": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
-                        "description": "Produksi berhasil difinalisasi."
+                        "description": "Produksi berhasil difinalisasi.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -14619,6 +14944,7 @@
                     "Production"
                 ],
                 "summary": "Batalkan (void) produksi yang sudah selesai",
+                "description": "Mengembalikan stok bahan baku, menarik kembali stok barang jadi bagus saja, dan menghapus seluruh baris jurnal GL produksi termasuk beban reject (5-6500).",
                 "security": [
                     {
                         "BearerAuth": []
@@ -14626,7 +14952,26 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Produksi berhasil dibatalkan."
+                        "description": "Produksi berhasil dibatalkan.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Production"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
                     }
                 }
             }
@@ -21264,7 +21609,7 @@
                     "Settings"
                 ],
                 "summary": "List system settings",
-                "description": "Returns the editable application settings used by the API, including system cash account mappings.",
+                "description": "Returns the editable application settings used by the API, including system cash account mappings and global keys such as hpp_adjustment_method ('latest' vs 'average' for COGS in SaleService and regular stock transfers; Konveksi uses 'average').",
                 "security": [
                     {
                         "BearerAuth": []
@@ -21379,7 +21724,7 @@
                     "Settings"
                 ],
                 "summary": "Update a system setting",
-                "description": "Updates the value of a system setting. Cash account keys must reference an existing cash account UID.",
+                "description": "Updates the value of a system setting. Cash account keys must reference an existing cash account UID. Global keys such as 'hpp_adjustment_method' ('latest' | 'average') are normalized across stores.",
                 "security": [
                     {
                         "BearerAuth": []

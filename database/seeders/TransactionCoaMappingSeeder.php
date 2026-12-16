@@ -45,6 +45,7 @@ class TransactionCoaMappingSeeder extends Seeder
             ['production', 'production_inventory', '1-1400'],
             ['production', 'production_rounding_gain', '4-2400'],
             ['production', 'production_rounding_loss', '5-6400'],
+            ['production', 'production_reject_loss', '5-6500'],
             ['consignment', 'sale_consignment_ap', '2-1150'],
             ['consignment_payment', 'consignment_payment_ap', '2-1150'],
             ['consignment_payment', 'consignment_payment_cash', '1-1100'],

@@ -159,6 +159,8 @@ class SaleService
             $productsByUid = $prefetch->keyBy('uid');
             $productsByBarcode = $prefetch->where('status', '!=', 'archived')->keyBy('barcode');
 
+            $hppMethod = AppSetting::getValue(AppSetting::HPP_ADJUSTMENT_METHOD, 'latest');
+
             foreach ($validated['items'] as $itemData) {
                 $product = null;
                 if (! empty($itemData['product_uid'])) {
@@ -226,13 +228,16 @@ class SaleService
                 $isKonsinyasiInternal = (bool) ($ps?->is_konsinyasi_internal ?? false);
                 $hargaPasok = $isKonsinyasiInternal ? (float) ($ps?->harga_beli ?? 0) : 0;
                 $feeKomisi = $isKonsinyasiInternal ? max(0, $subtotal - ($itemData['quantity'] * $hargaPasok)) : 0;
+                $hppSale = (! $isKonsinyasiInternal && $hppMethod === 'average')
+                    ? (int) ($ps?->harga_beli_avg ?: $ps?->harga_beli ?: $product->harga_beli_avg ?: $product->harga_beli ?: 0)
+                    : (int) ($ps?->harga_beli ?? $product->harga_beli ?? 0);
 
                 $transaction->items()->create([
                     'product_uid' => $product->uid,
                     'nama_produk' => $product->nama,
                     'barcode' => $product->barcode,
                     'harga_satuan' => $hargaSatuan,
-                    'harga_beli' => $ps?->harga_beli ?? $product->harga_beli ?? 0,
+                    'harga_beli' => $hppSale,
                     'kuantitas' => $itemData['quantity'],
                     'subtotal' => $subtotal,
                     'is_taxable' => true,

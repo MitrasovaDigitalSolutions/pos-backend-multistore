@@ -226,7 +226,23 @@ class AppSetting extends Model
 
     public static function getValue(string $key, mixed $default = null): mixed
     {
-        return static::query()->where('key', $key)->value('value') ?? $default;
+        $scoped = static::query()->where('key', $key)->value('value');
+        if ($scoped !== null) {
+            return $scoped;
+        }
+
+        if (in_array($key, self::globalSettingKeys(), true)) {
+            $global = static::withoutGlobalScope('store')
+                ->where('key', $key)
+                ->orderByRaw('store_uid IS NULL DESC')
+                ->value('value');
+
+            if ($global !== null) {
+                return $global;
+            }
+        }
+
+        return $default;
     }
 
     /**

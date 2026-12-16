@@ -28,6 +28,8 @@ class Production extends Model
         'total_biaya_bersih',
         'metode_alokasi',
         'total_qty_output',
+        'total_qty_reject',
+        'total_nilai_reject',
         'catatan',
         'status',
         'voided_at',
@@ -46,6 +48,8 @@ class Production extends Model
             'total_biaya_bersih' => 'integer',
             'metode_alokasi' => 'string',
             'total_qty_output' => 'float',
+            'total_qty_reject' => 'float',
+            'total_nilai_reject' => 'integer',
             'voided_at' => 'datetime',
             'created_by_user' => 'string',
         ];
