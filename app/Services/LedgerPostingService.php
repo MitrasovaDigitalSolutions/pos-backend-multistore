@@ -368,10 +368,23 @@ class LedgerPostingService
         $amount = (float) $expense->amount;
 
         if ($amount > 0) {
-            $this->addLine($lines, $this->coaUidForSlot('expense', 'expense_account', '5-3100'), $date, $amount, 0, 'expense', $expense->uid, $expense->nomor_pengeluaran . ' — Beban operasional', $this->mappingUidForSlot('expense', 'expense_account'));
+            $expense->loadMissing('category');
+            $categoryCoaUid = $expense->category?->chart_of_account_uid;
+
+            if ($categoryCoaUid) {
+                $debitCoa = $categoryCoaUid;
+                $debitMappingUid = null;
+                $debitDesc = $expense->nomor_pengeluaran . ' — ' . ($expense->category?->nama ?: 'Beban operasional');
+            } else {
+                $debitCoa = $this->coaUidForSlot('expense', 'expense_account', '5-3100', $expense->store_uid);
+                $debitMappingUid = $this->mappingUidForSlot('expense', 'expense_account', $expense->store_uid);
+                $debitDesc = $expense->nomor_pengeluaran . ' — Beban operasional';
+            }
+
+            $this->addLine($lines, $debitCoa, $date, $amount, 0, 'expense', $expense->uid, $debitDesc, $debitMappingUid);
             if ($withCash) {
                 $cashSlot = $this->cashSlot('expense', $expense->cash_account_uid);
-                $this->addLine($lines, $this->coaUidForSlot('expense', $cashSlot, $this->cashCoaUid($expense->cash_account_uid)), $date, 0, $amount, 'expense', $expense->uid, $expense->nomor_pengeluaran . ' — Kas', $this->mappingUidForSlot('expense', $cashSlot));
+                $this->addLine($lines, $this->coaUidForSlot('expense', $cashSlot, $this->cashCoaUid($expense->cash_account_uid), $expense->store_uid), $date, 0, $amount, 'expense', $expense->uid, $expense->nomor_pengeluaran . ' — Kas', $this->mappingUidForSlot('expense', $cashSlot, $expense->store_uid));
             }
         }
 
@@ -491,9 +504,15 @@ class LedgerPostingService
             $this->addLine($lines, $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1100'), $date, 0, $debit, 'cash_ledger', $l->uid, $pfx . 'Hutang usaha (void)', $this->mappingUidForSlot('supplier_payment', 'payment_ap'));
         } elseif ($l->kategori === 'expense_void') {
             // ponytail: expense void = cash returned (debit), reverse expense (credit 5-xxxx)
+            $l->loadMissing('expense.category');
             $pfx = $l->expense?->nomor_pengeluaran ? $l->expense->nomor_pengeluaran . ' — ' : '';
-            $coaBeban = $l->coa_uid ?? $this->coaUidForSlot('expense', 'expense_beban', '5-3100');
-            $this->addLine($lines, $coaBeban, $date, 0, $debit, 'cash_ledger', $l->uid, $pfx . 'Beban (void)', $this->mappingUidForSlot('expense', 'expense_beban'));
+            $catCoa = $l->expense?->category?->chart_of_account_uid;
+            if ($catCoa) {
+                $this->addLine($lines, $catCoa, $date, 0, $debit, 'cash_ledger', $l->uid, $pfx . 'Beban (void)', null);
+            } else {
+                $coaBeban = $l->coa_uid ?? $this->coaUidForSlot('expense', 'expense_beban', '5-3100');
+                $this->addLine($lines, $coaBeban, $date, 0, $debit, 'cash_ledger', $l->uid, $pfx . 'Beban (void)', $this->mappingUidForSlot('expense', 'expense_beban'));
+            }
         } elseif ($l->kategori === 'sale_void') {
             // ponytail: sale void = cash refund (credit), reverse revenue (debit 4-1100)
             $pfx = $l->sale?->nomor_transaksi ? $l->sale->nomor_transaksi . ' — ' : '';
@@ -744,18 +763,18 @@ class LedgerPostingService
         return $lines;
     }
 
-    // ponytail: production converts raw-material value + additional costs into finished-goods value (+ optional reject loss).
-    // Finished goods (Debit 1-1400) + Reject loss (Debit 5-6500) = Raw materials (Credit 1-1400) + Additional costs/wages (Credit 2-1100).
+    // ponytail: production converts raw-material value into finished-goods value (+ optional reject loss).
+    // Finished goods (Debit 1-1400) + Reject loss (Debit 5-6500) = Raw materials (Credit 1-1400).
+    // Biaya tambahan/langsung batch dicatat terpisah melalui Expense + CashLedger (tidak masuk HPP maupun 2-1100).
     public function postProduction(Production $production): void
     {
         $outputs = $production->outputs()->get();
-        $production->loadMissing(['additionalCosts']);
 
         $totalOutputHpp = (int) round((float) $outputs->sum('subtotal_hpp'));
         $totalRejectLoss = (int) round((float) $outputs->sum('nilai_reject'));
 
         if ($totalOutputHpp <= 0 && $totalRejectLoss <= 0) {
-            $totalOutputHpp = (int) round((float) $production->total_biaya_bahan + (float) $production->total_biaya_tambahan);
+            $totalOutputHpp = (int) round((float) $production->total_biaya_bahan);
         }
 
         if ($totalOutputHpp <= 0 && $totalRejectLoss <= 0) {
@@ -787,15 +806,7 @@ class LedgerPostingService
             $this->addLine($lines, $coaInventory, $date, 0, $totalMaterial, 'production', $production->uid, $prefix . 'Persediaan bahan baku terpakai', $mappingInvUid);
         }
 
-        // 3. Biaya Tambahan Langsung: Credit Hutang Usaha / Biaya Produksi
-        $totalBiayaTambahan = (int) round((float) $production->total_biaya_tambahan);
-        if ($totalBiayaTambahan > 0) {
-            $coaAp = $this->coaUidForSlot('supplier_payment', 'payment_ap', '2-1100', $production->store_uid);
-            $mappingAp = $this->mappingUidForSlot('supplier_payment', 'payment_ap', $production->store_uid);
-            $this->addLine($lines, $coaAp, $date, 0, $totalBiayaTambahan, 'production', $production->uid, $prefix . 'Hutang biaya produksi / upah', $mappingAp);
-        }
-
-        // 4. Balance check: if there is any minor rounding difference, balance against dedicated rounding CoAs
+        // 3. Balance check: if there is any minor rounding difference, balance against dedicated rounding CoAs
         $totalDebit = array_sum(array_column($lines, 'debit'));
         $totalCredit = array_sum(array_column($lines, 'credit'));
         $diff = $totalDebit - $totalCredit;

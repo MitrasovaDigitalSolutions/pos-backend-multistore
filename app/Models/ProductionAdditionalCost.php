@@ -16,6 +16,8 @@ class ProductionAdditionalCost extends Model
 
     protected $fillable = [
         'production_uid',
+        'expense_category_uid',
+        'expense_uid',
         'nama_biaya',
         'tipe_hitung',
         'tarif',
@@ -25,6 +27,8 @@ class ProductionAdditionalCost extends Model
     protected function casts(): array
     {
         return [
+            'expense_category_uid' => 'string',
+            'expense_uid' => 'string',
             'tipe_hitung' => 'string',
             'tarif' => 'integer',
             'nominal' => 'integer',
@@ -34,5 +38,15 @@ class ProductionAdditionalCost extends Model
     public function production(): BelongsTo
     {
         return $this->belongsTo(Production::class, 'production_uid', 'uid');
+    }
+
+    public function expenseCategory(): BelongsTo
+    {
+        return $this->belongsTo(ExpenseCategory::class, 'expense_category_uid', 'uid');
+    }
+
+    public function expense(): BelongsTo
+    {
+        return $this->belongsTo(Expense::class, 'expense_uid', 'uid');
     }
 }

@@ -425,8 +425,8 @@
             "tags": [
                 "Production"
             ],
-            "summary": "Finalisasi draft produksi (mutasi stok bagus, reject ke 5-6500 & post GL)",
-            "description": "Memotong stok bahan baku, menambah stok barang jadi HANYA sebesar kuantitas bagus (update harga_beli & harga_beli_avg), serta memposting jurnal GL (Dr 1-1400 bagus, Dr 5-6500 rugi reject jika > 0, Cr 1-1400 bahan, Cr 2-1100 biaya tambahan, selisih pembulatan 4-2400/5-6400).",
+            "summary": "Finalisasi draft produksi (mutasi stok bagus, reject ke 5-6500, Expense kas & post GL)",
+            "description": "Memotong stok bahan baku, menambah stok barang jadi HANYA sebesar kuantitas bagus (update harga_beli & harga_beli_avg dari HPP bahan baku), memposting jurnal GL produksi (Dr 1-1400 bagus, Dr 5-6500 rugi reject jika > 0, Cr 1-1400 bahan, selisih pembulatan 4-2400/5-6400), serta otomatis membuat record Expense (memotong saldo CashAccount dan menjurnal COA kategori pengeluaran) bila ada additional_costs > 0.",
             "security": [
                 {
                     "BearerAuth": []
@@ -443,6 +443,12 @@
                                     "type": "string",
                                     "format": "date",
                                     "nullable": true
+                                },
+                                "cash_account_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "nullable": true,
+                                    "description": "Wajib diisi (atau sudah tersimpan pada draft) jika total additional_costs > 0 (bukan tipe register)."
                                 }
                             }
                         }

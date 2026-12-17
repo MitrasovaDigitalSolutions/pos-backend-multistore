@@ -4011,7 +4011,7 @@
             },
             "ProductionAdditionalCost": {
                 "type": "object",
-                "description": "Biaya proses / tambahan free-text per batch (bukan master data biaya). Mendukung mode 'per_unit' (Per Baju) dan 'total' (Total).",
+                "description": "Biaya langsung produksi berbasis Master Kategori Pengeluaran (`expense_categories`). Tidak menambah HPP produk jadi; saat finalisasi otomatis membuat `Expense` (potong Kas & posting GL ke COA pembanding kategori).",
                 "properties": {
                     "uid": {
                         "type": "string",
@@ -4021,11 +4021,23 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "expense_category_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "UID Kategori Pengeluaran dari master `/api/v1/expense-categories` (menentukan COA pembanding di GL)."
+                    },
+                    "expense_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "UID record Expense yang dibuat otomatis saat finalisasi (null jika masih draft atau nominal 0)."
+                    },
                     "nama_biaya": {
                         "type": "string",
                         "maxLength": 150,
                         "example": "Ongkos Jahit & Sablon",
-                        "description": "Nama biaya bebas (free text per batch)."
+                        "description": "Nama/keterangan biaya (opsional di input; otomatis memakai nama Kategori Pengeluaran bila kosong)."
                     },
                     "tipe_hitung": {
                         "type": "string",
@@ -4049,6 +4061,12 @@
                         "minimum": 0,
                         "example": 288000,
                         "description": "Nominal total baris biaya dalam Rupiah. Saat tipe_hitung = 'per_unit', dihitung otomatis = round(tarif × total_qty_kotor)."
+                    },
+                    "expense_category": {
+                        "$ref": "#/components/schemas/ExpenseCategory"
+                    },
+                    "expense": {
+                        "$ref": "#/components/schemas/Expense"
                     },
                     "created_at": {
                         "type": "string",
@@ -4082,6 +4100,12 @@
                         "format": "date",
                         "nullable": true
                     },
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "UID Akun Kas/Bank sumber pembayaran biaya tambahan produksi (bukan tipe 'register'). Wajib diisi saat status='completed'/finalize jika total additional_costs > 0."
+                    },
                     "status": {
                         "type": "string",
                         "enum": [
@@ -4098,8 +4122,8 @@
                             "flat_average",
                             "standard"
                         ],
-                        "default": "actual_hybrid",
-                        "description": "Metode alokasi HPP: 'sales_value' = Rasio Harga Jual tanpa wajib BOM (mode Catat Produksi Aktual), 'actual_hybrid' = 3-tier BOM Hybrid (ketika output memiliki BOM; fallback flat bila tanpa BOM), 'flat_average'/'standard' = rata-rata qty kotor."
+                        "default": "sales_value",
+                        "description": "Metode alokasi HPP bahan baku: 'sales_value' = Rasio Harga Jual tanpa wajib BOM (default), 'actual_hybrid' = 3-tier BOM Hybrid, 'flat_average'/'standard' = rata-rata qty kotor. Biaya tambahan tidak masuk HPP pada seluruh mode."
                     },
                     "catatan": {
                         "type": "string",
@@ -4143,17 +4167,24 @@
                     },
                     "additional_costs": {
                         "type": "array",
-                        "description": "Biaya proses / upah langsung free-text yang dapat ditambah bebas per batch (bukan master data biaya dan bukan preset tetap). Mendukung mode 'per_unit' (Per Baju: wajib isi 'tarif', backend menghitung nominal = round(tarif × total_qty_kotor)) atau 'total' (Total: wajib isi 'nominal' langsung). Dialokasikan merata per qty kotor.",
+                        "description": "Pengeluaran langsung spesifik batch (tidak masuk HPP; wajib izin `manage_expenses` atau `manage_cash_accounts`). Setiap baris mengambil kategori dari Master Kategori Pengeluaran dan otomatis membuat `Expense` potong Kas + GL COA kategori saat finalisasi.",
                         "items": {
                             "type": "object",
                             "required": [
-                                "nama_biaya"
+                                "expense_category_uid"
                             ],
                             "properties": {
+                                "expense_category_uid": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "UID Kategori Pengeluaran (`expense_categories.uid`, prioritaskan non-recurring untuk biaya khusus produksi)."
+                                },
                                 "nama_biaya": {
                                     "type": "string",
                                     "maxLength": 150,
-                                    "example": "Ongkos Jahit"
+                                    "nullable": true,
+                                    "example": "Ongkos Jahit Vendor A",
+                                    "description": "Keterangan opsional; jika kosong otomatis menggunakan nama kategori pengeluaran."
                                 },
                                 "tipe_hitung": {
                                     "type": "string",
@@ -4405,17 +4436,24 @@
                         ],
                         "example": "sales_value"
                     },
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
                     "total_biaya_bahan": {
                         "type": "integer",
                         "example": 3243020
                     },
                     "total_biaya_tambahan": {
                         "type": "integer",
-                        "example": 572000
+                        "example": 572000,
+                        "description": "Total pengeluaran langsung batch (dicatat sebagai Expense potong Kas, tidak masuk HPP)."
                     },
                     "total_biaya_bersih": {
                         "type": "integer",
-                        "example": 3815020
+                        "example": 3243020,
+                        "description": "Total pool HPP bahan baku yang dialokasikan ke stok bagus + rugi reject."
                     },
                     "total_qty_output": {
                         "type": "number",
@@ -4427,11 +4465,11 @@
                     },
                     "total_alokasi_hpp": {
                         "type": "integer",
-                        "example": 3668300
+                        "example": 3118300
                     },
                     "total_nilai_reject": {
                         "type": "integer",
-                        "example": 146732
+                        "example": 124732
                     },
                     "outputs": {
                         "type": "array",
@@ -4464,6 +4502,14 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "cash_account_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "cash_account": {
+                        "$ref": "#/components/schemas/CashAccount"
+                    },
                     "nomor_produksi": {
                         "type": "string",
                         "example": "PRD-20261216-AB12"
@@ -4493,7 +4539,7 @@
                     },
                     "total_biaya_bersih": {
                         "type": "integer",
-                        "example": 3815020
+                        "example": 3243020
                     },
                     "metode_alokasi": {
                         "type": "string",
@@ -14874,8 +14920,8 @@
                 "tags": [
                     "Production"
                 ],
-                "summary": "Finalisasi draft produksi (mutasi stok bagus, reject ke 5-6500 & post GL)",
-                "description": "Memotong stok bahan baku, menambah stok barang jadi HANYA sebesar kuantitas bagus (update harga_beli & harga_beli_avg), serta memposting jurnal GL (Dr 1-1400 bagus, Dr 5-6500 rugi reject jika > 0, Cr 1-1400 bahan, Cr 2-1100 biaya tambahan, selisih pembulatan 4-2400/5-6400).",
+                "summary": "Finalisasi draft produksi (mutasi stok bagus, reject ke 5-6500, Expense kas & post GL)",
+                "description": "Memotong stok bahan baku, menambah stok barang jadi HANYA sebesar kuantitas bagus (update harga_beli & harga_beli_avg dari HPP bahan baku), memposting jurnal GL produksi (Dr 1-1400 bagus, Dr 5-6500 rugi reject jika > 0, Cr 1-1400 bahan, selisih pembulatan 4-2400/5-6400), serta otomatis membuat record Expense (memotong saldo CashAccount dan menjurnal COA kategori pengeluaran) bila ada additional_costs > 0.",
                 "security": [
                     {
                         "BearerAuth": []
@@ -14892,6 +14938,12 @@
                                         "type": "string",
                                         "format": "date",
                                         "nullable": true
+                                    },
+                                    "cash_account_uid": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true,
+                                        "description": "Wajib diisi (atau sudah tersimpan pada draft) jika total additional_costs > 0 (bukan tipe register)."
                                     }
                                 }
                             }

@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\CashAccount;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\ProductionAdditionalCost;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -101,6 +102,12 @@ class ExpenseController extends Controller
 
         StoreContext::assertOwns($expense);
 
+        if (ProductionAdditionalCost::where('expense_uid', $expense->uid)->exists()) {
+            return response()->json([
+                'message' => 'Pengeluaran ini dibuat otomatis dari transaksi Produksi. Silakan ubah atau batalkan (void) dari menu Produksi agar stok, kas, dan jurnal tetap sinkron.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'expense_category_uid' => ['sometimes', 'required', 'exists:expense_categories,uid'],
             'cash_account_uid' => ['sometimes', 'required', 'exists:cash_accounts,uid'],
@@ -163,6 +170,12 @@ class ExpenseController extends Controller
 
         if ($expense->status === 'void') {
             return response()->json(['message' => 'Pengeluaran sudah dalam status batal (void).'], 422);
+        }
+
+        if (ProductionAdditionalCost::where('expense_uid', $expense->uid)->exists()) {
+            return response()->json([
+                'message' => 'Pengeluaran ini dibuat otomatis dari transaksi Produksi. Silakan ubah atau batalkan (void) dari menu Produksi agar stok, kas, dan jurnal tetap sinkron.',
+            ], 422);
         }
 
         $oldData = $expense->toArray();

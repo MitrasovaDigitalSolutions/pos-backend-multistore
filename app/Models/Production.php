@@ -19,6 +19,7 @@ class Production extends Model
 
     protected $fillable = [
         'store_uid',
+        'cash_account_uid',
         'nomor_produksi',
         'tanggal',
         'tanggal_mulai',
@@ -40,6 +41,7 @@ class Production extends Model
     {
         return [
             'store_uid' => 'string',
+            'cash_account_uid' => 'string',
             'tanggal' => 'date:Y-m-d',
             'tanggal_mulai' => 'date:Y-m-d',
             'tanggal_selesai' => 'date:Y-m-d',
@@ -53,6 +55,11 @@ class Production extends Model
             'voided_at' => 'datetime',
             'created_by_user' => 'string',
         ];
+    }
+
+    public function cashAccount(): BelongsTo
+    {
+        return $this->belongsTo(CashAccount::class, 'cash_account_uid', 'uid');
     }
 
     public function additionalCosts(): HasMany

@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\CashAccount;
+use App\Models\CashLedger;
 use App\Models\ChartOfAccount;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\GeneralLedger;
 use App\Models\Product;
 use App\Models\Production;
@@ -18,6 +22,7 @@ use Database\Seeders\UnitSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class ProductionActualCostingTest extends TestCase
@@ -26,6 +31,9 @@ class ProductionActualCostingTest extends TestCase
 
     private Store $store;
     private User $admin;
+    private CashAccount $cashAccount;
+    private ChartOfAccount $expenseCoa;
+    private ExpenseCategory $expenseCategory;
 
     protected function setUp(): void
     {
@@ -54,6 +62,27 @@ class ProductionActualCostingTest extends TestCase
         ]);
         $this->admin->assignRole('admin');
         $this->admin->stores()->attach($this->store->uid);
+
+        $this->cashAccount = CashAccount::create([
+            'store_uid' => $this->store->uid,
+            'nama' => 'Kas Utama Konveksi',
+            'tipe' => 'cash',
+            'saldo' => 5000000,
+        ]);
+
+        $this->expenseCoa = ChartOfAccount::create([
+            'kode' => '5-6600',
+            'nama' => 'Beban Biaya Langsung Produksi',
+            'tipe' => 'expense',
+            'saldo_normal' => 'debit',
+        ]);
+
+        $this->expenseCategory = ExpenseCategory::create([
+            'store_uid' => $this->store->uid,
+            'nama' => 'Upah & Proses Batch Produksi',
+            'is_recurring' => false,
+            'chart_of_account_uid' => $this->expenseCoa->uid,
+        ]);
     }
 
     private function createProduct(string $nama, bool $isRaw, array $overrides = []): Product
@@ -114,6 +143,7 @@ class ProductionActualCostingTest extends TestCase
             ->postJson('/api/v1/productions', [
                 'tanggal_mulai' => '2026-12-16',
                 'metode_alokasi' => 'sales_value',
+                'cash_account_uid' => $this->cashAccount->uid,
                 'status' => 'completed',
                 'catatan' => 'Batch MAROON TUA Fixture',
                 'materials' => [
@@ -122,7 +152,11 @@ class ProductionActualCostingTest extends TestCase
                     ['product_uid' => $benang->uid, 'kuantitas' => 1],
                 ],
                 'additional_costs' => [
-                    ['nama_biaya' => 'Jahit, Sablon, Packing, Listrik (104 x 5.500)', 'nominal' => 572000],
+                    [
+                        'expense_category_uid' => $this->expenseCategory->uid,
+                        'nama_biaya' => 'Jahit, Sablon, Packing (104 x 5.500)',
+                        'nominal' => 572000,
+                    ],
                 ],
                 'outputs' => [
                     ['product_uid' => $kaosS->uid, 'kuantitas' => 25, 'reject_kuantitas' => 1],
@@ -134,20 +168,21 @@ class ProductionActualCostingTest extends TestCase
 
         $res->assertStatus(201);
 
-        $production = Production::with('outputs')->findOrFail($res->json('data.uid'));
+        $production = Production::with(['outputs', 'additionalCosts.expense'])->findOrFail($res->json('data.uid'));
         $this->assertSame('sales_value', $production->metode_alokasi);
+        $this->assertSame($this->cashAccount->uid, $production->cash_account_uid);
         $this->assertEquals(3243020, $production->total_biaya_bahan);
         $this->assertEquals(572000, $production->total_biaya_tambahan);
-        $this->assertEquals(3815020, $production->total_biaya_bersih);
+        $this->assertEquals(3243020, $production->total_biaya_bersih);
         $this->assertEquals(100, (float) $production->total_qty_output);
         $this->assertEquals(4, (float) $production->total_qty_reject);
-        $this->assertEquals(146732, (int) $production->total_nilai_reject);
+        $this->assertEquals(124732, (int) $production->total_nilai_reject);
 
-        // HPP/pcs = round(3.815.020 / 104) = 36.683
+        // HPP murni bahan baku = round(3.243.020 / 104) = 31.183 (biaya 572.000 masuk Expense kas, bukan HPP)
         foreach ($production->outputs as $out) {
-            $this->assertSame(36683, (int) $out->hpp_satuan);
-            $this->assertSame(917075, (int) $out->subtotal_hpp);
-            $this->assertSame(36683, (int) $out->nilai_reject);
+            $this->assertSame(31183, (int) $out->hpp_satuan);
+            $this->assertSame(779575, (int) $out->subtotal_hpp);
+            $this->assertSame(31183, (int) $out->nilai_reject);
         }
 
         // Stok barang jadi bertambah HANYA qty bagus (25 masing-masing -> total 100), bukan 104
@@ -155,25 +190,37 @@ class ProductionActualCostingTest extends TestCase
             $kaos->refresh();
             $rec = $kaos->stockPriceRecord($this->store->uid);
             $this->assertEquals(25, (float) $rec->stok);
-            $this->assertEquals(36683, (int) $rec->harga_beli);
-            $this->assertEquals(36683, (int) $rec->harga_beli_avg);
+            $this->assertEquals(31183, (int) $rec->harga_beli);
+            $this->assertEquals(31183, (int) $rec->harga_beli_avg);
         }
 
-        // Jurnal GL seimbang + rugi reject masuk COA 5-6500
+        // Jurnal GL produksi seimbang + rugi reject masuk COA 5-6500 (tanpa Cr 2-1100!)
         $coaInv = ChartOfAccount::where('kode', '1-1400')->firstOrFail();
         $coaReject = ChartOfAccount::where('kode', '5-6500')->firstOrFail();
         $coaGain = ChartOfAccount::where('kode', '4-2400')->firstOrFail();
+        $coaAp = ChartOfAccount::where('kode', '2-1100')->firstOrFail();
 
         $glRows = GeneralLedger::where('reference_type', 'production')
             ->where('reference_uid', $production->uid)
             ->get();
 
         $this->assertEquals($glRows->sum('debit'), $glRows->sum('credit'));
-        $this->assertEquals(3668300, (int) $glRows->where('chart_of_account_uid', $coaInv->uid)->sum('debit'));
-        $this->assertEquals(146732, (int) $glRows->where('chart_of_account_uid', $coaReject->uid)->sum('debit'));
+        $this->assertEquals(3118300, (int) $glRows->where('chart_of_account_uid', $coaInv->uid)->sum('debit'));
+        $this->assertEquals(124732, (int) $glRows->where('chart_of_account_uid', $coaReject->uid)->sum('debit'));
         $this->assertEquals(3243020, (int) $glRows->where('chart_of_account_uid', $coaInv->uid)->sum('credit'));
-        // Diff pembulatan: 3.668.300 + 146.732 - 3.815.020 = 12
+        $this->assertEquals(0, (int) $glRows->where('chart_of_account_uid', $coaAp->uid)->sum('credit'));
+        // Diff pembulatan: 3.118.300 + 124.732 - 3.243.020 = 12
         $this->assertEquals(12, (int) $glRows->where('chart_of_account_uid', $coaGain->uid)->sum('credit'));
+
+        // Biaya tambahan tercatat sebagai Expense resmi menggunakan COA pembanding dari ExpenseCategory & memotong Kas
+        $this->cashAccount->refresh();
+        $this->assertSame(5000000 - 572000, (int) $this->cashAccount->saldo);
+
+        $linkedExpense = $production->additionalCosts->first()->expense;
+        $this->assertNotNull($linkedExpense);
+        $this->assertSame(572000, (int) $linkedExpense->amount);
+        $expenseGl = GeneralLedger::where('reference_type', 'expense')->where('reference_uid', $linkedExpense->uid)->get();
+        $this->assertEquals(572000, (int) $expenseGl->where('chart_of_account_uid', $this->expenseCoa->uid)->sum('debit'));
     }
 
     public function test_sales_value_allocation_with_unequal_quantities_and_different_prices(): void
@@ -190,18 +237,19 @@ class ProductionActualCostingTest extends TestCase
         $kaos2XL = $this->createProduct('Kaos Hitam - Size 2XL', false, ['harga_jual' => 55000]);
         $kaos3XL = $this->createProduct('Kaos Hitam - Size 3XL', false, ['harga_jual' => 60000]);
 
-        // Bahan = 20 kg * 110.000 = 2.200.000; Biaya Tambahan = 400.000; Total Kotor = 80 pcs
+        // Bahan = 20 kg * 110.000 = 2.200.000; Biaya Langsung Batch = 400.000 (masuk Expense, tidak masuk HPP); Total Kotor = 80 pcs
         $res = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions', [
                 'tanggal_mulai' => '2026-12-16',
                 'metode_alokasi' => 'sales_value',
+                'cash_account_uid' => $this->cashAccount->uid,
                 'status' => 'completed',
                 'materials' => [
                     ['product_uid' => $kain->uid, 'kuantitas' => 20],
                 ],
                 'additional_costs' => [
-                    ['nama_biaya' => 'Jahit + Sablon + Packing', 'nominal' => 400000],
+                    ['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Jahit + Sablon + Packing', 'nominal' => 400000],
                 ],
                 'outputs' => [
                     ['product_uid' => $kaosM->uid, 'kuantitas' => 40, 'reject_kuantitas' => 0],
@@ -217,17 +265,17 @@ class ProductionActualCostingTest extends TestCase
         $out2XL = $production->outputs->firstWhere('product_uid', $kaos2XL->uid);
         $out3XL = $production->outputs->firstWhere('product_uid', $kaos3XL->uid);
 
-        // Sales weights: M=2.0M, 2XL=1.1M, 3XL=1.2M (sum=4.3M); Tambahan = 400k / 80 = 5.000/pcs
-        // M:   round((2.0/4.3 * 2.200.000 + 200.000) / 40) = 30.581
-        // 2XL: round((1.1/4.3 * 2.200.000 + 100.000) / 20) = 33.140
-        // 3XL: round((1.2/4.3 * 2.200.000 + 100.000) / 20) = 35.698
-        $this->assertSame(30581, (int) $outM->hpp_satuan);
-        $this->assertSame(33140, (int) $out2XL->hpp_satuan);
-        $this->assertSame(35698, (int) $out3XL->hpp_satuan);
+        // Sales weights: M=2.0M, 2XL=1.1M, 3XL=1.2M (sum=4.3M); murni bahan 2.200.000:
+        // M:   round((2.0/4.3 * 2.200.000) / 40) = 25.581
+        // 2XL: round((1.1/4.3 * 2.200.000) / 20) = 28.140
+        // 3XL: round((1.2/4.3 * 2.200.000) / 20) = 30.698
+        $this->assertSame(25581, (int) $outM->hpp_satuan);
+        $this->assertSame(28140, (int) $out2XL->hpp_satuan);
+        $this->assertSame(30698, (int) $out3XL->hpp_satuan);
 
-        // 3XL hanya bertambah stok 15 bagus; 5 reject = 178.490
-        $this->assertSame(15 * 35698, (int) $out3XL->subtotal_hpp);
-        $this->assertSame(5 * 35698, (int) $out3XL->nilai_reject);
+        // 3XL hanya bertambah stok 15 bagus; 5 reject = 153.490
+        $this->assertSame(15 * 30698, (int) $out3XL->subtotal_hpp);
+        $this->assertSame(5 * 30698, (int) $out3XL->nilai_reject);
 
         $kaos3XL->refresh();
         $this->assertEquals(15, (float) $kaos3XL->stockPriceRecord($this->store->uid)->stok);
@@ -273,20 +321,21 @@ class ProductionActualCostingTest extends TestCase
             ])
             ->assertStatus(201);
 
-        // 2. Batch 1: Pakai 22 kg (+1 paket rib/benang) = 2.789.500 bahan + 528.000 proses = 3.317.500
-        // Output 92 bagus + 4 reject = 96 kotor -> HPP = 34.557, sisa kain = 3.4 kg
+        // 2. Batch 1: Pakai 22 kg (+1 paket rib/benang) = 2.789.500 bahan (HPP murni bahan) + 528.000 Expense kas
+        // Output 92 bagus + 4 reject = 96 kotor -> HPP = round(2.789.500 / 96) = 29.057, sisa kain = 3.4 kg
         $b1Res = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions', [
                 'tanggal_mulai' => '2026-12-16',
                 'metode_alokasi' => 'sales_value',
+                'cash_account_uid' => $this->cashAccount->uid,
                 'status' => 'completed',
                 'materials' => [
                     ['product_uid' => $kain->uid, 'kuantitas' => 22],
                     ['product_uid' => $paketAksesoris->uid, 'kuantitas' => 1],
                 ],
                 'additional_costs' => [
-                    ['nama_biaya' => 'Jahit & Sablon Batch 1', 'nominal' => 528000],
+                    ['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Jahit & Sablon Batch 1', 'nominal' => 528000],
                 ],
                 'outputs' => [
                     ['product_uid' => $kaosNavyL->uid, 'kuantitas' => 92, 'reject_kuantitas' => 4],
@@ -295,7 +344,7 @@ class ProductionActualCostingTest extends TestCase
 
         $b1Res->assertStatus(201);
         $b1 = Production::with('outputs')->findOrFail($b1Res->json('data.uid'));
-        $this->assertSame(34557, (int) $b1->outputs->first()->hpp_satuan);
+        $this->assertSame(29057, (int) $b1->outputs->first()->hpp_satuan);
 
         $kain->refresh();
         $kainRec = $kain->stockPriceRecord($this->store->uid);
@@ -317,19 +366,20 @@ class ProductionActualCostingTest extends TestCase
         $this->assertEqualsWithDelta(24.4, (float) $kainRec->stok, 0.001);
         $this->assertEquals(117791, (int) $kainRec->harga_beli_avg);
 
-        // 4. Batch 2: Pakai habis 24.4 kg (otomatis harga avg 117.791 -> 2.874.100) + proses 839.400 = 3.713.500
-        // Output 104 bagus -> HPP = 35.707; sisa kain = 0
+        // 4. Batch 2: Pakai habis 24.4 kg (otomatis harga avg 117.791 -> 2.874.100); Expense kas 839.400 tidak masuk HPP
+        // Output 104 bagus -> HPP = round(2.874.100 / 104) = 27.636; sisa kain = 0
         $b2Res = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions', [
                 'tanggal_mulai' => '2026-12-16',
                 'metode_alokasi' => 'sales_value',
+                'cash_account_uid' => $this->cashAccount->uid,
                 'status' => 'completed',
                 'materials' => [
                     ['product_uid' => $kain->uid, 'kuantitas' => 24.4],
                 ],
                 'additional_costs' => [
-                    ['nama_biaya' => 'Proses & Sablon Batch 2', 'nominal' => 839400],
+                    ['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Proses & Sablon Batch 2', 'nominal' => 839400],
                 ],
                 'outputs' => [
                     ['product_uid' => $kaosNavyL->uid, 'kuantitas' => 104, 'reject_kuantitas' => 0],
@@ -338,7 +388,7 @@ class ProductionActualCostingTest extends TestCase
 
         $b2Res->assertStatus(201);
         $b2 = Production::with('outputs')->findOrFail($b2Res->json('data.uid'));
-        $this->assertSame(35707, (int) $b2->outputs->first()->hpp_satuan);
+        $this->assertSame(27636, (int) $b2->outputs->first()->hpp_satuan);
 
         $kainRec->refresh();
         $this->assertEqualsWithDelta(0, (float) $kainRec->stok, 0.001);
@@ -361,12 +411,13 @@ class ProductionActualCostingTest extends TestCase
         $payload = [
             'tanggal_mulai' => '2026-12-16',
             'metode_alokasi' => 'sales_value',
+            'cash_account_uid' => $this->cashAccount->uid,
             'status' => 'draft',
             'materials' => [
                 ['product_uid' => $kain->uid, 'kuantitas' => 2.6, 'keterangan' => 'Sisa rol rak A'],
             ],
             'additional_costs' => [
-                ['nama_biaya' => 'Biaya Proses', 'nominal' => 65000],
+                ['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Biaya Proses', 'nominal' => 65000],
             ],
             'outputs' => [
                 ['product_uid' => $kaosNormal->uid, 'kuantitas' => 10, 'reject_kuantitas' => 1],
@@ -374,7 +425,7 @@ class ProductionActualCostingTest extends TestCase
             ],
         ];
 
-        // 1. Preview = (260.000 + 65.000) / 13 = 25.000/pcs
+        // 1. Preview HPP murni bahan = 260.000 / 13 = 20.000/pcs; biaya 65.000 dicatat terpisah
         $previewRes = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions/calculate-preview', $payload);
@@ -382,25 +433,30 @@ class ProductionActualCostingTest extends TestCase
         $previewRes->assertOk()
             ->assertJsonPath('data.total_qty_output', 10)
             ->assertJsonPath('data.total_qty_reject', 3)
-            ->assertJsonPath('data.total_alokasi_hpp', 250000)
-            ->assertJsonPath('data.total_nilai_reject', 75000)
+            ->assertJsonPath('data.total_biaya_tambahan', 65000)
+            ->assertJsonPath('data.total_biaya_bersih', 260000)
+            ->assertJsonPath('data.total_alokasi_hpp', 200000)
+            ->assertJsonPath('data.total_nilai_reject', 60000)
             ->assertJsonPath('data.materials.0.keterangan', 'Sisa rol rak A')
             ->assertJsonPath('data.outputs.1.subtotal_hpp', 0)
-            ->assertJsonPath('data.outputs.1.nilai_reject', 50000);
+            ->assertJsonPath('data.outputs.1.nilai_reject', 40000);
 
-        // 2. Save draft + update + show (memastikan additionalCosts & keterangan bahan ikut termuat untuk edit)
+        // 2. Save draft + update + show (draft belum memotong saldo kas)
         $draftRes = $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson('/api/v1/productions', $payload);
         $draftRes->assertStatus(201);
         $uid = $draftRes->json('data.uid');
+        $this->assertSame(5000000, (int) $this->cashAccount->fresh()->saldo);
 
         $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->getJson("/api/v1/productions/{$uid}")
             ->assertOk()
             ->assertJsonPath('data.total_qty_reject', 3)
+            ->assertJsonPath('data.cash_account_uid', $this->cashAccount->uid)
             ->assertJsonPath('data.materials.0.keterangan', 'Sisa rol rak A')
+            ->assertJsonPath('data.additional_costs.0.expense_category_uid', $this->expenseCategory->uid)
             ->assertJsonCount(1, 'data.additional_costs');
 
         // 2b. Update draft keterangan ke kosong -> tersimpan sebagai null
@@ -412,7 +468,7 @@ class ProductionActualCostingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.materials.0.keterangan', null);
 
-        // 3. Finalize draft
+        // 3. Finalize draft -> saldo kas berkurang 65.000 & Expense tercipta
         $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson("/api/v1/productions/{$uid}/finalize", ['tanggal_selesai' => '2026-12-16'])
@@ -425,6 +481,23 @@ class ProductionActualCostingTest extends TestCase
         $this->assertEqualsWithDelta(7.4, (float) $kain->stockPriceRecord($this->store->uid)->stok, 0.001);
         $this->assertEquals(10, (float) $kaosNormal->stockPriceRecord($this->store->uid)->stok);
         $this->assertEquals(0, (float) $kaosSemuaReject->stockPriceRecord($this->store->uid)->stok);
+        $this->assertSame(5000000 - 65000, (int) $this->cashAccount->fresh()->saldo);
+
+        $linkedProd = Production::with('additionalCosts.expense')->findOrFail($uid);
+        $linkedExpense = $linkedProd->additionalCosts->first()->expense;
+        $this->assertNotNull($linkedExpense);
+        $this->assertSame('active', $linkedExpense->status);
+
+        // Tidak boleh edit atau void Expense milik produksi secara langsung lewat menu Pengeluaran
+        $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->putJson("/api/v1/expenses/{$linkedExpense->uid}", ['amount' => 10000])
+            ->assertStatus(422);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->deleteJson("/api/v1/expenses/{$linkedExpense->uid}")
+            ->assertStatus(422);
 
         // Tidak boleh ada movement production_in untuk SKU yang 100% reject
         $this->assertSame(
@@ -435,7 +508,7 @@ class ProductionActualCostingTest extends TestCase
                 ->count()
         );
 
-        // 4. Void harus mengembalikan stok bahan baku ke 10, stok bagus ke 0, dan bersihkan GL
+        // 4. Void harus mengembalikan stok bahan ke 10, stok bagus ke 0, saldo kas kembali ke 5jt, Expense void, dan reversal GL
         $this->actingAs($this->admin, 'sanctum')
             ->withHeader('X-Store-UID', $this->store->uid)
             ->postJson("/api/v1/productions/{$uid}/void")
@@ -443,9 +516,17 @@ class ProductionActualCostingTest extends TestCase
 
         $kain->refresh();
         $kaosNormal->refresh();
+        $linkedExpense->refresh();
         $this->assertEqualsWithDelta(10.0, (float) $kain->stockPriceRecord($this->store->uid)->stok, 0.001);
         $this->assertEquals(0, (float) $kaosNormal->stockPriceRecord($this->store->uid)->stok);
+        $this->assertSame(5000000, (int) $this->cashAccount->fresh()->saldo);
+        $this->assertSame('void', $linkedExpense->status);
         $this->assertSame(0, GeneralLedger::where('reference_type', 'production')->where('reference_uid', $uid)->count());
+
+        $reversalLedger = CashLedger::where('expense_uid', $linkedExpense->uid)->where('kategori', 'expense_void')->firstOrFail();
+        $reversalGl = GeneralLedger::where('reference_type', 'cash_ledger')->where('reference_uid', $reversalLedger->uid)->get();
+        $this->assertGreaterThanOrEqual(2, $reversalGl->count());
+        $this->assertEquals(65000, (int) $reversalGl->where('chart_of_account_uid', $this->expenseCoa->uid)->sum('credit'));
     }
 
     public function test_additional_costs_support_per_unit_and_total_modes_together(): void
@@ -465,7 +546,7 @@ class ProductionActualCostingTest extends TestCase
             ->postJson('/api/v1/productions/calculate-preview', [
                 'metode_alokasi' => 'sales_value',
                 'materials' => [['product_uid' => $kain->uid, 'kuantitas' => 10]],
-                'additional_costs' => [['nama_biaya' => 'Jahit Tanpa Tarif', 'tipe_hitung' => 'per_unit']],
+                'additional_costs' => [['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Jahit Tanpa Tarif', 'tipe_hitung' => 'per_unit']],
                 'outputs' => [['product_uid' => $kaosM->uid, 'kuantitas' => 10, 'reject_kuantitas' => 0]],
             ])
             ->assertStatus(422)
@@ -476,28 +557,25 @@ class ProductionActualCostingTest extends TestCase
             ->postJson('/api/v1/productions/calculate-preview', [
                 'metode_alokasi' => 'sales_value',
                 'materials' => [['product_uid' => $kain->uid, 'kuantitas' => 10]],
-                'additional_costs' => [['nama_biaya' => 'Listrik Tanpa Nominal', 'tipe_hitung' => 'total']],
+                'additional_costs' => [['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Listrik Tanpa Nominal', 'tipe_hitung' => 'total']],
                 'outputs' => [['product_uid' => $kaosM->uid, 'kuantitas' => 10, 'reject_kuantitas' => 0]],
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['additional_costs.0.nominal']);
 
-        // Campuran mode per_unit & total untuk 96 pcs kotor (92 bagus + 4 reject):
-        // Jahit: 3000 * 96 = 288.000
-        // Sablon: 1500 * 96 = 144.000
-        // Listrik: 96.000 (total)
-        // Total biaya tambahan = 528.000
+        // Campuran mode per_unit & total (plus nama_biaya opsional fallback ke nama kategori) untuk 96 pcs kotor:
         $payload96 = [
             'tanggal_mulai' => '2026-12-16',
             'metode_alokasi' => 'sales_value',
+            'cash_account_uid' => $this->cashAccount->uid,
             'status' => 'draft',
             'materials' => [
                 ['product_uid' => $kain->uid, 'kuantitas' => 24], // 2.796.000
             ],
             'additional_costs' => [
-                ['nama_biaya' => 'Ongkos Jahit', 'tipe_hitung' => 'per_unit', 'tarif' => 3000],
-                ['nama_biaya' => 'Sablon & Packing', 'tipe_hitung' => 'per_unit', 'tarif' => 1500],
-                ['nama_biaya' => 'Listrik & Lembur', 'tipe_hitung' => 'total', 'nominal' => 96000],
+                ['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Ongkos Jahit', 'tipe_hitung' => 'per_unit', 'tarif' => 3000],
+                ['expense_category_uid' => $this->expenseCategory->uid, 'tipe_hitung' => 'per_unit', 'tarif' => 1500],
+                ['expense_category_uid' => $this->expenseCategory->uid, 'nama_biaya' => 'Listrik & Lembur', 'tipe_hitung' => 'total', 'nominal' => 96000],
             ],
             'outputs' => [
                 ['product_uid' => $kaosM->uid, 'kuantitas' => 48, 'reject_kuantitas' => 2],
@@ -510,11 +588,11 @@ class ProductionActualCostingTest extends TestCase
             ->postJson('/api/v1/productions/calculate-preview', $payload96)
             ->assertOk()
             ->assertJsonPath('data.total_biaya_tambahan', 528000)
+            ->assertJsonPath('data.total_biaya_bersih', 2796000)
             ->assertJsonPath('data.additional_costs.0.tipe_hitung', 'per_unit')
             ->assertJsonPath('data.additional_costs.0.tarif', 3000)
             ->assertJsonPath('data.additional_costs.0.nominal', 288000)
-            ->assertJsonPath('data.additional_costs.1.tipe_hitung', 'per_unit')
-            ->assertJsonPath('data.additional_costs.1.tarif', 1500)
+            ->assertJsonPath('data.additional_costs.1.nama_biaya', $this->expenseCategory->nama)
             ->assertJsonPath('data.additional_costs.1.nominal', 144000)
             ->assertJsonPath('data.additional_costs.2.tipe_hitung', 'total')
             ->assertJsonPath('data.additional_costs.2.tarif', null)
@@ -557,8 +635,102 @@ class ProductionActualCostingTest extends TestCase
             ->assertJsonPath('data.additional_costs.1.nominal', 156000)
             ->assertJsonPath('data.additional_costs.2.nominal', 96000);
 
+        $this->assertSame(5000000 - 564000, (int) $this->cashAccount->fresh()->saldo);
         $glEntries = GeneralLedger::where('reference_type', 'production')->where('reference_uid', $uid)->get();
-        $this->assertGreaterThanOrEqual(4, $glEntries->count());
+        $this->assertGreaterThanOrEqual(3, $glEntries->count());
         $this->assertSame((int) $glEntries->sum('debit'), (int) $glEntries->sum('credit'));
+    }
+
+    public function test_permission_gate_and_cash_account_validation_for_batch_expenses(): void
+    {
+        Permission::findOrCreate('manage_production', 'web');
+        Permission::findOrCreate('manage_expenses', 'web');
+        Permission::findOrCreate('manage_cash_accounts', 'web');
+
+        $staffProduksi = User::create([
+            'uid' => (string) Str::uuid(),
+            'name' => 'Staff Produksi',
+            'username' => 'staff_produksi',
+            'password' => Hash::make('password'),
+            'status' => 'active',
+            'store_uid' => $this->store->uid,
+        ]);
+        $staffProduksi->givePermissionTo('manage_production');
+        $staffProduksi->stores()->attach($this->store->uid);
+
+        $kain = $this->createProduct('Kain Combed 30s', true, ['stok' => 30, 'harga_beli' => 100000, 'harga_beli_avg' => 100000, 'harga_jual' => 0]);
+        $kaosM = $this->createProduct('Kaos 30s - M', false, ['harga_jual' => 45000]);
+
+        // 1. Staff tanpa manage_expenses/manage_cash_accounts boleh produksi TANPA additional_costs
+        $this->actingAs($staffProduksi, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson('/api/v1/productions', [
+                'status' => 'completed',
+                'materials' => [['product_uid' => $kain->uid, 'kuantitas' => 5]],
+                'outputs' => [['product_uid' => $kaosM->uid, 'kuantitas' => 20]],
+            ])
+            ->assertStatus(201);
+
+        // 2. Staff tanpa manage_expenses/manage_cash_accounts ditolak 403 saat mengirim additional_costs
+        $this->actingAs($staffProduksi, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson('/api/v1/productions', [
+                'cash_account_uid' => $this->cashAccount->uid,
+                'materials' => [['product_uid' => $kain->uid, 'kuantitas' => 5]],
+                'additional_costs' => [['expense_category_uid' => $this->expenseCategory->uid, 'nominal' => 50000]],
+                'outputs' => [['product_uid' => $kaosM->uid, 'kuantitas' => 20]],
+            ])
+            ->assertStatus(403);
+
+        // 3. Finalize dengan additional_costs oleh Admin wajib pilih cash_account_uid & tolak kas register/saldo kurang
+        $draftUid = $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson('/api/v1/productions', [
+                'status' => 'draft',
+                'materials' => [['product_uid' => $kain->uid, 'kuantitas' => 5]],
+                'additional_costs' => [['expense_category_uid' => $this->expenseCategory->uid, 'nominal' => 100000]],
+                'outputs' => [['product_uid' => $kaosM->uid, 'kuantitas' => 20]],
+            ])
+            ->assertStatus(201)
+            ->json('data.uid');
+
+        // 3a. Staff produksi juga ditolak 403 memfinalisasi draft yang mengandung biaya kas
+        $this->actingAs($staffProduksi, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$draftUid}/finalize", ['cash_account_uid' => $this->cashAccount->uid])
+            ->assertStatus(403);
+
+        // 3b. Admin finalize tanpa cash_account_uid -> 422
+        $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$draftUid}/finalize")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['cash_account_uid']);
+
+        // 3c. Admin pakai akun tipe 'register' -> 422
+        $kasRegister = CashAccount::create([
+            'store_uid' => $this->store->uid,
+            'nama' => 'Laci Kasir 1',
+            'tipe' => 'register',
+            'saldo' => 9000000,
+        ]);
+        $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$draftUid}/finalize", ['cash_account_uid' => $kasRegister->uid])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['cash_account_uid']);
+
+        // 3d. Admin pakai akun kas saldo kurang -> 422
+        $kasTipis = CashAccount::create([
+            'store_uid' => $this->store->uid,
+            'nama' => 'Kas Kecil',
+            'tipe' => 'cash',
+            'saldo' => 25000,
+        ]);
+        $this->actingAs($this->admin, 'sanctum')
+            ->withHeader('X-Store-UID', $this->store->uid)
+            ->postJson("/api/v1/productions/{$draftUid}/finalize", ['cash_account_uid' => $kasTipis->uid])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['cash_account_uid']);
     }
 }

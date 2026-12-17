@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\CashAccount;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\Product;
 use App\Models\ProductBom;
 use App\Models\Production;
@@ -23,6 +26,14 @@ class ProductionService
     private const MOVEMENT_TIPE_IN = 'production_in';
     private const MOVEMENT_TIPE_VOID_IN = 'production_void_in';
     private const MOVEMENT_TIPE_VOID_OUT = 'production_void_out';
+    private const DETAIL_RELATIONS = [
+        'materials.product',
+        'outputs.product',
+        'additionalCosts.expenseCategory.coa',
+        'additionalCosts.expense',
+        'cashAccount',
+        'user',
+    ];
 
     /**
      * Rekomendasi kebutuhan bahan baku berdasarkan BOM dari daftar barang jadi yang akan diproduksi.
@@ -100,11 +111,12 @@ class ProductionService
     }
 
     /**
-     * Preview kalkulasi Actual Hybrid Costing sebelum disimpan ke database.
+     * Preview kalkulasi biaya produksi & pengeluaran kas langsung sebelum disimpan.
      */
     public function calculatePreview(Request $request): JsonResponse
     {
         $validated = $this->validateProductionPayload($request);
+        $this->assertCanManageBatchExpenses($request, ! empty($validated['additional_costs']));
         $storeUid = StoreContext::uid();
 
         $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, false, true);
@@ -113,7 +125,8 @@ class ProductionService
             'status' => 'success',
             'message' => 'Simulasi alokasi HPP berhasil dihitung.',
             'data' => [
-                'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
+                'metode_alokasi' => $validated['metode_alokasi'] ?? 'sales_value',
+                'cash_account_uid' => $validated['cash_account_uid'] ?? null,
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
                 'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
@@ -134,17 +147,21 @@ class ProductionService
     public function store(Request $request): JsonResponse
     {
         $validated = $this->validateProductionPayload($request);
+        $this->assertCanManageBatchExpenses($request, ! empty($validated['additional_costs']));
         $storeUid = StoreContext::uid();
         $isFinalize = ($validated['status'] ?? null) === 'completed' || $request->boolean('finalize');
 
         $production = DB::transaction(function () use ($validated, $request, $storeUid, $isFinalize) {
             $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, $isFinalize);
+            $cashAccountUid = $validated['cash_account_uid'] ?? null;
+            $this->validateCashAccountForExpenses($cashAccountUid, $isFinalize, $prepared['total_biaya_tambahan']);
 
             $tanggalMulai = $validated['tanggal_mulai'] ?? $validated['tanggal'] ?? now()->toDateString();
             $tanggalSelesai = $validated['tanggal_selesai'] ?? ($isFinalize ? $tanggalMulai : null);
 
             $production = Production::create([
                 'store_uid' => $storeUid,
+                'cash_account_uid' => $cashAccountUid,
                 'nomor_produksi' => $this->generateNomorProduksi(),
                 'tanggal' => $tanggalMulai,
                 'tanggal_mulai' => $tanggalMulai,
@@ -152,7 +169,7 @@ class ProductionService
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
                 'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
-                'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
+                'metode_alokasi' => $validated['metode_alokasi'] ?? 'sales_value',
                 'total_qty_output' => $prepared['total_qty_output'],
                 'total_qty_reject' => $prepared['total_qty_reject'],
                 'total_nilai_reject' => $prepared['total_nilai_reject'],
@@ -191,7 +208,7 @@ class ProductionService
                 $this->executeStockAndGlPosting($production, $prepared['stock_materials'], $prepared['stock_outputs'], $request->user()->uid);
             }
 
-            return $production->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
+            return $production->load(self::DETAIL_RELATIONS);
         });
 
         $action = $isFinalize ? 'create_production' : 'create_production_draft';
@@ -230,23 +247,29 @@ class ProductionService
         }
 
         $validated = $this->validateProductionPayload($request);
+        $this->assertCanManageBatchExpenses($request, ! empty($validated['additional_costs']));
         $storeUid = StoreContext::uid();
         $isFinalize = ($validated['status'] ?? null) === 'completed' || $request->boolean('finalize');
 
         $production = DB::transaction(function () use ($production, $validated, $request, $storeUid, $isFinalize) {
             $prepared = $this->prepareMaterialsAndOutputs($validated, $storeUid, $isFinalize);
+            $cashAccountUid = array_key_exists('cash_account_uid', $validated)
+                ? $validated['cash_account_uid']
+                : $production->cash_account_uid;
+            $this->validateCashAccountForExpenses($cashAccountUid, $isFinalize, $prepared['total_biaya_tambahan']);
 
             $tanggalMulai = $validated['tanggal_mulai'] ?? $validated['tanggal'] ?? $production->tanggal_mulai ?? now()->toDateString();
             $tanggalSelesai = $validated['tanggal_selesai'] ?? ($isFinalize ? ($production->tanggal_selesai ?? now()->toDateString()) : null);
 
             $production->update([
+                'cash_account_uid' => $cashAccountUid,
                 'tanggal' => $tanggalMulai,
                 'tanggal_mulai' => $tanggalMulai,
                 'tanggal_selesai' => $tanggalSelesai,
                 'total_biaya_bahan' => $prepared['total_biaya_bahan'],
                 'total_biaya_tambahan' => $prepared['total_biaya_tambahan'],
                 'total_biaya_bersih' => $prepared['total_biaya_bersih'],
-                'metode_alokasi' => $validated['metode_alokasi'] ?? 'actual_hybrid',
+                'metode_alokasi' => $validated['metode_alokasi'] ?? $production->metode_alokasi ?? 'sales_value',
                 'total_qty_output' => $prepared['total_qty_output'],
                 'total_qty_reject' => $prepared['total_qty_reject'],
                 'total_nilai_reject' => $prepared['total_nilai_reject'],
@@ -289,7 +312,7 @@ class ProductionService
                 $this->executeStockAndGlPosting($production, $prepared['stock_materials'], $prepared['stock_outputs'], $request->user()->uid);
             }
 
-            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
+            return $production->fresh()->load(self::DETAIL_RELATIONS);
         });
 
         ActivityLog::log(
@@ -307,11 +330,11 @@ class ProductionService
     }
 
     /**
-     * Finalisasi draft produksi: mutasi stok bahan & barang jadi, hitung HPP, dan posting GL.
+     * Finalisasi draft produksi: mutasi stok bahan & barang jadi, buat Expense kas langsung, dan posting GL.
      */
     public function finalize(string $productionUid, Request $request): JsonResponse
     {
-        $production = Production::with(['materials.product', 'outputs.product'])->find($productionUid);
+        $production = Production::with(['materials.product', 'outputs.product', 'additionalCosts.expenseCategory'])->find($productionUid);
         if (! $production) {
             return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
         }
@@ -326,11 +349,18 @@ class ProductionService
 
         $validated = $request->validate([
             'tanggal_selesai' => ['nullable', 'date'],
+            'cash_account_uid' => ['nullable', 'string', 'exists:cash_accounts,uid'],
         ]);
+
+        $hasBatchExpenses = $production->additionalCosts->isNotEmpty() && (int) $production->total_biaya_tambahan > 0;
+        $this->assertCanManageBatchExpenses($request, $hasBatchExpenses);
 
         $storeUid = StoreContext::uid();
 
         $production = DB::transaction(function () use ($production, $validated, $request, $storeUid) {
+            $cashAccountUid = $validated['cash_account_uid'] ?? $production->cash_account_uid;
+            $this->validateCashAccountForExpenses($cashAccountUid, true, (int) $production->total_biaya_tambahan);
+
             $materials = $production->materials;
             $outputs = $production->outputs;
 
@@ -385,13 +415,14 @@ class ProductionService
 
             $tanggalSelesai = $validated['tanggal_selesai'] ?? $production->tanggal_selesai ?? now()->toDateString();
             $production->update([
+                'cash_account_uid' => $cashAccountUid,
                 'status' => 'completed',
                 'tanggal_selesai' => $tanggalSelesai,
             ]);
 
             $this->executeStockAndGlPosting($production, $stockMaterials, $stockOutputs, $request->user()->uid);
 
-            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
+            return $production->fresh()->load(self::DETAIL_RELATIONS);
         });
 
         ActivityLog::log(
@@ -447,11 +478,11 @@ class ProductionService
     }
 
     /**
-     * Batalkan (void) produksi yang sudah selesai: balik mutasi stok dan hapus jurnal GL.
+     * Batalkan (void) produksi yang sudah selesai: balik mutasi stok, void Expense kas, dan hapus jurnal GL.
      */
     public function void(string $productionUid, Request $request): JsonResponse
     {
-        $production = Production::with(['materials.product', 'outputs.product'])->find($productionUid);
+        $production = Production::with(['materials.product', 'outputs.product', 'additionalCosts.expense'])->find($productionUid);
         if (! $production) {
             return response()->json(['message' => 'Produksi tidak ditemukan.'], 404);
         }
@@ -469,6 +500,9 @@ class ProductionService
                 'status' => ['Hanya produksi yang sudah selesai (completed) yang dapat dibatalkan (void).'],
             ]);
         }
+
+        $hasBatchExpenses = $production->additionalCosts->isNotEmpty() && (int) $production->total_biaya_tambahan > 0;
+        $this->assertCanManageBatchExpenses($request, $hasBatchExpenses);
 
         $storeUid = StoreContext::uid();
         $userUid = $request->user()->uid;
@@ -538,16 +572,29 @@ class ProductionService
                 ]);
             }
 
-            // 3. Clear jurnal GL
+            // 3. Void seluruh Expense tertaut (membalik saldo kas + jurnal kas_ledger reversal)
+            foreach ($production->additionalCosts as $cost) {
+                $expense = $cost->expense;
+                if ($expense && $expense->status !== 'void') {
+                    $expense->update([
+                        'status' => 'void',
+                        'catatan_void' => 'Pembatalan produksi ' . $production->nomor_produksi,
+                        'void_by_uid' => $userUid,
+                        'voided_at' => now(),
+                    ]);
+                }
+            }
+
+            // 4. Clear jurnal GL produksi
             app(LedgerPostingService::class)->clear('production', $production->uid);
 
-            // 4. Update status void
+            // 5. Update status void
             $production->update([
                 'status' => 'void',
                 'voided_at' => now(),
             ]);
 
-            return $production->fresh()->load(['materials.product', 'outputs.product', 'additionalCosts', 'user']);
+            return $production->fresh()->load(self::DETAIL_RELATIONS);
         });
 
         ActivityLog::log(
@@ -570,6 +617,7 @@ class ProductionService
             'tanggal' => ['nullable', 'date'],
             'tanggal_mulai' => ['nullable', 'date'],
             'tanggal_selesai' => ['nullable', 'date'],
+            'cash_account_uid' => ['nullable', 'string', 'exists:cash_accounts,uid'],
             'status' => ['nullable', 'string', 'in:draft,completed'],
             'metode_alokasi' => ['nullable', 'string', 'in:actual_hybrid,sales_value,flat_average,standard'],
             'catatan' => ['nullable', 'string'],
@@ -579,7 +627,8 @@ class ProductionService
             'materials.*.harga_satuan' => ['nullable', 'integer', 'min:0'],
             'materials.*.keterangan' => ['nullable', 'string', 'max:255'],
             'additional_costs' => ['nullable', 'array'],
-            'additional_costs.*.nama_biaya' => ['required', 'string', 'max:150'],
+            'additional_costs.*.expense_category_uid' => ['required', 'string', 'exists:expense_categories,uid'],
+            'additional_costs.*.nama_biaya' => ['nullable', 'string', 'max:150'],
             'additional_costs.*.tipe_hitung' => ['nullable', 'string', 'in:total,per_unit'],
             'additional_costs.*.tarif' => ['nullable', 'integer', 'min:0'],
             'additional_costs.*.nominal' => ['nullable', 'integer', 'min:0'],
@@ -692,17 +741,38 @@ class ProductionService
 
         $totalQtyKotor = $totalQtyGood + $totalQtyReject;
 
-        // 3. Biaya Tambahan Langsung (Bebas tanpa kategori: mode 'per_unit' dikali qty kotor atau 'total' langsung)
+        // 3. Biaya Tambahan Langsung (ambil dari Master Kategori Pengeluaran; tidak masuk HPP)
         $totalBiayaTambahan = 0;
         $additionalCostRows = [];
 
         if (! empty($validated['additional_costs'])) {
+            $categoryUids = collect($validated['additional_costs'])
+                ->pluck('expense_category_uid')
+                ->filter()
+                ->unique()
+                ->all();
+            $expenseCategories = $categoryUids
+                ? ExpenseCategory::whereIn('uid', $categoryUids)->get()->keyBy('uid')
+                : collect();
+
             foreach ($validated['additional_costs'] as $idx => $cost) {
+                $category = $expenseCategories->get($cost['expense_category_uid']);
+                if (! $category) {
+                    throw ValidationException::withMessages([
+                        "additional_costs.{$idx}.expense_category_uid" => ['Kategori pengeluaran tidak ditemukan.'],
+                    ]);
+                }
+                StoreContext::assertOwns($category);
+
+                $namaBiaya = isset($cost['nama_biaya']) && trim((string) $cost['nama_biaya']) !== ''
+                    ? trim((string) $cost['nama_biaya'])
+                    : $category->nama;
+
                 $tipeHitung = $cost['tipe_hitung'] ?? 'total';
                 if ($tipeHitung === 'per_unit') {
                     if (! array_key_exists('tarif', $cost) || $cost['tarif'] === null || $cost['tarif'] === '') {
                         throw ValidationException::withMessages([
-                            "additional_costs.{$idx}.tarif" => ["Tarif per baju wajib diisi untuk biaya '{$cost['nama_biaya']}'."],
+                            "additional_costs.{$idx}.tarif" => ["Tarif per baju wajib diisi untuk biaya '{$namaBiaya}'."],
                         ]);
                     }
                     $tarif = (int) $cost['tarif'];
@@ -710,7 +780,7 @@ class ProductionService
                 } else {
                     if (! array_key_exists('nominal', $cost) || $cost['nominal'] === null || $cost['nominal'] === '') {
                         throw ValidationException::withMessages([
-                            "additional_costs.{$idx}.nominal" => ["Nominal total wajib diisi untuk biaya '{$cost['nama_biaya']}'."],
+                            "additional_costs.{$idx}.nominal" => ["Nominal total wajib diisi untuk biaya '{$namaBiaya}'."],
                         ]);
                     }
                     $tarif = null;
@@ -722,7 +792,9 @@ class ProductionService
                 $additionalCostRows[] = [
                     'uid' => (string) Str::uuid(),
                     'production_uid' => null,
-                    'nama_biaya' => $cost['nama_biaya'],
+                    'expense_category_uid' => $category->uid,
+                    'expense_uid' => null,
+                    'nama_biaya' => $namaBiaya,
                     'tipe_hitung' => $tipeHitung,
                     'tarif' => $tarif,
                     'nominal' => $nominal,
@@ -732,7 +804,7 @@ class ProductionService
             }
         }
 
-        $metodeAlokasi = $validated['metode_alokasi'] ?? 'actual_hybrid';
+        $metodeAlokasi = $validated['metode_alokasi'] ?? 'sales_value';
         $hasAnyBom = collect($outputEntries)->contains(fn ($e) => $e['product']->boms->isNotEmpty());
 
         $allocatedTotals = $this->allocateCostsForOutputs(
@@ -742,11 +814,10 @@ class ProductionService
             $outputEntries,
             $products,
             $totalBiayaBahan,
-            $totalBiayaTambahan,
             $totalQtyKotor
         );
 
-        // 4. Bangun baris output & pisahkan nilai stok bagus vs rugi reject (Keputusan 6.1 & 6.5)
+        // 4. Bangun baris output & pisahkan nilai stok bagus vs rugi reject (murni dari HPP Bahan Baku; Keputusan 6.1 & 6.5)
         $outputRows = [];
         $stockOutputs = [];
 
@@ -796,7 +867,8 @@ class ProductionService
             ];
         }
 
-        $totalBiayaBersih = $totalBiayaBahan + $totalBiayaTambahan;
+        // HPP produksi = murni bahan baku (total_biaya_tambahan langsung dicatat sebagai Expense kas, bukan penambah HPP)
+        $totalBiayaBersih = $totalBiayaBahan;
         $totalNilaiReject = array_sum(array_column($outputRows, 'nilai_reject'));
 
         return [
@@ -815,7 +887,7 @@ class ProductionService
     }
 
     /**
-     * Hitung total biaya teralokasi (bahan + tambahan) sebelum dibagi qty kotor per baris output.
+     * Hitung total biaya teralokasi (murni bahan baku; biaya tambahan dipisah ke Expense kas) sebelum dibagi qty kotor per baris output.
      */
     private function allocateCostsForOutputs(
         string $metodeAlokasi,
@@ -824,7 +896,6 @@ class ProductionService
         array $outputEntries,
         $products,
         int $totalBiayaBahan,
-        int $totalBiayaTambahan,
         float $totalQtyKotor
     ): array {
         $allocated = [];
@@ -902,14 +973,13 @@ class ProductionService
                     }
                 }
 
-                $allocatedAdditional = $totalQtyKotor > 0 ? ($qtyKotor / $totalQtyKotor) * $totalBiayaTambahan : 0.0;
-                $allocated[$idx] = $allocatedDriver + $allocatedNonDriver + $allocatedAdditional;
+                $allocated[$idx] = $allocatedDriver + $allocatedNonDriver;
             }
 
             return $allocated;
         }
 
-        // Mode B: Rasio Harga Jual (Keputusan 6.2 & 6.3 DIKUNCI)
+        // Mode B: Rasio Harga Jual (Keputusan 6.2 DIKUNCI — murni biaya bahan baku)
         if ($metodeAlokasi === 'sales_value') {
             $salesWeights = [];
             $totalSalesWeight = 0.0;
@@ -930,25 +1000,18 @@ class ProductionService
 
             foreach ($outputEntries as $idx => $entry) {
                 $qtyKotor = $entry['qty_kotor'];
-                $allocatedMaterial = $totalSalesWeight > 0
+                $allocated[$idx] = $totalSalesWeight > 0
                     ? ($salesWeights[$idx] / $totalSalesWeight) * $totalBiayaBahan
                     : ($totalQtyKotor > 0 ? ($qtyKotor / $totalQtyKotor) * $totalBiayaBahan : 0.0);
-
-                $allocatedAdditional = $totalQtyKotor > 0
-                    ? ($qtyKotor / $totalQtyKotor) * $totalBiayaTambahan
-                    : 0.0;
-
-                $allocated[$idx] = $allocatedMaterial + $allocatedAdditional;
             }
 
             return $allocated;
         }
 
         // Mode C: Flat Average (tanpa BOM atau eksplisit flat_average / standard)
-        $totalBiaya = $totalBiayaBahan + $totalBiayaTambahan;
         foreach ($outputEntries as $idx => $entry) {
             $allocated[$idx] = $totalQtyKotor > 0
-                ? ($entry['qty_kotor'] / $totalQtyKotor) * $totalBiaya
+                ? ($entry['qty_kotor'] / $totalQtyKotor) * $totalBiayaBahan
                 : 0.0;
         }
 
@@ -1032,8 +1095,103 @@ class ProductionService
             ]);
         }
 
-        // Posting GL
+        // Posting GL produksi (Persediaan Bahan Baku -> Persediaan Barang Jadi + Rugi Reject)
         app(LedgerPostingService::class)->postProduction($production);
+
+        // Catat biaya tambahan langsung batch sebagai Expense resmi (potong saldo Kas/Bank + posting GL beban/COA kategori)
+        $production->load(['additionalCosts.expenseCategory']);
+        $totalExpense = (int) $production->additionalCosts->sum('nominal');
+
+        if ($totalExpense > 0) {
+            $cashAccount = CashAccount::where('uid', $production->cash_account_uid)->lockForUpdate()->first();
+            if (! $cashAccount) {
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas/Bank wajib dipilih dan valid untuk mencatat pengeluaran biaya produksi.'],
+                ]);
+            }
+
+            StoreContext::assertOwns($cashAccount);
+
+            if ($cashAccount->tipe === 'register') {
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran biaya produksi. Gunakan Kas Utama atau Bank.'],
+                ]);
+            }
+
+            if ((int) $cashAccount->saldo < $totalExpense) {
+                throw ValidationException::withMessages([
+                    'cash_account_uid' => ["Saldo akun kas {$cashAccount->nama} tidak mencukupi (tersedia: {$cashAccount->saldo}, dibutuhkan: {$totalExpense})."],
+                ]);
+            }
+
+            $totalQtyKotor = (float) $production->total_qty_output + (float) $production->total_qty_reject;
+            $expenseDate = $production->tanggal_selesai ?? $production->tanggal_mulai ?? $production->tanggal ?? now()->toDateString();
+
+            foreach ($production->additionalCosts as $cost) {
+                $amount = (int) $cost->nominal;
+                if ($amount <= 0) {
+                    continue;
+                }
+
+                $catatanExpense = $cost->tipe_hitung === 'per_unit'
+                    ? "Biaya produksi {$production->nomor_produksi} ({$cost->tarif}/pcs x {$totalQtyKotor} pcs)"
+                    : "Biaya produksi {$production->nomor_produksi} (Total batch)";
+
+                $expense = Expense::create([
+                    'store_uid' => $storeUid,
+                    'expense_category_uid' => $cost->expense_category_uid,
+                    'cash_account_uid' => $cashAccount->uid,
+                    'amount' => $amount,
+                    'nama' => Str::limit("{$production->nomor_produksi} — {$cost->nama_biaya}", 255, ''),
+                    'catatan' => $catatanExpense,
+                    'tanggal' => $expenseDate,
+                    'user_uid' => $userUid,
+                    'status' => 'active',
+                ]);
+
+                $cost->update(['expense_uid' => $expense->uid]);
+            }
+        }
+    }
+
+    private function assertCanManageBatchExpenses(Request $request, bool $hasBatchExpenses): void
+    {
+        if (! $hasBatchExpenses) {
+            return;
+        }
+
+        $user = $request->user();
+        if (! $user || (! $user->can('manage_expenses') && ! $user->can('manage_cash_accounts'))) {
+            abort(403, 'Anda tidak memiliki izin (manage_expenses / manage_cash_accounts) untuk mencatat biaya pengeluaran kas pada produksi.');
+        }
+    }
+
+    private function validateCashAccountForExpenses(?string $cashAccountUid, bool $isFinalize, int $totalBiayaTambahan): void
+    {
+        if ($isFinalize && $totalBiayaTambahan > 0 && empty($cashAccountUid)) {
+            throw ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas/Bank wajib dipilih jika terdapat biaya pengeluaran produksi.'],
+            ]);
+        }
+
+        if (empty($cashAccountUid)) {
+            return;
+        }
+
+        $account = CashAccount::find($cashAccountUid);
+        if (! $account) {
+            throw ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas/Bank tidak ditemukan.'],
+            ]);
+        }
+
+        StoreContext::assertOwns($account);
+
+        if ($account->tipe === 'register') {
+            throw ValidationException::withMessages([
+                'cash_account_uid' => ['Akun Kas Kasir tidak dapat digunakan untuk pengeluaran biaya produksi. Gunakan Kas Utama atau Bank.'],
+            ]);
+        }
     }
 
     private function generateNomorProduksi(): string
