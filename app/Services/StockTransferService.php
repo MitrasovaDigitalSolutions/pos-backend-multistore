@@ -374,6 +374,8 @@ class StockTransferService
 
                     $stokSesudah = $stokSebelum + $masukDest;
 
+                    $rec->price_log_sumber = 'transfer';
+                    $rec->price_log_referensi_uid = $transfer->uid;
                     $rec->stok = $stokSesudah;
                     $rec->save();
 

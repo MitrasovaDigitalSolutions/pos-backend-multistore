@@ -11,6 +11,16 @@ class ProductStore extends Model
     use BelongsToStore;
     protected $primaryKey = 'id';
 
+    // Transient attributes used to pass logging context to ProductStoreObserver::updated
+    public ?string $price_log_sumber = null;
+    public ?string $price_log_referensi_uid = null;
+    public ?string $price_log_catatan = null;
+
+    protected static function booted(): void
+    {
+        static::observe(\App\Observers\ProductStoreObserver::class);
+    }
+
     protected $fillable = [
         'product_uid',
         'store_uid',

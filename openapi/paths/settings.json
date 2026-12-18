@@ -10,7 +10,7 @@
                 "Settings"
             ],
             "summary": "List system settings",
-            "description": "Returns the editable application settings used by the API, including system cash account mappings and global keys such as hpp_adjustment_method ('latest' vs 'average' for COGS in SaleService and regular stock transfers; Konveksi uses 'average').",
+            "description": "Returns the editable application settings used by the API, including system cash account mappings and global keys such as hpp_adjustment_method ('latest' vs 'average' for COGS) and pricing recommendation defaults (pricing_default_margin_mode, pricing_min_change_threshold, pricing_default_rounding_step, pricing_lookback_days).",
             "security": [
                 {
                     "BearerAuth": []

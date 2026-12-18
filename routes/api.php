@@ -22,6 +22,8 @@ use App\Http\Controllers\Api\V1\LedgerController;
 use App\Http\Controllers\Api\V1\LicenseController;
 use App\Http\Controllers\Api\V1\MemberController;
 use App\Http\Controllers\Api\V1\ParentCategoryController;
+use App\Http\Controllers\Api\V1\PriceRecommendationController;
+use App\Http\Controllers\Api\V1\PricingCostMappingController;
 use App\Http\Controllers\Api\V1\BomComponentTypeController;
 use App\Http\Controllers\Api\V1\ProductBomController;
 use App\Http\Controllers\Api\V1\ProductController;
@@ -583,7 +585,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // 4d. Production (produksi harian konveksi/manufaktur)
-    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production', 'business.type:confectionery'])->prefix('productions')->group(function () {
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production', 'business.type:confectionery,retail'])->prefix('productions')->group(function () {
         Route::middleware(['permission:view_production|manage_production'])->group(function () {
             Route::get('/', [ProductionController::class, 'index']);
             Route::get('{production_uid}', [ProductionController::class, 'show']);
@@ -596,6 +598,29 @@ Route::prefix('v1')->group(function () {
             Route::post('{production_uid}/finalize', [ProductionController::class, 'finalize']);
             Route::delete('{production_uid}', [ProductionController::class, 'destroy']);
             Route::post('{production_uid}/void', [ProductionController::class, 'void']);
+        });
+    });
+
+    // 4e. Price Recommendations & Cost Component Mapping (30-Day Rolling Full Cost Pricing)
+    Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production', 'business.type:confectionery,retail'])->group(function () {
+        Route::middleware(['permission:view_products|manage_products|view_production|manage_production'])->group(function () {
+            Route::get('price-recommendations/cost-mappings', [PricingCostMappingController::class, 'index']);
+            Route::get('price-recommendations', [PriceRecommendationController::class, 'index']);
+            Route::get('products/{product_uid}/price-recommendation', [PriceRecommendationController::class, 'show']);
+            Route::get('products/{product_uid}/price-recommendations/history', [PriceRecommendationController::class, 'history']);
+        });
+
+        Route::middleware(['permission:manage_production|manage_expenses|manage_products'])->group(function () {
+            Route::put('price-recommendations/cost-mappings', [PricingCostMappingController::class, 'sync']);
+        });
+
+        Route::middleware(['permission:manage_products|manage_production'])->group(function () {
+            Route::post('price-recommendations/calculate-bulk', [PriceRecommendationController::class, 'calculateBulk']);
+            Route::post('products/{product_uid}/price-recommendation/calculate', [PriceRecommendationController::class, 'calculate']);
+        });
+
+        Route::middleware(['permission:manage_products'])->group(function () {
+            Route::post('products/{product_uid}/price-recommendation/apply', [PriceRecommendationController::class, 'apply']);
         });
     });
 

@@ -129,6 +129,19 @@ class SettingController extends Controller
                 $valueRules[] = Rule::in(['true', 'false']);
             } elseif ($key === AppSetting::CONSIGNMENT_COMMISSION_MODE) {
                 $valueRules[] = Rule::in(['cut_revenue', 'markup_price']);
+            } elseif ($key === AppSetting::PRICING_DEFAULT_MARGIN_MODE) {
+                $valueRules[] = Rule::in(['preserve_net_margin', 'apply_master_margin']);
+            } elseif ($key === AppSetting::PRICING_MIN_CHANGE_THRESHOLD) {
+                $valueRules[] = 'numeric';
+                $valueRules[] = 'min:0';
+            } elseif ($key === AppSetting::PRICING_DEFAULT_ROUNDING_STEP) {
+                $valueRules[] = Rule::in(['1', '100', '500', '1000']);
+            } elseif ($key === AppSetting::PRICING_LOOKBACK_DAYS) {
+                $valueRules[] = 'integer';
+                $valueRules[] = 'min:7';
+                $valueRules[] = 'max:365';
+            } elseif ($key === AppSetting::HPP_ADJUSTMENT_METHOD) {
+                $valueRules[] = Rule::in(['latest', 'average']);
             }
             $validated = $request->validate([
                 'value' => $valueRules,

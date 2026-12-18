@@ -170,6 +170,22 @@ class StockReceivingService
                     ])->all();
                     $receiving->items()->insert($rows);
                 }
+            } elseif (! empty($validated['items'])) {
+                $now = now();
+                $rows = collect($validated['items'])->map(fn ($itemData) => [
+                    'uid' => (string) Str::uuid(),
+                    'store_uid' => StoreContext::uid(),
+                    'stock_receiving_uid' => $receiving->uid,
+                    'product_uid' => $itemData['product_uid'],
+                    'kuantitas' => $itemData['kuantitas'],
+                    'harga_beli' => $itemData['harga_beli'],
+                    'update_harga_jual' => $itemData['update_harga_jual'] ?? false,
+                    'harga_jual_baru' => $itemData['harga_jual_baru'] ?? null,
+                    'margin_baru' => $itemData['margin_baru'] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+                $receiving->items()->insert($rows);
             }
 
             return $this->loadPoQuantityDetails($receiving);
@@ -606,10 +622,10 @@ class StockReceivingService
                                 }
                             }
                         }
-                        // Tag the Product so ProductObserver logs the price change
-                        // with the correct source/reference (observer only fires for Product).
-                        $product->price_log_sumber = 'receiving';
-                        $product->price_log_referensi_uid = $receiving->uid;
+                        // Tag the target stock/price record ($rec is ProductStore in multistore mode,
+                        // or Product in single-store mode) so its observer logs the correct source/reference.
+                        $rec->price_log_sumber = 'receiving';
+                        $rec->price_log_referensi_uid = $receiving->uid;
 
                         $rec->save();
 

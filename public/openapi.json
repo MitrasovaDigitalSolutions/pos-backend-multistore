@@ -129,6 +129,10 @@
             "description": "Produksi harian (konveksi/manufaktur): kurangi bahan baku, tambah barang jadi, hitung HPP otomatis."
         },
         {
+            "name": "Price Recommendations",
+            "description": "Rekomendasi harga jual 30 hari rolling (3 lapisan biaya hardcoded drag-and-drop, 2 mode acuan margin, threshold stabil, & advisory manual apply)."
+        },
+        {
             "name": "Asset Management",
             "description": "Manajemen aset tetap & penyusutan/amortisasi (perolehan kas/non-kas, penyusutan manual/bulk, nilai buku, dan jurnal otomatis)."
         }
@@ -5096,6 +5100,355 @@
                     "updated_at": {
                         "type": "string",
                         "format": "date-time"
+                    }
+                }
+            },
+            "PricingCostComponentLayer": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "enum": [
+                            "raw_material_hpp",
+                            "direct_batch_cost",
+                            "monthly_overhead"
+                        ]
+                    },
+                    "order": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "primary_source": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "safety_note": {
+                        "type": "string"
+                    },
+                    "categories_count": {
+                        "type": "integer"
+                    },
+                    "amount_window": {
+                        "type": "integer"
+                    },
+                    "categories": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "PricingCostMappingBoardResponse": {
+                "type": "object",
+                "properties": {
+                    "lookback_days": {
+                        "type": "integer",
+                        "example": 30
+                    },
+                    "window_start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "window_end": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "summary": {
+                        "type": "object",
+                        "properties": {
+                            "total_layers": {
+                                "type": "integer",
+                                "example": 3
+                            },
+                            "total_categories": {
+                                "type": "integer"
+                            },
+                            "assigned_count": {
+                                "type": "integer"
+                            },
+                            "unassigned_count": {
+                                "type": "integer"
+                            },
+                            "progress_percent": {
+                                "type": "integer"
+                            },
+                            "assigned_window_total": {
+                                "type": "integer"
+                            },
+                            "unassigned_window_total": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "components": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PricingCostComponentLayer"
+                        }
+                    },
+                    "unassigned_categories": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "PricingCostMappingSyncRequest": {
+                "type": "object",
+                "required": [
+                    "mappings"
+                ],
+                "properties": {
+                    "mappings": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "expense_category_uid"
+                            ],
+                            "properties": {
+                                "expense_category_uid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "cost_component": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "raw_material_hpp",
+                                        "direct_batch_cost",
+                                        "monthly_overhead"
+                                    ]
+                                },
+                                "catatan": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "ProductPriceRecommendation": {
+                "type": "object",
+                "properties": {
+                    "uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "store_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "product_uid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "lookback_days": {
+                        "type": "integer",
+                        "example": 30
+                    },
+                    "window_start": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "window_end": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "margin_mode": {
+                        "type": "string",
+                        "enum": [
+                            "preserve_net_margin",
+                            "apply_master_margin"
+                        ]
+                    },
+                    "total_store_production_qty": {
+                        "type": "number"
+                    },
+                    "product_production_qty": {
+                        "type": "number"
+                    },
+                    "raw_material_hpp": {
+                        "type": "integer"
+                    },
+                    "direct_production_cost_per_unit": {
+                        "type": "integer"
+                    },
+                    "general_overhead_per_unit": {
+                        "type": "integer"
+                    },
+                    "full_cost_per_unit": {
+                        "type": "integer"
+                    },
+                    "previous_raw_material_hpp": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "previous_full_cost_per_unit": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "current_selling_price": {
+                        "type": "integer"
+                    },
+                    "master_margin_percent": {
+                        "type": "number"
+                    },
+                    "actual_net_margin_percent": {
+                        "type": "number"
+                    },
+                    "target_margin_percent": {
+                        "type": "number"
+                    },
+                    "rounding_step": {
+                        "type": "integer",
+                        "example": 500
+                    },
+                    "min_change_threshold": {
+                        "type": "integer",
+                        "example": 1000
+                    },
+                    "raw_recommended_price": {
+                        "type": "integer"
+                    },
+                    "recommended_selling_price": {
+                        "type": "integer"
+                    },
+                    "applied_selling_price": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "price_delta": {
+                        "type": "integer"
+                    },
+                    "price_delta_percent": {
+                        "type": "number"
+                    },
+                    "action_suggestion": {
+                        "type": "string",
+                        "enum": [
+                            "increase",
+                            "decrease",
+                            "stable",
+                            "hold"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "calculated",
+                            "applied",
+                            "superseded"
+                        ]
+                    },
+                    "warnings_json": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "type": "object"
+                        }
+                    },
+                    "breakdown_json": {
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "calculated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "applied_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                }
+            },
+            "ProductPriceRecommendationCalculateRequest": {
+                "type": "object",
+                "properties": {
+                    "margin_mode": {
+                        "type": "string",
+                        "enum": [
+                            "preserve_net_margin",
+                            "apply_master_margin"
+                        ]
+                    },
+                    "target_margin_percent": {
+                        "type": "number",
+                        "nullable": true
+                    },
+                    "rounding_step": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            100,
+                            500,
+                            1000
+                        ]
+                    },
+                    "min_change_threshold": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "lookback_days": {
+                        "type": "integer",
+                        "minimum": 7,
+                        "maximum": 365
+                    },
+                    "as_of_date": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    }
+                }
+            },
+            "ProductPriceRecommendationApplyRequest": {
+                "type": "object",
+                "properties": {
+                    "recommendation_uid": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "final_selling_price": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "nullable": true,
+                        "description": "Harga jual final keputusan kantor. Opsional; default memakai recommended_selling_price, namun kantor bebas mengetik nilai sendiri."
+                    },
+                    "catatan": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "ProductPriceRecommendationRadarResponse": {
+                "type": "object",
+                "properties": {
+                    "settings": {
+                        "type": "object"
+                    },
+                    "summary": {
+                        "type": "object"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        }
                     }
                 }
             }
@@ -14297,6 +14650,520 @@
                 }
             }
         },
+        "/api/v1/price-recommendations/cost-mappings": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Ambil board Pemetaan Biaya Harga (Drag-and-Drop 3 Lapisan)",
+                "description": "Mengembalikan 3 lapisan komponen biaya hardcoded (raw_material_hpp, direct_batch_cost, monthly_overhead) beserta kategori pengeluaran terpetakan, daftar Belum Ter-assign (otomatis dikecualikan), dan total nominal rolling window.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "lookback_days",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 30,
+                            "minimum": 7,
+                            "maximum": 365
+                        }
+                    },
+                    {
+                        "name": "as_of_date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Board pemetaan biaya harga berhasil dimuat.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/PricingCostMappingBoardResponse"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Simpan pemetaan drag-and-drop kategori pengeluaran ke 3 lapisan biaya",
+                "description": "Memetakan atau memindahkan kategori pengeluaran ke salah satu dari 3 lapisan hardcoded, atau mengosongkannya (cost_component: null) untuk mengembalikan ke drawer Belum Ter-assign.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PricingCostMappingSyncRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Pemetaan berhasil disimpan dan cache kalkulasi di-invalidate.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/PricingCostMappingBoardResponse"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/price-recommendations": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Radar rekomendasi harga semua barang jadi",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "action",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "increase",
+                                "decrease",
+                                "stable",
+                                "hold",
+                                "uncached"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Radar rekomendasi harga berhasil dimuat.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProductPriceRecommendationRadarResponse"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/price-recommendations/calculate-bulk": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Hitung ulang rekomendasi harga secara bulk",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "product_uids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        }
+                                    },
+                                    "margin_mode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "preserve_net_margin",
+                                            "apply_master_margin"
+                                        ]
+                                    },
+                                    "rounding_step": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1,
+                                            100,
+                                            500,
+                                            1000
+                                        ]
+                                    },
+                                    "min_change_threshold": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "lookback_days": {
+                                        "type": "integer",
+                                        "minimum": 7,
+                                        "maximum": 365
+                                    },
+                                    "as_of_date": {
+                                        "type": "string",
+                                        "format": "date"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Kalkulasi bulk selesai."
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/price-recommendation": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Ambil rekomendasi harga produk (cache <24h atau auto-calculate)",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "refresh",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "margin_mode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "preserve_net_margin",
+                                "apply_master_margin"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Snapshot rekomendasi harga produk.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "success"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "recommendation": {
+                                                    "$ref": "#/components/schemas/ProductPriceRecommendation"
+                                                },
+                                                "cache_hit": {
+                                                    "type": "boolean"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/price-recommendation/calculate": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Hitung ulang rekomendasi harga produk & simpan snapshot baru",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductPriceRecommendationCalculateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Snapshot baru berhasil dihitung.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "recommendation": {
+                                                    "$ref": "#/components/schemas/ProductPriceRecommendation"
+                                                },
+                                                "cache_hit": {
+                                                    "type": "boolean",
+                                                    "example": false
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/price-recommendation/apply": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Terapkan harga jual final (keputusan kantor) ke Product/ProductStore & ProductPriceLog",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductPriceRecommendationApplyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Harga jual final berhasil diterapkan."
+                    },
+                    "403": {
+                        "description": "Cabang tidak diizinkan mengubah harga produk."
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    }
+                }
+            }
+        },
+        "/api/v1/products/{product_uid}/price-recommendations/history": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/XStoreUID"
+                },
+                {
+                    "$ref": "#/components/parameters/ProductUid"
+                }
+            ],
+            "get": {
+                "tags": [
+                    "Price Recommendations"
+                ],
+                "summary": "Riwayat snapshot rekomendasi harga & tren biaya per produk",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Riwayat snapshot berhasil dimuat.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ProductPriceRecommendation"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "current_page": {
+                                                    "type": "integer"
+                                                },
+                                                "last_page": {
+                                                    "type": "integer"
+                                                },
+                                                "per_page": {
+                                                    "type": "integer"
+                                                },
+                                                "total": {
+                                                    "type": "integer"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/products/{product_uid}/boms": {
             "parameters": [
                 {
@@ -21661,7 +22528,7 @@
                     "Settings"
                 ],
                 "summary": "List system settings",
-                "description": "Returns the editable application settings used by the API, including system cash account mappings and global keys such as hpp_adjustment_method ('latest' vs 'average' for COGS in SaleService and regular stock transfers; Konveksi uses 'average').",
+                "description": "Returns the editable application settings used by the API, including system cash account mappings and global keys such as hpp_adjustment_method ('latest' vs 'average' for COGS) and pricing recommendation defaults (pricing_default_margin_mode, pricing_min_change_threshold, pricing_default_rounding_step, pricing_lookback_days).",
                 "security": [
                     {
                         "BearerAuth": []

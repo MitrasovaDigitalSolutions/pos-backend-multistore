@@ -753,7 +753,7 @@ class LicenseClientIntegrationTest extends TestCase
             'status' => 'active',
             'expires_at' => now()->addMonth(),
             'grace_period_days' => 7,
-            'active_addons' => ['production'], // Has addon, but business type is retail
+            'active_addons' => ['production'], // Add-on aktif; modul produksi kini diizinkan untuk retail
         ]);
 
         $this->assertEquals('retail', \App\Support\AppProfile::type());
@@ -768,29 +768,37 @@ class LicenseClientIntegrationTest extends TestCase
         ]);
         $this->adminUser->stores()->syncWithoutDetaching([$store->uid]);
 
-        // 2. Accessing production endpoint should be blocked because business_type is retail
+        \Spatie\Permission\Models\Permission::findOrCreate('view_production', 'web');
+        $this->adminUser->givePermissionTo('view_production');
+
+        // 2. Retail + add-on production lolos gate business type (dipakai paket FnB)
         $response = $this->actingAs($this->adminUser)
             ->withHeader('X-Store-UID', $store->uid)
             ->getJson('/api/v1/productions');
 
-        $response->assertStatus(403)
+        $response->assertStatus(200);
+
+        // 3. Business type di luar retail/confectionery tetap diblokir
+        $license->update(['business_type' => 'pharmacy']);
+        app(\App\Services\LicenseClientService::class)->clearLicenseCache();
+
+        $blocked = $this->actingAs($this->adminUser)
+            ->withHeader('X-Store-UID', $store->uid)
+            ->getJson('/api/v1/productions');
+
+        $blocked->assertStatus(403)
             ->assertJson([
                 'status' => 'error',
-                'required_business_types' => ['confectionery'],
-                'current_business_type' => 'retail',
+                'required_business_types' => ['confectionery', 'retail'],
+                'current_business_type' => 'pharmacy',
             ]);
 
-        // 3. Update license business_type to confectionery
+        // 4. Confectionery tetap lolos
         $license->update(['business_type' => 'confectionery']);
         app(\App\Services\LicenseClientService::class)->clearLicenseCache();
 
         $this->assertEquals('confectionery', \App\Support\AppProfile::type());
         $this->assertTrue(\App\Support\AppProfile::isConfectionery());
-
-        // 4. Accessing production should now pass business_type check (reaches controller)
-        // Give manage_production permission to adminUser
-        \Spatie\Permission\Models\Permission::findOrCreate('view_production', 'web');
-        $this->adminUser->givePermissionTo('view_production');
 
         $responseAllowed = $this->actingAs($this->adminUser)
             ->withHeader('X-Store-UID', $store->uid)

@@ -335,8 +335,8 @@ class ConsignmentService
                 }
             }
 
-            $product->price_log_sumber = 'consignment';
-            $product->price_log_referensi_uid = $receiving->uid;
+            $rec->price_log_sumber = 'consignment';
+            $rec->price_log_referensi_uid = $receiving->uid;
 
             $rec->save();
 

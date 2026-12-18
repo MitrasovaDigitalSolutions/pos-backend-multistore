@@ -129,6 +129,10 @@
             "description": "Produksi harian (konveksi/manufaktur): kurangi bahan baku, tambah barang jadi, hitung HPP otomatis."
         },
         {
+            "name": "Price Recommendations",
+            "description": "Rekomendasi harga jual 30 hari rolling (3 lapisan biaya hardcoded drag-and-drop, 2 mode acuan margin, threshold stabil, & advisory manual apply)."
+        },
+        {
             "name": "Asset Management",
             "description": "Manajemen aset tetap & penyusutan/amortisasi (perolehan kas/non-kas, penyusutan manual/bulk, nilai buku, dan jurnal otomatis)."
         }

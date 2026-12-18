@@ -26,6 +26,13 @@ class StockReceivingRequest extends FormRequest
             'metode_transaksi' => ['nullable', 'string', 'in:cash,credit'],
             'cash_account_uid' => ['nullable', 'string', 'exists:cash_accounts,uid'],
             'nominal_bayar' => ['nullable', 'integer', 'min:0'],
+            'items' => ['nullable', 'array'],
+            'items.*.product_uid' => ['required_with:items', 'exists:products,uid'],
+            'items.*.kuantitas' => ['required_with:items', 'numeric', 'min:0'],
+            'items.*.harga_beli' => ['required_with:items', 'integer', 'min:0'],
+            'items.*.update_harga_jual' => ['nullable', 'boolean'],
+            'items.*.harga_jual_baru' => ['nullable', 'integer', 'min:0'],
+            'items.*.margin_baru' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }

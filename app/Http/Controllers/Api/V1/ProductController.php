@@ -22,6 +22,7 @@ use App\Models\StockReceivingItem;
 use App\Models\StockTransferItem;
 use App\Services\BarcodeGenerator;
 use App\Support\StoreContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -962,7 +963,9 @@ class ProductController extends Controller
 
     public function allPriceLogs(Request $request): JsonResponse
     {
-        $query = ProductPriceLog::query()->with(['product', 'user']);
+        $query = ProductPriceLog::query()->with(['product', 'store:uid,nama', 'user']);
+
+        $this->applyPriceLogStoreScope($query, $request);
 
         if ($request->filled('product_uid')) {
             $query->where('product_uid', $request->input('product_uid'));
@@ -1004,12 +1007,27 @@ class ProductController extends Controller
             return response()->json(['message' => 'Produk tidak ditemukan.'], 404);
         }
 
-        $logs = ProductPriceLog::where('product_uid', $product_uid)
-            ->with(['user'])
-            ->orderBy('created_at', 'desc')
+        $query = ProductPriceLog::where('product_uid', $product_uid)
+            ->with(['store:uid,nama', 'user']);
+
+        $this->applyPriceLogStoreScope($query, $request);
+
+        $logs = $query->orderBy('created_at', 'desc')
             ->paginate($request->integer('per_page', 15));
 
         return $this->responsePaginated($logs);
+    }
+
+    private function applyPriceLogStoreScope(Builder $query, Request $request): void
+    {
+        if ($request->filled('store_uid')) {
+            $query->where('store_uid', (string) $request->string('store_uid'));
+        } elseif (StoreContext::enabled() && StoreContext::current()) {
+            $storeUid = StoreContext::current()->uid;
+            $query->where(function ($q) use ($storeUid) {
+                $q->where('store_uid', $storeUid)->orWhereNull('store_uid');
+            });
+        }
     }
 
     public function exportDataProduct()

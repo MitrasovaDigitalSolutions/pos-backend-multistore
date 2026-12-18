@@ -42,6 +42,10 @@ class AppSetting extends Model
     public const BRANCH_CAN_APPLY_MANUAL_DISCOUNT = 'branch_can_apply_manual_discount';
     public const CASH_IN_OUT_ENABLED = 'cash_in_out_enabled';
     public const CONSIGNMENT_COMMISSION_MODE = 'consignment_commission_mode';
+    public const PRICING_DEFAULT_MARGIN_MODE = 'pricing_default_margin_mode';
+    public const PRICING_MIN_CHANGE_THRESHOLD = 'pricing_min_change_threshold';
+    public const PRICING_DEFAULT_ROUNDING_STEP = 'pricing_default_rounding_step';
+    public const PRICING_LOOKBACK_DAYS = 'pricing_lookback_days';
 
     /**
      * Key yang berlaku untuk semua toko (store_uid = null),
@@ -64,6 +68,10 @@ class AppSetting extends Model
             self::POINT_RATE,
             self::POINT_SYSTEM_ENABLED,
             self::HPP_ADJUSTMENT_METHOD,
+            self::PRICING_DEFAULT_MARGIN_MODE,
+            self::PRICING_MIN_CHANGE_THRESHOLD,
+            self::PRICING_DEFAULT_ROUNDING_STEP,
+            self::PRICING_LOOKBACK_DAYS,
         ];
     }
 
@@ -220,6 +228,30 @@ class AppSetting extends Model
                 'description' => 'Mode perhitungan komisi cabang: cut_revenue (potong dari pendapatan/wajib setor, banderol konsumen tetap) atau markup_price (naikkan harga jual di cabang).',
                 'group_name' => 'general',
                 'default' => 'cut_revenue',
+            ],
+            self::PRICING_DEFAULT_MARGIN_MODE => [
+                'label' => 'Mode Acuan Margin Rekomendasi Harga',
+                'description' => 'preserve_net_margin (jaga net margin aktual di atas Full Cost) atau apply_master_margin (pakai margin master di atas Full Cost).',
+                'group_name' => 'general',
+                'default' => 'preserve_net_margin',
+            ],
+            self::PRICING_MIN_CHANGE_THRESHOLD => [
+                'label' => 'Threshold Stabil Perubahan Harga (Rp)',
+                'description' => 'Selisih perubahan harga minimal agar status tidak ditandai STABIL (mencegah harga jual berubah terlalu sering untuk selisih kecil).',
+                'group_name' => 'general',
+                'default' => '1000',
+            ],
+            self::PRICING_DEFAULT_ROUNDING_STEP => [
+                'label' => 'Pembulatan Rekomendasi Harga (Rp)',
+                'description' => 'Kelipatan pembulatan simetris rekomendasi harga jual: 1, 100, 500, atau 1000.',
+                'group_name' => 'general',
+                'default' => '500',
+            ],
+            self::PRICING_LOOKBACK_DAYS => [
+                'label' => 'Rentang Hari Evaluasi Biaya Harga',
+                'description' => 'Jumlah hari rolling window evaluasi biaya batch & bulanan untuk kalkulasi rekomendasi harga (default 30 hari).',
+                'group_name' => 'general',
+                'default' => '30',
             ],
         ];
     }

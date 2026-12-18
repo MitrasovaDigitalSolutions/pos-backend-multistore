@@ -1077,8 +1077,9 @@ class ProductionService
                 }
             }
 
-            $o['product']->price_log_sumber = 'production';
-            $o['product']->price_log_referensi_uid = $production->uid;
+            $rec->price_log_sumber = 'production';
+            $rec->price_log_referensi_uid = $production->uid;
+            $rec->price_log_catatan = 'Hasil produksi ' . $production->nomor_produksi;
             $rec->save();
 
             StockMovement::create([
