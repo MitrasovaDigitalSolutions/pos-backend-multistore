@@ -487,20 +487,199 @@ class PriceRecommendationTest extends TestCase
 
         $this->assertContains('abnormal_overhead_spike', array_column($resSpike->json('data.recommendation.warnings_json') ?? [], 'code'));
 
-        // Radar, calculate-bulk, dan history
+        // Radar, summary, calculate-bulk, dan history
         $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/price-recommendations/calculate-bulk')
             ->assertStatus(200)
-            ->assertJsonPath('data.recalculated_count', 1);
+            ->assertJsonPath('data.recalculated_count', 1)
+            ->assertJsonPath('data.total_products', 1)
+            ->assertJsonPath('data.has_more', false)
+            ->assertJsonPath('data.next_offset', null);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations/summary')
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.total_products', 1)
+            ->assertJsonPath('data.mapped_costs.monthly_overhead_total', 7200000)
+            ->assertJsonPath('data.mapped_costs.assigned_window_total', 7200000);
 
         $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/price-recommendations')
             ->assertStatus(200)
-            ->assertJsonPath('data.summary.total_products', 1);
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('meta.per_page', 15)
+            ->assertJsonCount(1, 'data');
 
         $this->actingAs($this->admin, 'sanctum')
             ->getJson("/api/v1/products/{$kaos->uid}/price-recommendations/history")
             ->assertStatus(200);
+    }
+
+    public function test_radar_pagination_summary_mapped_costs_and_bulk_chunking(): void
+    {
+        $this->mapDefaultCategories();
+        $todayStr = now()->toDateString();
+
+        $kain = $this->makeProduct('Kain Combed 24s', true, ['stok' => 5000, 'harga_beli' => 30000, 'harga_beli_avg' => 30000]);
+
+        // Nama urut alfabet: Alpha, Bravo, Charlie, Delta, Echo (5 barang jadi aktif)
+        $alpha = $this->makeProduct('Alpha Kaos', false, ['harga_beli' => 30000, 'harga_beli_avg' => 30000, 'harga_jual' => 35000]);
+        $bravo = $this->makeProduct('Bravo Kaos', false, ['harga_beli' => 30000, 'harga_beli_avg' => 30000, 'harga_jual' => 46000]);
+        $charlie = $this->makeProduct('Charlie Kaos', false, ['harga_beli' => 30000, 'harga_beli_avg' => 30000, 'harga_jual' => 50000]);
+        $delta = $this->makeProduct('Delta Kaos', false, ['harga_beli' => 30000, 'harga_beli_avg' => 30000, 'harga_jual' => 50000]);
+        $echo = $this->makeProduct('Echo Kaos', false, ['harga_beli' => 30000, 'harga_beli_avg' => 30000, 'harga_jual' => 50000]);
+
+        // Batch selesai untuk Alpha dengan biaya langsung Rp 3.000.000 (expense otomatis tercatat)
+        $this->completeBatch($todayStr, $kain, 100, $alpha, 500, 30000, [
+            ['expense_category_uid' => $this->catJahit->uid, 'nama_biaya' => 'Upah Jahit Alpha', 'tipe_hitung' => 'total', 'nominal' => 3000000],
+        ]);
+        // Overhead bulanan Rp 5.000.000 + Capex mesin unassigned Rp 25.000.000 (harus dikecualikan)
+        $this->recordExpense($this->catSewa, 5000000, $todayStr);
+        $this->recordExpense($this->catMesin, 25000000, $todayStr);
+
+        // Hitung Alpha 2x agar teruji tidak terjadi duplikasi di summary/pagination
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/v1/products/{$alpha->uid}/price-recommendation/calculate")
+            ->assertStatus(200);
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/v1/products/{$alpha->uid}/price-recommendation/calculate")
+            ->assertStatus(200);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/v1/products/{$bravo->uid}/price-recommendation/calculate")
+            ->assertStatus(200);
+
+        // 1. Cek GET /summary vs /cost-mappings
+        $boardRes = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations/cost-mappings')
+            ->assertStatus(200);
+        $expectedAssignedTotal = $boardRes->json('data.summary.assigned_window_total');
+        $this->assertEquals(8000000, $expectedAssignedTotal);
+
+        $summaryRes = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations/summary')
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.total_products', 5)
+            ->assertJsonPath('data.summary.uncached', 3)
+            ->assertJsonPath('data.summary.fresh', 2)
+            ->assertJsonPath('data.mapped_costs.direct_batch_total', 3000000)
+            ->assertJsonPath('data.mapped_costs.monthly_overhead_total', 5000000)
+            ->assertJsonPath('data.mapped_costs.raw_material_extra_total', 0)
+            ->assertJsonPath('data.mapped_costs.assigned_window_total', $expectedAssignedTotal);
+        $this->assertNotEmpty($summaryRes->json('data.settings.margin_mode'));
+
+        // 2. Cek pagination standar (?page=...&per_page=2) tanpa duplikasi
+        $p1 = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations?page=1&per_page=2&action=all')
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.total', 5)
+            ->assertJsonCount(2, 'data');
+
+        $p2 = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations?page=2&per_page=2')
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data');
+
+        $p3 = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations?page=3&per_page=2')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+
+        $allPageUids = array_merge(
+            array_column($p1->json('data'), 'product_uid'),
+            array_column($p2->json('data'), 'product_uid'),
+            array_column($p3->json('data'), 'product_uid')
+        );
+        $this->assertCount(5, array_unique($allPageUids));
+
+        // Filter action & search
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations?action=uncached&per_page=10')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonCount(3, 'data');
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations?search=Char')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.product_uid', $charlie->uid);
+
+        // 3. Cek calculate-bulk with only_stale & chunking (limit=2)
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', ['only_stale' => true, 'limit' => 2, 'offset' => 0])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recalculated_count', 2)
+            ->assertJsonPath('data.total_products', 3)
+            ->assertJsonPath('data.has_more', true)
+            ->assertJsonPath('data.next_offset', 0);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', ['only_stale' => true, 'limit' => 2, 'offset' => 0])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recalculated_count', 1)
+            ->assertJsonPath('data.total_products', 1)
+            ->assertJsonPath('data.has_more', false)
+            ->assertJsonPath('data.next_offset', null);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', ['only_stale' => true, 'limit' => 2, 'offset' => 0])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recalculated_count', 0)
+            ->assertJsonPath('data.has_more', false);
+
+        // Setelah only_stale selesai, semua 5 produk harus fresh
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations/summary')
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.uncached', 0)
+            ->assertJsonPath('data.summary.fresh', 5);
+
+        // 4. Cek bulk full pagination (limit=2, offset=0 -> 2 -> 4) + paritas kalkulasi single vs bulk
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', ['limit' => 2, 'offset' => 0])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recalculated_count', 2)
+            ->assertJsonPath('data.total_products', 5)
+            ->assertJsonPath('data.has_more', true)
+            ->assertJsonPath('data.next_offset', 2);
+
+        $bulkAlpha = ProductPriceRecommendation::where('product_uid', $alpha->uid)
+            ->orderByDesc('calculated_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('uid')
+            ->first();
+
+        $singleRes = $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/v1/products/{$alpha->uid}/price-recommendation/calculate")
+            ->assertStatus(200);
+        $singleAlpha = $singleRes->json('data.recommendation');
+
+        $this->assertEquals((int) $bulkAlpha->raw_material_hpp, (int) $singleAlpha['raw_material_hpp']);
+        $this->assertEquals((int) $bulkAlpha->direct_production_cost_per_unit, (int) $singleAlpha['direct_production_cost_per_unit']);
+        $this->assertEquals((int) $bulkAlpha->general_overhead_per_unit, (int) $singleAlpha['general_overhead_per_unit']);
+        $this->assertEquals((int) $bulkAlpha->full_cost_per_unit, (int) $singleAlpha['full_cost_per_unit']);
+        $this->assertEquals((int) $bulkAlpha->recommended_selling_price, (int) $singleAlpha['recommended_selling_price']);
+        $this->assertEquals($bulkAlpha->action_suggestion, $singleAlpha['action_suggestion']);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', ['limit' => 2, 'offset' => 2])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recalculated_count', 2)
+            ->assertJsonPath('data.has_more', true)
+            ->assertJsonPath('data.next_offset', 4);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', ['limit' => 2, 'offset' => 4])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recalculated_count', 1)
+            ->assertJsonPath('data.has_more', false)
+            ->assertJsonPath('data.next_offset', null);
     }
 
     public function test_multistore_mode_isolates_mappings_recommendations_and_price_logs(): void
@@ -589,6 +768,13 @@ class PriceRecommendationTest extends TestCase
                 ->getJson('/api/v1/price-recommendations/cost-mappings?as_of_date=' . $today)
                 ->assertStatus(200);
             $this->assertEquals(1, $boardB->json('data.summary.assigned_count'));
+
+            $this->actingAs($this->admin, 'sanctum')
+                ->withHeader('X-Store-UID', $storeB->uid)
+                ->getJson('/api/v1/price-recommendations/summary')
+                ->assertStatus(200)
+                ->assertJsonPath('data.summary.total_products', 1)
+                ->assertJsonPath('data.summary.uncached', 1);
         } finally {
             Config::set('multistore.enabled', false);
         }

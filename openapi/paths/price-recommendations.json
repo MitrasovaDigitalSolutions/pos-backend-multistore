@@ -95,6 +95,56 @@
             }
         }
     },
+    "/api/v1/price-recommendations/summary": {
+        "parameters": [
+            {
+                "$ref": "#/components/parameters/XStoreUID"
+            }
+        ],
+        "get": {
+            "tags": [
+                "Price Recommendations"
+            ],
+            "summary": "Ringkasan KPI Radar rekomendasi harga, pengaturan aktif, dan total biaya terpetakan",
+            "description": "Endpoint ringkas untuk KPI header halaman Radar agar tidak dihitung ulang saat search/filter/pindah halaman tabel dan tidak perlu memuat seluruh board /cost-mappings.",
+            "security": [
+                {
+                    "BearerAuth": []
+                }
+            ],
+            "parameters": [
+                {
+                    "name": "lookback_days",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "integer", "minimum": 7, "maximum": 365 }
+                },
+                {
+                    "name": "as_of_date",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "string", "format": "date" }
+                }
+            ],
+            "responses": {
+                "200": {
+                    "description": "Ringkasan rekomendasi harga berhasil dimuat.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "message": { "type": "string" },
+                                    "data": { "$ref": "#/components/schemas/ProductPriceRecommendationSummaryResponse" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
     "/api/v1/price-recommendations": {
         "parameters": [
             {
@@ -105,13 +155,25 @@
             "tags": [
                 "Price Recommendations"
             ],
-            "summary": "Radar rekomendasi harga semua barang jadi",
+            "summary": "Radar rekomendasi harga barang jadi (paginated)",
             "security": [
                 {
                     "BearerAuth": []
                 }
             ],
             "parameters": [
+                {
+                    "name": "page",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "integer", "minimum": 1, "default": 1 }
+                },
+                {
+                    "name": "per_page",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 15 }
+                },
                 {
                     "name": "action",
                     "in": "query",
@@ -126,21 +188,26 @@
                     "in": "query",
                     "required": false,
                     "schema": { "type": "string" }
+                },
+                {
+                    "name": "q",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "string" }
+                },
+                {
+                    "name": "category_uid",
+                    "in": "query",
+                    "required": false,
+                    "schema": { "type": "string", "format": "uuid" }
                 }
             ],
             "responses": {
                 "200": {
-                    "description": "Radar rekomendasi harga berhasil dimuat.",
+                    "description": "Daftar Radar rekomendasi harga berhasil dimuat.",
                     "content": {
                         "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "status": { "type": "string", "example": "success" },
-                                    "message": { "type": "string" },
-                                    "data": { "$ref": "#/components/schemas/ProductPriceRecommendationRadarResponse" }
-                                }
-                            }
+                            "schema": { "$ref": "#/components/schemas/ProductPriceRecommendationRadarResponse" }
                         }
                     }
                 }
@@ -157,7 +224,7 @@
             "tags": [
                 "Price Recommendations"
             ],
-            "summary": "Hitung ulang rekomendasi harga secara bulk",
+            "summary": "Hitung ulang rekomendasi harga secara bulk (aman >500 SKU dengan limit/offset)",
             "security": [
                 {
                     "BearerAuth": []
@@ -172,7 +239,23 @@
                             "properties": {
                                 "product_uids": {
                                     "type": "array",
+                                    "maxItems": 500,
                                     "items": { "type": "string", "format": "uuid" }
+                                },
+                                "limit": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 500,
+                                    "default": 500
+                                },
+                                "offset": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "default": 0
+                                },
+                                "only_stale": {
+                                    "type": "boolean",
+                                    "default": false
                                 },
                                 "margin_mode": {
                                     "type": "string",
@@ -201,7 +284,21 @@
                 }
             },
             "responses": {
-                "200": { "description": "Kalkulasi bulk selesai." },
+                "200": {
+                    "description": "Kalkulasi bulk selesai.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": { "type": "string", "example": "success" },
+                                    "message": { "type": "string" },
+                                    "data": { "$ref": "#/components/schemas/ProductPriceRecommendationBulkResponse" }
+                                }
+                            }
+                        }
+                    }
+                },
                 "422": { "$ref": "#/components/responses/ValidationError" }
             }
         }

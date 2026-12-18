@@ -16,28 +16,69 @@ class PriceRecommendationController extends Controller
         private readonly PriceRecommendationService $recommendationService
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function summary(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'action' => ['nullable', 'string', Rule::in(['all', 'increase', 'decrease', 'stable', 'hold', 'uncached'])],
-            'search' => ['nullable', 'string', 'max:100'],
-            'q' => ['nullable', 'string', 'max:100'],
+            'lookback_days' => ['nullable', 'integer', 'min:7', 'max:365'],
+            'as_of_date' => ['nullable', 'date'],
         ]);
 
         $storeUid = $this->recommendationService->resolveStoreUid();
-        $radar = $this->recommendationService->listRadar($storeUid, [
-            'action' => $validated['action'] ?? null,
-            'search' => $validated['search'] ?? ($validated['q'] ?? null),
+        $summary = $this->recommendationService->getRadarSummary($storeUid, $validated);
+
+        return $this->responseSuccess($summary, 'Ringkasan rekomendasi harga berhasil dimuat.');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'action' => ['nullable', 'string', Rule::in(['all', 'increase', 'decrease', 'stable', 'hold', 'uncached'])],
+            'search' => ['nullable', 'string', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'category_uid' => ['nullable', 'uuid'],
         ]);
 
-        return $this->responseSuccess($radar, 'Radar rekomendasi harga berhasil dimuat.');
+        $storeUid = $this->recommendationService->resolveStoreUid();
+        $paginator = $this->recommendationService->listRadarPaginated(
+            $storeUid,
+            [
+                'action' => $validated['action'] ?? null,
+                'search' => $validated['search'] ?? ($validated['q'] ?? null),
+                'category_uid' => $validated['category_uid'] ?? null,
+            ],
+            (int) ($validated['per_page'] ?? 15),
+            (int) ($validated['page'] ?? 1)
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
     }
 
     public function calculateBulk(Request $request): JsonResponse
     {
+        if ($request->has('only_stale') && ! is_bool($request->input('only_stale'))) {
+            $parsed = filter_var($request->input('only_stale'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed !== null) {
+                $request->merge(['only_stale' => $parsed]);
+            }
+        }
+
         $validated = $request->validate([
-            'product_uids' => ['nullable', 'array'],
+            'product_uids' => ['nullable', 'array', 'max:500'],
             'product_uids.*' => ['required', 'uuid', 'exists:products,uid'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'offset' => ['nullable', 'integer', 'min:0'],
+            'only_stale' => ['nullable', 'boolean'],
             'margin_mode' => ['nullable', 'string', Rule::in(ProductPriceRecommendation::validMarginModes())],
             'rounding_step' => ['nullable', 'integer', Rule::in([1, 100, 500, 1000])],
             'min_change_threshold' => ['nullable', 'integer', 'min:0'],

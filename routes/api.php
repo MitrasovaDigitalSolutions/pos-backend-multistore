@@ -605,6 +605,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'store.context', 'license.addon:production', 'business.type:confectionery,retail'])->group(function () {
         Route::middleware(['permission:view_products|manage_products|view_production|manage_production'])->group(function () {
             Route::get('price-recommendations/cost-mappings', [PricingCostMappingController::class, 'index']);
+            Route::get('price-recommendations/summary', [PriceRecommendationController::class, 'summary']);
             Route::get('price-recommendations', [PriceRecommendationController::class, 'index']);
             Route::get('products/{product_uid}/price-recommendation', [PriceRecommendationController::class, 'show']);
             Route::get('products/{product_uid}/price-recommendations/history', [PriceRecommendationController::class, 'history']);

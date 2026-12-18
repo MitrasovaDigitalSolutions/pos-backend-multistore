@@ -10,11 +10,12 @@ use App\Models\Product;
 use App\Models\ProductPriceLog;
 use App\Models\ProductPriceRecommendation;
 use App\Models\Production;
-use App\Models\ProductionAdditionalCost;
 use App\Support\StoreContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PriceRecommendationService
@@ -92,340 +93,26 @@ class PriceRecommendationService
     ): ProductPriceRecommendation {
         $this->assertFinishedProduct($product);
 
-        $defaults = $this->resolveSettingsDefaults();
-        $lookbackDays = max(1, (int) ($options['lookback_days'] ?? $defaults['lookback_days']));
-        $marginMode = (string) ($options['margin_mode'] ?? $defaults['margin_mode']);
-        $roundingStep = max(1, (int) ($options['rounding_step'] ?? $defaults['rounding_step']));
-        $minChangeThreshold = max(0, (int) ($options['min_change_threshold'] ?? $defaults['min_change_threshold']));
-
-        $windowEndDate = ! empty($options['as_of_date'])
-            ? Carbon::parse($options['as_of_date'])->startOfDay()
-            : now()->startOfDay();
-        $windowStartDate = $windowEndDate->copy()->subDays($lookbackDays - 1);
-        $windowStart = $windowStartDate->toDateString();
-        $windowEnd = $windowEndDate->toDateString();
-
-        // Load active category mappings for the 3 hardcoded layers
-        $mappingsQuery = PricingCostComponentMapping::withoutGlobalScope('store')
-            ->with(['expenseCategory:uid,nama'])
-            ->where('is_active', true);
-        if ($storeUid !== null) {
-            $mappingsQuery->where('store_uid', $storeUid);
-        } else {
-            $mappingsQuery->whereNull('store_uid');
-        }
-        $mappings = $mappingsQuery->get();
-
-        $rawExtraCatUids = $mappings
-            ->where('cost_component', PricingCostComponentMapping::COMPONENT_RAW_MATERIAL_HPP)
-            ->pluck('expense_category_uid')
-            ->all();
-        $directBatchCatUids = $mappings
-            ->where('cost_component', PricingCostComponentMapping::COMPONENT_DIRECT_BATCH_COST)
-            ->pluck('expense_category_uid')
-            ->all();
-        $overheadCatUids = $mappings
-            ->where('cost_component', PricingCostComponentMapping::COMPONENT_MONTHLY_OVERHEAD)
-            ->pluck('expense_category_uid')
-            ->all();
-
-        // Load completed non-void productions inside rolling window
-        $productions = $this->queryCompletedProductions($storeUid, $windowStart, $windowEnd)
-            ->with([
-                'outputs:uid,production_uid,product_uid,kuantitas,hpp_satuan,subtotal_hpp',
-                'additionalCosts.expenseCategory:uid,nama',
-                'additionalCosts.expense:uid,status',
-            ])
+        $ctx = $this->buildStoreWindowContext($storeUid, $options);
+        $prefetchedSnaps = $this->latestSnapshotQuery($storeUid, $product->uid)
+            ->orderByDesc('uid')
             ->get();
 
-        $totalStoreQty = 0.0;
-        $productProductionQty = 0.0;
-        $allocatedDirectTotal = 0.0;
-        $directCategoryTotals = [];
-        $batchBreakdown = [];
-
-        foreach ($productions as $prod) {
-            $batchGoodQty = (float) $prod->outputs->sum('kuantitas');
-            $productGoodInBatch = (float) $prod->outputs
+        $prefetchedLog = null;
+        if ($prefetchedSnaps->isEmpty()) {
+            $logQuery = ProductPriceLog::query()
                 ->where('product_uid', $product->uid)
-                ->sum('kuantitas');
-
-            $totalStoreQty += $batchGoodQty;
-            $productProductionQty += $productGoodInBatch;
-
-            if ($batchGoodQty <= 0 || $productGoodInBatch <= 0) {
-                continue;
+                ->orderByDesc('created_at');
+            if ($storeUid !== null) {
+                $logQuery->where('store_uid', $storeUid);
             }
-
-            $shareRatio = $productGoodInBatch / $batchGoodQty;
-            $batchAllocated = 0.0;
-
-            foreach ($prod->additionalCosts as $cost) {
-                if (! in_array($cost->expense_category_uid, $directBatchCatUids, true)) {
-                    continue;
-                }
-                if ($cost->expense && $cost->expense->status === 'void') {
-                    continue;
-                }
-
-                $portion = ((float) $cost->nominal) * $shareRatio;
-                $allocatedDirectTotal += $portion;
-                $batchAllocated += $portion;
-
-                $catUid = (string) $cost->expense_category_uid;
-                if (! isset($directCategoryTotals[$catUid])) {
-                    $directCategoryTotals[$catUid] = [
-                        'expense_category_uid' => $catUid,
-                        'nama' => $cost->expenseCategory?->nama ?? $cost->nama_biaya,
-                        'allocated_total' => 0.0,
-                    ];
-                }
-                $directCategoryTotals[$catUid]['allocated_total'] += $portion;
-            }
-
-            $batchBreakdown[] = [
-                'production_uid' => $prod->uid,
-                'nomor_produksi' => $prod->nomor_produksi,
-                'product_good_qty' => $productGoodInBatch,
-                'batch_good_qty' => $batchGoodQty,
-                'allocated_direct_cost' => (int) round($batchAllocated),
-            ];
-        }
-
-        // Layer 1: HPP Bahan Baku Murni from stockPriceRecord (+ optional non-stock supporting material category)
-        $stockRec = $product->stockPriceRecord($storeUid);
-        $baseRawHpp = (int) ($stockRec->harga_beli_avg ?: $stockRec->harga_beli ?: $product->harga_beli_avg ?: $product->harga_beli ?: 0);
-
-        $rawExtraTotal = 0;
-        $rawExtraBreakdown = [];
-        if ($totalStoreQty > 0 && ! empty($rawExtraCatUids)) {
-            $rawExpenses = $this->queryNonBatchActiveExpenses($storeUid, $rawExtraCatUids, $windowStart, $windowEnd)
-                ->with(['category:uid,nama'])
-                ->get();
-            foreach ($rawExpenses as $exp) {
-                $rawExtraTotal += (int) $exp->amount;
-                $cid = (string) $exp->expense_category_uid;
-                $rawExtraBreakdown[$cid]['expense_category_uid'] = $cid;
-                $rawExtraBreakdown[$cid]['nama'] = $exp->category?->nama ?? $exp->nama;
-                $rawExtraBreakdown[$cid]['amount_window'] = ($rawExtraBreakdown[$cid]['amount_window'] ?? 0) + (int) $exp->amount;
-            }
-        }
-        $extraRawPerUnit = $totalStoreQty > 0 && $rawExtraTotal > 0
-            ? (int) round($rawExtraTotal / $totalStoreQty)
-            : 0;
-        $rawMaterialHpp = $baseRawHpp + $extraRawPerUnit;
-
-        // Layer 2: Biaya Langsung per Batch
-        $directPerUnit = $productProductionQty > 0
-            ? (int) round($allocatedDirectTotal / $productProductionQty)
-            : 0;
-
-        // Layer 3: Biaya Bulanan (Non-batch active expenses ÷ Total Qty Bagus Toko)
-        $overheadTotal = 0;
-        $overheadBreakdown = [];
-        if (! empty($overheadCatUids)) {
-            $overheadExpenses = $this->queryNonBatchActiveExpenses($storeUid, $overheadCatUids, $windowStart, $windowEnd)
-                ->with(['category:uid,nama'])
-                ->get();
-            foreach ($overheadExpenses as $exp) {
-                $overheadTotal += (int) $exp->amount;
-                $cid = (string) $exp->expense_category_uid;
-                $overheadBreakdown[$cid]['expense_category_uid'] = $cid;
-                $overheadBreakdown[$cid]['nama'] = $exp->category?->nama ?? $exp->nama;
-                $overheadBreakdown[$cid]['amount_window'] = ($overheadBreakdown[$cid]['amount_window'] ?? 0) + (int) $exp->amount;
-            }
-        }
-        $overheadPerUnit = $totalStoreQty > 0
-            ? (int) round($overheadTotal / $totalStoreQty)
-            : 0;
-
-        $fullCostPerUnit = $rawMaterialHpp + $directPerUnit + $overheadPerUnit;
-
-        // Previous HPP & Full Cost comparison (prefer different window or changed cost, else latest snapshot / price log)
-        [$prevRawHpp, $prevFullCost] = $this->resolvePreviousCosts(
-            $product,
-            $storeUid,
-            $windowEnd,
-            $rawMaterialHpp,
-            $fullCostPerUnit
-        );
-
-        // Margins
-        $currentSellingPrice = (int) ($stockRec->harga_jual ?: $product->harga_jual ?: 0);
-        $storedMargin = (float) ($stockRec->margin ?: $product->margin ?: 0);
-        $masterMarginPercent = $storedMargin > 0
-            ? round($storedMargin, 2)
-            : ($rawMaterialHpp > 0 && $currentSellingPrice > 0
-                ? round((($currentSellingPrice - $rawMaterialHpp) / $rawMaterialHpp) * 100, 2)
-                : 0.0);
-
-        $actualNetMarginPercent = $fullCostPerUnit > 0
-            ? round((($currentSellingPrice - $fullCostPerUnit) / $fullCostPerUnit) * 100, 2)
-            : 0.0;
-
-        if (isset($options['target_margin_percent']) && $options['target_margin_percent'] !== null && $options['target_margin_percent'] !== '') {
-            $targetMarginPercent = round((float) $options['target_margin_percent'], 2);
-        } elseif ($marginMode === ProductPriceRecommendation::MARGIN_MODE_APPLY_MASTER) {
-            $targetMarginPercent = $masterMarginPercent;
-        } else {
-            $baselineSnapshot = $this->latestSnapshotQuery($storeUid, $product->uid)
-                ->where('margin_mode', ProductPriceRecommendation::MARGIN_MODE_PRESERVE_NET)
-                ->where('window_end', '<', $windowEnd)
-                ->first()
-                ?? $this->latestSnapshotQuery($storeUid, $product->uid)
-                    ->where('margin_mode', ProductPriceRecommendation::MARGIN_MODE_PRESERVE_NET)
-                    ->first();
-
-            $targetMarginPercent = $baselineSnapshot
-                ? (float) $baselineSnapshot->target_margin_percent
-                : $actualNetMarginPercent;
-        }
-
-        // Warnings
-        $warnings = [];
-        if (empty($directBatchCatUids) && empty($overheadCatUids)) {
-            $warnings[] = [
-                'code' => 'no_pricing_expenses',
-                'severity' => 'info',
-                'message' => 'Belum ada kategori pengeluaran yang dipetakan pada menu Pemetaan Biaya Harga; hanya HPP Bahan Baku yang dihitung.',
-            ];
-        }
-        if ($totalStoreQty <= 0) {
-            $warnings[] = [
-                'code' => 'insufficient_production_data',
-                'severity' => 'warning',
-                'message' => 'Belum ada output produksi bagus toko dalam rentang evaluasi. Biaya Bulanan = Rp 0 dan rekomendasi harga ditahan.',
-            ];
-        } elseif ($productProductionQty <= 0) {
-            $warnings[] = [
-                'code' => 'no_recent_product_batch',
-                'severity' => 'info',
-                'message' => 'Produk belum memiliki batch produksi selesai dalam rentang evaluasi; Biaya Langsung per Batch = Rp 0.',
-            ];
-        }
-
-        // Abnormal overhead spike detection (30d > 2x 90d baseline)
-        if ($lookbackDays <= 35 && $totalStoreQty > 0 && $overheadPerUnit > 0 && ! empty($overheadCatUids)) {
-            $start90 = $windowEndDate->copy()->subDays(89)->toDateString();
-            $prods90 = $this->queryCompletedProductions($storeUid, $start90, $windowEnd)
-                ->with(['outputs:uid,production_uid,kuantitas'])
-                ->get();
-            $qty90 = (float) $prods90->sum(fn ($p) => (float) $p->outputs->sum('kuantitas'));
-            $overheadTotal90 = (int) $this->queryNonBatchActiveExpenses($storeUid, $overheadCatUids, $start90, $windowEnd)->sum('amount');
-            if ($qty90 > 0) {
-                $overhead90PerUnit = round($overheadTotal90 / $qty90);
-                if ($overhead90PerUnit > 0 && $overheadPerUnit > (2 * $overhead90PerUnit)) {
-                    $warnings[] = [
-                        'code' => 'abnormal_overhead_spike',
-                        'severity' => 'warning',
-                        'message' => 'Biaya Bulanan/pcs melonjak >2x lipat dibanding rata-rata 90 hari akibat volume produksi turun. Pertimbangkan evaluasi window 90 hari.',
-                        'overhead_90d_per_unit' => (int) $overhead90PerUnit,
-                    ];
-                }
-            }
-        }
-
-        // Calculate recommendation + symmetric rounding
-        if ($totalStoreQty <= 0 && $currentSellingPrice > 0) {
-            $rawRecommendedPrice = $currentSellingPrice;
-            $recommendedSellingPrice = $currentSellingPrice;
-            $priceDelta = 0;
-            $priceDeltaPercent = 0.0;
-            $action = ProductPriceRecommendation::ACTION_HOLD;
-        } else {
-            $rawRecommendedPrice = (int) round($fullCostPerUnit * (1 + ($targetMarginPercent / 100)));
-            $recommendedSellingPrice = $roundingStep > 1
-                ? (int) (round($rawRecommendedPrice / $roundingStep) * $roundingStep)
-                : $rawRecommendedPrice;
-            $priceDelta = $recommendedSellingPrice - $currentSellingPrice;
-            $priceDeltaPercent = $currentSellingPrice > 0
-                ? round(($priceDelta / $currentSellingPrice) * 100, 2)
-                : 0.0;
-
-            if ($marginMode === ProductPriceRecommendation::MARGIN_MODE_APPLY_MASTER
-                && $currentSellingPrice > 0
-                && $priceDeltaPercent > 25.0
-            ) {
-                $warnings[] = [
-                    'code' => 'high_master_margin_warning',
-                    'severity' => 'warning',
-                    'message' => "Mode Margin Master menghasilkan lonjakan harga +{$priceDeltaPercent}% (>25%). Pertimbangkan beralih ke Mode 1 (Jaga Net Margin) atau ketik harga final manual.",
-                ];
-            }
-
-            if (abs($priceDelta) < $minChangeThreshold) {
-                $action = ProductPriceRecommendation::ACTION_STABLE;
-                if ($priceDelta !== 0) {
-                    $warnings[] = [
-                        'code' => 'within_stability_threshold',
-                        'severity' => 'info',
-                        'message' => 'Selisih perubahan harga masih di bawah Threshold Stabil Rp ' . number_format($minChangeThreshold, 0, ',', '.'),
-                    ];
-                }
-            } else {
-                $action = $priceDelta > 0
-                    ? ProductPriceRecommendation::ACTION_INCREASE
-                    : ProductPriceRecommendation::ACTION_DECREASE;
-            }
+            $prefetchedLog = $logQuery->first();
         }
 
         $now = now();
-        $breakdown = [
-            'raw_material_hpp_base' => $baseRawHpp,
-            'raw_material_extra_per_unit' => $extraRawPerUnit,
-            'raw_material_extra_categories' => array_values($rawExtraBreakdown),
-            'direct_batch_total_allocated' => (int) round($allocatedDirectTotal),
-            'direct_batch_categories' => array_map(fn ($r) => [
-                'expense_category_uid' => $r['expense_category_uid'],
-                'nama' => $r['nama'],
-                'allocated_total' => (int) round($r['allocated_total']),
-                'per_unit' => $productProductionQty > 0 ? (int) round($r['allocated_total'] / $productProductionQty) : 0,
-            ], array_values($directCategoryTotals)),
-            'direct_batches' => $batchBreakdown,
-            'monthly_overhead_total' => $overheadTotal,
-            'monthly_overhead_categories' => array_values($overheadBreakdown),
-            'presets' => [
-                'exact' => $rawRecommendedPrice,
-                'round_500' => (int) (round($rawRecommendedPrice / 500) * 500),
-                'round_1000' => (int) (round($rawRecommendedPrice / 1000) * 1000),
-            ],
-            'deltas_vs_previous' => [
-                'raw_material_hpp_delta' => $prevRawHpp !== null ? $rawMaterialHpp - $prevRawHpp : null,
-                'full_cost_delta' => $prevFullCost !== null ? $fullCostPerUnit - $prevFullCost : null,
-            ],
-        ];
+        $payload = $this->computeSnapshotPayload($product, $storeUid, $ctx, $prefetchedSnaps, $prefetchedLog, $userUid, $now);
 
-        return DB::transaction(function () use (
-            $storeUid,
-            $product,
-            $lookbackDays,
-            $windowStart,
-            $windowEnd,
-            $marginMode,
-            $totalStoreQty,
-            $productProductionQty,
-            $rawMaterialHpp,
-            $directPerUnit,
-            $overheadPerUnit,
-            $fullCostPerUnit,
-            $prevRawHpp,
-            $prevFullCost,
-            $currentSellingPrice,
-            $masterMarginPercent,
-            $actualNetMarginPercent,
-            $targetMarginPercent,
-            $roundingStep,
-            $minChangeThreshold,
-            $rawRecommendedPrice,
-            $recommendedSellingPrice,
-            $priceDelta,
-            $priceDeltaPercent,
-            $action,
-            $warnings,
-            $breakdown,
-            $userUid,
-            $now
-        ) {
+        return DB::transaction(function () use ($storeUid, $product, $payload) {
             $supersedeQuery = ProductPriceRecommendation::withoutGlobalScope('store')
                 ->where('product_uid', $product->uid)
                 ->where('status', ProductPriceRecommendation::STATUS_CALCULATED);
@@ -436,40 +123,7 @@ class PriceRecommendationService
             }
             $supersedeQuery->update(['status' => ProductPriceRecommendation::STATUS_SUPERSEDED]);
 
-            $recModel = new ProductPriceRecommendation([
-                'store_uid' => $storeUid,
-                'product_uid' => $product->uid,
-                'lookback_days' => $lookbackDays,
-                'window_start' => $windowStart,
-                'window_end' => $windowEnd,
-                'margin_mode' => $marginMode,
-                'total_store_production_qty' => round($totalStoreQty, 3),
-                'product_production_qty' => round($productProductionQty, 3),
-                'raw_material_hpp' => $rawMaterialHpp,
-                'direct_production_cost_per_unit' => $directPerUnit,
-                'general_overhead_per_unit' => $overheadPerUnit,
-                'full_cost_per_unit' => $fullCostPerUnit,
-                'previous_raw_material_hpp' => $prevRawHpp,
-                'previous_full_cost_per_unit' => $prevFullCost,
-                'current_selling_price' => $currentSellingPrice,
-                'master_margin_percent' => $masterMarginPercent,
-                'actual_net_margin_percent' => $actualNetMarginPercent,
-                'target_margin_percent' => $targetMarginPercent,
-                'rounding_step' => $roundingStep,
-                'min_change_threshold' => $minChangeThreshold,
-                'raw_recommended_price' => $rawRecommendedPrice,
-                'recommended_selling_price' => $recommendedSellingPrice,
-                'applied_selling_price' => null,
-                'price_delta' => $priceDelta,
-                'price_delta_percent' => $priceDeltaPercent,
-                'action_suggestion' => $action,
-                'status' => ProductPriceRecommendation::STATUS_CALCULATED,
-                'warnings_json' => $warnings,
-                'breakdown_json' => $breakdown,
-                'calculated_by_uid' => $userUid,
-                'calculated_at' => $now,
-                'expires_at' => $now->copy()->addHours(24),
-            ]);
+            $recModel = new ProductPriceRecommendation($payload);
             // Use saveQuietly so single-store mode keeps explicit store_uid = null safely
             $recModel->saveQuietly();
 
@@ -567,82 +221,111 @@ class PriceRecommendationService
     }
 
     /**
-     * Radar overview & product list for all finished goods in the store.
+     * Dedicated Radar KPI summary, active settings, and mapped expense totals without pagination or heavy board payloads.
      */
-    public function listRadar(?string $storeUid, array $filters = []): array
+    public function getRadarSummary(?string $storeUid, array $options = []): array
     {
-        $productsQuery = Product::query()
-            ->where('is_raw_material', false)
-            ->where('is_jasa', false)
-            ->where('status', 'active')
-            ->with(['category:uid,nama']);
+        $defaults = $this->resolveSettingsDefaults();
+        $lookbackDays = max(7, min(365, (int) ($options['lookback_days'] ?? $defaults['lookback_days'])));
+        $asOfDate = ! empty($options['as_of_date']) ? (string) $options['as_of_date'] : null;
 
+        $nowStr = now()->format('Y-m-d H:i:s');
+        $agg = $this->activeFinishedProductsBaseQuery($storeUid)
+            ->leftJoinSub($this->latestSnapshotsSubquery($storeUid), 'latest_snap', 'latest_snap.product_uid', '=', 'products.uid')
+            ->selectRaw(
+                'COUNT(*) as total_products, '
+                . "SUM(CASE WHEN latest_snap.uid IS NOT NULL AND latest_snap.action_suggestion = 'increase' THEN 1 ELSE 0 END) as increase_count, "
+                . "SUM(CASE WHEN latest_snap.uid IS NOT NULL AND latest_snap.action_suggestion = 'decrease' THEN 1 ELSE 0 END) as decrease_count, "
+                . "SUM(CASE WHEN latest_snap.uid IS NOT NULL AND latest_snap.action_suggestion = 'stable' THEN 1 ELSE 0 END) as stable_count, "
+                . "SUM(CASE WHEN latest_snap.uid IS NOT NULL AND latest_snap.action_suggestion = 'hold' THEN 1 ELSE 0 END) as hold_count, "
+                . 'SUM(CASE WHEN latest_snap.uid IS NULL THEN 1 ELSE 0 END) as uncached_count, '
+                . 'SUM(CASE WHEN latest_snap.uid IS NOT NULL AND latest_snap.expires_at > ? THEN 1 ELSE 0 END) as fresh_count',
+                [$nowStr]
+            )
+            ->toBase()
+            ->first();
+
+        return [
+            'settings' => $defaults,
+            'summary' => [
+                'total_products' => (int) ($agg->total_products ?? 0),
+                'increase' => (int) ($agg->increase_count ?? 0),
+                'decrease' => (int) ($agg->decrease_count ?? 0),
+                'stable' => (int) ($agg->stable_count ?? 0),
+                'hold' => (int) ($agg->hold_count ?? 0),
+                'uncached' => (int) ($agg->uncached_count ?? 0),
+                'fresh' => (int) ($agg->fresh_count ?? 0),
+            ],
+            'mapped_costs' => $this->computeMappedCostsSummary($storeUid, $lookbackDays, $asOfDate),
+        ];
+    }
+
+    /**
+     * SQL-paginated Radar product list filtered by action, search keyword, and category.
+     */
+    public function listRadarPaginated(
+        ?string $storeUid,
+        array $filters = [],
+        int $perPage = 15,
+        int $page = 1
+    ): LengthAwarePaginator {
+        $with = ['category:uid,nama'];
         if (StoreContext::enabled() && $storeUid !== null) {
-            $productsQuery->whereHas('productStores', fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $storeUid))
-                ->with(['productStores' => fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $storeUid)]);
+            $with['productStores'] = fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $storeUid);
+        }
+
+        $query = $this->activeFinishedProductsBaseQuery($storeUid)
+            ->with($with)
+            ->leftJoinSub($this->latestSnapshotsSubquery($storeUid), 'latest_snap', 'latest_snap.product_uid', '=', 'products.uid');
+
+        if (! empty($filters['category_uid'])) {
+            $query->where('products.category_uid', (string) $filters['category_uid']);
         }
 
         if (! empty($filters['search'])) {
             $kw = (string) $filters['search'];
-            $productsQuery->where(fn ($q) => $q->where('nama', 'ilike', "%{$kw}%")->orWhere('barcode', 'ilike', "%{$kw}%"));
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(fn ($q) => $q->where('products.nama', $likeOp, "%{$kw}%")->orWhere('products.barcode', $likeOp, "%{$kw}%"));
         }
-
-        $products = $productsQuery->orderBy('nama')->get();
-
-        $snapsQuery = ProductPriceRecommendation::withoutGlobalScope('store')
-            ->whereIn('product_uid', $products->pluck('uid'))
-            ->whereIn('status', [
-                ProductPriceRecommendation::STATUS_CALCULATED,
-                ProductPriceRecommendation::STATUS_APPLIED,
-            ])
-            ->orderByDesc('calculated_at');
-        if ($storeUid !== null) {
-            $snapsQuery->where('store_uid', $storeUid);
-        } else {
-            $snapsQuery->whereNull('store_uid');
-        }
-        $latestByProduct = $snapsQuery->get()->unique('product_uid')->keyBy('product_uid');
-
-        $counts = [
-            'total_products' => $products->count(),
-            'increase' => 0,
-            'decrease' => 0,
-            'stable' => 0,
-            'hold' => 0,
-            'uncached' => 0,
-            'fresh' => 0,
-        ];
 
         $actionFilter = $filters['action'] ?? null;
-        $rows = [];
+        if ($actionFilter && $actionFilter !== 'all') {
+            if ($actionFilter === 'uncached') {
+                $query->whereNull('latest_snap.uid');
+            } else {
+                $query->where('latest_snap.action_suggestion', $actionFilter);
+            }
+        }
 
-        foreach ($products as $product) {
-            $snap = $latestByProduct->get($product->uid);
+        $paginator = $query
+            ->orderBy('products.nama')
+            ->orderBy('products.uid')
+            ->paginate($perPage, ['products.*', 'latest_snap.uid as latest_snap_uid'], 'page', $page);
+
+        $snapUids = collect($paginator->items())
+            ->pluck('latest_snap_uid')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $snapsByUid = ! empty($snapUids)
+            ? ProductPriceRecommendation::withoutGlobalScope('store')
+                ->whereIn('uid', $snapUids)
+                ->get()
+                ->keyBy('uid')
+            : collect();
+
+        $mapped = $paginator->getCollection()->map(function (Product $product) use ($storeUid, $snapsByUid) {
+            $snap = $product->latest_snap_uid ? $snapsByUid->get($product->latest_snap_uid) : null;
             $storeRec = (StoreContext::enabled() && $storeUid !== null)
                 ? $product->productStores->firstWhere('store_uid', $storeUid)
                 : $product;
 
             $isFresh = $snap && $snap->isFresh();
-            if ($snap && $isFresh) {
-                $counts['fresh']++;
-            }
+            $rowAction = $snap ? $snap->action_suggestion : 'uncached';
 
-            if (! $snap) {
-                $counts['uncached']++;
-                $rowAction = 'uncached';
-            } else {
-                $act = $snap->action_suggestion;
-                if (isset($counts[$act])) {
-                    $counts[$act]++;
-                }
-                $rowAction = $act;
-            }
-
-            if ($actionFilter && $actionFilter !== 'all' && $rowAction !== $actionFilter) {
-                continue;
-            }
-
-            $rows[] = [
+            return [
                 'product_uid' => $product->uid,
                 'nama' => $product->nama,
                 'barcode' => $product->barcode,
@@ -665,43 +348,191 @@ class PriceRecommendationService
                 'calculated_at' => $snap?->calculated_at?->toIso8601String(),
                 'warnings' => $snap?->warnings_json ?? [],
             ];
-        }
+        });
 
-        $defaults = $this->resolveSettingsDefaults();
+        $paginator->setCollection($mapped);
 
-        return [
-            'settings' => $defaults,
-            'summary' => $counts,
-            'items' => $rows,
-        ];
+        return $paginator;
     }
 
     /**
-     * Bulk recalculate price recommendations for active finished goods (or selected product_uids).
+     * Chunk-safe bulk recalculation (capped at 500 SKUs per call) using shared store-window pre-aggregation.
      */
     public function calculateBulk(?string $storeUid, array $options = [], ?string $userUid = null): array
     {
-        $productsQuery = Product::query()
-            ->where('is_raw_material', false)
-            ->where('is_jasa', false)
-            ->where('status', 'active');
+        $now = now();
+        $nowStr = $now->format('Y-m-d H:i:s');
+        $limit = min(500, max(1, (int) ($options['limit'] ?? 500)));
+        $offset = max(0, (int) ($options['offset'] ?? 0));
+        $onlyStale = filter_var($options['only_stale'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
+        $baseQuery = $this->activeFinishedProductsBaseQuery($storeUid);
         if (! empty($options['product_uids'])) {
-            $productsQuery->whereIn('uid', $options['product_uids']);
+            $baseQuery->whereIn('products.uid', $options['product_uids']);
         }
-        if (StoreContext::enabled() && $storeUid !== null) {
-            $productsQuery->whereHas('productStores', fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $storeUid));
+        if ($onlyStale) {
+            $baseQuery->leftJoinSub($this->latestSnapshotsSubquery($storeUid), 'latest_snap', 'latest_snap.product_uid', '=', 'products.uid')
+                ->where(function ($q) use ($nowStr) {
+                    $q->whereNull('latest_snap.uid')
+                        ->orWhere('latest_snap.expires_at', '<=', $nowStr);
+                });
         }
 
-        $products = $productsQuery->orderBy('nama')->get();
-        $calculated = [];
-        foreach ($products as $product) {
-            $calculated[] = $this->calculateAndStore($product, $storeUid, $options, $userUid);
+        $totalProducts = (clone $baseQuery)->count();
+
+        $fetchQuery = (clone $baseQuery)->select('products.*');
+        if (StoreContext::enabled() && $storeUid !== null) {
+            $fetchQuery->with(['productStores' => fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $storeUid)]);
+        }
+
+        $targetProducts = $fetchQuery
+            ->orderBy('products.nama')
+            ->orderBy('products.uid')
+            ->offset($offset)
+            ->limit($limit)
+            ->get();
+
+        $actionSummary = [
+            ProductPriceRecommendation::ACTION_INCREASE => 0,
+            ProductPriceRecommendation::ACTION_DECREASE => 0,
+            ProductPriceRecommendation::ACTION_STABLE => 0,
+            ProductPriceRecommendation::ACTION_HOLD => 0,
+        ];
+        $recalculatedCount = $targetProducts->count();
+
+        if ($recalculatedCount > 0) {
+            $ctx = $this->buildStoreWindowContext($storeUid, $options);
+
+            foreach ($targetProducts->chunk(100) as $chunk) {
+                $chunkUids = $chunk->pluck('uid')->values()->all();
+
+                $snapsQuery = ProductPriceRecommendation::withoutGlobalScope('store')
+                    ->whereIn('product_uid', $chunkUids)
+                    ->orderByDesc('calculated_at')
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('uid');
+                if ($storeUid !== null) {
+                    $snapsQuery->where('store_uid', $storeUid);
+                } else {
+                    $snapsQuery->whereNull('store_uid');
+                }
+                $snapsByProduct = $snapsQuery->get([
+                    'uid',
+                    'product_uid',
+                    'store_uid',
+                    'margin_mode',
+                    'window_end',
+                    'raw_material_hpp',
+                    'full_cost_per_unit',
+                    'target_margin_percent',
+                    'calculated_at',
+                    'created_at',
+                ])->groupBy('product_uid');
+
+                $missingLogUids = array_values(array_diff($chunkUids, $snapsByProduct->keys()->all()));
+                $logsByProduct = collect();
+                if (! empty($missingLogUids)) {
+                    $logQuery = ProductPriceLog::query()
+                        ->whereIn('product_uid', $missingLogUids)
+                        ->orderByDesc('created_at');
+                    if ($storeUid !== null) {
+                        $logQuery->where('store_uid', $storeUid);
+                    }
+                    $logsByProduct = $logQuery->get()->unique('product_uid')->keyBy('product_uid');
+                }
+
+                $insertRows = [];
+                foreach ($chunk as $product) {
+                    $payload = $this->computeSnapshotPayload(
+                        $product,
+                        $storeUid,
+                        $ctx,
+                        $snapsByProduct->get($product->uid, collect()),
+                        $logsByProduct->get($product->uid),
+                        $userUid,
+                        $now
+                    );
+
+                    $action = $payload['action_suggestion'];
+                    if (isset($actionSummary[$action])) {
+                        $actionSummary[$action]++;
+                    }
+
+                    $insertRows[] = [
+                        'uid' => (string) Str::uuid(),
+                        'store_uid' => $payload['store_uid'],
+                        'product_uid' => $payload['product_uid'],
+                        'lookback_days' => $payload['lookback_days'],
+                        'window_start' => $payload['window_start'],
+                        'window_end' => $payload['window_end'],
+                        'margin_mode' => $payload['margin_mode'],
+                        'total_store_production_qty' => $payload['total_store_production_qty'],
+                        'product_production_qty' => $payload['product_production_qty'],
+                        'raw_material_hpp' => $payload['raw_material_hpp'],
+                        'direct_production_cost_per_unit' => $payload['direct_production_cost_per_unit'],
+                        'general_overhead_per_unit' => $payload['general_overhead_per_unit'],
+                        'full_cost_per_unit' => $payload['full_cost_per_unit'],
+                        'previous_raw_material_hpp' => $payload['previous_raw_material_hpp'],
+                        'previous_full_cost_per_unit' => $payload['previous_full_cost_per_unit'],
+                        'current_selling_price' => $payload['current_selling_price'],
+                        'master_margin_percent' => $payload['master_margin_percent'],
+                        'actual_net_margin_percent' => $payload['actual_net_margin_percent'],
+                        'target_margin_percent' => $payload['target_margin_percent'],
+                        'rounding_step' => $payload['rounding_step'],
+                        'min_change_threshold' => $payload['min_change_threshold'],
+                        'raw_recommended_price' => $payload['raw_recommended_price'],
+                        'recommended_selling_price' => $payload['recommended_selling_price'],
+                        'applied_selling_price' => null,
+                        'price_delta' => $payload['price_delta'],
+                        'price_delta_percent' => $payload['price_delta_percent'],
+                        'action_suggestion' => $action,
+                        'status' => $payload['status'],
+                        'warnings_json' => json_encode($payload['warnings_json']),
+                        'breakdown_json' => json_encode($payload['breakdown_json']),
+                        'calculated_by_uid' => $payload['calculated_by_uid'],
+                        'applied_by_uid' => null,
+                        'calculated_at' => $nowStr,
+                        'expires_at' => $payload['expires_at']->format('Y-m-d H:i:s'),
+                        'applied_at' => null,
+                        'created_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ];
+                }
+
+                DB::transaction(function () use ($storeUid, $chunkUids, $insertRows) {
+                    $supersedeQuery = ProductPriceRecommendation::withoutGlobalScope('store')
+                        ->whereIn('product_uid', $chunkUids)
+                        ->where('status', ProductPriceRecommendation::STATUS_CALCULATED);
+                    if ($storeUid !== null) {
+                        $supersedeQuery->where('store_uid', $storeUid);
+                    } else {
+                        $supersedeQuery->whereNull('store_uid');
+                    }
+                    $supersedeQuery->update(['status' => ProductPriceRecommendation::STATUS_SUPERSEDED]);
+
+                    DB::table('product_price_recommendations')->insert($insertRows);
+                });
+            }
+        }
+
+        if ($onlyStale) {
+            $remaining = max(0, $totalProducts - $recalculatedCount);
+            $hasMore = $remaining > 0 && $recalculatedCount > 0;
+            $nextOffset = $hasMore ? 0 : null;
+        } else {
+            $next = $offset + $recalculatedCount;
+            $hasMore = $next < $totalProducts && $recalculatedCount > 0;
+            $nextOffset = $hasMore ? $next : null;
         }
 
         return [
-            'recalculated_count' => count($calculated),
-            'items' => $calculated,
+            'recalculated_count' => $recalculatedCount,
+            'total_products' => $totalProducts,
+            'processed_offset' => $offset,
+            'limit' => $limit,
+            'next_offset' => $nextOffset,
+            'has_more' => $hasMore,
+            'summary' => $actionSummary,
         ];
     }
 
@@ -712,6 +543,551 @@ class PriceRecommendationService
         return $this->latestSnapshotQuery($storeUid, $product->uid)
             ->with(['calculatedBy:uid,name', 'appliedBy:uid,name'])
             ->paginate($perPage);
+    }
+
+    /**
+     * Base query for active finished-goods SKUs scoped to the store when multi-store is enabled.
+     */
+    private function activeFinishedProductsBaseQuery(?string $storeUid)
+    {
+        $query = Product::query()
+            ->where('products.is_raw_material', false)
+            ->where('products.is_jasa', false)
+            ->where('products.status', 'active');
+
+        if (StoreContext::enabled() && $storeUid !== null) {
+            $query->whereHas('productStores', fn ($q) => $q->withoutGlobalScope('store')->where('store_uid', $storeUid));
+        }
+
+        return $query;
+    }
+
+    /**
+     * Subquery returning the latest calculated/applied snapshot UID and key status fields per product_uid.
+     */
+    private function latestSnapshotsSubquery(?string $storeUid)
+    {
+        $ranked = DB::table('product_price_recommendations')
+            ->select([
+                'uid',
+                'product_uid',
+                'action_suggestion',
+                'status',
+                'expires_at',
+                DB::raw('ROW_NUMBER() OVER (PARTITION BY product_uid ORDER BY calculated_at DESC, created_at DESC, uid DESC) as rn'),
+            ])
+            ->whereIn('status', [
+                ProductPriceRecommendation::STATUS_CALCULATED,
+                ProductPriceRecommendation::STATUS_APPLIED,
+            ]);
+
+        if ($storeUid !== null) {
+            $ranked->where('store_uid', $storeUid);
+        } else {
+            $ranked->whereNull('store_uid');
+        }
+
+        return DB::query()
+            ->fromSub($ranked, 'ranked_snaps')
+            ->select(['uid', 'product_uid', 'action_suggestion', 'status', 'expires_at'])
+            ->where('rn', 1);
+    }
+
+    /**
+     * Sum mapped non-void expenses inside the lookback window grouped by cost layer.
+     */
+    private function computeMappedCostsSummary(?string $storeUid, int $lookbackDays, ?string $asOfDate): array
+    {
+        $windowEndDate = $asOfDate ? Carbon::parse($asOfDate)->startOfDay() : now()->startOfDay();
+        $windowStart = $windowEndDate->copy()->subDays(max(1, $lookbackDays) - 1)->toDateString();
+        $windowEnd = $windowEndDate->toDateString();
+
+        $query = DB::table('pricing_cost_component_mappings as m')
+            ->join('expense_categories as ec', 'ec.uid', '=', 'm.expense_category_uid')
+            ->join('expenses as e', 'e.expense_category_uid', '=', 'ec.uid')
+            ->where('m.is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('e.status')->orWhere('e.status', '!=', 'void');
+            })
+            ->whereDate('e.tanggal', '>=', $windowStart)
+            ->whereDate('e.tanggal', '<=', $windowEnd);
+
+        if ($storeUid !== null) {
+            $query->where('m.store_uid', $storeUid);
+        } else {
+            $query->whereNull('m.store_uid');
+        }
+
+        if (StoreContext::enabled() && $storeUid !== null) {
+            $query->where('ec.store_uid', $storeUid)
+                ->where('e.store_uid', $storeUid);
+        }
+
+        $byComponent = $query
+            ->select('m.cost_component', DB::raw('SUM(e.amount) as total_amount'))
+            ->groupBy('m.cost_component')
+            ->pluck('total_amount', 'm.cost_component');
+
+        $directBatchTotal = (int) ($byComponent->get(PricingCostComponentMapping::COMPONENT_DIRECT_BATCH_COST) ?? 0);
+        $monthlyOverheadTotal = (int) ($byComponent->get(PricingCostComponentMapping::COMPONENT_MONTHLY_OVERHEAD) ?? 0);
+        $rawMaterialExtraTotal = (int) ($byComponent->get(PricingCostComponentMapping::COMPONENT_RAW_MATERIAL_HPP) ?? 0);
+
+        return [
+            'window_start' => $windowStart,
+            'window_end' => $windowEnd,
+            'assigned_window_total' => $directBatchTotal + $monthlyOverheadTotal + $rawMaterialExtraTotal,
+            'direct_batch_total' => $directBatchTotal,
+            'monthly_overhead_total' => $monthlyOverheadTotal,
+            'raw_material_extra_total' => $rawMaterialExtraTotal,
+        ];
+    }
+
+    /**
+     * Pre-load store-wide mappings, completed productions, non-batch expenses, and 90-day spike check once per calculation run.
+     */
+    private function buildStoreWindowContext(?string $storeUid, array $options): array
+    {
+        $defaults = $this->resolveSettingsDefaults();
+        $lookbackDays = max(1, (int) ($options['lookback_days'] ?? $defaults['lookback_days']));
+        $marginMode = (string) ($options['margin_mode'] ?? $defaults['margin_mode']);
+        $roundingStep = max(1, (int) ($options['rounding_step'] ?? $defaults['rounding_step']));
+        $minChangeThreshold = max(0, (int) ($options['min_change_threshold'] ?? $defaults['min_change_threshold']));
+        $targetMarginOverride = isset($options['target_margin_percent'])
+            && $options['target_margin_percent'] !== null
+            && $options['target_margin_percent'] !== ''
+            ? round((float) $options['target_margin_percent'], 2)
+            : null;
+
+        $windowEndDate = ! empty($options['as_of_date'])
+            ? Carbon::parse($options['as_of_date'])->startOfDay()
+            : now()->startOfDay();
+        $windowStart = $windowEndDate->copy()->subDays($lookbackDays - 1)->toDateString();
+        $windowEnd = $windowEndDate->toDateString();
+
+        $mappingsQuery = PricingCostComponentMapping::withoutGlobalScope('store')
+            ->with(['expenseCategory:uid,nama'])
+            ->where('is_active', true);
+        if ($storeUid !== null) {
+            $mappingsQuery->where('store_uid', $storeUid);
+        } else {
+            $mappingsQuery->whereNull('store_uid');
+        }
+        $mappings = $mappingsQuery->get();
+
+        $rawExtraCatUids = $mappings
+            ->where('cost_component', PricingCostComponentMapping::COMPONENT_RAW_MATERIAL_HPP)
+            ->pluck('expense_category_uid')
+            ->all();
+        $directBatchCatUids = $mappings
+            ->where('cost_component', PricingCostComponentMapping::COMPONENT_DIRECT_BATCH_COST)
+            ->pluck('expense_category_uid')
+            ->all();
+        $overheadCatUids = $mappings
+            ->where('cost_component', PricingCostComponentMapping::COMPONENT_MONTHLY_OVERHEAD)
+            ->pluck('expense_category_uid')
+            ->all();
+
+        $productions = $this->queryCompletedProductions($storeUid, $windowStart, $windowEnd)
+            ->with([
+                'outputs:uid,production_uid,product_uid,kuantitas,hpp_satuan,subtotal_hpp',
+                'additionalCosts.expenseCategory:uid,nama',
+                'additionalCosts.expense:uid,status',
+            ])
+            ->get();
+
+        $totalStoreQty = 0.0;
+        $productBatchesMap = [];
+
+        foreach ($productions as $prod) {
+            $batchGoodQty = (float) $prod->outputs->sum('kuantitas');
+            $totalStoreQty += $batchGoodQty;
+
+            if ($batchGoodQty <= 0) {
+                continue;
+            }
+
+            foreach ($prod->outputs->groupBy('product_uid') as $pUid => $pOutputs) {
+                $productGoodInBatch = (float) $pOutputs->sum('kuantitas');
+                if ($productGoodInBatch <= 0) {
+                    continue;
+                }
+
+                $shareRatio = $productGoodInBatch / $batchGoodQty;
+                $batchAllocated = 0.0;
+                $catAllocations = [];
+
+                foreach ($prod->additionalCosts as $cost) {
+                    if (! in_array($cost->expense_category_uid, $directBatchCatUids, true)) {
+                        continue;
+                    }
+                    if ($cost->expense && $cost->expense->status === 'void') {
+                        continue;
+                    }
+
+                    $portion = ((float) $cost->nominal) * $shareRatio;
+                    $batchAllocated += $portion;
+
+                    $catUid = (string) $cost->expense_category_uid;
+                    if (! isset($catAllocations[$catUid])) {
+                        $catAllocations[$catUid] = [
+                            'expense_category_uid' => $catUid,
+                            'nama' => $cost->expenseCategory?->nama ?? $cost->nama_biaya,
+                            'portion' => 0.0,
+                        ];
+                    }
+                    $catAllocations[$catUid]['portion'] += $portion;
+                }
+
+                $productBatchesMap[(string) $pUid][] = [
+                    'production_uid' => $prod->uid,
+                    'nomor_produksi' => $prod->nomor_produksi,
+                    'product_good_qty' => $productGoodInBatch,
+                    'batch_good_qty' => $batchGoodQty,
+                    'batch_allocated' => $batchAllocated,
+                    'cat_allocations' => $catAllocations,
+                ];
+            }
+        }
+
+        // Layer 1 optional non-stock supporting material expenses
+        $rawExtraTotal = 0;
+        $rawExtraBreakdown = [];
+        if ($totalStoreQty > 0 && ! empty($rawExtraCatUids)) {
+            $rawExpenses = $this->queryNonBatchActiveExpenses($storeUid, $rawExtraCatUids, $windowStart, $windowEnd)
+                ->with(['category:uid,nama'])
+                ->get();
+            foreach ($rawExpenses as $exp) {
+                $rawExtraTotal += (int) $exp->amount;
+                $cid = (string) $exp->expense_category_uid;
+                $rawExtraBreakdown[$cid]['expense_category_uid'] = $cid;
+                $rawExtraBreakdown[$cid]['nama'] = $exp->category?->nama ?? $exp->nama;
+                $rawExtraBreakdown[$cid]['amount_window'] = ($rawExtraBreakdown[$cid]['amount_window'] ?? 0) + (int) $exp->amount;
+            }
+        }
+        $extraRawPerUnit = $totalStoreQty > 0 && $rawExtraTotal > 0
+            ? (int) round($rawExtraTotal / $totalStoreQty)
+            : 0;
+
+        // Layer 3 Monthly Overhead (Non-batch active expenses / Total store good output qty)
+        $overheadTotal = 0;
+        $overheadBreakdown = [];
+        if (! empty($overheadCatUids)) {
+            $overheadExpenses = $this->queryNonBatchActiveExpenses($storeUid, $overheadCatUids, $windowStart, $windowEnd)
+                ->with(['category:uid,nama'])
+                ->get();
+            foreach ($overheadExpenses as $exp) {
+                $overheadTotal += (int) $exp->amount;
+                $cid = (string) $exp->expense_category_uid;
+                $overheadBreakdown[$cid]['expense_category_uid'] = $cid;
+                $overheadBreakdown[$cid]['nama'] = $exp->category?->nama ?? $exp->nama;
+                $overheadBreakdown[$cid]['amount_window'] = ($overheadBreakdown[$cid]['amount_window'] ?? 0) + (int) $exp->amount;
+            }
+        }
+        $overheadPerUnit = $totalStoreQty > 0
+            ? (int) round($overheadTotal / $totalStoreQty)
+            : 0;
+
+        // Abnormal overhead spike detection (30d > 2x 90d baseline) — invariant across store SKUs
+        $abnormalOverheadWarning = null;
+        if ($lookbackDays <= 35 && $totalStoreQty > 0 && $overheadPerUnit > 0 && ! empty($overheadCatUids)) {
+            $start90 = $windowEndDate->copy()->subDays(89)->toDateString();
+            $prods90 = $this->queryCompletedProductions($storeUid, $start90, $windowEnd)
+                ->with(['outputs:uid,production_uid,kuantitas'])
+                ->get();
+            $qty90 = (float) $prods90->sum(fn ($p) => (float) $p->outputs->sum('kuantitas'));
+            $overheadTotal90 = (int) $this->queryNonBatchActiveExpenses($storeUid, $overheadCatUids, $start90, $windowEnd)->sum('amount');
+            if ($qty90 > 0) {
+                $overhead90PerUnit = round($overheadTotal90 / $qty90);
+                if ($overhead90PerUnit > 0 && $overheadPerUnit > (2 * $overhead90PerUnit)) {
+                    $abnormalOverheadWarning = [
+                        'code' => 'abnormal_overhead_spike',
+                        'severity' => 'warning',
+                        'message' => 'Biaya Bulanan/pcs melonjak >2x lipat dibanding rata-rata 90 hari akibat volume produksi turun. Pertimbangkan evaluasi window 90 hari.',
+                        'overhead_90d_per_unit' => (int) $overhead90PerUnit,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'lookback_days' => $lookbackDays,
+            'window_start' => $windowStart,
+            'window_end' => $windowEnd,
+            'margin_mode' => $marginMode,
+            'rounding_step' => $roundingStep,
+            'min_change_threshold' => $minChangeThreshold,
+            'target_margin_override' => $targetMarginOverride,
+            'direct_batch_cat_uids' => $directBatchCatUids,
+            'overhead_cat_uids' => $overheadCatUids,
+            'total_store_qty' => $totalStoreQty,
+            'product_batches_map' => $productBatchesMap,
+            'extra_raw_per_unit' => $extraRawPerUnit,
+            'raw_extra_breakdown' => array_values($rawExtraBreakdown),
+            'overhead_total' => $overheadTotal,
+            'overhead_per_unit' => $overheadPerUnit,
+            'overhead_breakdown' => array_values($overheadBreakdown),
+            'abnormal_overhead_warning' => $abnormalOverheadWarning,
+        ];
+    }
+
+    /**
+     * Pure in-memory calculation of one SKU's recommendation payload given store context and prefetched history.
+     */
+    private function computeSnapshotPayload(
+        Product $product,
+        ?string $storeUid,
+        array $ctx,
+        Collection $prefetchedSnaps,
+        ?ProductPriceLog $prefetchedLog,
+        ?string $userUid,
+        Carbon $now
+    ): array {
+        $stockRec = $product->storeRecord($storeUid) ?? $product->stockPriceRecord($storeUid);
+        $baseRawHpp = (int) ($stockRec->harga_beli_avg ?: $stockRec->harga_beli ?: $product->harga_beli_avg ?: $product->harga_beli ?: 0);
+        $rawMaterialHpp = $baseRawHpp + $ctx['extra_raw_per_unit'];
+
+        $totalStoreQty = $ctx['total_store_qty'];
+        $batches = $ctx['product_batches_map'][$product->uid] ?? [];
+        $productProductionQty = 0.0;
+        $allocatedDirectTotal = 0.0;
+        $directCategoryTotals = [];
+        $batchBreakdown = [];
+
+        foreach ($batches as $batch) {
+            $productProductionQty += $batch['product_good_qty'];
+            $allocatedDirectTotal += $batch['batch_allocated'];
+
+            foreach ($batch['cat_allocations'] as $catUid => $catAlloc) {
+                if (! isset($directCategoryTotals[$catUid])) {
+                    $directCategoryTotals[$catUid] = [
+                        'expense_category_uid' => $catUid,
+                        'nama' => $catAlloc['nama'],
+                        'allocated_total' => 0.0,
+                    ];
+                }
+                $directCategoryTotals[$catUid]['allocated_total'] += $catAlloc['portion'];
+            }
+
+            $batchBreakdown[] = [
+                'production_uid' => $batch['production_uid'],
+                'nomor_produksi' => $batch['nomor_produksi'],
+                'product_good_qty' => $batch['product_good_qty'],
+                'batch_good_qty' => $batch['batch_good_qty'],
+                'allocated_direct_cost' => (int) round($batch['batch_allocated']),
+            ];
+        }
+
+        $directPerUnit = $productProductionQty > 0
+            ? (int) round($allocatedDirectTotal / $productProductionQty)
+            : 0;
+        $overheadPerUnit = $ctx['overhead_per_unit'];
+        $fullCostPerUnit = $rawMaterialHpp + $directPerUnit + $overheadPerUnit;
+
+        $windowEnd = $ctx['window_end'];
+        [$prevRawHpp, $prevFullCost] = $this->resolvePreviousCostsFromCollections(
+            $prefetchedSnaps,
+            $prefetchedLog,
+            $windowEnd,
+            $rawMaterialHpp,
+            $fullCostPerUnit
+        );
+
+        $currentSellingPrice = (int) ($stockRec->harga_jual ?: $product->harga_jual ?: 0);
+        $storedMargin = (float) ($stockRec->margin ?: $product->margin ?: 0);
+        $masterMarginPercent = $storedMargin > 0
+            ? round($storedMargin, 2)
+            : ($rawMaterialHpp > 0 && $currentSellingPrice > 0
+                ? round((($currentSellingPrice - $rawMaterialHpp) / $rawMaterialHpp) * 100, 2)
+                : 0.0);
+
+        $actualNetMarginPercent = $fullCostPerUnit > 0
+            ? round((($currentSellingPrice - $fullCostPerUnit) / $fullCostPerUnit) * 100, 2)
+            : 0.0;
+
+        $marginMode = $ctx['margin_mode'];
+        if ($ctx['target_margin_override'] !== null) {
+            $targetMarginPercent = $ctx['target_margin_override'];
+        } elseif ($marginMode === ProductPriceRecommendation::MARGIN_MODE_APPLY_MASTER) {
+            $targetMarginPercent = $masterMarginPercent;
+        } else {
+            $baselineSnapshot = $prefetchedSnaps->first(function ($s) use ($windowEnd) {
+                $snapEnd = $s->window_end instanceof \DateTimeInterface
+                    ? $s->window_end->format('Y-m-d')
+                    : (string) $s->window_end;
+
+                return $s->margin_mode === ProductPriceRecommendation::MARGIN_MODE_PRESERVE_NET
+                    && $snapEnd < $windowEnd;
+            }) ?? $prefetchedSnaps->firstWhere('margin_mode', ProductPriceRecommendation::MARGIN_MODE_PRESERVE_NET);
+
+            $targetMarginPercent = $baselineSnapshot
+                ? (float) $baselineSnapshot->target_margin_percent
+                : $actualNetMarginPercent;
+        }
+
+        $warnings = [];
+        if (empty($ctx['direct_batch_cat_uids']) && empty($ctx['overhead_cat_uids'])) {
+            $warnings[] = [
+                'code' => 'no_pricing_expenses',
+                'severity' => 'info',
+                'message' => 'Belum ada kategori pengeluaran yang dipetakan pada menu Pemetaan Biaya Harga; hanya HPP Bahan Baku yang dihitung.',
+            ];
+        }
+        if ($totalStoreQty <= 0) {
+            $warnings[] = [
+                'code' => 'insufficient_production_data',
+                'severity' => 'warning',
+                'message' => 'Belum ada output produksi bagus toko dalam rentang evaluasi. Biaya Bulanan = Rp 0 dan rekomendasi harga ditahan.',
+            ];
+        } elseif ($productProductionQty <= 0) {
+            $warnings[] = [
+                'code' => 'no_recent_product_batch',
+                'severity' => 'info',
+                'message' => 'Produk belum memiliki batch produksi selesai dalam rentang evaluasi; Biaya Langsung per Batch = Rp 0.',
+            ];
+        }
+
+        if ($ctx['abnormal_overhead_warning'] !== null) {
+            $warnings[] = $ctx['abnormal_overhead_warning'];
+        }
+
+        $roundingStep = $ctx['rounding_step'];
+        $minChangeThreshold = $ctx['min_change_threshold'];
+
+        if ($totalStoreQty <= 0 && $currentSellingPrice > 0) {
+            $rawRecommendedPrice = $currentSellingPrice;
+            $recommendedSellingPrice = $currentSellingPrice;
+            $priceDelta = 0;
+            $priceDeltaPercent = 0.0;
+            $action = ProductPriceRecommendation::ACTION_HOLD;
+        } else {
+            $rawRecommendedPrice = (int) round($fullCostPerUnit * (1 + ($targetMarginPercent / 100)));
+            $recommendedSellingPrice = $roundingStep > 1
+                ? (int) (round($rawRecommendedPrice / $roundingStep) * $roundingStep)
+                : $rawRecommendedPrice;
+            $priceDelta = $recommendedSellingPrice - $currentSellingPrice;
+            $priceDeltaPercent = $currentSellingPrice > 0
+                ? round(($priceDelta / $currentSellingPrice) * 100, 2)
+                : 0.0;
+
+            if ($marginMode === ProductPriceRecommendation::MARGIN_MODE_APPLY_MASTER
+                && $currentSellingPrice > 0
+                && $priceDeltaPercent > 25.0
+            ) {
+                $warnings[] = [
+                    'code' => 'high_master_margin_warning',
+                    'severity' => 'warning',
+                    'message' => "Mode Margin Master menghasilkan lonjakan harga +{$priceDeltaPercent}% (>25%). Pertimbangkan beralih ke Mode 1 (Jaga Net Margin) atau ketik harga final manual.",
+                ];
+            }
+
+            if (abs($priceDelta) < $minChangeThreshold) {
+                $action = ProductPriceRecommendation::ACTION_STABLE;
+                if ($priceDelta !== 0) {
+                    $warnings[] = [
+                        'code' => 'within_stability_threshold',
+                        'severity' => 'info',
+                        'message' => 'Selisih perubahan harga masih di bawah Threshold Stabil Rp ' . number_format($minChangeThreshold, 0, ',', '.'),
+                    ];
+                }
+            } else {
+                $action = $priceDelta > 0
+                    ? ProductPriceRecommendation::ACTION_INCREASE
+                    : ProductPriceRecommendation::ACTION_DECREASE;
+            }
+        }
+
+        $breakdown = [
+            'raw_material_hpp_base' => $baseRawHpp,
+            'raw_material_extra_per_unit' => $ctx['extra_raw_per_unit'],
+            'raw_material_extra_categories' => $ctx['raw_extra_breakdown'],
+            'direct_batch_total_allocated' => (int) round($allocatedDirectTotal),
+            'direct_batch_categories' => array_map(fn ($r) => [
+                'expense_category_uid' => $r['expense_category_uid'],
+                'nama' => $r['nama'],
+                'allocated_total' => (int) round($r['allocated_total']),
+                'per_unit' => $productProductionQty > 0 ? (int) round($r['allocated_total'] / $productProductionQty) : 0,
+            ], array_values($directCategoryTotals)),
+            'direct_batches' => $batchBreakdown,
+            'monthly_overhead_total' => $ctx['overhead_total'],
+            'monthly_overhead_categories' => $ctx['overhead_breakdown'],
+            'presets' => [
+                'exact' => $rawRecommendedPrice,
+                'round_500' => (int) (round($rawRecommendedPrice / 500) * 500),
+                'round_1000' => (int) (round($rawRecommendedPrice / 1000) * 1000),
+            ],
+            'deltas_vs_previous' => [
+                'raw_material_hpp_delta' => $prevRawHpp !== null ? $rawMaterialHpp - $prevRawHpp : null,
+                'full_cost_delta' => $prevFullCost !== null ? $fullCostPerUnit - $prevFullCost : null,
+            ],
+        ];
+
+        return [
+            'store_uid' => $storeUid,
+            'product_uid' => $product->uid,
+            'lookback_days' => $ctx['lookback_days'],
+            'window_start' => $ctx['window_start'],
+            'window_end' => $windowEnd,
+            'margin_mode' => $marginMode,
+            'total_store_production_qty' => round($totalStoreQty, 3),
+            'product_production_qty' => round($productProductionQty, 3),
+            'raw_material_hpp' => $rawMaterialHpp,
+            'direct_production_cost_per_unit' => $directPerUnit,
+            'general_overhead_per_unit' => $overheadPerUnit,
+            'full_cost_per_unit' => $fullCostPerUnit,
+            'previous_raw_material_hpp' => $prevRawHpp,
+            'previous_full_cost_per_unit' => $prevFullCost,
+            'current_selling_price' => $currentSellingPrice,
+            'master_margin_percent' => $masterMarginPercent,
+            'actual_net_margin_percent' => $actualNetMarginPercent,
+            'target_margin_percent' => $targetMarginPercent,
+            'rounding_step' => $roundingStep,
+            'min_change_threshold' => $minChangeThreshold,
+            'raw_recommended_price' => $rawRecommendedPrice,
+            'recommended_selling_price' => $recommendedSellingPrice,
+            'applied_selling_price' => null,
+            'price_delta' => $priceDelta,
+            'price_delta_percent' => $priceDeltaPercent,
+            'action_suggestion' => $action,
+            'status' => ProductPriceRecommendation::STATUS_CALCULATED,
+            'warnings_json' => $warnings,
+            'breakdown_json' => $breakdown,
+            'calculated_by_uid' => $userUid,
+            'calculated_at' => $now,
+            'expires_at' => $now->copy()->addHours(24),
+        ];
+    }
+
+    private function resolvePreviousCostsFromCollections(
+        Collection $prefetchedSnaps,
+        ?ProductPriceLog $prefetchedLog,
+        string $windowEnd,
+        int $currentRawHpp,
+        int $currentFullCost
+    ): array {
+        $prevSnap = $prefetchedSnaps->first(function ($s) use ($windowEnd, $currentRawHpp, $currentFullCost) {
+            $snapEnd = $s->window_end instanceof \DateTimeInterface
+                ? $s->window_end->format('Y-m-d')
+                : (string) $s->window_end;
+
+            return $snapEnd < $windowEnd
+                || (int) $s->raw_material_hpp !== $currentRawHpp
+                || (int) $s->full_cost_per_unit !== $currentFullCost;
+        }) ?? $prefetchedSnaps->first();
+
+        if ($prevSnap) {
+            return [
+                $prevSnap->raw_material_hpp !== null ? (int) $prevSnap->raw_material_hpp : null,
+                $prevSnap->full_cost_per_unit !== null ? (int) $prevSnap->full_cost_per_unit : null,
+            ];
+        }
+
+        if ($prefetchedLog) {
+            $prevRaw = $prefetchedLog->harga_beli_avg_lama ?? $prefetchedLog->harga_beli_lama;
+
+            return [$prevRaw !== null ? (int) $prevRaw : null, null];
+        }
+
+        return [null, null];
     }
 
     private function assertFinishedProduct(Product $product): void
@@ -791,44 +1167,5 @@ class PriceRecommendationService
         }
 
         return $query;
-    }
-
-    private function resolvePreviousCosts(
-        Product $product,
-        ?string $storeUid,
-        string $windowEnd,
-        int $currentRawHpp,
-        int $currentFullCost
-    ): array {
-        $prevSnap = $this->latestSnapshotQuery($storeUid, $product->uid)
-            ->where(function ($q) use ($windowEnd, $currentRawHpp, $currentFullCost) {
-                $q->where('window_end', '<', $windowEnd)
-                    ->orWhere('raw_material_hpp', '!=', $currentRawHpp)
-                    ->orWhere('full_cost_per_unit', '!=', $currentFullCost);
-            })
-            ->first()
-            ?? $this->latestSnapshotQuery($storeUid, $product->uid)->first();
-
-        if ($prevSnap) {
-            return [
-                $prevSnap->raw_material_hpp !== null ? (int) $prevSnap->raw_material_hpp : null,
-                $prevSnap->full_cost_per_unit !== null ? (int) $prevSnap->full_cost_per_unit : null,
-            ];
-        }
-
-        $logQuery = ProductPriceLog::query()
-            ->where('product_uid', $product->uid)
-            ->orderByDesc('created_at');
-        if ($storeUid !== null) {
-            $logQuery->where('store_uid', $storeUid);
-        }
-        $latestLog = $logQuery->first();
-
-        if ($latestLog) {
-            $prevRaw = $latestLog->harga_beli_avg_lama ?? $latestLog->harga_beli_lama;
-            return [$prevRaw !== null ? (int) $prevRaw : null, null];
-        }
-
-        return [null, null];
     }
 }

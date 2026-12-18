@@ -5200,19 +5200,104 @@
             }
         }
     },
+    "ProductPriceRecommendationRadarItem": {
+        "type": "object",
+        "properties": {
+            "product_uid": { "type": "string", "format": "uuid" },
+            "nama": { "type": "string" },
+            "barcode": { "type": "string", "nullable": true },
+            "category_nama": { "type": "string", "nullable": true },
+            "current_selling_price": { "type": "integer" },
+            "raw_material_hpp_current": { "type": "integer" },
+            "previous_raw_material_hpp": { "type": "integer", "nullable": true },
+            "previous_full_cost_per_unit": { "type": "integer", "nullable": true },
+            "direct_production_cost_per_unit": { "type": "integer" },
+            "general_overhead_per_unit": { "type": "integer" },
+            "full_cost_per_unit": { "type": "integer", "nullable": true },
+            "actual_net_margin_percent": { "type": "number", "nullable": true },
+            "target_margin_percent": { "type": "number", "nullable": true },
+            "recommended_selling_price": { "type": "integer", "nullable": true },
+            "applied_selling_price": { "type": "integer", "nullable": true },
+            "price_delta": { "type": "integer", "nullable": true },
+            "action_suggestion": { "type": "string", "enum": ["increase", "decrease", "stable", "hold", "uncached"] },
+            "status": { "type": "string", "enum": ["calculated", "applied", "superseded", "uncached"] },
+            "is_fresh": { "type": "boolean" },
+            "calculated_at": { "type": "string", "format": "date-time", "nullable": true },
+            "warnings": { "type": "array", "items": { "type": "object" } }
+        }
+    },
     "ProductPriceRecommendationRadarResponse": {
         "type": "object",
         "properties": {
+            "status": { "type": "string", "example": "success" },
+            "data": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ProductPriceRecommendationRadarItem" }
+            },
+            "meta": {
+                "type": "object",
+                "properties": {
+                    "current_page": { "type": "integer", "example": 1 },
+                    "last_page": { "type": "integer", "example": 1 },
+                    "per_page": { "type": "integer", "example": 15 },
+                    "total": { "type": "integer", "example": 120 }
+                }
+            }
+        }
+    },
+    "ProductPriceRecommendationSummaryResponse": {
+        "type": "object",
+        "properties": {
             "settings": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                    "margin_mode": { "type": "string", "enum": ["preserve_net_margin", "apply_master_margin"] },
+                    "min_change_threshold": { "type": "integer", "example": 1000 },
+                    "rounding_step": { "type": "integer", "example": 500 },
+                    "lookback_days": { "type": "integer", "example": 30 }
+                }
             },
             "summary": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                    "total_products": { "type": "integer" },
+                    "increase": { "type": "integer" },
+                    "decrease": { "type": "integer" },
+                    "stable": { "type": "integer" },
+                    "hold": { "type": "integer" },
+                    "uncached": { "type": "integer" },
+                    "fresh": { "type": "integer" }
+                }
             },
-            "items": {
-                "type": "array",
-                "items": {
-                    "type": "object"
+            "mapped_costs": {
+                "type": "object",
+                "properties": {
+                    "window_start": { "type": "string", "format": "date" },
+                    "window_end": { "type": "string", "format": "date" },
+                    "assigned_window_total": { "type": "integer" },
+                    "direct_batch_total": { "type": "integer" },
+                    "monthly_overhead_total": { "type": "integer" },
+                    "raw_material_extra_total": { "type": "integer" }
+                }
+            }
+        }
+    },
+    "ProductPriceRecommendationBulkResponse": {
+        "type": "object",
+        "properties": {
+            "recalculated_count": { "type": "integer", "example": 500 },
+            "total_products": { "type": "integer", "example": 1200 },
+            "processed_offset": { "type": "integer", "example": 0 },
+            "limit": { "type": "integer", "example": 500 },
+            "next_offset": { "type": "integer", "nullable": true, "example": 500 },
+            "has_more": { "type": "boolean", "example": true },
+            "summary": {
+                "type": "object",
+                "properties": {
+                    "increase": { "type": "integer" },
+                    "decrease": { "type": "integer" },
+                    "stable": { "type": "integer" },
+                    "hold": { "type": "integer" }
                 }
             }
         }
