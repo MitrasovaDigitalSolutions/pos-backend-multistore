@@ -5651,6 +5651,30 @@
             "ProductPriceRecommendationBulkResponse": {
                 "type": "object",
                 "properties": {
+                    "settings": {
+                        "type": "object",
+                        "properties": {
+                            "margin_mode": {
+                                "type": "string",
+                                "enum": [
+                                    "preserve_net_margin",
+                                    "apply_master_margin"
+                                ]
+                            },
+                            "min_change_threshold": {
+                                "type": "integer",
+                                "example": 10000
+                            },
+                            "rounding_step": {
+                                "type": "integer",
+                                "example": 500
+                            },
+                            "lookback_days": {
+                                "type": "integer",
+                                "example": 30
+                            }
+                        }
+                    },
                     "recalculated_count": {
                         "type": "integer",
                         "example": 500
@@ -15210,6 +15234,10 @@
                                     "only_stale": {
                                         "type": "boolean",
                                         "default": false
+                                    },
+                                    "save_as_default": {
+                                        "type": "boolean",
+                                        "description": "Simpan parameter (margin_mode, min_change_threshold, rounding_step, lookback_days) sebagai default global di app_settings. Default true bila product_uids kosong, false bila product_uids dikirim."
                                     },
                                     "margin_mode": {
                                         "type": "string",

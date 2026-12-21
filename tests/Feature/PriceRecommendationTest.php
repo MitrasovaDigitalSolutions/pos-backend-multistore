@@ -779,4 +779,93 @@ class PriceRecommendationTest extends TestCase
             Config::set('multistore.enabled', false);
         }
     }
+
+    public function test_bulk_recalculate_persists_settings_and_prevents_cache_overwrite_on_detail_read(): void
+    {
+        $this->mapDefaultCategories();
+        $todayStr = now()->toDateString();
+
+        $kaos = $this->makeProduct('Kaos Stabil Bulk', false, [
+            'harga_beli' => 30000,
+            'harga_beli_avg' => 30000,
+            'harga_jual' => 50000,
+        ]);
+        $this->recordExpense($this->catSewa, 5000000, $todayStr);
+
+        // 1. Hitung massal tanpa product_uids dengan threshold 10.000, rounding 1.000, lookback 45
+        $bulkRes = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', [
+                'min_change_threshold' => 10000,
+                'rounding_step' => 1000,
+                'lookback_days' => 45,
+            ])
+            ->assertStatus(200);
+
+        $bulkRes->assertJsonPath('data.settings.min_change_threshold', 10000)
+            ->assertJsonPath('data.settings.rounding_step', 1000)
+            ->assertJsonPath('data.settings.lookback_days', 45);
+
+        $this->assertEquals('10000', AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::PRICING_MIN_CHANGE_THRESHOLD)
+            ->whereNull('store_uid')
+            ->value('value'));
+
+        // 2. GET /summary harus langsung mengembalikan batas stabil 10.000
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/price-recommendations/summary')
+            ->assertStatus(200)
+            ->assertJsonPath('data.settings.min_change_threshold', 10000)
+            ->assertJsonPath('data.settings.rounding_step', 1000)
+            ->assertJsonPath('data.settings.lookback_days', 45);
+
+        // 3. Buka detail produk tanpa query param -> wajib cache_hit true & tetap 10.000 (bukan reset ke 1.000)
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson("/api/v1/products/{$kaos->uid}/price-recommendation")
+            ->assertStatus(200)
+            ->assertJsonPath('data.cache_hit', true)
+            ->assertJsonPath('data.recommendation.min_change_threshold', 10000)
+            ->assertJsonPath('data.recommendation.rounding_step', 1000)
+            ->assertJsonPath('data.recommendation.lookback_days', 45);
+
+        // 4. Simulasi hitung 1 produk dengan min_change_threshold 5.000 lalu baca detail tanpa param -> tetap cache_hit 5.000
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/v1/products/{$kaos->uid}/price-recommendation/calculate", [
+                'min_change_threshold' => 5000,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.recommendation.min_change_threshold', 5000);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson("/api/v1/products/{$kaos->uid}/price-recommendation")
+            ->assertStatus(200)
+            ->assertJsonPath('data.cache_hit', true)
+            ->assertJsonPath('data.recommendation.min_change_threshold', 5000);
+
+        // 5. Ubah default lewat PATCH /settings -> expire snapshot calculated -> baca detail menghitung ulang dengan 2.500
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson('/api/v1/settings/' . AppSetting::PRICING_MIN_CHANGE_THRESHOLD, [
+                'value' => '2500',
+            ])
+            ->assertStatus(200);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson("/api/v1/products/{$kaos->uid}/price-recommendation")
+            ->assertStatus(200)
+            ->assertJsonPath('data.cache_hit', false)
+            ->assertJsonPath('data.recommendation.min_change_threshold', 2500);
+
+        // 6. Bulk dengan save_as_default: false tidak mengubah app_settings (tetap 2.500)
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/price-recommendations/calculate-bulk', [
+                'save_as_default' => false,
+                'min_change_threshold' => 7777,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.settings.min_change_threshold', 2500);
+
+        $this->assertEquals('2500', AppSetting::withoutGlobalScope('store')
+            ->where('key', AppSetting::PRICING_MIN_CHANGE_THRESHOLD)
+            ->whereNull('store_uid')
+            ->value('value'));
+    }
 }

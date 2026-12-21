@@ -72,6 +72,12 @@ class PriceRecommendationController extends Controller
                 $request->merge(['only_stale' => $parsed]);
             }
         }
+        if ($request->has('save_as_default') && ! is_bool($request->input('save_as_default'))) {
+            $parsed = filter_var($request->input('save_as_default'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed !== null) {
+                $request->merge(['save_as_default' => $parsed]);
+            }
+        }
 
         $validated = $request->validate([
             'product_uids' => ['nullable', 'array', 'max:500'],
@@ -79,6 +85,7 @@ class PriceRecommendationController extends Controller
             'limit' => ['nullable', 'integer', 'min:1', 'max:500'],
             'offset' => ['nullable', 'integer', 'min:0'],
             'only_stale' => ['nullable', 'boolean'],
+            'save_as_default' => ['nullable', 'boolean'],
             'margin_mode' => ['nullable', 'string', Rule::in(ProductPriceRecommendation::validMarginModes())],
             'rounding_step' => ['nullable', 'integer', Rule::in([1, 100, 500, 1000])],
             'min_change_threshold' => ['nullable', 'integer', 'min:0'],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\ProductPriceRecommendation;
 use App\Models\Store;
 use App\Support\StoreContext;
 use Illuminate\Http\JsonResponse;
@@ -132,26 +133,36 @@ class SettingController extends Controller
             } elseif ($key === AppSetting::PRICING_DEFAULT_MARGIN_MODE) {
                 $valueRules[] = Rule::in(['preserve_net_margin', 'apply_master_margin']);
             } elseif ($key === AppSetting::PRICING_MIN_CHANGE_THRESHOLD) {
-                $valueRules[] = 'numeric';
-                $valueRules[] = 'min:0';
+                $valueRules = ['required', 'numeric', 'min:0'];
             } elseif ($key === AppSetting::PRICING_DEFAULT_ROUNDING_STEP) {
-                $valueRules[] = Rule::in(['1', '100', '500', '1000']);
+                $valueRules = ['required', Rule::in(['1', '100', '500', '1000', 1, 100, 500, 1000])];
             } elseif ($key === AppSetting::PRICING_LOOKBACK_DAYS) {
-                $valueRules[] = 'integer';
-                $valueRules[] = 'min:7';
-                $valueRules[] = 'max:365';
+                $valueRules = ['required', 'integer', 'min:7', 'max:365'];
             } elseif ($key === AppSetting::HPP_ADJUSTMENT_METHOD) {
                 $valueRules[] = Rule::in(['latest', 'average']);
             }
             $validated = $request->validate([
                 'value' => $valueRules,
             ]);
-            $value = $validated['value'];
+            $value = (string) $validated['value'];
         }
 
         $setting->update([
             'value' => $value,
         ]);
+
+        // Expire open calculated price recommendation snapshots when a global pricing default changes.
+        if (in_array($key, [
+            AppSetting::PRICING_DEFAULT_MARGIN_MODE,
+            AppSetting::PRICING_MIN_CHANGE_THRESHOLD,
+            AppSetting::PRICING_DEFAULT_ROUNDING_STEP,
+            AppSetting::PRICING_LOOKBACK_DAYS,
+        ], true)) {
+            ProductPriceRecommendation::withoutGlobalScope('store')
+                ->where('status', ProductPriceRecommendation::STATUS_CALCULATED)
+                ->where('expires_at', '>', now())
+                ->update(['expires_at' => now()]);
+        }
 
         // Sync balik ke tabel stores: nama/alamat/telepon toko aktif
         // (arah sebaliknya dari StoreController::update yang menulis AppSetting).

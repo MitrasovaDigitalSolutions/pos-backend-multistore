@@ -5285,6 +5285,15 @@
     "ProductPriceRecommendationBulkResponse": {
         "type": "object",
         "properties": {
+            "settings": {
+                "type": "object",
+                "properties": {
+                    "margin_mode": { "type": "string", "enum": ["preserve_net_margin", "apply_master_margin"] },
+                    "min_change_threshold": { "type": "integer", "example": 10000 },
+                    "rounding_step": { "type": "integer", "example": 500 },
+                    "lookback_days": { "type": "integer", "example": 30 }
+                }
+            },
             "recalculated_count": { "type": "integer", "example": 500 },
             "total_products": { "type": "integer", "example": 1200 },
             "processed_offset": { "type": "integer", "example": 0 },

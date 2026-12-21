@@ -44,27 +44,37 @@ class PriceRecommendationService
     ): array {
         $this->assertFinishedProduct($product);
 
-        $defaults = $this->resolveSettingsDefaults();
-        $lookbackDays = (int) ($options['lookback_days'] ?? $defaults['lookback_days']);
-        $marginMode = (string) ($options['margin_mode'] ?? $defaults['margin_mode']);
-        $roundingStep = (int) ($options['rounding_step'] ?? $defaults['rounding_step']);
-        $minChangeThreshold = (int) ($options['min_change_threshold'] ?? $defaults['min_change_threshold']);
+        $hasExplicitLookback = isset($options['lookback_days']) && $options['lookback_days'] !== null && $options['lookback_days'] !== '';
+        $hasExplicitMarginMode = isset($options['margin_mode']) && $options['margin_mode'] !== null && $options['margin_mode'] !== '';
+        $hasExplicitRounding = isset($options['rounding_step']) && $options['rounding_step'] !== null && $options['rounding_step'] !== '';
+        $hasExplicitThreshold = isset($options['min_change_threshold']) && $options['min_change_threshold'] !== null && $options['min_change_threshold'] !== '';
+
         $refresh = (bool) ($options['refresh'] ?? false);
         $hasCustomOverride = ($options['target_margin_percent'] ?? null) !== null
             || ! empty($options['as_of_date']);
 
         if (! $refresh && ! $hasCustomOverride) {
-            $cached = $this->latestSnapshotQuery($storeUid, $product->uid)
+            $cacheQuery = $this->latestSnapshotQuery($storeUid, $product->uid)
                 ->whereIn('status', [
                     ProductPriceRecommendation::STATUS_CALCULATED,
                     ProductPriceRecommendation::STATUS_APPLIED,
                 ])
-                ->where('expires_at', '>', now())
-                ->where('lookback_days', $lookbackDays)
-                ->where('margin_mode', $marginMode)
-                ->where('rounding_step', $roundingStep)
-                ->where('min_change_threshold', $minChangeThreshold)
-                ->first();
+                ->where('expires_at', '>', now());
+
+            if ($hasExplicitLookback) {
+                $cacheQuery->where('lookback_days', (int) $options['lookback_days']);
+            }
+            if ($hasExplicitMarginMode) {
+                $cacheQuery->where('margin_mode', (string) $options['margin_mode']);
+            }
+            if ($hasExplicitRounding) {
+                $cacheQuery->where('rounding_step', (int) $options['rounding_step']);
+            }
+            if ($hasExplicitThreshold) {
+                $cacheQuery->where('min_change_threshold', (int) $options['min_change_threshold']);
+            }
+
+            $cached = $cacheQuery->first();
 
             if ($cached) {
                 return [
@@ -366,6 +376,14 @@ class PriceRecommendationService
         $offset = max(0, (int) ($options['offset'] ?? 0));
         $onlyStale = filter_var($options['only_stale'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
+        $saveAsDefault = array_key_exists('save_as_default', $options) && $options['save_as_default'] !== null
+            ? filter_var($options['save_as_default'], FILTER_VALIDATE_BOOLEAN)
+            : empty($options['product_uids']);
+
+        if ($saveAsDefault) {
+            $this->persistPricingDefaultSettings($options);
+        }
+
         $baseQuery = $this->activeFinishedProductsBaseQuery($storeUid);
         if (! empty($options['product_uids'])) {
             $baseQuery->whereIn('products.uid', $options['product_uids']);
@@ -526,6 +544,7 @@ class PriceRecommendationService
         }
 
         return [
+            'settings' => $this->resolveSettingsDefaults(),
             'recalculated_count' => $recalculatedCount,
             'total_products' => $totalProducts,
             'processed_offset' => $offset,
@@ -1115,6 +1134,55 @@ class PriceRecommendationService
             'rounding_step' => max(1, (int) AppSetting::getValue(AppSetting::PRICING_DEFAULT_ROUNDING_STEP, 500)),
             'lookback_days' => max(1, (int) AppSetting::getValue(AppSetting::PRICING_LOOKBACK_DAYS, 30)),
         ];
+    }
+
+    /**
+     * Persist explicitly supplied pricing options as global app_settings defaults (store_uid = null).
+     */
+    private function persistPricingDefaultSettings(array $options): void
+    {
+        $map = [
+            'margin_mode' => AppSetting::PRICING_DEFAULT_MARGIN_MODE,
+            'min_change_threshold' => AppSetting::PRICING_MIN_CHANGE_THRESHOLD,
+            'rounding_step' => AppSetting::PRICING_DEFAULT_ROUNDING_STEP,
+            'lookback_days' => AppSetting::PRICING_LOOKBACK_DAYS,
+        ];
+
+        $definitions = AppSetting::generalSettings();
+
+        foreach ($map as $optionKey => $settingKey) {
+            if (! array_key_exists($optionKey, $options) || $options[$optionKey] === null || $options[$optionKey] === '') {
+                continue;
+            }
+
+            $value = (string) $options[$optionKey];
+            AppSetting::normalizeGlobalKey($settingKey);
+
+            $existing = AppSetting::withoutGlobalScope('store')
+                ->where('key', $settingKey)
+                ->whereNull('store_uid')
+                ->first();
+
+            if ($existing) {
+                $existing->update(['value' => $value]);
+            } else {
+                $definition = $definitions[$settingKey] ?? [
+                    'label' => $settingKey,
+                    'description' => null,
+                    'group_name' => 'general',
+                ];
+                $setting = new AppSetting([
+                    'label' => $definition['label'] ?? null,
+                    'description' => $definition['description'] ?? null,
+                    'group_name' => $definition['group_name'] ?? 'general',
+                    'value_type' => 'string',
+                    'value' => $value,
+                ]);
+                $setting->key = $settingKey;
+                $setting->store_uid = null;
+                $setting->saveQuietly();
+            }
+        }
     }
 
     private function queryCompletedProductions(?string $storeUid, string $startDate, string $endDate)
