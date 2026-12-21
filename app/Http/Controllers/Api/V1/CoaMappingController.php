@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\TransactionCoaMapping;
 use App\Services\LedgerPostingService;
-use App\Support\StoreContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
@@ -53,8 +52,6 @@ class CoaMappingController extends Controller
                         'chart_of_account_uid' => $item['chart_of_account_uid'],
                     ]
                 );
-
-                StoreContext::assertOwns($mapping);
             }
         });
 

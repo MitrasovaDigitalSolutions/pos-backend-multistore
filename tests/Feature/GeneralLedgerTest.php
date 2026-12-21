@@ -224,6 +224,52 @@ class GeneralLedgerTest extends TestCase
         $this->assertEquals($target->uid, $resolved);
     }
 
+    /** Global CoA mappings remain updatable when multistore mode is enabled. */
+    public function test_coa_mappings_put_succeeds_in_multistore_mode(): void
+    {
+        $target = ChartOfAccount::where('kode', '4-1200')->first();
+        $this->assertNotNull($target);
+
+        config(['multistore.enabled' => true]);
+
+        try {
+            $store = Store::create([
+                'uid' => (string) Str::uuid(),
+                'nama' => 'Gudang Pusat Test',
+                'is_active' => true,
+                'is_central' => true,
+            ]);
+
+            $this->adminUser->update(['store_uid' => $store->uid]);
+            $this->adminUser->stores()->attach($store->uid);
+
+            $response = $this->actingAs($this->adminUser, 'sanctum')
+                ->withHeader('X-Store-Uid', $store->uid)
+                ->putJson('/api/v1/coa-mappings', [
+                    'mappings' => [
+                        [
+                            'transaction_type' => 'sale',
+                            'slot' => 'sale_revenue',
+                            'chart_of_account_uid' => $target->uid,
+                        ],
+                    ],
+                ]);
+
+            $response->assertStatus(200);
+
+            $saved = TransactionCoaMapping::where('transaction_type', 'sale')
+                ->where('slot', 'sale_revenue')
+                ->first();
+            $this->assertEquals($target->uid, $saved->chart_of_account_uid);
+
+            $resolved = app(LedgerPostingService::class)
+                ->coaUidForSlot('sale', 'sale_revenue', '4-1000');
+            $this->assertEquals($target->uid, $resolved);
+        } finally {
+            config(['multistore.enabled' => false]);
+        }
+    }
+
     /** Changing a mapping auto-adjusts existing operational GL rows at read time (no backfill). */
     public function test_changing_mapping_auto_adjusts_gl_without_backfill(): void
     {
